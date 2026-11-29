@@ -29,6 +29,7 @@ import {
   type SouqTopBarMessage,
   type SouqTopBarSettings,
 } from '../topBarConfig';
+import { contrastSafeForeground, readableOnBackground } from '../souqContrast';
 
 export interface SouqTopBarSocialUrls {
   instagram?: string;
@@ -39,11 +40,20 @@ export interface SouqTopBarSocialUrls {
   facebook?: string;
 }
 
+/** Builder canvas hotspots (maps to Customize / Layers accordion keys). */
+export type SouqTopBarBuilderRegion = 'utility' | 'messages' | 'cta' | 'design';
+
 export interface SouqTopBarProps {
   storeId: string;
   settings: SouqTopBarSettings;
   locale: 'ar' | 'en';
   onToggleLocale?: () => void;
+  /** Active display currency code (multi-currency chrome) */
+  currencyCode?: string;
+  /** Localized badge label e.g. ر.س / SAR / د.إ */
+  currencyLabel?: string;
+  /** Cycle or open currency picker when badge is clicked */
+  onCycleCurrency?: () => void;
   isDark?: boolean;
   enableModeSwitch?: boolean;
   onToggleDark?: () => void;
@@ -54,6 +64,13 @@ export interface SouqTopBarProps {
   isHomePage?: boolean;
   /** Preview mode ignores localStorage dismissal when forced open and notifies caller on dismiss */
   forceVisible?: boolean;
+  /** Builder/admin preview: no timers / no CSS marquees (keeps Page Builder ultra-light) */
+  litePreview?: boolean;
+  /** PowerPoint-style builder: click region → Layers / Inspector focus */
+  onSelectRegion?: (region: SouqTopBarBuilderRegion) => void;
+  focusRegion?: SouqTopBarBuilderRegion | null;
+  /** Builder-only: dim non-selected regions */
+  focusMode?: boolean;
   onDismissChange?: (dismissed: boolean) => void;
   onActionClick?: (url: string) => void;
 }
@@ -147,6 +164,9 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
   settings,
   locale,
   onToggleLocale,
+  currencyCode = 'SAR',
+  currencyLabel,
+  onCycleCurrency,
   isDark = false,
   enableModeSwitch = true,
   onToggleDark,
@@ -156,10 +176,37 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
   socialUrls,
   isHomePage = true,
   forceVisible = false,
+  litePreview = false,
+  onSelectRegion,
+  focusRegion = null,
+  focusMode = false,
   onDismissChange,
   onActionClick,
 }) => {
   const isAr = locale === 'ar';
+
+  const builderRegionClass = (region: SouqTopBarBuilderRegion) => {
+    if (!forceVisible || !onSelectRegion) return '';
+    const selected = focusRegion === region;
+    // PowerPoint: only the active layer rings — never all layers at once
+    const dim =
+      (focusMode && focusRegion && !selected) ||
+      (!!focusRegion && focusRegion !== 'design' && !selected);
+    return [
+      'relative cursor-pointer transition-[opacity,box-shadow] duration-150',
+      selected ? 'ring-2 ring-emerald-500 ring-offset-2 z-[2]' : 'hover:ring-1 hover:ring-emerald-300/70',
+      dim ? 'opacity-40' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  };
+
+  const selectRegion = (region: SouqTopBarBuilderRegion, e?: React.SyntheticEvent) => {
+    if (!forceVisible || !onSelectRegion) return;
+    e?.stopPropagation?.();
+    e?.preventDefault?.();
+    onSelectRegion(region);
+  };
 
   const [dismissed, setDismissed] = useState<boolean>(() =>
     forceVisible ? false : isTopBarDismissedForStore(storeId),
@@ -169,8 +216,6 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
   const [mobileLinksOpen, setMobileLinksOpen] = useState(false);
   const [typedChars, setTypedChars] = useState(120);
 
-  // Rolling fallback countdown target (2h 15m 30s matching spec P53 "02:15:30") when no explicit end date is set
-  const [fallbackTargetMs] = useState<number>(() => Date.now() + (2 * 3600 + 15 * 60 + 30) * 1000);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
@@ -181,14 +226,15 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
     setDismissed(isTopBarDismissedForStore(storeId));
   }, [storeId, forceVisible]);
 
-  const activeMessages = useMemo<SouqTopBarMessage[]>(() => {
-    const filtered = (settings.messages || []).filter((m) => {
-      if (!m || m.active === false) return false;
-      const text = isAr ? m.textAr : m.textEn;
-      return Boolean(text && text.trim());
-    });
-    return filtered.length > 0 ? filtered : settings.messages.slice(0, 1);
-  }, [settings.messages, isAr]);
+  const activeMessages = useMemo<SouqTopBarMessage[]>(
+    () =>
+      (settings.messages || []).filter((m) => {
+        if (!m || m.active === false) return false;
+        const text = isAr ? m.textAr : m.textEn;
+        return Boolean(text && text.trim());
+      }),
+    [settings.messages, isAr],
+  );
 
   useEffect(() => {
     if (activeIndex >= activeMessages.length) {
@@ -196,17 +242,18 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
     }
   }, [activeIndex, activeMessages.length]);
 
-  // Countdown ticker (1s)
+  // Countdown ticker (1s) — skipped in litePreview (builder)
   useEffect(() => {
-    if (!settings.enableCountdown) return;
+    if (litePreview || !settings.enableCountdown) return;
     const timer = window.setInterval(() => {
       setNowMs(Date.now());
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [settings.enableCountdown]);
+  }, [settings.enableCountdown, litePreview]);
 
-  // Message auto-rotation
+  // Message auto-rotation — skipped in litePreview
   useEffect(() => {
+    if (litePreview) return;
     if (
       !settings.autoRotate ||
       activeMessages.length <= 1 ||
@@ -221,6 +268,7 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
     }, ms);
     return () => window.clearInterval(id);
   }, [
+    litePreview,
     settings.autoRotate,
     settings.rotationIntervalSec,
     settings.animationType,
@@ -243,8 +291,12 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
         : settings.mobileMessageEn.trim()
       : currentDesktopText;
 
-  // Typing animation support (P52)
+  // Typing animation support (P52) — skipped in litePreview
   useEffect(() => {
+    if (litePreview) {
+      setTypedChars(200);
+      return;
+    }
     const usesTyping =
       settings.animationType === 'typing' || settings.mobileAnimationType === 'typing';
     if (!usesTyping) {
@@ -260,6 +312,7 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
     }, stepMs);
     return () => window.clearInterval(id);
   }, [
+    litePreview,
     activeIndex,
     currentDesktopText,
     currentMobileText,
@@ -269,31 +322,39 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
   ]);
 
   const targetCountdownMs = useMemo(() => {
-    if (settings.countdownEndDate) {
-      const parsed = Date.parse(settings.countdownEndDate);
-      if (Number.isFinite(parsed)) return parsed;
-    }
-    return fallbackTargetMs;
-  }, [settings.countdownEndDate, fallbackTargetMs]);
+    if (!settings.enableCountdown || !settings.countdownEndDate) return 0;
+    const parsed = Date.parse(settings.countdownEndDate);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }, [settings.enableCountdown, settings.countdownEndDate]);
 
   const countdown = useMemo(
-    () => computeCountdownParts(targetCountdownMs, nowMs),
+    () =>
+      targetCountdownMs > 0
+        ? computeCountdownParts(targetCountdownMs, nowMs)
+        : { days: '00', hours: '00', minutes: '00', seconds: '00', expired: true },
     [targetCountdownMs, nowMs],
   );
 
   const effectivePhone = (storePhone || settings.contactPhone || '').trim();
   const effectiveEmail = (storeEmail || settings.contactEmail || '').trim();
   const activeQuickLinks = useMemo(
-    () => (settings.importantLinks || []).filter((l) => l.active !== false),
-    [settings.importantLinks],
+    () =>
+      (settings.importantLinks || []).filter((l) => {
+        if (l.active === false) return false;
+        const label = (isAr ? l.labelAr : l.labelEn) || l.labelEn || l.labelAr;
+        return Boolean(label && label.trim() && l.url && l.url.trim() && !l.url.startsWith('#'));
+      }),
+    [settings.importantLinks, isAr],
   );
 
-  // Visibility gates
-  if (!settings.enabled) return null;
-  if (!settings.desktopVersion && !settings.mobileVersion) return null;
-  if (settings.displayScope === 'home' && !isHomePage) return null;
-  if (!isWithinTopBarSchedule(settings)) return null;
-  if (dismissed && !forceVisible) return null;
+  // Visibility gates — forceVisible = builder / Customize live preview (always show full bar)
+  if (!forceVisible) {
+    if (!settings.enabled) return null;
+    if (!settings.desktopVersion && !settings.mobileVersion) return null;
+    if (settings.displayScope === 'home' && !isHomePage) return null;
+    if (!isWithinTopBarSchedule(settings)) return null;
+    if (dismissed) return null;
+  }
 
   const deviceVisibilityClass =
     settings.desktopVersion && settings.mobileVersion
@@ -301,6 +362,14 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
       : settings.desktopVersion
         ? 'hidden md:block'
         : 'block md:hidden';
+
+  const currencyBadgeText =
+    (currencyLabel && currencyLabel.trim()) ||
+    (isAr
+      ? currencyCode === 'SAR'
+        ? 'ر.س'
+        : currencyCode
+      : currencyCode || 'SAR');
 
   const handleDismiss = () => {
     setDismissed(true);
@@ -322,23 +391,24 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
 
   const promoBackgroundStyle = (): React.CSSProperties => {
     if (settings.designOption === 'option-2-minimal-marquee' && settings.bgType === 'solid') {
+      const bg = settings.bgColor || '#0b0f19';
       return {
-        backgroundColor: settings.bgColor || '#0b0f19',
-        color: settings.textColor || '#ffffff',
+        backgroundColor: bg,
+        color: contrastSafeForeground(bg, settings.textColor || '#ffffff'),
       };
     }
     switch (settings.bgType) {
       case 'gradient':
         return {
           backgroundImage: `linear-gradient(90deg, ${settings.bgColor} 0%, ${settings.bgGradientEnd || settings.bgColor} 100%)`,
-          color: settings.textColor,
+          color: contrastSafeForeground(settings.bgColor || '#2d0a4e', settings.textColor),
         };
       case 'glass':
         return {
-          backgroundColor: isDark ? 'rgba(15, 23, 42, 0.86)' : 'rgba(15, 118, 110, 0.90)',
+          backgroundColor: isDark ? 'rgba(15, 23, 42, 0.86)' : 'rgba(15, 23, 42, 0.92)',
           backdropFilter: 'blur(12px)',
           WebkitBackdropFilter: 'blur(12px)',
-          color: settings.textColor,
+          color: contrastSafeForeground('#0f172a', settings.textColor),
         };
       case 'transparent':
         return {
@@ -350,7 +420,7 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
       default:
         return {
           backgroundColor: settings.bgColor,
-          color: settings.textColor,
+          color: contrastSafeForeground(settings.bgColor || '#2d0a4e', settings.textColor),
         };
     }
   };
@@ -369,7 +439,7 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
       ? settings.animationType
       : settings.mobileAnimationType;
 
-  const showLiveCountdown = settings.enableCountdown && !countdown.expired;
+  const showLiveCountdown = settings.enableCountdown && targetCountdownMs > 0 && !countdown.expired;
 
   const renderCountdownUnits = (compact = false) => {
     if (!showLiveCountdown) return null;
@@ -465,25 +535,50 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
         : 'bg-white text-slate-950 hover:bg-slate-100 shadow-2xs';
 
     return (
-      <button
-        type="button"
-        onClick={() => handleNavigate(settings.buttonLink || currentMsg?.linkUrl)}
-        className={`inline-flex items-center gap-1 rounded-full font-extrabold transition-all cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${sizeCls} ${styleCls}`}
+      <span
+        data-souq-topbar-region="cta"
+        className={`inline-flex shrink-0 ${builderRegionClass('cta')}`}
+        onClick={(e) => selectRegion('cta', e)}
       >
-        <span>{label}</span>
-        {isAr ? (
-          <ArrowLeft className="w-3 h-3" aria-hidden="true" />
-        ) : (
-          <ArrowRight className="w-3 h-3" aria-hidden="true" />
-        )}
-      </button>
+        <button
+          type="button"
+          onClick={(e) => {
+            if (forceVisible && onSelectRegion) {
+              selectRegion('cta', e);
+              return;
+            }
+            handleNavigate(settings.buttonLink || currentMsg?.linkUrl);
+          }}
+          className={`inline-flex items-center gap-1 rounded-full font-extrabold transition-all cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${sizeCls} ${styleCls}`}
+        >
+          <span>{label}</span>
+          {isAr ? (
+            <ArrowLeft className="w-3 h-3" aria-hidden="true" />
+          ) : (
+            <ArrowRight className="w-3 h-3" aria-hidden="true" />
+          )}
+        </button>
+      </span>
     );
   };
 
   const utilityDark = settings.darkTopBar || isDark;
-  const utilityBg = utilityDark ? '#0b1120' : '#f8fafc';
-  const utilityText = utilityDark ? '#e2e8f0' : '#334155';
-  const utilityBorder = utilityDark ? 'rgba(148, 163, 184, 0.16)' : '#e2e8f0';
+  const utilityBgRaw = String(settings.utilityBgColor || '').trim();
+  const utilityBg =
+    utilityBgRaw && !/^#(?:2d0a4e|5b21b6|4c1d95|581c87)$/i.test(utilityBgRaw)
+      ? utilityBgRaw
+      : utilityDark
+        ? '#0f172a'
+        : '#faf7f2';
+  // LOCKED: dark bg → light text/icons (never dark-on-dark via global --souq-*)
+  const utilityFg = readableOnBackground(utilityBg);
+  const utilityText = contrastSafeForeground(
+    utilityBg,
+    settings.utilityTextColor || utilityFg.text,
+  );
+  const utilityMuted = utilityFg.muted;
+  const utilityBorder = utilityFg.border;
+  const utilityChipBg = utilityFg.chipBg;
 
   const containerWidthCls =
     settings.contentWidth === 'full'
@@ -497,26 +592,40 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
         ? 'justify-end text-end'
         : 'justify-center text-center';
 
-  const socialItems: Array<{ key: 'instagram' | 'x' | 'snapchat' | 'tiktok'; label: string; href: string }> = [
-    { key: 'instagram', label: 'Instagram', href: socialUrls?.instagram || '#instagram' },
-    { key: 'x', label: 'X', href: socialUrls?.x || '#x' },
-    { key: 'snapchat', label: 'Snapchat', href: socialUrls?.snapchat || '#snapchat' },
-    { key: 'tiktok', label: 'TikTok', href: socialUrls?.tiktok || '#tiktok' },
-  ];
+  const socialItems = (
+    [
+      { key: 'instagram' as const, label: 'Instagram', href: (socialUrls?.instagram || '').trim() },
+      { key: 'x' as const, label: 'X', href: (socialUrls?.x || '').trim() },
+      { key: 'snapchat' as const, label: 'Snapchat', href: (socialUrls?.snapchat || '').trim() },
+      { key: 'tiktok' as const, label: 'TikTok', href: (socialUrls?.tiktok || '').trim() },
+    ] as const
+  ).filter((s) => s.href && /^https?:\/\//i.test(s.href));
 
   // ============================================================================
   // OPTION 2: MINIMAL DARK CONTINUOUS MARQUEE BAR (Spec P50 · image33.png)
   // ============================================================================
   if (settings.designOption === 'option-2-minimal-marquee') {
+    if (activeMessages.length === 0) {
+      return (
+        <div
+          role="region"
+          aria-label={isAr ? 'الشريط العلوي' : 'Top bar'}
+          data-souq-topbar="option-2-empty"
+          className={`w-full max-w-full overflow-x-clip ${deviceVisibilityClass} ${
+            settings.stickyOnScroll ? 'sticky top-0 z-40' : 'relative z-30'
+          }`}
+        />
+      );
+    }
     const repeated = [...activeMessages, ...activeMessages, ...activeMessages, ...activeMessages];
     return (
       <div
         role="region"
         aria-label={isAr ? 'شريط الإعلانات العلوي' : 'Storefront Top Announcement Bar'}
         data-souq-topbar="option-2-minimal-marquee"
-        className={`w-full max-w-full overflow-x-clip select-none ${deviceVisibilityClass} ${
+        className={`w-full max-w-full overflow-x-clip select-none isolate ${deviceVisibilityClass} ${
           settings.stickyOnScroll ? 'sticky top-0 z-40' : 'relative z-30'
-        } ${settings.addTopSpacing ? 'pt-2' : ''} ${settings.customCssClass || ''}`}
+        } ${settings.customCssClass || ''}`}
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
       >
@@ -531,10 +640,10 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
         `}</style>
         <div
           style={promoBackgroundStyle()}
-          className="w-full border-b border-white/10 transition-colors"
+          className="w-full transition-colors"
         >
-          <div className={`${containerWidthCls} min-h-[38px] py-1.5 flex items-center justify-between gap-2`}>
-            {/* Marquee Viewport */}
+          {/* Desktop / tablet marquee */}
+          <div className={`hidden md:flex ${containerWidthCls} min-h-[38px] py-1.5 items-center justify-between gap-2`}>
             <div className="flex-1 min-w-0 overflow-hidden relative">
               <div
                 dir="ltr"
@@ -567,7 +676,6 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
               </div>
             </div>
 
-            {/* Compact End Controls (Language + Mode + Dismiss) */}
             <div className="flex items-center gap-1.5 shrink-0 ps-2 border-s border-white/15">
               {settings.showDarkModeToggle && enableModeSwitch && onToggleDark && (
                 <button
@@ -587,7 +695,7 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
                   className="h-7 px-2.5 rounded-lg bg-white/12 hover:bg-white/20 text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
                 >
                   <Globe className="w-3 h-3" aria-hidden="true" />
-                  <span>{isAr ? 'تغيير اللغة' : 'Switch Language'}</span>
+                  <span>{isAr ? 'الإنجليزية' : 'Arabic'}</span>
                 </button>
               )}
 
@@ -599,6 +707,58 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
                   className="w-7 h-7 rounded-lg inline-flex items-center justify-center hover:bg-white/15 transition-colors cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Mobile Arabic-first marquee — touch 44px, no overlap */}
+          <div className="md:hidden px-3 py-2 flex items-center justify-between gap-2 min-h-[48px] safe-pb">
+            <div className="flex-1 min-w-0 overflow-hidden">
+              <div
+                dir="ltr"
+                className="souq-topbar-marquee-track flex items-center gap-6 w-max whitespace-nowrap"
+                style={{
+                  animation: `souqTopBarTickerLtr ${mobileMarqueeDurationSec}s linear infinite`,
+                  fontSize: `${settings.mobileFontSizePx}px`,
+                  fontWeight: Number(settings.fontWeight) || 600,
+                }}
+              >
+                {repeated.slice(0, Math.max(4, activeMessages.length * 2)).map((m, idx) => {
+                  const msgLabel = isAr ? m.textAr : m.textEn;
+                  return (
+                    <span
+                      key={`${m.id}-m-${idx}`}
+                      dir={isAr ? 'rtl' : 'ltr'}
+                      onClick={() => handleNavigate(m.linkUrl)}
+                      className="inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      {renderTopBarIcon(m.icon, 'w-3.5 h-3.5 shrink-0', settings.iconColor)}
+                      <span>{formatTopBarNumerals(msgLabel, useArabicNumerals)}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              {settings.showLanguageSwitcher && onToggleLocale && (
+                <button
+                  type="button"
+                  onClick={onToggleLocale}
+                  className="h-11 min-h-[44px] px-3 rounded-xl bg-white/15 text-[12px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{isAr ? 'الإنجليزية' : 'Arabic'}</span>
+                </button>
+              )}
+              {settings.showCloseButton && (
+                <button
+                  type="button"
+                  onClick={handleDismiss}
+                  aria-label={isAr ? 'إغلاق الشريط العلوي' : 'Close top bar'}
+                  className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-xl inline-flex items-center justify-center hover:bg-white/15 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
                 </button>
               )}
             </div>
@@ -624,16 +784,28 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
 
   const badgeText = currentMsg ? (isAr ? currentMsg.badgeAr : currentMsg.badgeEn) : '';
 
+  const hasPromoStrip =
+    activeMessages.length > 0 || showLiveCountdown || settings.showButton;
+  const showBuilderEmptyHint =
+    forceVisible && !settings.showUtilityBar && !hasPromoStrip;
+
   return (
     <div
       role="region"
       aria-label={isAr ? 'الشريط العلوي للمتجر والعروض' : 'Storefront Utility and Promotional Top Bar'}
       data-souq-topbar="option-1-conversion-utility"
-      className={`w-full max-w-full overflow-x-clip ${deviceVisibilityClass} ${
-        settings.stickyOnScroll ? 'sticky top-0 z-40 shadow-xs' : 'relative z-30'
-      } ${settings.addTopSpacing ? 'pt-2' : ''} ${settings.customCssClass || ''}`}
+      data-souq-lite-preview={litePreview ? '1' : undefined}
+      data-souq-topbar-region="design"
+      className={`w-full max-w-full overflow-x-clip isolate ${deviceVisibilityClass} ${
+        settings.stickyOnScroll ? 'sticky top-0 z-40' : 'relative z-30'
+      } ${settings.customCssClass || ''} ${
+        forceVisible && onSelectRegion && focusRegion === 'design' ? 'ring-2 ring-emerald-400/80' : ''
+      }`}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) selectRegion('design', e);
+      }}
     >
       <style>{`
         @keyframes souqTopBarFadeSlide {
@@ -651,28 +823,85 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
         @media (prefers-reduced-motion: reduce) {
           .souq-topbar-anim { animation: none !important; transition: none !important; }
         }
+        [data-souq-lite-preview="1"] .souq-topbar-anim,
+        [data-souq-lite-preview="1"] .souq-topbar-marquee-track {
+          animation: none !important;
+          transform: none !important;
+        }
       `}</style>
+
+      {showBuilderEmptyHint && (
+        <div
+          className="w-full px-4 py-3 text-center text-[11px] font-bold border-b border-dashed"
+          style={{
+            background: 'color-mix(in srgb, var(--accent, #d4af37) 12%, #fff)',
+            color: 'var(--muted, #64748b)',
+            borderColor: 'var(--border, #e2e8f0)',
+          }}
+          data-souq-topbar-empty="1"
+        >
+          {isAr
+            ? 'الشريط العلوي فارغ — فعّل شريط الخدمات أو أضف رسالة عرض من الإعدادات'
+            : 'Top Bar is empty — enable Utility strip or add a promo message in settings'}
+        </div>
+      )}
 
       {/* 1. STORE UTILITY TOP STRIP (P9 Header Options + image8.jpeg) */}
       {settings.showUtilityBar && (
         <div
-          style={{
-            backgroundColor: utilityBg,
-            color: utilityText,
-            borderBottom: `1px solid ${utilityBorder}`,
+          role={forceVisible && onSelectRegion ? 'button' : undefined}
+          tabIndex={forceVisible && onSelectRegion ? 0 : undefined}
+          data-souq-topbar-region="utility"
+          data-souq-utility-contrast={utilityDark ? 'dark' : 'light'}
+          onClick={(e) => selectRegion('utility', e)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') selectRegion('utility', e);
           }}
-          className="w-full text-xs transition-colors"
+          style={
+            {
+              backgroundColor: utilityBg,
+              color: utilityText,
+              borderBottom: `1px solid ${utilityBorder}`,
+              // Isolate from global --souq-text / link (dark-on-dark ban)
+              ['--souq-text' as string]: utilityText,
+              ['--souq-link' as string]: utilityText,
+              ['--souq-icon' as string]: utilityFg.icon,
+              ['--souq-muted' as string]: utilityMuted,
+            } as React.CSSProperties
+          }
+          className={`w-full text-xs transition-colors souq-utility-contrast ${builderRegionClass('utility')}`}
         >
-          {/* Desktop & Tablet Utility Strip (>=768px) */}
-          <div className={`hidden md:flex ${containerWidthCls} min-h-[34px] py-1 items-center justify-between gap-4`}>
-            {/* Start: Customer Service Contact + Social Links */}
-            <div className="flex items-center gap-4 min-w-0">
+          <style>{`
+            [data-souq-utility-contrast] a,
+            [data-souq-utility-contrast] button,
+            [data-souq-utility-contrast] svg {
+              color: inherit !important;
+              stroke: currentColor;
+            }
+            [data-souq-utility-contrast="dark"] a,
+            [data-souq-utility-contrast="dark"] button {
+              color: ${utilityText} !important;
+            }
+          `}</style>
+          {/* Desktop & Tablet Utility Strip (>=768px) — no overlap */}
+          <div className={`hidden md:flex ${containerWidthCls} min-h-[34px] py-1 items-center justify-between gap-3`}>
+            <div className="flex items-center gap-3 shrink-0 flex-wrap">
+              {settings.showContactInfo && !effectivePhone && forceVisible && (
+                <span
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 text-[11px] font-semibold"
+                  style={{ color: utilityMuted }}
+                >
+                  <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" style={{ color: utilityFg.icon }} />
+                  <span>{isAr ? 'أضف رقم الهاتف' : 'Add phone'}</span>
+                </span>
+              )}
               {settings.showContactInfo && effectivePhone && (
                 <a
                   href={`tel:${effectivePhone.replace(/\s+/g, '')}`}
-                  className="inline-flex items-center gap-1.5 opacity-85 hover:opacity-100 transition-opacity whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 hover:opacity-100 transition-opacity whitespace-nowrap shrink-0"
+                  style={{ color: utilityText }}
                 >
-                  <Phone className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                  <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" style={{ color: utilityFg.icon }} />
                   <span dir="ltr" className="font-medium">
                     {formatTopBarNumerals(effectivePhone, useArabicNumerals)}
                   </span>
@@ -682,29 +911,31 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
               {settings.showContactInfo && effectiveEmail && (
                 <a
                   href={`mailto:${effectiveEmail}`}
-                  className="hidden lg:inline-flex items-center gap-1.5 opacity-85 hover:opacity-100 transition-opacity truncate max-w-[230px]"
+                  className="inline-flex items-center gap-1.5 hover:opacity-100 transition-opacity whitespace-nowrap shrink-0"
+                  style={{ color: utilityText }}
+                  title={effectiveEmail}
                 >
-                  <Mail className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
-                  <span dir="ltr" className="truncate">
+                  <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" style={{ color: utilityFg.icon }} />
+                  <span dir="ltr" className="whitespace-nowrap font-medium">
                     {effectiveEmail}
                   </span>
                 </a>
               )}
 
-              {!settings.hideSocialLinks && (
-                <div className="flex items-center gap-2 ps-2 border-s border-current/15">
+              {!settings.hideSocialLinks && socialItems.length > 0 && (
+                <div
+                  className="hidden lg:flex items-center gap-2 ps-2 shrink-0"
+                  style={{ borderInlineStart: `1px solid ${utilityBorder}` }}
+                >
                   {socialItems.map((soc) => (
                     <a
                       key={soc.key}
                       href={soc.href}
-                      onClick={(e) => {
-                        if (soc.href.startsWith('#')) {
-                          e.preventDefault();
-                          handleNavigate(soc.href);
-                        }
-                      }}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       aria-label={soc.label}
-                      className="w-6 h-6 rounded-full inline-flex items-center justify-center opacity-75 hover:opacity-100 hover:bg-current/10 transition-all"
+                      className="w-6 h-6 rounded-full inline-flex items-center justify-center hover:opacity-100 transition-all"
+                      style={{ color: utilityFg.icon, backgroundColor: utilityChipBg }}
                     >
                       <SocialGlyph network={soc.key} className="w-3 h-3" />
                     </a>
@@ -713,24 +944,19 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
               )}
             </div>
 
-            {/* End: Quick Important Links + Currency + Dark Mode + Language Switch */}
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2 shrink min-w-0">
               {!settings.hideImportantLinks && activeQuickLinks.length > 0 && (
                 <nav
                   aria-label={isAr ? 'روابط سريعة' : 'Quick store links'}
-                  className="flex items-center gap-3 pe-3 border-e border-current/15"
+                  className="hidden lg:flex items-center gap-2 pe-2 min-w-0"
+                  style={{ borderInlineEnd: `1px solid ${utilityBorder}` }}
                 >
                   {activeQuickLinks.map((lnk) => (
                     <a
                       key={lnk.id}
                       href={lnk.url}
-                      onClick={(e) => {
-                        if (lnk.url.startsWith('#')) {
-                          e.preventDefault();
-                          handleNavigate(lnk.url);
-                        }
-                      }}
-                      className="opacity-80 hover:opacity-100 hover:underline underline-offset-4 transition-opacity whitespace-nowrap font-medium"
+                      className="hover:underline underline-offset-4 transition-opacity whitespace-nowrap font-semibold text-[11px] truncate max-w-[140px]"
+                      style={{ color: utilityText }}
                     >
                       {isAr ? lnk.labelAr : lnk.labelEn}
                     </a>
@@ -739,9 +965,21 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
               )}
 
               {settings.showCurrencyBadge && (
-                <span className="px-2 py-0.5 rounded-md border border-current/15 text-[11px] font-bold opacity-90 whitespace-nowrap">
-                  {isAr ? 'ر.س' : 'SAR'}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => onCycleCurrency?.()}
+                  disabled={!onCycleCurrency}
+                  title={currencyCode}
+                  aria-label={isAr ? 'تبديل العملة' : 'Switch currency'}
+                  className="px-2 py-0.5 rounded-md text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors disabled:cursor-default"
+                  style={{
+                    color: utilityText,
+                    border: `1px solid ${utilityBorder}`,
+                    backgroundColor: utilityChipBg,
+                  }}
+                >
+                  {currencyBadgeText}
+                </button>
               )}
 
               {settings.showDarkModeToggle && enableModeSwitch && onToggleDark && (
@@ -749,7 +987,12 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
                   type="button"
                   onClick={onToggleDark}
                   aria-label={isAr ? 'تبديل المظهر الداكن والفاتح' : 'Toggle dark and light mode'}
-                  className="w-7 h-7 rounded-lg border border-current/15 inline-flex items-center justify-center hover:bg-current/10 transition-colors cursor-pointer"
+                  className="w-7 h-7 rounded-lg inline-flex items-center justify-center transition-colors cursor-pointer"
+                  style={{
+                    color: utilityFg.icon,
+                    border: `1px solid ${utilityBorder}`,
+                    backgroundColor: utilityChipBg,
+                  }}
                 >
                   {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
                 </button>
@@ -759,41 +1002,46 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
                 <button
                   type="button"
                   onClick={onToggleLocale}
-                  className="h-7 px-2.5 rounded-lg border border-current/20 hover:bg-current/10 text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="h-7 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  style={{
+                    color: utilityText,
+                    border: `1px solid ${utilityBorder}`,
+                    backgroundColor: utilityChipBg,
+                  }}
                 >
                   <Globe className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{isAr ? 'تغيير اللغة' : 'Switch Language'}</span>
+                  <span>{isAr ? 'الإنجليزية' : 'Arabic'}</span>
                 </button>
               )}
             </div>
           </div>
 
-          {/* Dedicated Mobile Utility Strip (<768px) — Touch-friendly, zero overflow */}
-          <div className="md:hidden px-3 py-1.5 space-y-1.5">
-            <div className="min-h-[30px] flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
+          {/* Mobile Arabic-first utility (<768px) — 44px touch, RTL, zero overflow */}
+          <div className="md:hidden px-3 py-2 space-y-2" data-souq-topbar-mobile-ar="1">
+            <div className="min-h-[44px] flex items-center justify-between gap-2 overflow-hidden">
+              <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
                 {settings.showContactInfo && effectivePhone && (
                   <a
                     href={`tel:${effectivePhone.replace(/\s+/g, '')}`}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold opacity-90 truncate"
+                    className="inline-flex items-center gap-1.5 h-11 min-h-[44px] px-2.5 rounded-xl border border-current/10 text-[12px] font-bold opacity-95 truncate max-w-[48%]"
                   >
-                    <Phone className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span dir="ltr" className="truncate">
                       {formatTopBarNumerals(effectivePhone, useArabicNumerals)}
                     </span>
                   </a>
                 )}
 
-                {(!settings.hideImportantLinks || !settings.hideSocialLinks) && (
+                {!settings.hideImportantLinks && activeQuickLinks.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setMobileLinksOpen((o) => !o)}
                     aria-expanded={mobileLinksOpen}
-                    className="h-7 px-2 rounded-lg border border-current/15 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    className="h-11 min-h-[44px] px-3 rounded-xl border border-current/15 text-[12px] font-extrabold inline-flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     <span>{isAr ? 'روابط' : 'Links'}</span>
                     <ChevronDown
-                      className={`w-3 h-3 transition-transform ${mobileLinksOpen ? 'rotate-180' : ''}`}
+                      className={`w-3.5 h-3.5 transition-transform ${mobileLinksOpen ? 'rotate-180' : ''}`}
                       aria-hidden="true"
                     />
                   </button>
@@ -802,9 +1050,16 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
 
               <div className="flex items-center gap-1.5 shrink-0">
                 {settings.showCurrencyBadge && (
-                  <span className="px-1.5 py-0.5 rounded border border-current/15 text-[10px] font-bold">
-                    {isAr ? 'ر.س' : 'SAR'}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onCycleCurrency?.()}
+                    disabled={!onCycleCurrency}
+                    title={currencyCode}
+                    aria-label={isAr ? 'تبديل العملة' : 'Switch currency'}
+                    className="h-11 min-h-[44px] min-w-[44px] px-2.5 rounded-xl border border-current/15 text-[11px] font-extrabold cursor-pointer hover:bg-current/10 disabled:cursor-default"
+                  >
+                    {currencyBadgeText}
+                  </button>
                 )}
 
                 {settings.showDarkModeToggle && enableModeSwitch && onToggleDark && (
@@ -812,9 +1067,9 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
                     type="button"
                     onClick={onToggleDark}
                     aria-label={isAr ? 'تبديل المظهر' : 'Toggle mode'}
-                    className="w-8 h-8 rounded-lg border border-current/15 inline-flex items-center justify-center cursor-pointer"
+                    className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-xl border border-current/15 inline-flex items-center justify-center cursor-pointer"
                   >
-                    {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                    {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                   </button>
                 )}
 
@@ -822,10 +1077,10 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
                   <button
                     type="button"
                     onClick={onToggleLocale}
-                    className="h-8 px-2.5 rounded-lg border border-current/20 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    className="h-11 min-h-[44px] px-3 rounded-xl border border-current/20 text-[12px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <Globe className="w-3 h-3" aria-hidden="true" />
-                    <span>{isAr ? 'اللغة' : 'Lang'}</span>
+                    <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{isAr ? 'الإنجليزية' : 'Arabic'}</span>
                   </button>
                 )}
               </div>
@@ -857,18 +1112,14 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
                   </div>
                 )}
 
-                {!settings.hideSocialLinks && (
+                {!settings.hideSocialLinks && socialItems.length > 0 && (
                   <div className="flex items-center gap-1.5">
                     {socialItems.map((soc) => (
                       <a
                         key={soc.key}
                         href={soc.href}
-                        onClick={(e) => {
-                          if (soc.href.startsWith('#')) {
-                            e.preventDefault();
-                            handleNavigate(soc.href);
-                          }
-                        }}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         aria-label={soc.label}
                         className="w-7 h-7 rounded-full border border-current/15 inline-flex items-center justify-center"
                       >
@@ -883,8 +1134,19 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
         </div>
       )}
 
-      {/* 2. PROMOTIONAL CONVERSION & COUNTDOWN BAR (Spec P50–P54 · image34.png) */}
-      <div style={promoBackgroundStyle()} className="w-full transition-colors">
+      {/* 2. PROMOTIONAL BAR — only when merchant has real messages / CTA / countdown */}
+      {(activeMessages.length > 0 || showLiveCountdown || settings.showButton) && (
+      <div
+        role={forceVisible && onSelectRegion ? 'button' : undefined}
+        tabIndex={forceVisible && onSelectRegion ? 0 : undefined}
+        data-souq-topbar-region="messages"
+        onClick={(e) => selectRegion('messages', e)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') selectRegion('messages', e);
+        }}
+        style={promoBackgroundStyle()}
+        className={`w-full transition-colors overflow-x-clip ${builderRegionClass('messages')}`}
+      >
         {/* DESKTOP & TABLET PROMO BAR (>=768px) */}
         <div
           className={`hidden md:flex ${containerWidthCls} min-h-[44px] py-1.5 items-center justify-between gap-4`}
@@ -992,16 +1254,17 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
           </div>
         </div>
 
-        {/* DEDICATED MOBILE PROMO BAR (<768px) — Separate size, message & zero-overflow layout */}
+        {/* Mobile — ONE compact row (no stacked empty gap / no overlap with Navbar) */}
         <div
-          className="md:hidden px-3 py-2 space-y-1.5"
+          className="md:hidden px-3 py-2 flex items-center gap-2 min-h-[48px] max-h-[56px] overflow-hidden"
+          data-souq-topbar-mobile-promo="1"
           style={{
-            fontSize: `${settings.mobileFontSizePx}px`,
+            fontSize: `${Math.max(12, Math.min(14, settings.mobileFontSizePx || 13))}px`,
             fontWeight: Number(settings.fontWeight) || 600,
           }}
         >
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            {effectiveMobileAnimation === 'marquee' ? (
+          {String(mobileDisplayText || '').trim() ? (
+            effectiveMobileAnimation === 'marquee' ? (
               <div className="flex-1 min-w-0 overflow-hidden">
                 <div
                   dir="ltr"
@@ -1010,7 +1273,7 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
                     animation: `souqTopBarTickerOpt1 ${mobileMarqueeDurationSec}s linear infinite`,
                   }}
                 >
-                  {[0, 1, 2].map((rep) => (
+                  {[0, 1].map((rep) => (
                     <span
                       key={rep}
                       dir={isAr ? 'rtl' : 'ltr'}
@@ -1027,43 +1290,44 @@ export const SouqTopBar: React.FC<SouqTopBarProps> = ({
               <button
                 type="button"
                 onClick={() => handleNavigate(currentMsg?.linkUrl)}
-                className="flex-1 min-w-0 flex items-center gap-2 text-start cursor-pointer"
+                className="flex-1 min-w-0 flex items-center gap-1.5 text-start cursor-pointer overflow-hidden"
               >
                 {currentMsg &&
-                  renderTopBarIcon(currentMsg.icon, 'w-4 h-4 shrink-0', settings.iconColor)}
-                <span className="line-clamp-2 leading-snug">
+                  renderTopBarIcon(currentMsg.icon, 'w-3.5 h-3.5 shrink-0', settings.iconColor)}
+                <span className="truncate font-bold leading-none">
                   {formatTopBarNumerals(mobileDisplayText, useArabicNumerals)}
                 </span>
               </button>
-            )}
-
-            {settings.showCloseButton && (
-              <button
-                type="button"
-                onClick={handleDismiss}
-                aria-label={isAr ? 'إغلاق الشريط العلوي' : 'Close top bar'}
-                className="w-8 h-8 rounded-lg hover:bg-white/15 inline-flex items-center justify-center shrink-0 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-
-          {(showLiveCountdown || settings.showButton) && (
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <div className="flex items-center gap-1.5 min-w-0">
-                {settings.showBadge && badgeText && (
-                  <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold truncate max-w-[130px]">
-                    {badgeText}
-                  </span>
-                )}
-                {renderCountdownUnits(true)}
-              </div>
-              {renderCtaButton(true)}
-            </div>
+            )
+          ) : (
+            <div className="flex-1 min-w-0" aria-hidden />
           )}
+
+          {settings.showBadge && badgeText ? (
+            <span className="hidden xs:inline-flex px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-extrabold shrink-0">
+              {badgeText}
+            </span>
+          ) : null}
+          {showLiveCountdown ? (
+            <div className="shrink-0 scale-90 origin-center">{renderCountdownUnits(true)}</div>
+          ) : null}
+          {renderCtaButton(true)}
+          {settings.showCloseButton ? (
+            <button
+              type="button"
+              onClick={handleDismiss}
+              aria-label={isAr ? 'إغلاق الشريط العلوي' : 'Close top bar'}
+              className="w-10 h-10 min-h-[40px] min-w-[40px] rounded-xl hover:bg-white/15 inline-flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          ) : null}
         </div>
       </div>
+      )}
     </div>
   );
 };
+
+/** Same-to-same foundation chrome (Top Bar + Navbar + Hero) — no alternate teal/slate shell. */
+export { SouqFoundationShellSkeleton as SouqTopBarSkeleton } from './SouqFoundationShellSkeleton';

@@ -1,6 +1,8 @@
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, { Suspense, useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useTenant } from '../../../context/TenantContext';
 import { usePrefs } from '../../../i18n/PrefsContext';
+import { CURRENCIES, type DisplayCurrency } from '../../../i18n/prefs';
 import { useToast } from '../../common/ToastProvider';
 import { GlobalModal } from '../../common/GlobalModal';
 import { FloatingPopover } from '../../common/FloatingPopover';
@@ -113,6 +115,7 @@ import {
   BuilderPrivacyPage,
   BuilderReturnPolicyPage,
 } from './builderPages/BuilderAllPages';
+import { SouqFoundationBuilderPagePreview } from './builderPages/SouqFoundationBuilderPagePreview';
 import {
   BuilderTypographyControl,
   type TypographySettings,
@@ -151,53 +154,168 @@ import {
   type ProductRowConfig,
 } from '../../../utils/productRowShortcodes';
 
-// Official Mecca Gifts Theme Components
-import { Header } from '../../../themes/meccaGifts/components/Header';
-import { Footer } from '../../../themes/meccaGifts/components/Footer';
+// Official Mecca Gifts Theme Components (lazy — Souq builder must not download Flora chrome)
+const Header = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/Header').then((m) => ({ default: m.Header })),
+);
+const Footer = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/Footer').then((m) => ({ default: m.Footer })),
+);
 import { HeaderElementInspector } from './header/HeaderElementInspector';
 import { UniversalSectionInspector } from './inspectors/UniversalSectionInspector';
+import { SouqTopBarBuilderInspector } from './inspectors/SouqTopBarBuilderInspector';
+import { SouqNavbarBuilderInspector } from './inspectors/SouqNavbarBuilderInspector';
+import { SouqHeroSliderBuilderInspector } from './inspectors/SouqHeroSliderBuilderInspector';
+import { SouqFeaturedCategoriesBuilderInspector } from './inspectors/SouqFeaturedCategoriesBuilderInspector';
+import { SouqProductRailBuilderInspector } from './inspectors/SouqProductRailBuilderInspector';
+import { SouqAdvancedProductsBuilderInspector } from './inspectors/SouqAdvancedProductsBuilderInspector';
+import {
+  SouqTopBar,
+  type SouqTopBarBuilderRegion,
+} from '../../../themes/souqCommon/components/SouqTopBar';
+import {
+  SouqNavbar,
+  type SouqNavbarBuilderRegion,
+} from '../../../themes/souqCommon/components/SouqNavbar';
+import { SouqHeroSlider } from '../../../themes/souqCommon/components/SouqHeroSlider';
+import { SouqFeaturedCategories } from '../../../themes/souqCommon/components/SouqFeaturedCategories';
+import {
+  SouqTopProducts,
+  SouqUpcomingProducts,
+} from '../../../themes/souqCommon/components/SouqProductRail';
+import { SouqAdvancedProducts } from '../../../themes/souqCommon/components/SouqAdvancedProducts';
+import { SouqFoundationShellSkeleton } from '../../../themes/souqCommon/components/SouqFoundationShellSkeleton';
+import {
+  normalizeSouqTopBarSettings,
+  ensureSouqTopBarTemplateFilled,
+  type SouqTopBarSettings,
+} from '../../../themes/souqCommon/topBarConfig';
+import {
+  ensureSouqNavbarTemplateFilled,
+  navbarToHeaderPatch,
+  type SouqNavbarSettings,
+} from '../../../themes/souqCommon/navbarConfig';
+import {
+  ensureSouqHeroSliderTemplateFilled,
+  type SouqHeroSliderSettings,
+} from '../../../themes/souqCommon/heroSliderConfig';
+import {
+  ensureSouqFeaturedCategoriesTemplateFilled,
+  type SouqFeaturedCategoriesSettings,
+} from '../../../themes/souqCommon/featuredCategoriesConfig';
+import {
+  ensureSouqTopProductsTemplateFilled,
+  ensureSouqUpcomingProductsTemplateFilled,
+  ensureSouqAdvancedProductsTemplateFilled,
+  filterSouqTopProducts,
+  filterSouqUpcomingProducts,
+  filterSouqAdvancedProducts,
+  type SouqProductRailSettings,
+  type SouqAdvancedProductsSettings,
+} from '../../../themes/souqCommon/souqProductSectionsConfig';
+import {
+  readStoreIdentity,
+  resolveStoreDisplayName,
+} from '../../../themes/settings/storeIdentity';
+import { fetchWidgetCategories } from '../../../api/tenantApi';
 import {
   HeaderCustomSettings,
   HeaderSubElementKey,
   DEFAULT_HEADER_SETTINGS,
   getDefaultHeaderSettings,
 } from '../../../themes/settings/headerCustomSettings';
-import { MotionHeroSlider } from '../../../themes/meccaGifts/components/MotionHeroSlider';
-import { MarqueeBanner } from '../../../themes/meccaGifts/components/MarqueeBanner';
-import { TopCircularCategories } from '../../../themes/meccaGifts/components/TopCircularCategories';
-import { DiscountedBouquets3DGallery } from '../../../themes/meccaGifts/components/DiscountedBouquets3DGallery';
-import { ProductSectionSlider } from '../../../themes/meccaGifts/components/ProductSectionSlider';
-import { PromoBannersPair } from '../../../themes/meccaGifts/components/PromoBannersPair';
-import { PromoCountdownBanner } from '../../../themes/meccaGifts/components/PromoCountdownBanner';
-import { SocialReelsSection } from '../../../themes/meccaGifts/components/SocialReelsSection';
-import { VideoSection } from '../../../themes/meccaGifts/components/VideoSection';
-import { StoreFeaturesBar } from '../../../themes/meccaGifts/components/StoreFeaturesBar';
-import { MetricsSection } from '../../../themes/meccaGifts/components/MetricsSection';
-import { CategoryGrid } from '../../../themes/meccaGifts/components/CategoryGrid';
-import { BestSellersSection } from '../../../themes/meccaGifts/components/BestSellersSection';
-import { ShopByCategorySection } from '../../../themes/meccaGifts/components/ShopByCategorySection';
-import { FeaturedCollectionsSection } from '../../../themes/meccaGifts/components/FeaturedCollectionsSection';
-import { OccasionAndWhyUsSection } from '../../../themes/meccaGifts/components/OccasionAndWhyUsSection';
-import { CustomGiftBanner } from '../../../themes/meccaGifts/components/CustomGiftBanner';
-import { TrendingThisWeekSection } from '../../../themes/meccaGifts/components/TrendingThisWeekSection';
-import { TestimonialsSection } from '../../../themes/meccaGifts/components/TestimonialsSection';
-import { FaqSection } from '../../../themes/meccaGifts/components/FaqSection';
-import { NewsletterSection } from '../../../themes/meccaGifts/components/NewsletterSection';
-import { MagazineSection } from '../../../themes/meccaGifts/components/MagazineSection';
-import { OfferVideoBanner } from '../../../themes/meccaGifts/components/OfferVideoBanner';
+const CoffeeHeader = React.lazy(() =>
+  import('../../../themes/coffeeRoasters/components/Header').then((m) => ({ default: m.Header })),
+);
+const CoffeeFooter = React.lazy(() =>
+  import('../../../themes/coffeeRoasters/components/Footer').then((m) => ({ default: m.Footer })),
+);
+const MotionHeroSlider = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/MotionHeroSlider').then((m) => ({ default: m.MotionHeroSlider })),
+);
+const MarqueeBanner = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/MarqueeBanner').then((m) => ({ default: m.MarqueeBanner })),
+);
+const TopCircularCategories = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/TopCircularCategories').then((m) => ({ default: m.TopCircularCategories })),
+);
+const DiscountedBouquets3DGallery = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/DiscountedBouquets3DGallery').then((m) => ({ default: m.DiscountedBouquets3DGallery })),
+);
+const ProductSectionSlider = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/ProductSectionSlider').then((m) => ({ default: m.ProductSectionSlider })),
+);
+const PromoBannersPair = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/PromoBannersPair').then((m) => ({ default: m.PromoBannersPair })),
+);
+const PromoCountdownBanner = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/PromoCountdownBanner').then((m) => ({ default: m.PromoCountdownBanner })),
+);
+const SocialReelsSection = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/SocialReelsSection').then((m) => ({ default: m.SocialReelsSection })),
+);
+const VideoSection = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/VideoSection').then((m) => ({ default: m.VideoSection })),
+);
+const StoreFeaturesBar = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/StoreFeaturesBar').then((m) => ({ default: m.StoreFeaturesBar })),
+);
+const MetricsSection = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/MetricsSection').then((m) => ({ default: m.MetricsSection })),
+);
+const CategoryGrid = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/CategoryGrid').then((m) => ({ default: m.CategoryGrid })),
+);
+const BestSellersSection = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/BestSellersSection').then((m) => ({ default: m.BestSellersSection })),
+);
+const ShopByCategorySection = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/ShopByCategorySection').then((m) => ({ default: m.ShopByCategorySection })),
+);
+const FeaturedCollectionsSection = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/FeaturedCollectionsSection').then((m) => ({ default: m.FeaturedCollectionsSection })),
+);
+const OccasionAndWhyUsSection = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/OccasionAndWhyUsSection').then((m) => ({ default: m.OccasionAndWhyUsSection })),
+);
+const CustomGiftBanner = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/CustomGiftBanner').then((m) => ({ default: m.CustomGiftBanner })),
+);
+const TrendingThisWeekSection = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/TrendingThisWeekSection').then((m) => ({ default: m.TrendingThisWeekSection })),
+);
+const TestimonialsSection = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/TestimonialsSection').then((m) => ({ default: m.TestimonialsSection })),
+);
+const FaqSection = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/FaqSection').then((m) => ({ default: m.FaqSection })),
+);
+const NewsletterSection = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/NewsletterSection').then((m) => ({ default: m.NewsletterSection })),
+);
+const MagazineSection = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/MagazineSection').then((m) => ({ default: m.MagazineSection })),
+);
+const OfferVideoBanner = React.lazy(() =>
+  import('../../../themes/meccaGifts/components/OfferVideoBanner').then((m) => ({ default: m.OfferVideoBanner })),
+);
 
-// Official Coffee Roasters (HiBrew KSA) Theme Components
-import { Header as CoffeeHeader } from '../../../themes/coffeeRoasters/components/Header';
-import { Footer as CoffeeFooter } from '../../../themes/coffeeRoasters/components/Footer';
-import { HeroSlider3D as CoffeeHeroSlider3D } from '../../../themes/coffeeRoasters/components/HeroSlider3D';
-import { FlagshipThreeJsSection as CoffeeFlagshipSection } from '../../../themes/coffeeRoasters/components/FlagshipThreeJsSection';
-import { MachineStoryCinematic as CoffeeMachineStory } from '../../../themes/coffeeRoasters/components/MachineStoryCinematic';
-import { ProductDetailPage as CoffeeProductDetailPage } from '../../../themes/coffeeRoasters/components/ProductDetailPage';
-import { ProductsListPage as CoffeeProductsListPage } from '../../../themes/coffeeRoasters/components/ProductsListPage';
-import {
-  CartProvider as CoffeeCartProvider,
-  useCart as useCoffeeCart,
-} from '../../../themes/coffeeRoasters/context/CartContext';
+const CoffeeHeroSlider3D = React.lazy(() =>
+  import('../../../themes/coffeeRoasters/components/HeroSlider3D').then((m) => ({ default: m.HeroSlider3D })),
+);
+const CoffeeFlagshipSection = React.lazy(() =>
+  import('../../../themes/coffeeRoasters/components/FlagshipThreeJsSection').then((m) => ({
+    default: m.FlagshipThreeJsSection,
+  })),
+);
+const CoffeeMachineStory = React.lazy(() =>
+  import('../../../themes/coffeeRoasters/components/MachineStoryCinematic').then((m) => ({
+    default: m.MachineStoryCinematic,
+  })),
+);
+const CoffeeProductsListPage = React.lazy(() =>
+  import('../../../themes/coffeeRoasters/components/ProductsListPage').then((m) => ({ default: m.ProductsListPage })),
+);
 
 import {
   createCanonicalBlocks,
@@ -229,7 +347,7 @@ import {
   undoHistory,
 } from './builderHistory';
 import { ThemeSuggestPanel } from './ThemeSuggestPanel';
-import { draftAfterSave } from '../../../themes/coffeeRoasters/themeFlow';
+/* draftAfterSave: dynamic import on coffee save only */
 import {
   blocksFromLayout,
   builderPageFromQuery,
@@ -275,18 +393,29 @@ import {
   withVisibility,
   type RowPreset,
 } from './builderInteractions';
-import {
-  renderCoffeeBuilderBlock,
-  COFFEE_BUILDER_BLOCK_TYPES,
-  COFFEE_FULL_BLEED_TYPES,
-} from './CoffeeBuilderBlocks';
+/* CoffeeBuilderBlocks loaded on-demand for coffee store only */
+type CoffeeBlocksApi = typeof import('./CoffeeBuilderBlocks');
+let coffeeBlocksApi: CoffeeBlocksApi | null = null;
+let COFFEE_BUILDER_BLOCK_TYPES: ReadonlySet<string> = new Set();
+let COFFEE_FULL_BLEED_TYPES: ReadonlySet<string> = new Set();
+const loadCoffeeBlocksApi = () =>
+  coffeeBlocksApi
+    ? Promise.resolve(coffeeBlocksApi)
+    : import('./CoffeeBuilderBlocks').then((m) => {
+        coffeeBlocksApi = m;
+        COFFEE_BUILDER_BLOCK_TYPES = m.COFFEE_BUILDER_BLOCK_TYPES;
+        COFFEE_FULL_BLEED_TYPES = m.COFFEE_FULL_BLEED_TYPES;
+        return m;
+      });
 import { resolveCoffeeThemeSettings } from '../../../themes/settings/coffeeThemeDefaults';
-import { AppProvider, useApp } from '../../../themes/meccaGifts/context/AppContext';
+import { useBuilderApp } from './builderPreviewBridge';
+import { BuilderProviders } from './BuilderProviders';
 import { resolveStoreTheme, getThemeManifest } from '../../../themes/registry';
 import { getStoreDisplayName } from '../../../utils/storeLocalization';
-import { CartDrawer } from '../../../themes/meccaGifts/components/CartDrawer';
-import { CatalogPage } from '../../../themes/meccaGifts/pages/CatalogPage';
-import { Product } from '../../../themes/meccaGifts/types';
+const CatalogPage = React.lazy(() =>
+  import('../../../themes/meccaGifts/pages/CatalogPage').then((m) => ({ default: m.CatalogPage })),
+);
+type Product = any;
 import { fetchBlogDataApi } from '../../../api/tenantApi';
 import type { BlogArticleItem } from '../../../types/blog';
 import {
@@ -348,12 +477,20 @@ interface BlockElement {
 
 const getBlockIcon = (type: string) => {
   switch (type) {
-    case 'announcement': return Flame;
+    case 'announcement':
+    case 'announcement_bar':
+    case 'top_bar':
+      return Megaphone;
     case 'marquee_banner': return Flame;
     case 'header':
     case 'navbar': return Layout;
     case 'hero_slider':
     case 'hero': return Sparkles;
+    case 'featured_categories': return LayoutGrid;
+    case 'top_products':
+    case 'upcoming_products':
+    case 'advanced_products':
+      return ShoppingBag;
     case 'circle_categories': return LayoutGrid;
     case 'discounted_bouquets_3d': return ShoppingBag;
     case 'product_section_natural': return ShoppingBag;
@@ -591,6 +728,13 @@ interface CanvasBlockItemProps {
   onDropOnBlock?: (targetIdx: number, position: 'above' | 'below', e: React.DragEvent) => void;
   /** Resolved layer / chrome label (section heading when coffee). */
   layerLabel?: string;
+  /** PowerPoint-style Top Bar: canvas region → inspector */
+  onSelectTopBarRegion?: (region: SouqTopBarBuilderRegion) => void;
+  topBarFocusRegion?: SouqTopBarBuilderRegion | null;
+  topBarFocusMode?: boolean;
+  onSelectNavbarRegion?: (region: SouqNavbarBuilderRegion) => void;
+  navbarFocusRegion?: SouqNavbarBuilderRegion | null;
+  souqNavCategories?: Array<{ id: string; nameEn: string; nameAr: string; url: string; imageUrl?: string }>;
 }
 
 const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
@@ -625,14 +769,24 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
     isDraggingThisBlock,
     layerLabel,
     onDropOnBlock,
+    onSelectTopBarRegion,
+    topBarFocusRegion = null,
+    topBarFocusMode = false,
+    onSelectNavbarRegion,
+    navbarFocusRegion = null,
+    souqNavCategories = [],
   }) => {
     const { activeStore } = useTenant();
+    const { setLocale, currency, setCurrency } = usePrefs();
     const isCoffeeStore = activeStore?.id === 'store-coffee' || activeStore?.domain?.includes('coffee');
     const isCarStore =
       activeStore?.id === 'store-bleco' ||
       activeStore?.domain?.includes('bleco') ||
       activeStore?.slug?.includes('bleco');
+    const isSouqDefaultStore =
+      activeStore?.id === 'store-souq-default' || activeStore?.slug === 'souq-default';
     const [canvasDropTarget, setCanvasDropTarget] = useState<'above' | 'below' | null>(null);
+    const [canvasPreviewDark, setCanvasPreviewDark] = useState(false);
 
     // Coffee / sparse canvas blocks often omit `settings` — keep every `b.settings.*` access safe
     if (!b.settings || typeof b.settings !== 'object') {
@@ -762,7 +916,51 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
           )}
         </div>
 
-        {/* Floating Side Toolbar — always on when selected so Trash/Hide stay discoverable */}
+        {/* Top Bar chrome strip — in-flow so 80% zoom never clips / hides the label */}
+        {chromeFixed || b.type === 'top_bar' ? (
+          <div
+            className={`relative z-40 flex items-center justify-between gap-2 px-2 py-1.5 border-b pointer-events-none ${
+              isSelected ? 'opacity-100' : 'opacity-70 group-hover:opacity-100'
+            }`}
+            style={{ borderColor: 'rgba(148,163,184,0.35)', background: 'rgba(15,23,42,0.04)' }}
+          >
+            <div className="pointer-events-auto flex items-center gap-1.5 bg-slate-900/90 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg shadow-md max-w-[70%] min-w-0">
+              <span className="truncate">{layerLabel || (isAr ? b.titleAr : b.titleEn)}</span>
+              <span className="text-[9px] bg-[color:var(--portal-cta)] px-1.5 py-0.5 rounded text-white shrink-0">
+                {isAr ? 'ثابت' : 'Fixed'}
+              </span>
+            </div>
+            <div className="pointer-events-auto flex items-center gap-0.5 bg-white text-slate-700 p-0.5 rounded-lg shadow border border-slate-200 shrink-0">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelect(b.id);
+                }}
+                className="p-1 hover:bg-indigo-50 hover:text-indigo-600 rounded-md cursor-pointer"
+                title={isAr ? 'تعديل الإعدادات' : 'Edit Settings'}
+              >
+                <Sliders className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleVisibility(b.id);
+                }}
+                className="p-1 hover:bg-rose-50 hover:text-rose-600 rounded-md cursor-pointer"
+                title={b.visible === false ? (isAr ? 'إظهار' : 'Show') : (isAr ? 'إخفاء' : 'Hide')}
+              >
+                {b.visible === false ? (
+                  <Eye className="w-3.5 h-3.5 text-emerald-600" />
+                ) : (
+                  <EyeOff className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {!(chromeFixed || b.type === 'top_bar') ? (
         <div
           className={`absolute top-2 start-2 end-2 transition-opacity z-40 flex items-center justify-between pointer-events-none ${
             isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
@@ -905,6 +1103,7 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
             )}
           </div>
         </div>
+        ) : null}
       </>
     );
 
@@ -951,17 +1150,27 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
           className={`group relative cursor-pointer ${extraClass} ${
             coffeeNative ? 'bg-transparent' : ''
           } ${
-            b.type === 'header' || b.type === 'navbar' ? 'overflow-visible z-[70] vb-chrome-block' : ''
+            b.type === 'header' || b.type === 'navbar' || b.type === 'top_bar'
+              ? 'overflow-visible z-[70] vb-chrome-block'
+              : ''
           } ${
             isDraggingThisBlock
               ? `opacity-35 grayscale outline outline-2 outline-dashed outline-cyan-400 scale-[0.99] ${
-                  b.type === 'header' || b.type === 'navbar' ? 'outline-offset-[3px]' : 'outline-offset-[-2px]'
+                  b.type === 'header' || b.type === 'navbar' || b.type === 'top_bar'
+                    ? 'outline-offset-[3px]'
+                    : 'outline-offset-[-2px]'
                 }`
               : ''
           } ${
-            isSelected
+            // Top Bar: when a sub-layer (utility/promo/cta) is focused, do NOT ring the whole block
+            isSelected &&
+            !(
+              (b.type === 'top_bar' || b.id === 'top_bar') &&
+              topBarFocusRegion &&
+              topBarFocusRegion !== 'design'
+            )
               ? BLOCK_SELECTED_CLASS
-              : b.type === 'header' || b.type === 'navbar'
+              : b.type === 'header' || b.type === 'navbar' || b.type === 'top_bar'
                 ? 'hover:outline hover:outline-1 hover:outline-cyan-300 hover:outline-offset-[2px]'
                 : 'hover:outline hover:outline-1 hover:outline-cyan-300 hover:outline-offset-[-1px]'
           }`}
@@ -1027,7 +1236,7 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
     };
 
     // Coffee Artisan — Word C-ANN…C-REV live previews (never flower Mecca components)
-    const coffeePreview = renderCoffeeBuilderBlock({
+    const coffeePreview = coffeeBlocksApi?.renderCoffeeBuilderBlock({
       type: b.type,
       isAr,
       activeStore,
@@ -1087,8 +1296,50 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
       );
     }
 
-    // 1. ANNOUNCEMENT BAR
-    if (b.type === 'announcement') {
+    // 1. TOP BAR / ANNOUNCEMENT — Souq default uses full SouqTopBar (Customize + Builder parity)
+    if (b.type === 'announcement' || b.type === 'announcement_bar' || b.type === 'top_bar') {
+      if (isSouqDefaultStore || b.type === 'top_bar') {
+        const topBarSettings = ensureSouqTopBarTemplateFilled(
+          (b.settings?.topBar as SouqTopBarSettings | undefined) || b.settings || {},
+        );
+        const currencyKeys = Object.keys(CURRENCIES) as DisplayCurrency[];
+        return wrapBlock(
+          <SouqTopBar
+            storeId={activeStore?.id || storeId || 'store-souq-default'}
+            settings={{
+              ...topBarSettings,
+              enabled: true,
+              stickyOnScroll: false,
+              desktopVersion: true,
+              mobileVersion: true,
+              hideImportantLinks: false,
+              hideSocialLinks: false,
+            }}
+            locale={isAr ? 'ar' : 'en'}
+            onToggleLocale={() => setLocale(isAr ? 'en' : 'ar')}
+            currencyCode={currency}
+            currencyLabel={
+              isAr
+                ? CURRENCIES[currency]?.symbolAr || currency
+                : CURRENCIES[currency]?.code || currency
+            }
+            onCycleCurrency={() => {
+              const i = currencyKeys.indexOf(currency);
+              setCurrency(currencyKeys[(i + 1) % currencyKeys.length] || 'SAR');
+            }}
+            isDark={canvasPreviewDark}
+            onToggleDark={() => setCanvasPreviewDark((d) => !d)}
+            forceVisible
+            litePreview
+            isHomePage
+            onSelectRegion={onSelectTopBarRegion}
+            focusRegion={topBarFocusRegion}
+            focusMode={topBarFocusMode}
+          />,
+          'overflow-visible z-[70] vb-chrome-block w-full min-h-[72px]',
+          true,
+        );
+      }
       const ann = (b.settings && typeof b.settings === 'object' ? b.settings : {}) as Record<string, any>;
       return wrapBlock(
         <div
@@ -1117,12 +1368,35 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
       if (isCoffeeStore) {
         return wrapBlock(
           <div className="hibrew-theme-root coffee-builder-preview coffee-builder-header @container w-full max-w-full min-w-0 overflow-visible relative z-[55]">
-            <CoffeeCartProvider>
+            <>
               <CoffeeHeader />
-            </CoffeeCartProvider>
+            </>
           </div>,
           'overflow-visible z-[55]',
           true,
+          true,
+        );
+      }
+      if (isSouqDefaultStore) {
+        const nb = ensureSouqNavbarTemplateFilled(
+          (b.settings?.navbar as SouqNavbarSettings | undefined) || b.settings || {},
+        );
+        const ident = readStoreIdentity(activeStore?.id || storeId || 'store-souq-default', activeStore);
+        return wrapBlock(
+          <SouqNavbar
+            storeId={activeStore?.id || storeId || 'store-souq-default'}
+            settings={{ ...nb, enabled: true, stickyNav: false }}
+            locale={isAr ? 'ar' : 'en'}
+            storeName={resolveStoreDisplayName(ident, isAr, activeStore?.name || '')}
+            logoUrl={String(ident?.logoUrl || activeStore?.logo || '').trim()}
+            categories={souqNavCategories}
+            forceVisible
+            litePreview
+            globalPrimary="#0d9488"
+            onSelectRegion={onSelectNavbarRegion}
+            focusRegion={navbarFocusRegion}
+          />,
+          'overflow-visible z-[55] vb-chrome-block w-full min-h-[56px]',
           true,
         );
       }
@@ -1166,10 +1440,25 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
       if (isCoffeeStore) {
         return wrapBlock(
           <div className="hibrew-theme-root w-full">
-            <CoffeeCartProvider>
+            <>
               <CoffeeHeroSlider3D />
-            </CoffeeCartProvider>
+            </>
           </div>
+        );
+      }
+      if (isSouqDefaultStore) {
+        const heroSettings = ensureSouqHeroSliderTemplateFilled(
+          (b.settings?.heroSlider as SouqHeroSliderSettings | undefined) || b.settings || {},
+        );
+        return wrapBlock(
+          <SouqHeroSlider
+            storeId={storeId || activeStore?.id || 'store-souq-default'}
+            settings={heroSettings}
+            locale={isAr ? 'ar' : 'en'}
+            forceVisible
+            litePreview
+            onSelectRegion={() => onSelect(b.id)}
+          />,
         );
       }
       return wrapBlock(
@@ -1187,6 +1476,81 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
           }}
         />
       );
+    }
+    if (b.type === 'featured_categories' || b.id === 'featured_categories') {
+      if (isSouqDefaultStore) {
+        const cats = ensureSouqFeaturedCategoriesTemplateFilled(
+          (b.settings?.featuredCategories as SouqFeaturedCategoriesSettings | undefined) ||
+            b.settings ||
+            {},
+        );
+        return wrapBlock(
+          <SouqFeaturedCategories
+            storeId={storeId || activeStore?.id || 'store-souq-default'}
+            settings={cats}
+            locale={isAr ? 'ar' : 'en'}
+            forceVisible
+            litePreview
+            onSelectRegion={() => onSelect(b.id)}
+          />,
+        );
+      }
+    }
+    if (b.type === 'top_products' || b.id === 'top_products') {
+      if (isSouqDefaultStore) {
+        const rail = ensureSouqTopProductsTemplateFilled(
+          (b.settings?.topProducts as SouqProductRailSettings | undefined) || b.settings || {},
+        );
+        const catalog = getBlockProducts(sectionProducts.natural || []);
+        return wrapBlock(
+          <SouqTopProducts
+            storeId={storeId || activeStore?.id || 'store-souq-default'}
+            settings={rail}
+            products={filterSouqTopProducts(catalog, rail.limit)}
+            locale={isAr ? 'ar' : 'en'}
+            forceVisible
+            litePreview
+          />,
+        );
+      }
+    }
+    if (b.type === 'upcoming_products' || b.id === 'upcoming_products') {
+      if (isSouqDefaultStore) {
+        const rail = ensureSouqUpcomingProductsTemplateFilled(
+          (b.settings?.upcomingProducts as SouqProductRailSettings | undefined) || b.settings || {},
+        );
+        const catalog = getBlockProducts(sectionProducts.natural || []);
+        return wrapBlock(
+          <SouqUpcomingProducts
+            storeId={storeId || activeStore?.id || 'store-souq-default'}
+            settings={rail}
+            products={filterSouqUpcomingProducts(catalog, rail.limit)}
+            locale={isAr ? 'ar' : 'en'}
+            forceVisible
+            litePreview
+          />,
+        );
+      }
+    }
+    if (b.type === 'advanced_products' || b.id === 'advanced_products') {
+      if (isSouqDefaultStore) {
+        const adv = ensureSouqAdvancedProductsTemplateFilled(
+          (b.settings?.advancedProducts as SouqAdvancedProductsSettings | undefined) ||
+            b.settings ||
+            {},
+        );
+        const catalog = getBlockProducts(sectionProducts.natural || []);
+        return wrapBlock(
+          <SouqAdvancedProducts
+            storeId={storeId || activeStore?.id || 'store-souq-default'}
+            settings={adv}
+            products={filterSouqAdvancedProducts(catalog, adv.selectedProductIds || [], adv.limit)}
+            locale={isAr ? 'ar' : 'en'}
+            forceVisible
+            litePreview
+          />,
+        );
+      }
     }
     if (b.type === 'marquee_banner') return wrapBlock(<MarqueeBanner />);
     if (b.type === 'circle_categories') {
@@ -1386,9 +1750,9 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
       if (isCoffeeStore && b.type === 'featured_machines') {
         return wrapBlock(
           <div className="hibrew-theme-root w-full">
-            <CoffeeCartProvider>
+            <>
               <CoffeeFlagshipSection />
-            </CoffeeCartProvider>
+            </>
           </div>
         );
       }
@@ -1452,9 +1816,9 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
       if (isCoffeeStore) {
         return wrapBlock(
           <div className="hibrew-theme-root w-full">
-            <CoffeeCartProvider>
+            <>
               <CoffeeFooter />
-            </CoffeeCartProvider>
+            </>
           </div>
         );
       }
@@ -2155,61 +2519,9 @@ function createInitialBlocksForTheme(themeId: string, store?: any): BlockElement
   return createCanonicalBlocks(themeId, store) as BlockElement[];
 }
 
-/** Coffee product preview — real HiBrew PDP + SKU switcher (one template, many products). */
-const CoffeeBuilderProductPreview: React.FC<{ isAr: boolean }> = ({ isAr }) => {
-  const { products, selectedProductId, navigateTo } = useCoffeeCart();
-
-  React.useEffect(() => {
-    const onCustomize = (ev: Event) => {
-      const pid = String((ev as CustomEvent<{ productId?: string }>).detail?.productId || '').trim();
-      if (pid) navigateTo('product-detail', pid);
-    };
-    window.addEventListener('unityteck-open-pdp-customize', onCustomize as EventListener);
-    return () => window.removeEventListener('unityteck-open-pdp-customize', onCustomize as EventListener);
-  }, [navigateTo]);
-
-  const catalog = products || [];
-  const count = catalog.length;
-
-  return (
-    <div className="w-full" data-coffee-builder-product-preview>
-      <div
-        className="sticky top-0 z-20 flex flex-wrap items-center gap-2 px-3 py-2 border-b bg-white"
-        style={{ borderColor: 'var(--border)' }}
-        data-pdp-preview-switcher
-      >
-        <span className="text-[11px] font-bold shrink-0" style={{ color: 'var(--muted)' }}>
-          {isAr
-            ? `تبديل المنتج${count ? ` (${count})` : ''}`
-            : `Switch product${count ? ` (${count})` : ''}`}
-        </span>
-        <select
-          className="flex-1 min-w-0 max-w-md px-2 py-1.5 rounded-lg border text-xs font-bold"
-          style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
-          value={selectedProductId || ''}
-          onChange={(e) => navigateTo('product-detail', e.target.value || undefined)}
-          aria-label={isAr ? 'اختر منتجاً للمعاينة' : 'Choose product to preview'}
-        >
-          {count === 0 ? (
-            <option value="">{isAr ? 'لا منتجات' : 'No products'}</option>
-          ) : (
-            catalog.map((p) => (
-              <option key={p.id} value={p.id}>
-                {isAr ? p.nameAr || p.name : p.name}
-              </option>
-            ))
-          )}
-        </select>
-        <span className="text-[10px] hidden sm:inline" style={{ color: 'var(--muted)' }}>
-          {isAr
-            ? 'قائمة منسدلة = كل منتجات المتجر · قالب واحد'
-            : 'Dropdown = all store products · one template'}
-        </span>
-      </div>
-      <CoffeeProductDetailPage />
-    </div>
-  );
-};
+const LazyCoffeeBuilderProductPreview = React.lazy(() =>
+  import('./CoffeeBuilderProductPreview').then((m) => ({ default: m.CoffeeBuilderProductPreview })),
+);
 
 const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
   isOpen,
@@ -2228,7 +2540,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
     themes,
   } = useTenant();
   const { locale, setLocale, money } = usePrefs();
-  const { language, setLanguage } = useApp();
+  const { language, setLanguage } = useBuilderApp();
   const { toast } = useToast();
   const isAr = locale === 'ar';
 
@@ -2286,6 +2598,12 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
     currentThemeId.includes('transport');
 
   const isSouqBuilder = isSouqCommonTenant(activeStore, currentThemeId);
+  const [coffeeBlocksReady, setCoffeeBlocksReady] = useState(0);
+  void coffeeBlocksReady;
+  const isSouqFoundationStore =
+    activeStore?.id === 'store-souq-default' ||
+    activeStore?.slug === 'souq-default' ||
+    String(currentThemeId || '').includes('global-foundation');
   const sectionTplMode = isSouqBuilder && !isCoffeeStore && !isCarStore ? 'souq' : 'default';
 
   const activeThemeManifest = useMemo(() => {
@@ -2373,7 +2691,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
   });
 
   // Sync active viewport device with AppContext so all theme components adapt immediately
-  const { setBuilderDevice } = useApp();
+  const { setBuilderDevice } = useBuilderApp();
   useEffect(() => {
     setBuilderDevice?.(device);
   }, [device, setBuilderDevice]);
@@ -2416,24 +2734,164 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
       }
     } catch {}
   }, [previewPage]);
-  const [selectedBlockId, setSelectedBlockId] = useState<string>(() =>
-    activeStore?.id === 'store-coffee' || currentThemeId?.includes?.('coffee')
-      ? 'announcement_bar'
-      : 'sec_natural_flowers',
-  );
+  const [selectedBlockId, setSelectedBlockId] = useState<string>(() => {
+    if (activeStore?.id === 'store-coffee' || currentThemeId?.includes?.('coffee')) {
+      return 'announcement_bar';
+    }
+    if (
+      activeStore?.id === 'store-souq-default' ||
+      activeStore?.slug === 'souq-default' ||
+      String(currentThemeId || '').includes('global-foundation')
+    ) {
+      return 'top_bar';
+    }
+    return 'sec_natural_flowers';
+  });
   const [activeTab, setActiveTab] = useState<'content' | 'templates' | 'styling' | 'layout' | 'code' | 'ai'>('content');
 
   useEffect(() => {
     if (activeTab === 'ai') setActiveTab('content');
     if (isCoffeeStore && (activeTab === 'templates' || activeTab === 'code')) setActiveTab('content');
   }, [isCoffeeStore, activeTab]);
+
+  useEffect(() => {
+    if (!isOpen || !isSouqFoundationStore) return;
+    // Phase 6: chrome + cats + Top / Upcoming / Advanced products
+    setSelectedBlockId((prev) => {
+      if (
+        prev === 'header' ||
+        prev === 'top_bar' ||
+        prev === 'hero_slider' ||
+        prev === 'featured_categories' ||
+        prev === 'top_products' ||
+        prev === 'upcoming_products' ||
+        prev === 'advanced_products'
+      )
+        return prev;
+      return 'top_products';
+    });
+    setBlocks((prev) => {
+      const hasTop = prev.some((b) => b.type === 'top_bar' || b.id === 'top_bar');
+      const hasHeader = prev.some(
+        (b) => b.id === 'header' || b.type === 'header' || b.type === 'navbar',
+      );
+      const hasSlider = prev.some((b) => b.type === 'hero_slider' || b.id === 'hero_slider');
+      const hasCats = prev.some(
+        (b) => b.type === 'featured_categories' || b.id === 'featured_categories',
+      );
+      const hasTopProducts = prev.some((b) => b.type === 'top_products' || b.id === 'top_products');
+      const hasUpcoming = prev.some(
+        (b) => b.type === 'upcoming_products' || b.id === 'upcoming_products',
+      );
+      const hasAdvanced = prev.some(
+        (b) => b.type === 'advanced_products' || b.id === 'advanced_products',
+      );
+      if (hasTop && hasHeader && hasSlider && hasCats && hasTopProducts && hasUpcoming && hasAdvanced)
+        return prev;
+      const seeded = createInitialBlocksForTheme(
+        currentThemeId || 'theme-souq-global-foundation',
+        activeStore,
+      );
+      return seeded.map((db: any) => ({
+        ...db,
+        settings: {
+          ...(db.settings || {}),
+          ...(db.type === 'top_bar' || db.id === 'top_bar'
+            ? { topBar: ensureSouqTopBarTemplateFilled(db.settings?.topBar || null) }
+            : {}),
+          ...(db.type === 'header' || db.id === 'header' || db.type === 'navbar'
+            ? { navbar: ensureSouqNavbarTemplateFilled(db.settings?.navbar || null) }
+            : {}),
+          ...(db.type === 'hero_slider' || db.id === 'hero_slider'
+            ? { heroSlider: ensureSouqHeroSliderTemplateFilled(db.settings?.heroSlider || null) }
+            : {}),
+          ...(db.type === 'featured_categories' || db.id === 'featured_categories'
+            ? {
+                featuredCategories: ensureSouqFeaturedCategoriesTemplateFilled(
+                  db.settings?.featuredCategories || null,
+                ),
+              }
+            : {}),
+          ...(db.type === 'top_products' || db.id === 'top_products'
+            ? { topProducts: ensureSouqTopProductsTemplateFilled(db.settings?.topProducts || null) }
+            : {}),
+          ...(db.type === 'upcoming_products' || db.id === 'upcoming_products'
+            ? {
+                upcomingProducts: ensureSouqUpcomingProductsTemplateFilled(
+                  db.settings?.upcomingProducts || null,
+                ),
+              }
+            : {}),
+          ...(db.type === 'advanced_products' || db.id === 'advanced_products'
+            ? {
+                advancedProducts: ensureSouqAdvancedProductsTemplateFilled(
+                  db.settings?.advancedProducts || null,
+                ),
+              }
+            : {}),
+        },
+      }));
+    });
+  }, [isOpen, isSouqFoundationStore, currentThemeId, activeStore]);
+
+  useEffect(() => {
+    if (!isOpen || !isSouqFoundationStore || !activeStore?.id) return;
+    let cancelled = false;
+    void fetchWidgetCategories(activeStore.id)
+      .then((rows) => {
+        if (cancelled) return;
+        setSouqNavCategories(
+          (rows || []).map((c) => ({
+            id: String(c.id),
+            nameEn: String(c.name || ''),
+            nameAr: String(c.name_ar || c.name || ''),
+            url: c.slug
+              ? `/category/${encodeURIComponent(c.slug)}`
+              : `/category/${encodeURIComponent(c.id)}`,
+            imageUrl: c.image_url || undefined,
+          })),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setSouqNavCategories([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, isSouqFoundationStore, activeStore?.id]);
+
+  useEffect(() => {
+    if (!isCoffeeStore) return;
+    let cancelled = false;
+    loadCoffeeBlocksApi().then(() => {
+      if (cancelled) return;
+      setCoffeeBlocksReady((v) => v + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isCoffeeStore]);
+
   const [canvasDarkMode, setCanvasDarkMode] = useState(false);
   const [previewModeOnly, setPreviewModeOnly] = useState(false);
   const [leftTab, setLeftTab] = useState<'widgets' | 'layers'>(() =>
-    isCoffeeStore ? 'layers' : 'widgets',
+    isCoffeeStore || isSouqFoundationStore ? 'layers' : 'widgets',
   );
   const [headerSubElement, setHeaderSubElement] = useState<HeaderSubElementKey>('general');
   const [headerLayerExpanded, setHeaderLayerExpanded] = useState<boolean>(true);
+  const [topBarLayerExpanded, setTopBarLayerExpanded] = useState(true);
+  const [topBarFocusSection, setTopBarFocusSection] = useState<
+    'design' | 'messages' | 'utility' | 'style' | 'motion' | 'more'
+  >('utility');
+  /** Builder-only: dim non-selected Top Bar regions (storefront publish unchanged). */
+  const [topBarFocusMode, setTopBarFocusMode] = useState(true);
+  const [navbarFocusRegion, setNavbarFocusRegion] = useState<SouqNavbarBuilderRegion | null>(null);
+  const [souqNavCategories, setSouqNavCategories] = useState<
+    Array<{ id: string; nameEn: string; nameAr: string; url: string; imageUrl?: string }>
+  >([]);
+  /** PowerPoint ribbon: Top Bar–only vs whole-store Global colors/fonts. */
+  const [ribbonStyleScope, setRibbonStyleScope] = useState<'topbar' | 'global'>('topbar');
+  const [globalRibbonTick, setGlobalRibbonTick] = useState(0);
   const [selectedCategoryIndex, setSelectedCategoryIndex] = useState<number | null>(null);
   const [footerSubElement, setFooterSubElement] = useState<string | null>('brand');
   const [heroSlideIndex, setHeroSlideIndex] = useState<number>(0);
@@ -2589,12 +3047,25 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
 
   // Seasonal Theme Preset Selection
   const [seasonalTheme, setSeasonalTheme] = useState<SeasonalPreset>(() => {
+    // Souq Phase 1: Default page only
+    if (
+      activeStore?.id === 'store-souq-default' ||
+      activeStore?.slug === 'souq-default'
+    ) {
+      return 'Default';
+    }
     const cur = storeActiveHomepage[activeStore.id] || '';
     if (cur.includes('Ramadan')) return 'Ramadan';
     if (cur.includes('Eid')) return 'Eid';
     if (cur.includes('Valentine')) return 'Valentine';
     return 'Default';
   });
+
+  useEffect(() => {
+    if (!isSouqFoundationStore) return;
+    if (seasonalTheme !== 'Default') setSeasonalTheme('Default');
+    setSeasonDropdownOpen(false);
+  }, [isSouqFoundationStore, seasonalTheme]);
 
   // Dynamic products per section derived from store catalog
   const sectionProducts = useMemo(() => {
@@ -2732,9 +3203,13 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
 
   // Load Store Isolated Custom Templates on mount & block change
   useEffect(() => {
+    if (isSouqFoundationStore) {
+      setCustomTemplatesList([]);
+      return;
+    }
     const list = getCustomTemplatesForStore(activeStore.id, selectedBlock?.type);
     setCustomTemplatesList(list);
-  }, [activeStore.id, selectedBlock?.type]);
+  }, [activeStore.id, selectedBlock?.type, isSouqFoundationStore]);
 
   // Session undo stack. Server history is theme_pages revisions (PB-03).
   const [history, setHistory] = useState<BlockElement[][]>([]);
@@ -3079,6 +3554,163 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
 
           const defaultBlocks = createInitialBlocksForTheme(currentThemeId, activeStore);
           let finalBlocks = healed;
+
+            // Souq default foundation: Phase 3 = Top Bar + Navbar + Slider
+          if (
+            activeStore?.id === 'store-souq-default' ||
+            activeStore?.slug === 'souq-default' ||
+            String(currentThemeId || '').includes('global-foundation')
+          ) {
+            const themeLocal = readAllThemeSettings(activeStore.id, activeStore) as any;
+            const existingTop = healed.find(
+              (b: any) =>
+                b.id === 'top_bar' ||
+                b.type === 'top_bar' ||
+                b.type === 'announcement' ||
+                b.type === 'announcement_bar',
+            );
+            const existingHeader = healed.find(
+              (b: any) => b.id === 'header' || b.type === 'header' || b.type === 'navbar',
+            );
+            const existingSlider = healed.find(
+              (b: any) => b.id === 'hero_slider' || b.type === 'hero_slider' || b.type === 'hero',
+            );
+            const existingCats = healed.find(
+              (b: any) =>
+                b.id === 'featured_categories' || b.type === 'featured_categories',
+            );
+            const existingTopProducts = healed.find(
+              (b: any) => b.id === 'top_products' || b.type === 'top_products',
+            );
+            const existingUpcoming = healed.find(
+              (b: any) => b.id === 'upcoming_products' || b.type === 'upcoming_products',
+            );
+            const existingAdvanced = healed.find(
+              (b: any) => b.id === 'advanced_products' || b.type === 'advanced_products',
+            );
+            const phase6 = defaultBlocks.map((db: any) => {
+              if (db.type === 'top_bar' || db.id === 'top_bar') {
+                const mergedTop = ensureSouqTopBarTemplateFilled(
+                  existingTop?.settings?.topBar ||
+                    db.settings?.topBar ||
+                    normalizeSouqTopBarSettings(themeLocal),
+                );
+                return {
+                  ...db,
+                  visible: existingTop ? existingTop.visible !== false : true,
+                  settings: {
+                    ...(db.settings || {}),
+                    ...(existingTop?.settings || {}),
+                    topBar: mergedTop,
+                  },
+                };
+              }
+              if (db.type === 'header' || db.id === 'header' || db.type === 'navbar') {
+                const mergedNb = ensureSouqNavbarTemplateFilled(
+                  existingHeader?.settings?.navbar ||
+                    db.settings?.navbar ||
+                    themeLocal,
+                );
+                return {
+                  ...db,
+                  visible: existingHeader ? existingHeader.visible !== false : true,
+                  settings: {
+                    ...(db.settings || {}),
+                    ...(existingHeader?.settings || {}),
+                    navbar: mergedNb,
+                  },
+                };
+              }
+              if (db.type === 'hero_slider' || db.id === 'hero_slider') {
+                const mergedHero = ensureSouqHeroSliderTemplateFilled(
+                  existingSlider?.settings?.heroSlider ||
+                    db.settings?.heroSlider ||
+                    themeLocal,
+                );
+                return {
+                  ...db,
+                  visible: existingSlider ? existingSlider.visible !== false : true,
+                  settings: {
+                    ...(db.settings || {}),
+                    ...(existingSlider?.settings || {}),
+                    heroSlider: mergedHero,
+                  },
+                };
+              }
+              if (db.type === 'featured_categories' || db.id === 'featured_categories') {
+                const mergedCats = ensureSouqFeaturedCategoriesTemplateFilled(
+                  existingCats?.settings?.featuredCategories ||
+                    db.settings?.featuredCategories ||
+                    themeLocal,
+                );
+                return {
+                  ...db,
+                  visible: existingCats ? existingCats.visible !== false : true,
+                  settings: {
+                    ...(db.settings || {}),
+                    ...(existingCats?.settings || {}),
+                    featuredCategories: mergedCats,
+                  },
+                };
+              }
+              if (db.type === 'top_products' || db.id === 'top_products') {
+                const merged = ensureSouqTopProductsTemplateFilled(
+                  existingTopProducts?.settings?.topProducts ||
+                    db.settings?.topProducts ||
+                    themeLocal.topProducts,
+                );
+                return {
+                  ...db,
+                  visible: existingTopProducts ? existingTopProducts.visible !== false : true,
+                  settings: {
+                    ...(db.settings || {}),
+                    ...(existingTopProducts?.settings || {}),
+                    topProducts: merged,
+                  },
+                };
+              }
+              if (db.type === 'upcoming_products' || db.id === 'upcoming_products') {
+                const merged = ensureSouqUpcomingProductsTemplateFilled(
+                  existingUpcoming?.settings?.upcomingProducts ||
+                    db.settings?.upcomingProducts ||
+                    themeLocal.upcomingProducts,
+                );
+                return {
+                  ...db,
+                  visible: existingUpcoming ? existingUpcoming.visible !== false : true,
+                  settings: {
+                    ...(db.settings || {}),
+                    ...(existingUpcoming?.settings || {}),
+                    upcomingProducts: merged,
+                  },
+                };
+              }
+              if (db.type === 'advanced_products' || db.id === 'advanced_products') {
+                const merged = ensureSouqAdvancedProductsTemplateFilled(
+                  existingAdvanced?.settings?.advancedProducts ||
+                    db.settings?.advancedProducts ||
+                    themeLocal.advancedProducts,
+                );
+                return {
+                  ...db,
+                  visible: existingAdvanced ? existingAdvanced.visible !== false : true,
+                  settings: {
+                    ...(db.settings || {}),
+                    ...(existingAdvanced?.settings || {}),
+                    advancedProducts: merged,
+                  },
+                };
+              }
+              return db;
+            });
+            finalBlocks = phase6;
+            setBlocks(finalBlocks);
+            if (parsed.seasonalTheme) setSeasonalTheme(parsed.seasonalTheme);
+            if (parsed.typographySettings) setTypographySettings(parsed.typographySettings);
+            if (parsed.mobileMenuIcon) setMobileMenuIcon(parsed.mobileMenuIcon);
+            setHasUnsavedChanges(false);
+            return;
+          }
 
           // Coffee: strip retired C-BAN stacked promo banners block from saved layouts
           if (
@@ -3549,6 +4181,17 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
     setBlocks((prev) =>
       prev.map((b) => {
         if (b.id === selectedBlockId) {
+          const isSouqHero =
+            b.type === 'hero_slider' || b.id === 'hero_slider' || b.type === 'hero';
+          const designFromTpl =
+            templateKey === 'hero-split-content'
+              ? 'option-2-split-content'
+              : templateKey === 'hero-classic' || templateKey === 'hero-souq-common'
+                ? 'option-1-classic-full'
+                : undefined;
+          const prevHero = ensureSouqHeroSliderTemplateFilled(
+            (b.settings?.heroSlider as SouqHeroSliderSettings | undefined) || b.settings || {},
+          );
           return {
             ...b,
             templateStyle: templateKey,
@@ -3556,6 +4199,14 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
               ...b.settings,
               ...(presetSettings || {}),
               tabsStyle: b.id === 'product_tabs' ? templateKey : b.settings.tabsStyle,
+              ...(isSouqHero && designFromTpl
+                ? {
+                    heroSlider: {
+                      ...prevHero,
+                      designOption: designFromTpl,
+                    },
+                  }
+                : {}),
             },
           };
         }
@@ -3651,6 +4302,152 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
       flashBlockSelection(el);
     }, 100);
   }, [previewPage]);
+
+  const isTopBarSelected =
+    selectedBlock?.type === 'top_bar' ||
+    selectedBlock?.id === 'top_bar' ||
+    ((activeStore?.id === 'store-souq-default' || activeStore?.slug === 'souq-default') &&
+      (selectedBlock?.type === 'announcement' || selectedBlock?.type === 'announcement_bar'));
+
+  const selectedTopBarSettings = useMemo(() => {
+    if (!isTopBarSelected || !selectedBlock) return null;
+    return ensureSouqTopBarTemplateFilled(
+      (selectedBlock.settings?.topBar as SouqTopBarSettings | undefined) ||
+        selectedBlock.settings ||
+        {},
+    );
+  }, [isTopBarSelected, selectedBlock]);
+
+  const topBarCanvasFocusRegion = useMemo((): SouqTopBarBuilderRegion => {
+    switch (topBarFocusSection) {
+      case 'utility':
+        return 'utility';
+      case 'messages':
+        return 'messages';
+      case 'more':
+        return 'cta';
+      default:
+        return 'design';
+    }
+  }, [topBarFocusSection]);
+
+  const patchSelectedTopBar = useCallback(
+    (patch: Partial<SouqTopBarSettings>) => {
+      if (!selectedBlock || !isTopBarSelected) return;
+      const current = ensureSouqTopBarTemplateFilled(
+        (selectedBlock.settings?.topBar as SouqTopBarSettings | undefined) ||
+          selectedBlock.settings ||
+          {},
+      );
+      handleUpdateBlockSetting('topBar', { ...current, ...patch });
+    },
+    [selectedBlock, isTopBarSelected, handleUpdateBlockSetting],
+  );
+
+  const globalRibbonSnap = useMemo(() => {
+    void globalRibbonTick;
+    const full = readAllThemeSettings(activeStore.id, activeStore) as Record<string, any>;
+    const branding = (full.branding || {}) as Record<string, any>;
+    const colors = (full.colors || {}) as Record<string, any>;
+    const light = (colors.light || {}) as Record<string, any>;
+    const general = (full.general || {}) as Record<string, any>;
+    return {
+      primaryColor: String(branding.primaryColor || '#0f766e'),
+      accentColor: String(
+        branding.accentColor || colors.promoLabelBgColor || light.promoLabelBg || '#d97706',
+      ),
+      buttonBgColor: String(colors.buttonBgColor || branding.primaryColor || '#0f766e'),
+      iconColor: String(colors.iconColor || branding.primaryColor || '#0f766e'),
+      mainTextColor: String(colors.mainTextColor || light.text || '#0f172a'),
+      baseFontSize: Number(general.baseFontSize || branding.baseFontSize || 16) || 16,
+    };
+  }, [activeStore, globalRibbonTick]);
+
+  const patchGlobalRibbon = useCallback(
+    (patch: Partial<{
+      primaryColor: string;
+      accentColor: string;
+      buttonBgColor: string;
+      iconColor: string;
+      mainTextColor: string;
+      baseFontSize: number;
+    }>) => {
+      if (!activeStore?.id) return;
+      const full = readAllThemeSettings(activeStore.id, activeStore) as Record<string, any>;
+      const next = {
+        ...full,
+        branding: {
+          ...(full.branding || {}),
+          ...(patch.primaryColor ? { primaryColor: patch.primaryColor } : {}),
+          ...(patch.accentColor ? { accentColor: patch.accentColor } : {}),
+          ...(typeof patch.baseFontSize === 'number' ? { baseFontSize: patch.baseFontSize } : {}),
+        },
+        colors: {
+          ...(full.colors || {}),
+          ...(patch.accentColor ? { promoLabelBgColor: patch.accentColor } : {}),
+          ...(patch.buttonBgColor ? { buttonBgColor: patch.buttonBgColor } : {}),
+          ...(patch.iconColor ? { iconColor: patch.iconColor } : {}),
+          ...(patch.mainTextColor ? { mainTextColor: patch.mainTextColor } : {}),
+        },
+        general: {
+          ...(full.general || {}),
+          ...(typeof patch.baseFontSize === 'number' ? { baseFontSize: patch.baseFontSize } : {}),
+        },
+      };
+      writeAllThemeSettings(activeStore.id, next as any, currentThemeId, { syncApi: false });
+      window.dispatchEvent(
+        new CustomEvent('unityteck-theme-settings', { detail: { storeId: activeStore.id } }),
+      );
+      setGlobalRibbonTick((t) => t + 1);
+    },
+    [activeStore, currentThemeId],
+  );
+
+  const handleTopBarSelectRegion = useCallback(
+    (region: SouqTopBarBuilderRegion) => {
+      const topBarBlock =
+        blocks.find((b) => b.type === 'top_bar' || b.id === 'top_bar') ||
+        blocks.find(
+          (b) =>
+            (activeStore?.id === 'store-souq-default' || activeStore?.slug === 'souq-default') &&
+            (b.type === 'announcement' || b.type === 'announcement_bar'),
+        );
+      if (topBarBlock) {
+        handleSelectBlock(topBarBlock.id);
+      }
+      const sectionMap: Record<
+        SouqTopBarBuilderRegion,
+        'design' | 'messages' | 'utility' | 'style' | 'motion' | 'more'
+      > = {
+        design: 'design',
+        messages: 'messages',
+        utility: 'utility',
+        cta: 'more',
+      };
+      setTopBarFocusSection(sectionMap[region]);
+      setRibbonStyleScope('topbar');
+      // One layer at a time — dim siblings (PowerPoint-style)
+      if (region !== 'design') setTopBarFocusMode(true);
+      setRightSidebarVisible(true);
+      if (elementorSingleRail) setLeftSidebarVisible(false);
+      setActiveTab('content');
+    },
+    [blocks, activeStore?.id, activeStore?.slug, handleSelectBlock, elementorSingleRail],
+  );
+
+  const handleNavbarSelectRegion = useCallback(
+    (region: SouqNavbarBuilderRegion) => {
+      const headerBlock = blocks.find(
+        (b) => b.id === 'header' || b.type === 'header' || b.type === 'navbar',
+      );
+      if (headerBlock) handleSelectBlock(headerBlock.id);
+      setNavbarFocusRegion(region);
+      setRightSidebarVisible(true);
+      if (elementorSingleRail) setLeftSidebarVisible(false);
+      setActiveTab('content');
+    },
+    [blocks, handleSelectBlock, elementorSingleRail],
+  );
 
   const syncCoffeeSectionEnabled = useCallback(
     (block: BlockElement | undefined, enabled: boolean) => {
@@ -3885,6 +4682,8 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
 
   // Seasonal Theme Switcher Handler
   const handleSeasonalChange = (season: SeasonalPreset) => {
+    // Souq Phase 1: locked to Default only (no Eid / Ramadan / Valentine pages)
+    if (isSouqFoundationStore && season !== 'Default') return;
     setSeasonalTheme(season);
     const styleKey =
       season === 'Default'
@@ -4075,7 +4874,107 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
         full.customHeader = headerBlock.settings.headerCustom;
       }
 
-      if (annBlock) {
+      const topBarBlock = blocks.find(
+        (b) => b.id === 'top_bar' || b.type === 'top_bar',
+      );
+      if (topBarBlock?.settings?.topBar) {
+        const tb = normalizeSouqTopBarSettings({ topBar: topBarBlock.settings.topBar });
+        tb.enabled = topBarBlock.visible !== false && tb.enabled;
+        (full as any).topBar = tb;
+        full.header = {
+          ...(full.header || {}),
+          hideTopBar: !tb.enabled,
+          darkTopBar: tb.darkTopBar,
+          hideImportantLinks: tb.hideImportantLinks,
+          hideSocial: tb.hideSocialLinks,
+        };
+        full.announcementBar = {
+          ...(full.announcementBar || {}),
+          enabled: tb.enabled,
+          bgColor: tb.bgColor,
+          textColor: tb.textColor,
+          desktopVersion: tb.desktopVersion,
+          mobileVersion: tb.mobileVersion,
+          messages: (tb.messages || []).map((m) => ({
+            id: m.id,
+            text: m.textEn,
+            textEn: m.textEn,
+            textAr: m.textAr,
+            icon: m.icon,
+            link: m.linkUrl,
+            active: m.active,
+          })),
+        };
+      }
+
+      if (headerBlock?.settings?.navbar) {
+        const nb = ensureSouqNavbarTemplateFilled(headerBlock.settings.navbar);
+        nb.enabled = headerBlock.visible !== false && nb.enabled;
+        (full as any).navbar = nb;
+        full.header = {
+          ...(full.header || {}),
+          ...navbarToHeaderPatch(nb),
+          hideTopBar: (full.header as any)?.hideTopBar,
+          darkTopBar: (full.header as any)?.darkTopBar,
+          hideImportantLinks: (full.header as any)?.hideImportantLinks,
+          hideSocial: (full.header as any)?.hideSocial,
+        };
+      }
+
+      if (sliderBlock?.settings?.heroSlider) {
+        const hs = ensureSouqHeroSliderTemplateFilled(sliderBlock.settings.heroSlider);
+        hs.enabled = sliderBlock.visible !== false && hs.enabled;
+        (full as any).heroSlider = hs;
+      } else if (
+        sliderBlock &&
+        (activeStore?.id === 'store-souq-default' ||
+          activeStore?.slug === 'souq-default' ||
+          String(currentThemeId || '').includes('global-foundation'))
+      ) {
+        const hs = ensureSouqHeroSliderTemplateFilled(sliderBlock.settings || {});
+        hs.enabled = sliderBlock.visible !== false && hs.enabled;
+        (full as any).heroSlider = hs;
+      }
+
+      const catsBlock = blocks.find(
+        (b) => b.id === 'featured_categories' || b.type === 'featured_categories',
+      );
+      if (catsBlock?.settings?.featuredCategories) {
+        const fc = ensureSouqFeaturedCategoriesTemplateFilled(
+          catsBlock.settings.featuredCategories,
+        );
+        fc.enabled = catsBlock.visible !== false && fc.enabled;
+        (full as any).featuredCategories = fc;
+      }
+
+      const topProductsBlock = blocks.find(
+        (b) => b.id === 'top_products' || b.type === 'top_products',
+      );
+      if (topProductsBlock?.settings?.topProducts) {
+        const tp = ensureSouqTopProductsTemplateFilled(topProductsBlock.settings.topProducts);
+        tp.enabled = topProductsBlock.visible !== false && tp.enabled;
+        (full as any).topProducts = tp;
+      }
+
+      const upcomingBlock = blocks.find(
+        (b) => b.id === 'upcoming_products' || b.type === 'upcoming_products',
+      );
+      if (upcomingBlock?.settings?.upcomingProducts) {
+        const up = ensureSouqUpcomingProductsTemplateFilled(upcomingBlock.settings.upcomingProducts);
+        up.enabled = upcomingBlock.visible !== false && up.enabled;
+        (full as any).upcomingProducts = up;
+      }
+
+      const advancedBlock = blocks.find(
+        (b) => b.id === 'advanced_products' || b.type === 'advanced_products',
+      );
+      if (advancedBlock?.settings?.advancedProducts) {
+        const ap = ensureSouqAdvancedProductsTemplateFilled(advancedBlock.settings.advancedProducts);
+        ap.enabled = advancedBlock.visible !== false && ap.enabled;
+        (full as any).advancedProducts = ap;
+      }
+
+      if (!topBarBlock?.settings?.topBar && annBlock) {
         full.announcementBar.enabled = annBlock.visible;
         full.announcementBar.bgColor = annBlock.settings.bgColor;
         full.announcementBar.textColor = annBlock.settings.textColor;
@@ -4255,7 +5154,13 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
         return;
       }
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        draftAfterSave(blocks, null, false);
+        void import('../../../themes/coffeeRoasters/themeFlow').then((m) => {
+          try {
+            m.draftAfterSave(blocks, null, false);
+          } catch {
+            /* ignore */
+          }
+        });
         toast(
           isAr ? 'تعذر حفظ المسودة. النسخة المحلية باقية.' : 'Draft save failed. The local draft is kept.',
           'error',
@@ -4392,13 +5297,13 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
 
   if (!isOpen) return null;
 
-  return (
+  const builderOverlay = (
     <div
       data-portal="store"
       data-surface="theme-builder"
       data-store-id={activeStore.id}
-      className={`fixed inset-0 z-50 flex flex-col bg-[color:var(--bg,#e2f4f0)] text-[color:var(--text)] overflow-hidden font-sans ${
-        screenSize.isMobile ? '' : 'animate-in fade-in duration-150 ease-out'
+      className={`fixed inset-0 z-[99999] flex flex-col bg-[color:var(--bg,#e2f4f0)] text-[color:var(--text)] overflow-hidden font-sans ${
+        ''
       }`}
       dir={isAr ? 'rtl' : 'ltr'}
       lang={isAr ? 'ar' : 'en'}
@@ -4493,6 +5398,20 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                   {isAr ? 'صفحات المتجر' : 'Store Pages'}
                 </div>
                 {ALL_BUILDER_PAGES.map((p) => {
+                  const shortPath =
+                    p.id === 'home'
+                      ? '/'
+                      : p.id === 'catalog'
+                        ? '/shop'
+                        : p.id === 'track-order'
+                          ? '/track-order'
+                          : p.id === 'location'
+                            ? '/locations'
+                            : p.id === 'return'
+                              ? '/returns'
+                              : p.id === 'privacy'
+                                ? '/privacy'
+                                : `/${p.id}`;
                   const isActive = previewPage === p.id;
                   const PIcon = p.icon;
                   return (
@@ -4510,9 +5429,12 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                           : 'text-slate-700 hover:bg-slate-50'
                       }`}
                     >
-                      <span className="flex items-center gap-2 truncate">
+                      <span className="flex items-center gap-2 min-w-0 truncate">
                         <PIcon className="w-4 h-4 text-indigo-600 shrink-0" />
                         <span className="truncate">{isAr ? p.labelAr : p.labelEn}</span>
+                        <span className="text-[10px] font-mono font-semibold text-slate-400 shrink-0" dir="ltr">
+                          {shortPath}
+                        </span>
                       </span>
                       {isActive && <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0" />}
                     </button>
@@ -4785,7 +5707,8 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
             </div>
           )}
 
-          {/* SEASONAL THEME PRESETS DROPDOWN (Shown on xl+, accessible via Tools on smaller screens) */}
+          {/* SEASONAL PRESETS — Flora only. Souq Phase 1 = Default page only (no Eid/Ramadan/Valentine). */}
+          {!isSouqFoundationStore && (
           <div className="relative hidden xl:block" ref={seasonDropdownRef}>
             <button
               type="button"
@@ -4858,6 +5781,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
               </div>
             )}
           </div>
+          )}
         </div>
 
         {/* Right: Editor tools — nowrap so labels never stack under each other */}
@@ -4987,6 +5911,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                   </button>
                 </div>
 
+                {!isSouqFoundationStore && (
                 <div className="py-1 border-b border-slate-100 space-y-1.5">
                   <span className="font-bold text-slate-700 block">{isAr ? 'الثيم الموسمي:' : 'Seasonal Theme:'}</span>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -5018,6 +5943,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                     })}
                   </div>
                 </div>
+                )}
 
                 <div className="pt-0.5">
                   <button
@@ -5088,6 +6014,487 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
           </div>
         </div>
         </div>
+
+        {/* Row 3: PowerPoint-style ribbon — Align + Global/Top Bar style (Souq Phase 1) */}
+        {isSouqFoundationStore && isTopBarSelected && selectedTopBarSettings && !previewModeOnly && (
+          <div
+            data-vb-topbar-row="align"
+            className="relative z-[4] flex flex-col gap-1.5 w-full min-w-0 shrink-0 pt-1 border-t border-emerald-100 bg-emerald-50/40"
+            role="toolbar"
+            aria-label={isAr ? 'أدوات الشريط العلوي' : 'Top Bar ribbon tools'}
+          >
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full min-w-0">
+              {/* Scope: Top Bar (this section) vs Global (whole store) */}
+              <div className="flex items-center gap-0.5 bg-white p-0.5 rounded-xl border border-emerald-200 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRibbonStyleScope('topbar');
+                    setTopBarFocusSection('style');
+                    setRightSidebarVisible(true);
+                    if (elementorSingleRail) setLeftSidebarVisible(false);
+                  }}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition-all cursor-pointer ${
+                    ribbonStyleScope === 'topbar'
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'text-slate-600 hover:bg-emerald-50'
+                  }`}
+                  aria-pressed={ribbonStyleScope === 'topbar'}
+                  title={
+                    isAr
+                      ? 'ألوان وخط الشريط العلوي فقط'
+                      : 'Top Bar only — bg / text / icon / button'
+                  }
+                >
+                  {isAr ? 'الشريط فقط' : 'Top Bar'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRibbonStyleScope('global')}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition-all cursor-pointer ${
+                    ribbonStyleScope === 'global'
+                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      : 'text-slate-600 hover:bg-indigo-50'
+                  }`}
+                  aria-pressed={ribbonStyleScope === 'global'}
+                  title={
+                    isAr
+                      ? 'ألوان وخطوط المتجر الشاملة (كل الأقسام)'
+                      : 'Global store colors & fonts (all sections)'
+                  }
+                >
+                  {isAr ? 'شامل' : 'Global'}
+                </button>
+              </div>
+
+              <span className="text-[10px] font-extrabold uppercase tracking-wide text-emerald-800/80 px-1 shrink-0">
+                {isAr ? 'محاذاة' : 'Align'}
+              </span>
+              <div className="flex items-center gap-0.5 bg-white p-0.5 rounded-xl border border-emerald-200 shrink-0">
+                {(
+                  [
+                    { id: 'start' as const, icon: AlignLeft, labelAr: 'بداية', labelEn: 'Start' },
+                    { id: 'center' as const, icon: AlignCenter, labelAr: 'وسط', labelEn: 'Center' },
+                    { id: 'end' as const, icon: AlignRight, labelAr: 'نهاية', labelEn: 'End' },
+                  ] as const
+                ).map((a) => {
+                  const Icon = a.icon;
+                  const active = (selectedTopBarSettings.textAlign || 'center') === a.id;
+                  return (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => patchSelectedTopBar({ textAlign: a.id })}
+                      className={`p-1.5 rounded-lg transition-all cursor-pointer ${
+                        active
+                          ? 'bg-emerald-600 text-white shadow-2xs'
+                          : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-800'
+                      }`}
+                      title={isAr ? a.labelAr : a.labelEn}
+                      aria-label={isAr ? a.labelAr : a.labelEn}
+                      aria-pressed={active}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                    </button>
+                  );
+                })}
+              </div>
+
+              <span className="text-[10px] font-extrabold uppercase tracking-wide text-emerald-800/80 px-1 shrink-0">
+                {isAr ? 'العرض' : 'Width'}
+              </span>
+              <div className="flex items-center gap-0.5 bg-white p-0.5 rounded-xl border border-emerald-200 shrink-0">
+                {(
+                  [
+                    { id: 'boxed' as const, labelAr: 'محدود', labelEn: 'Boxed' },
+                    { id: 'full' as const, labelAr: 'كامل', labelEn: 'Full' },
+                  ] as const
+                ).map((w) => {
+                  const active = (selectedTopBarSettings.contentWidth || 'boxed') === w.id;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => patchSelectedTopBar({ contentWidth: w.id })}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                        active
+                          ? 'bg-emerald-600 text-white shadow-2xs'
+                          : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-800'
+                      }`}
+                      aria-pressed={active}
+                    >
+                      {isAr ? w.labelAr : w.labelEn}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="h-5 w-px bg-emerald-200 hidden sm:block shrink-0" />
+
+              {/* Single-select layers (one at a time) — not multi-toggle */}
+              <span className="text-[10px] font-extrabold uppercase tracking-wide text-emerald-800/80 px-1 shrink-0">
+                {isAr ? 'طبقة' : 'Layer'}
+              </span>
+              <div
+                className="flex items-center gap-0.5 bg-white p-0.5 rounded-xl border border-emerald-200 shrink-0 flex-wrap"
+                role="radiogroup"
+                aria-label={isAr ? 'طبقة الشريط العلوي' : 'Top Bar layer'}
+              >
+                {(
+                  [
+                    {
+                      region: 'utility' as const,
+                      section: 'utility' as const,
+                      labelAr: 'الخدمات',
+                      labelEn: 'Utility',
+                    },
+                    {
+                      region: 'messages' as const,
+                      section: 'messages' as const,
+                      labelAr: 'العروض',
+                      labelEn: 'Promo',
+                    },
+                    {
+                      region: 'cta' as const,
+                      section: 'more' as const,
+                      labelAr: 'الزر',
+                      labelEn: 'CTA',
+                    },
+                  ] as const
+                ).map((layer) => {
+                  const active =
+                    topBarCanvasFocusRegion === layer.region ||
+                    topBarFocusSection === layer.section;
+                  return (
+                    <button
+                      key={layer.region}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => handleTopBarSelectRegion(layer.region)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                        active
+                          ? 'bg-emerald-600 text-white shadow-2xs'
+                          : 'text-slate-500 hover:bg-emerald-50'
+                      }`}
+                    >
+                      {isAr ? layer.labelAr : layer.labelEn}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-0.5 shrink-0" title={isAr ? 'إظهار / إخفاء' : 'Show / hide'}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    patchSelectedTopBar({ showUtilityBar: !selectedTopBarSettings.showUtilityBar })
+                  }
+                  className={`p-1 rounded-lg cursor-pointer ${
+                    selectedTopBarSettings.showUtilityBar ? 'text-emerald-700' : 'text-slate-400'
+                  }`}
+                  aria-label={isAr ? 'إظهار الخدمات' : 'Toggle utility'}
+                >
+                  {selectedTopBarSettings.showUtilityBar ? (
+                    <Eye className="w-3.5 h-3.5" />
+                  ) : (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const msgs = selectedTopBarSettings.messages || [];
+                    const anyOn = msgs.some((m) => m.active);
+                    patchSelectedTopBar({
+                      messages: msgs.map((m) => ({ ...m, active: !anyOn })),
+                    });
+                  }}
+                  className={`p-1 rounded-lg cursor-pointer ${
+                    (selectedTopBarSettings.messages || []).some((m) => m.active)
+                      ? 'text-emerald-700'
+                      : 'text-slate-400'
+                  }`}
+                  aria-label={isAr ? 'إظهار العروض' : 'Toggle promo'}
+                >
+                  {(selectedTopBarSettings.messages || []).some((m) => m.active) ? (
+                    <Eye className="w-3.5 h-3.5" />
+                  ) : (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    patchSelectedTopBar({ showButton: !selectedTopBarSettings.showButton })
+                  }
+                  className={`p-1 rounded-lg cursor-pointer ${
+                    selectedTopBarSettings.showButton ? 'text-emerald-700' : 'text-slate-400'
+                  }`}
+                  aria-label={isAr ? 'إظهار الزر' : 'Toggle CTA'}
+                >
+                  {selectedTopBarSettings.showButton ? (
+                    <Eye className="w-3.5 h-3.5" />
+                  ) : (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setTopBarFocusMode((v) => !v)}
+                className={`ms-auto px-2 py-1 rounded-xl text-[10px] font-extrabold border transition-all cursor-pointer shrink-0 inline-flex items-center gap-1 ${
+                  topBarFocusMode
+                    ? 'bg-amber-500 text-white border-amber-600 shadow-2xs'
+                    : 'bg-white text-slate-600 border-emerald-200 hover:bg-emerald-50'
+                }`}
+                aria-pressed={topBarFocusMode}
+                title={
+                  isAr
+                    ? 'إظهار العنصر المحدد فقط (تعتيم الباقي)'
+                    : 'Focus selected — dim other Top Bar regions'
+                }
+              >
+                <Maximize2 className="w-3 h-3" />
+                <span>{isAr ? 'تركيز المحدد' : 'Focus selected'}</span>
+              </button>
+            </div>
+
+            {/* Style row: Top Bar specific OR Global store tokens */}
+            <div
+              data-vb-topbar-row="style"
+              className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full min-w-0 pb-0.5"
+            >
+              {ribbonStyleScope === 'topbar' ? (
+                <>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wide text-emerald-800/80 px-1 shrink-0 inline-flex items-center gap-1">
+                    <Palette className="w-3 h-3" />
+                    {topBarCanvasFocusRegion === 'utility'
+                      ? isAr
+                        ? 'ألوان الخدمات'
+                        : 'Utility colors'
+                      : topBarCanvasFocusRegion === 'cta'
+                        ? isAr
+                          ? 'ألوان الزر'
+                          : 'CTA colors'
+                        : isAr
+                          ? 'ألوان العروض'
+                          : 'Promo colors'}
+                  </span>
+                  {topBarCanvasFocusRegion === 'utility' ? (
+                    <>
+                      {(
+                        [
+                          {
+                            key: 'utilityBgColor' as const,
+                            labelAr: 'خلفية',
+                            labelEn: 'BG',
+                            value: selectedTopBarSettings.utilityBgColor || '#0b1120',
+                          },
+                          {
+                            key: 'utilityTextColor' as const,
+                            labelAr: 'نص',
+                            labelEn: 'Text',
+                            value: selectedTopBarSettings.utilityTextColor || '#f8fafc',
+                          },
+                        ] as const
+                      ).map((c) => (
+                        <label
+                          key={c.key}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-white border border-emerald-200 text-[10px] font-bold text-slate-700 cursor-pointer shrink-0"
+                          title={isAr ? c.labelAr : c.labelEn}
+                        >
+                          <span>{isAr ? c.labelAr : c.labelEn}</span>
+                          <input
+                            type="color"
+                            value={/^#[0-9A-Fa-f]{6}$/.test(c.value) ? c.value : '#0b1120'}
+                            onChange={(e) => {
+                              patchSelectedTopBar({ [c.key]: e.target.value });
+                              setTopBarFocusSection('utility');
+                            }}
+                            className="w-6 h-6 rounded border-0 p-0 cursor-pointer bg-transparent"
+                            aria-label={isAr ? c.labelAr : c.labelEn}
+                          />
+                        </label>
+                      ))}
+                    </>
+                  ) : topBarCanvasFocusRegion === 'cta' ? (
+                    <div className="flex items-center gap-0.5 bg-white p-0.5 rounded-xl border border-emerald-200 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          patchSelectedTopBar({ buttonStyle: 'filled', showButton: true });
+                          setTopBarFocusSection('more');
+                        }}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                          (selectedTopBarSettings.buttonStyle || 'filled') === 'filled'
+                            ? 'bg-emerald-600 text-white'
+                            : 'text-slate-600 hover:bg-emerald-50'
+                        }`}
+                        aria-pressed={(selectedTopBarSettings.buttonStyle || 'filled') === 'filled'}
+                      >
+                        {isAr ? 'زر ممتلئ' : 'Btn fill'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          patchSelectedTopBar({ buttonStyle: 'outline', showButton: true });
+                          setTopBarFocusSection('more');
+                        }}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                          selectedTopBarSettings.buttonStyle === 'outline'
+                            ? 'bg-emerald-600 text-white'
+                            : 'text-slate-600 hover:bg-emerald-50'
+                        }`}
+                        aria-pressed={selectedTopBarSettings.buttonStyle === 'outline'}
+                      >
+                        {isAr ? 'زر إطار' : 'Btn outline'}
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {(
+                        [
+                          {
+                            key: 'bgColor' as const,
+                            labelAr: 'خلفية',
+                            labelEn: 'BG',
+                            value: selectedTopBarSettings.bgColor || '#0f766e',
+                          },
+                          {
+                            key: 'textColor' as const,
+                            labelAr: 'نص',
+                            labelEn: 'Text',
+                            value: selectedTopBarSettings.textColor || '#ffffff',
+                          },
+                          {
+                            key: 'iconColor' as const,
+                            labelAr: 'أيقونة',
+                            labelEn: 'Icon',
+                            value: selectedTopBarSettings.iconColor || '#fde68a',
+                          },
+                        ] as const
+                      ).map((c) => (
+                        <label
+                          key={c.key}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-white border border-emerald-200 text-[10px] font-bold text-slate-700 cursor-pointer shrink-0"
+                          title={isAr ? c.labelAr : c.labelEn}
+                        >
+                          <span>{isAr ? c.labelAr : c.labelEn}</span>
+                          <input
+                            type="color"
+                            value={/^#[0-9A-Fa-f]{6}$/.test(c.value) ? c.value : '#0f766e'}
+                            onChange={(e) => {
+                              patchSelectedTopBar({ [c.key]: e.target.value });
+                              setTopBarFocusSection('messages');
+                              handleTopBarSelectRegion('messages');
+                            }}
+                            className="w-6 h-6 rounded border-0 p-0 cursor-pointer bg-transparent"
+                            aria-label={isAr ? c.labelAr : c.labelEn}
+                          />
+                        </label>
+                      ))}
+                      <label className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-white border border-emerald-200 text-[10px] font-bold text-slate-700 shrink-0">
+                        <Type className="w-3 h-3 text-emerald-700" />
+                        <span>{isAr ? 'حجم' : 'Size'}</span>
+                        <input
+                          type="number"
+                          min={11}
+                          max={22}
+                          value={Number(selectedTopBarSettings.fontSizePx) || 14}
+                          onChange={(e) => {
+                            const n = Math.min(22, Math.max(11, Number(e.target.value) || 14));
+                            patchSelectedTopBar({ fontSizePx: n });
+                            setTopBarFocusSection('style');
+                          }}
+                          className="w-10 text-[10px] font-bold border border-slate-200 rounded px-1 py-0.5"
+                          aria-label={isAr ? 'حجم خط الشريط' : 'Top Bar font size'}
+                        />
+                      </label>
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wide text-indigo-800/80 px-1 shrink-0 inline-flex items-center gap-1">
+                    <Globe className="w-3 h-3" />
+                    {isAr ? 'شامل للمتجر' : 'Store global'}
+                  </span>
+                  {(
+                    [
+                      {
+                        key: 'primaryColor' as const,
+                        labelAr: 'أساسي',
+                        labelEn: 'Primary',
+                        value: globalRibbonSnap.primaryColor,
+                      },
+                      {
+                        key: 'accentColor' as const,
+                        labelAr: 'تمييز',
+                        labelEn: 'Accent',
+                        value: globalRibbonSnap.accentColor,
+                      },
+                      {
+                        key: 'buttonBgColor' as const,
+                        labelAr: 'زر',
+                        labelEn: 'Button',
+                        value: globalRibbonSnap.buttonBgColor,
+                      },
+                      {
+                        key: 'iconColor' as const,
+                        labelAr: 'أيقونة',
+                        labelEn: 'Icon',
+                        value: globalRibbonSnap.iconColor,
+                      },
+                      {
+                        key: 'mainTextColor' as const,
+                        labelAr: 'نص',
+                        labelEn: 'Text',
+                        value: globalRibbonSnap.mainTextColor,
+                      },
+                    ] as const
+                  ).map((c) => (
+                    <label
+                      key={c.key}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-white border border-indigo-200 text-[10px] font-bold text-slate-700 cursor-pointer shrink-0"
+                      title={isAr ? c.labelAr : c.labelEn}
+                    >
+                      <span>{isAr ? c.labelAr : c.labelEn}</span>
+                      <input
+                        type="color"
+                        value={/^#[0-9A-Fa-f]{6}$/.test(c.value) ? c.value : '#0f766e'}
+                        onChange={(e) => patchGlobalRibbon({ [c.key]: e.target.value })}
+                        className="w-6 h-6 rounded border-0 p-0 cursor-pointer bg-transparent"
+                        aria-label={isAr ? c.labelAr : c.labelEn}
+                      />
+                    </label>
+                  ))}
+                  <label className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-white border border-indigo-200 text-[10px] font-bold text-slate-700 shrink-0">
+                    <Type className="w-3 h-3 text-indigo-700" />
+                    <span>{isAr ? 'قاعدة' : 'Base'}</span>
+                    <input
+                      type="number"
+                      min={12}
+                      max={20}
+                      value={globalRibbonSnap.baseFontSize}
+                      onChange={(e) => {
+                        const n = Math.min(20, Math.max(12, Number(e.target.value) || 16));
+                        patchGlobalRibbon({ baseFontSize: n });
+                      }}
+                      className="w-10 text-[10px] font-bold border border-slate-200 rounded px-1 py-0.5"
+                      aria-label={isAr ? 'حجم الخط الشامل' : 'Global base font size'}
+                    />
+                  </label>
+                  <span className="text-[9px] font-semibold text-slate-500 max-w-[220px] leading-tight hidden md:inline">
+                    {isAr
+                      ? 'الشامل = كل الأقسام · الشريط فقط = هذا العنصر'
+                      : 'Global = all sections · Top Bar = this strip only'}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+        )}
       </header>
 
       {/* ── Connected Workspace Bar in Builder ── */}
@@ -5185,17 +6592,37 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
 
             {/* TAB CONTENT */}
             {leftTab === 'widgets' ? (
-              <div className="flex-1 overflow-y-auto">
-                <BuilderWidgetLibrary onAddWidget={handleAddWidget} isAr={isAr} isCoffee={isCoffeeStore} />
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+                {activeStore?.id === 'store-souq-default' || activeStore?.slug === 'souq-default' ? (
+                  <div className="p-4 space-y-2 text-center">
+                    <p className="text-xs font-bold" style={{ color: 'var(--text)' }}>
+                      {isAr
+                        ? 'القالب الافتراضي — الشريط العلوي كامل'
+                        : 'Default template — full Top Bar'}
+                    </p>
+                    <p className="text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
+                      {isAr
+                        ? 'كل طبقات الشريط العلوي جاهزة في «الطبقات» — عدّل الرسائل والروابط والألوان والزر في أي وقت.'
+                        : 'All Top Bar layers are ready under Layers — edit messages, links, colors, and CTA anytime.'}
+                    </p>
+                  </div>
+                ) : (
+                  <BuilderWidgetLibrary onAddWidget={handleAddWidget} isAr={isAr} isCoffee={isCoffeeStore} />
+                )}
               </div>
             ) : (
               <>
                 {/* Blocks List */}
-                <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-1.5">
                   {blocks.map((b, idx) => {
                     const isSelected = selectedBlockId === b.id;
                     const BIcon = getBlockIcon(b.type);
                     const isHeaderBlock = b.type === 'header' || b.id === 'header';
+                    const isTopBarBlock =
+                      b.type === 'top_bar' ||
+                      b.id === 'top_bar' ||
+                      b.type === 'announcement' ||
+                      b.type === 'announcement_bar';
                     const isChromeFixed = isFixedChromeBlock(b);
                     return (
                       <div key={b.id} className="space-y-1">
@@ -5207,6 +6634,10 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                           onClick={() => {
                             handleSelectBlock(b.id);
                             if (isHeaderBlock) setHeaderSubElement('general');
+                            if (isTopBarBlock) {
+                              setTopBarFocusSection('design');
+                              setRightSidebarVisible(true);
+                            }
                           }}
                           className={`group p-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
                             isSelected
@@ -5235,19 +6666,30 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                           }
                         >
                           <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                            {isHeaderBlock && (
+                            {(isHeaderBlock || isTopBarBlock) && (
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setHeaderLayerExpanded(!headerLayerExpanded);
+                                  if (isTopBarBlock) setTopBarLayerExpanded(!topBarLayerExpanded);
+                                  else setHeaderLayerExpanded(!headerLayerExpanded);
                                 }}
                                 className="p-0.5 hover:bg-indigo-100 rounded text-indigo-700 cursor-pointer shrink-0"
-                                title={headerLayerExpanded ? (isAr ? 'طي' : 'Collapse') : (isAr ? 'توسيع' : 'Expand')}
+                                title={
+                                  (isTopBarBlock ? topBarLayerExpanded : headerLayerExpanded)
+                                    ? isAr
+                                      ? 'طي'
+                                      : 'Collapse'
+                                    : isAr
+                                      ? 'توسيع'
+                                      : 'Expand'
+                                }
                               >
                                 <ChevronDown
                                   className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                                    headerLayerExpanded ? 'rotate-0' : '-rotate-90'
+                                    (isTopBarBlock ? topBarLayerExpanded : headerLayerExpanded)
+                                      ? 'rotate-0'
+                                      : '-rotate-90'
                                   }`}
                                 />
                               </button>
@@ -5387,6 +6829,46 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                             })}
                           </div>
                         )}
+
+                        {/* Top Bar Default template — full editable sub-layers (nothing hidden) */}
+                        {isTopBarBlock && topBarLayerExpanded && (
+                          <div className="ms-4 ps-2 border-s-2 border-emerald-200 space-y-1 py-0.5">
+                            {[
+                              { id: 'design' as const, labelAr: 'التصميم والتفعيل', labelEn: 'Design & Enable', icon: Layout },
+                              { id: 'messages' as const, labelAr: 'رسائل العروض', labelEn: 'Promo Messages', icon: Megaphone },
+                              { id: 'utility' as const, labelAr: 'الخدمات والروابط', labelEn: 'Utility & Links', icon: Globe },
+                              { id: 'style' as const, labelAr: 'الألوان والخط', labelEn: 'Colors & Type', icon: Sparkles },
+                              { id: 'motion' as const, labelAr: 'الحركة والعدّاد', labelEn: 'Motion & Countdown', icon: Clock },
+                              { id: 'more' as const, labelAr: 'الزر والمزيد', labelEn: 'CTA & More', icon: Sliders },
+                            ].map((sub) => {
+                              const SubIcon = sub.icon;
+                              const isSubSelected = isSelected && topBarFocusSection === sub.id;
+                              return (
+                                <div
+                                  key={sub.id}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleSelectBlock(b.id);
+                                    setTopBarFocusSection(sub.id);
+                                    setRightSidebarVisible(true);
+                                    if (elementorSingleRail) setLeftSidebarVisible(false);
+                                    setActiveTab('content');
+                                  }}
+                                  className={`px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                                    isSubSelected
+                                      ? 'bg-emerald-600 text-white shadow-xs font-extrabold'
+                                      : 'hover:bg-emerald-50 text-slate-600 hover:text-emerald-950'
+                                  }`}
+                                >
+                                  <SubIcon
+                                    className={`w-3.5 h-3.5 shrink-0 ${isSubSelected ? 'text-amber-200' : 'text-slate-400'}`}
+                                  />
+                                  <span className="truncate">{isAr ? sub.labelAr : sub.labelEn}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -5481,7 +6963,9 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                     {isAr ? 'اللوحة فارغة' : 'Canvas is empty'}
                   </div>
                 )}
-                {showRestoreAllBanner(isCoffeeStore, visibleBlocks.length) && (
+                {showRestoreAllBanner(isCoffeeStore, visibleBlocks.length, {
+                  isSouqPhase1: isSouqFoundationStore,
+                }) && (
                   <div className="m-3 p-3 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 flex items-center justify-between text-xs text-amber-900 shadow-sm animate-in fade-in">
                     <div className="flex items-center gap-2">
                       <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
@@ -5499,22 +6983,41 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                   </div>
                 )}
 
-                {/* Canvas Inserter at Top of Canvas (Position #0) */}
-                <CanvasSectionInserter
-                  isAr={isAr}
-                  insertIndex={0}
-                  activeOpenIndex={activeOpenInserterIndex}
-                  setActiveOpenIndex={setActiveOpenInserterIndex}
-                  onSelectStructure={(cols, targetIdx) => handleQuickAddStructure(cols, targetIdx)}
-                  onOpenSectionModal={(targetIdx) => {
-                    setInsertTargetIndex(targetIdx);
-                    setShowAddSectionModal(true);
-                  }}
-                  onDropItem={handleDropOnCanvasInserter}
-                  isDragging={draggedBlockIdx !== null}
-                />
+                {/* Canvas Inserter at Top — hidden for Souq Phase 1 (Top Bar only) */}
+                {!isSouqFoundationStore && (
+                  <CanvasSectionInserter
+                    isAr={isAr}
+                    insertIndex={0}
+                    activeOpenIndex={activeOpenInserterIndex}
+                    setActiveOpenIndex={setActiveOpenInserterIndex}
+                    onSelectStructure={(cols, targetIdx) => handleQuickAddStructure(cols, targetIdx)}
+                    onOpenSectionModal={(targetIdx) => {
+                      setInsertTargetIndex(targetIdx);
+                      setShowAddSectionModal(true);
+                    }}
+                    onDropItem={handleDropOnCanvasInserter}
+                    isDragging={draggedBlockIdx !== null}
+                  />
+                )}
 
                 <div className="divide-y divide-slate-100">
+                  <React.Suspense
+                    fallback={
+                      isSouqFoundationStore ? (
+                        <SouqFoundationShellSkeleton
+                          locale={isAr ? 'ar' : 'en'}
+                          showTopBar
+                          showNavbar
+                          showHero
+                          compact
+                        />
+                      ) : (
+                        <div className="p-4 text-[11px] font-bold text-slate-500">
+                          {isAr ? 'جاري تحميل الأقسام…' : 'Loading sections…'}
+                        </div>
+                      )
+                    }
+                  >
                   {frameBlocks.map((b) => {
                     const idx = blocks.findIndex((item) => item.id === b.id);
                     return (
@@ -5579,44 +7082,64 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                         }}
                         isDraggingThisBlock={draggedBlockIdx === idx}
                         onDropOnBlock={handleDropOnCanvasBlock}
+                        onSelectTopBarRegion={handleTopBarSelectRegion}
+                        topBarFocusRegion={topBarCanvasFocusRegion}
+                        topBarFocusMode={topBarFocusMode}
+                        onSelectNavbarRegion={handleNavbarSelectRegion}
+                        navbarFocusRegion={navbarFocusRegion}
+                        souqNavCategories={souqNavCategories}
                       />
 
-                      {/* Canvas Inserter Option AFTER Every Section (Full Drag & Drop support) */}
-                      <CanvasSectionInserter
-                        isAr={isAr}
-                        insertIndex={idx + 1}
-                        activeOpenIndex={activeOpenInserterIndex}
-                        setActiveOpenIndex={setActiveOpenInserterIndex}
-                        onSelectStructure={(cols, targetIdx) => handleQuickAddStructure(cols, targetIdx)}
-                        onOpenSectionModal={(targetIdx) => {
-                          setInsertTargetIndex(targetIdx);
-                          setShowAddSectionModal(true);
-                        }}
-                        onDropItem={handleDropOnCanvasInserter}
-                        isDragging={draggedBlockIdx !== null}
-                      />
+                      {/* Canvas Inserter AFTER section — hidden for Souq Phase 1 */}
+                      {!isSouqFoundationStore && (
+                        <CanvasSectionInserter
+                          isAr={isAr}
+                          insertIndex={idx + 1}
+                          activeOpenIndex={activeOpenInserterIndex}
+                          setActiveOpenIndex={setActiveOpenInserterIndex}
+                          onSelectStructure={(cols, targetIdx) => handleQuickAddStructure(cols, targetIdx)}
+                          onOpenSectionModal={(targetIdx) => {
+                            setInsertTargetIndex(targetIdx);
+                            setShowAddSectionModal(true);
+                          }}
+                          onDropItem={handleDropOnCanvasInserter}
+                          isDragging={draggedBlockIdx !== null}
+                        />
+                      )}
                     </React.Fragment>
                     );
                   })}
+                  </React.Suspense>
                 </div>
 
-                {/* Elementor Structure Inserter (1-Click Add & Structure Picker) */}
-                <CanvasStructurePicker
-                  isAr={isAr}
-                  onSelectStructure={(cols) => handleQuickAddStructure(cols, visibleBlocks.length)}
-                />
+                {/* Elementor Structure Inserter — hidden for Souq Phase 1 (Top Bar only) */}
+                {!isSouqFoundationStore && (
+                  <CanvasStructurePicker
+                    isAr={isAr}
+                    onSelectStructure={(cols) => handleQuickAddStructure(cols, visibleBlocks.length)}
+                  />
+                )}
               </div>
+            ) : isSouqFoundationStore ? (
+              <SouqFoundationBuilderPagePreview
+                pageId={previewPage}
+                isAr={isAr}
+                onNavigateHome={() => setPreviewPage('home')}
+                onNavigatePage={(p) => setPreviewPage(p as PreviewPage)}
+              />
             ) : previewPage === 'catalog' ? (
               isCoffeeStore ? (
                 <div className="w-full" data-coffee-builder-shop-preview>
                   <CoffeeProductsListPage />
                 </div>
               ) : (
-                <CatalogPage />
+                <React.Suspense fallback={<div className="h-40 bg-slate-50 animate-pulse" aria-hidden />}><CatalogPage /></React.Suspense>
               )
             ) : previewPage === 'product' ? (
               isCoffeeStore ? (
-                <CoffeeBuilderProductPreview isAr={isAr} />
+                <React.Suspense fallback={<div className="h-40 bg-slate-50 animate-pulse" aria-hidden />}>
+                  <LazyCoffeeBuilderProductPreview isAr={isAr} />
+                </React.Suspense>
               ) : (
                 <BuilderProductPage
                   isAr={isAr}
@@ -5769,7 +7292,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
               />
 
             {/* Inspector Top Header */}
-            <div className="p-3 border-b border-slate-200 flex items-center justify-between">
+            <div className="p-3 border-b border-slate-200 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 {(() => {
                   const BIcon = getBlockIcon(selectedBlock.type);
@@ -5836,8 +7359,14 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
               </div>
             </div>
 
-            {/* Coffee: hide generic tabs — Coffee*Form panels already match docs/34 ref UI */}
-            {!(isCoffeeStore && coffeeBlockUsesRefInspector(selectedBlock)) && (
+            {/* Coffee / Souq Top Bar: hide generic tabs — dedicated inspectors own Content/Style */}
+            {!(
+              (isCoffeeStore && coffeeBlockUsesRefInspector(selectedBlock)) ||
+              selectedBlock?.type === 'top_bar' ||
+              selectedBlock?.id === 'top_bar' ||
+              ((activeStore?.id === 'store-souq-default' || activeStore?.slug === 'souq-default') &&
+                (selectedBlock?.type === 'announcement' || selectedBlock?.type === 'announcement_bar'))
+            ) && (
             <div className="flex border-b border-slate-200 bg-slate-50/70 text-xs font-bold">
               {(
                 [
@@ -5873,9 +7402,192 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
             </div>
             )}
 
-            {/* Inspector Body */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
-              {isCoffeeStore && coffeeBlockUsesRefInspector(selectedBlock) ? (
+            {/* Inspector Body — min-h-0 required for flex scroll (no overlap at 80% zoom) */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4 space-y-3 pb-6">
+              {selectedBlock &&
+              (selectedBlock.type === 'top_bar' ||
+                selectedBlock.id === 'top_bar' ||
+                ((activeStore?.id === 'store-souq-default' || activeStore?.slug === 'souq-default') &&
+                  (selectedBlock.type === 'announcement' ||
+                    selectedBlock.type === 'announcement_bar'))) ? (
+                <SouqTopBarBuilderInspector
+                  value={ensureSouqTopBarTemplateFilled(
+                    (selectedBlock.settings?.topBar as SouqTopBarSettings | undefined) ||
+                      selectedBlock.settings ||
+                      {},
+                  )}
+                  focusSection={topBarFocusSection}
+                  visible={selectedBlock.visible !== false}
+                  onToggleVisible={(vis) => {
+                    setBlocks((prev) =>
+                      prev.map((blk) =>
+                        blk.id === selectedBlock.id ? { ...blk, visible: vis } : blk,
+                      ),
+                    );
+                  }}
+                  onChange={(next) => {
+                    handleUpdateBlockSetting('topBar', next);
+                  }}
+                />
+              ) : selectedBlock &&
+                (activeStore?.id === 'store-souq-default' ||
+                  activeStore?.slug === 'souq-default' ||
+                  String(currentThemeId || '').includes('global-foundation')) &&
+                (selectedBlock.type === 'header' ||
+                  selectedBlock.id === 'header' ||
+                  selectedBlock.type === 'navbar') ? (
+                <SouqNavbarBuilderInspector
+                  storeId={activeStore?.id || 'store-souq-default'}
+                  storeName={resolveStoreDisplayName(
+                    readStoreIdentity(activeStore?.id || 'store-souq-default', activeStore),
+                    isAr,
+                    activeStore?.name || '',
+                  )}
+                  logoUrl={String(
+                    readStoreIdentity(activeStore?.id || 'store-souq-default', activeStore)?.logoUrl ||
+                      activeStore?.logo ||
+                      '',
+                  ).trim()}
+                  value={ensureSouqNavbarTemplateFilled(
+                    (selectedBlock.settings?.navbar as SouqNavbarSettings | undefined) ||
+                      selectedBlock.settings ||
+                      {},
+                  )}
+                  focusRegion={navbarFocusRegion}
+                  categories={souqNavCategories}
+                  onChange={(next) => {
+                    handleUpdateBlockSetting('navbar', next);
+                  }}
+                />
+              ) : selectedBlock &&
+                (activeStore?.id === 'store-souq-default' ||
+                  activeStore?.slug === 'souq-default' ||
+                  String(currentThemeId || '').includes('global-foundation')) &&
+                (selectedBlock.type === 'hero_slider' ||
+                  selectedBlock.id === 'hero_slider' ||
+                  selectedBlock.type === 'hero') ? (
+                <SouqHeroSliderBuilderInspector
+                  value={ensureSouqHeroSliderTemplateFilled(
+                    (selectedBlock.settings?.heroSlider as SouqHeroSliderSettings | undefined) ||
+                      selectedBlock.settings ||
+                      {},
+                  )}
+                  visible={selectedBlock.visible !== false}
+                  onToggleVisible={(vis) => {
+                    setBlocks((prev) =>
+                      prev.map((blk) =>
+                        blk.id === selectedBlock.id ? { ...blk, visible: vis } : blk,
+                      ),
+                    );
+                  }}
+                  onChange={(next) => {
+                    handleUpdateBlockSetting('heroSlider', next);
+                  }}
+                />
+              ) : selectedBlock &&
+                (activeStore?.id === 'store-souq-default' ||
+                  activeStore?.slug === 'souq-default' ||
+                  String(currentThemeId || '').includes('global-foundation')) &&
+                (selectedBlock.type === 'featured_categories' ||
+                  selectedBlock.id === 'featured_categories') ? (
+                <SouqFeaturedCategoriesBuilderInspector
+                  value={ensureSouqFeaturedCategoriesTemplateFilled(
+                    (selectedBlock.settings?.featuredCategories as
+                      | SouqFeaturedCategoriesSettings
+                      | undefined) ||
+                      selectedBlock.settings ||
+                      {},
+                  )}
+                  visible={selectedBlock.visible !== false}
+                  onToggleVisible={(vis) => {
+                    setBlocks((prev) =>
+                      prev.map((blk) =>
+                        blk.id === selectedBlock.id ? { ...blk, visible: vis } : blk,
+                      ),
+                    );
+                  }}
+                  onChange={(next) => {
+                    handleUpdateBlockSetting('featuredCategories', next);
+                  }}
+                />
+              ) : selectedBlock &&
+                (activeStore?.id === 'store-souq-default' ||
+                  activeStore?.slug === 'souq-default' ||
+                  String(currentThemeId || '').includes('global-foundation')) &&
+                (selectedBlock.type === 'top_products' || selectedBlock.id === 'top_products') ? (
+                <SouqProductRailBuilderInspector
+                  kind="top"
+                  value={ensureSouqTopProductsTemplateFilled(
+                    (selectedBlock.settings?.topProducts as SouqProductRailSettings | undefined) ||
+                      selectedBlock.settings ||
+                      {},
+                  )}
+                  visible={selectedBlock.visible !== false}
+                  onToggleVisible={(vis) => {
+                    setBlocks((prev) =>
+                      prev.map((blk) =>
+                        blk.id === selectedBlock.id ? { ...blk, visible: vis } : blk,
+                      ),
+                    );
+                  }}
+                  onChange={(next) => {
+                    handleUpdateBlockSetting('topProducts', next);
+                  }}
+                />
+              ) : selectedBlock &&
+                (activeStore?.id === 'store-souq-default' ||
+                  activeStore?.slug === 'souq-default' ||
+                  String(currentThemeId || '').includes('global-foundation')) &&
+                (selectedBlock.type === 'upcoming_products' ||
+                  selectedBlock.id === 'upcoming_products') ? (
+                <SouqProductRailBuilderInspector
+                  kind="upcoming"
+                  value={ensureSouqUpcomingProductsTemplateFilled(
+                    (selectedBlock.settings?.upcomingProducts as
+                      | SouqProductRailSettings
+                      | undefined) ||
+                      selectedBlock.settings ||
+                      {},
+                  )}
+                  visible={selectedBlock.visible !== false}
+                  onToggleVisible={(vis) => {
+                    setBlocks((prev) =>
+                      prev.map((blk) =>
+                        blk.id === selectedBlock.id ? { ...blk, visible: vis } : blk,
+                      ),
+                    );
+                  }}
+                  onChange={(next) => {
+                    handleUpdateBlockSetting('upcomingProducts', next);
+                  }}
+                />
+              ) : selectedBlock &&
+                (activeStore?.id === 'store-souq-default' ||
+                  activeStore?.slug === 'souq-default' ||
+                  String(currentThemeId || '').includes('global-foundation')) &&
+                (selectedBlock.type === 'advanced_products' ||
+                  selectedBlock.id === 'advanced_products') ? (
+                <SouqAdvancedProductsBuilderInspector
+                  value={ensureSouqAdvancedProductsTemplateFilled(
+                    (selectedBlock.settings?.advancedProducts as
+                      | SouqAdvancedProductsSettings
+                      | undefined) ||
+                      selectedBlock.settings ||
+                      {},
+                  )}
+                  visible={selectedBlock.visible !== false}
+                  onToggleVisible={(vis) => {
+                    setBlocks((prev) =>
+                      prev.map((blk) =>
+                        blk.id === selectedBlock.id ? { ...blk, visible: vis } : blk,
+                      ),
+                    );
+                  }}
+                  onChange={(next) => {
+                    handleUpdateBlockSetting('advancedProducts', next);
+                  }}
+                />
+              ) : isCoffeeStore && coffeeBlockUsesRefInspector(selectedBlock) ? (
                 <div className="space-y-3">
                   <CoffeeBuilderSectionInspector block={selectedBlock} isAr={isAr} />
                   <button
@@ -6882,17 +8594,24 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
 
             </div>
 
-            {/* Inspector Footer Publish Action */}
-            <div className="p-3.5 border-t border-slate-200 bg-white flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handlePublishLive}
-                className="w-full py-2.5 rounded-xl unity-btn-primary text-white font-extrabold text-xs shadow-md cursor-pointer flex items-center justify-center gap-2 transition-all hover:scale-[1.01]"
-              >
-                <Send className="w-3.5 h-3.5 rtl:-scale-x-100" />
-                <span>{isAr ? 'تطبيق ونشر التعديلات فوراً' : 'Apply & Publish Changes Live'}</span>
-              </button>
-            </div>
+            {/* Inspector Footer — only for non–Top-Bar (Top Bar has its own Save inside scroll) */}
+            {!(
+              selectedBlock?.type === 'top_bar' ||
+              selectedBlock?.id === 'top_bar' ||
+              ((activeStore?.id === 'store-souq-default' || activeStore?.slug === 'souq-default') &&
+                (selectedBlock?.type === 'announcement' || selectedBlock?.type === 'announcement_bar'))
+            ) && (
+              <div className="p-3.5 border-t border-slate-200 bg-white flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handlePublishLive}
+                  className="w-full py-2.5 rounded-xl unity-btn-primary text-white font-extrabold text-xs shadow-md cursor-pointer flex items-center justify-center gap-2 transition-all hover:scale-[1.01]"
+                >
+                  <Send className="w-3.5 h-3.5 rtl:-scale-x-100" />
+                  <span>{isAr ? 'تطبيق ونشر التعديلات فوراً' : 'Apply & Publish Changes Live'}</span>
+                </button>
+              </div>
+            )}
           </aside>
         </>
         ) : null}
@@ -7432,16 +9151,19 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
       )}
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(builderOverlay, document.body);
+  }
+  return builderOverlay;
 };
 
 export const VisualThemeBuilder: React.FC<VisualThemeBuilderProps> = (props) => {
   if (!props.isOpen) return null;
   return (
-    <AppProvider>
-      <CoffeeCartProvider>
-        <VisualThemeBuilderInner {...props} />
-      </CoffeeCartProvider>
-    </AppProvider>
+    <BuilderProviders themeId={props.themeId}>
+      <VisualThemeBuilderInner {...props} />
+    </BuilderProviders>
   );
 };
 

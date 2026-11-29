@@ -327,11 +327,11 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
   const toggle = (key: FieldKey) => setOpenDropdown((prev) => (prev === key ? null : key));
 
   return (
-    <section className="relative bg-[var(--alsaeedi-surface)] border-b border-[var(--alsaeedi-border)] pt-3 sm:pt-6 pb-8 sm:pb-12 px-3 sm:px-6">
-      <div className="mx-auto max-w-7xl space-y-4 sm:space-y-6">
-        {/* 1. SMOOTH LUXURY HERO CAROUSEL BANNER */}
+    <section className="relative bg-[var(--alsaeedi-surface)] border-b border-[var(--alsaeedi-border)] pb-8 sm:pb-12">
+      <div className="w-full space-y-4 sm:space-y-6">
+        {/* 1. FULL-WIDTH LUXURY HERO CAROUSEL (edge-to-edge, no boxed card) */}
         <div
-          className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-[var(--alsaeedi-border)] bg-[#141210] min-h-[340px] sm:min-h-[430px] lg:min-h-[470px] flex items-end sm:items-center"
+          className="alsaeedi-hero-bleed relative overflow-hidden border-b border-[var(--alsaeedi-border)] bg-[#141210] min-h-[340px] sm:min-h-[430px] lg:min-h-[520px] flex items-end sm:items-center"
           onMouseEnter={() => setHeroPaused(true)}
           onMouseLeave={() => setHeroPaused(false)}
           onTouchStart={(e) => {
@@ -388,8 +388,8 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
           })}
 
           {/* Hero Content Copy + Smooth Responsive Buttons */}
-          <div className="relative z-10 w-full p-5 sm:p-9 lg:p-12">
-            <div className="max-w-2xl space-y-3 sm:space-y-4 text-start">
+          <div className="relative z-10 w-full alsaeedi-page-shell py-5 sm:py-9 lg:py-12">
+            <div className="max-w-3xl space-y-3 sm:space-y-4 text-start">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/20 px-3 py-1 text-[11px] font-bold text-[#faede4]">
                 <Sparkles className="w-3.5 h-3.5 text-[#f3cfa4] shrink-0" />
                 <span>{isAr ? currentSlide.badgeAr : currentSlide.badgeEn}</span>
@@ -487,6 +487,7 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
         </div>
 
         {/* 2. SLEEK ZERO-SHADOW VEHICLE FITMENT BAR */}
+        <div className="alsaeedi-page-shell space-y-4 sm:space-y-6">
         <div
           id="vehicle-filter-bar"
           className="alsaeedi-finder-card w-full p-4 sm:p-6 text-start"
@@ -782,6 +783,7 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
               </div>
             </div>
           ))}
+        </div>
         </div>
       </div>
     </section>

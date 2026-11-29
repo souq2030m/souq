@@ -8,6 +8,15 @@ import {
   SOUQ_PLACEHOLDER_PRODUCT,
   SOUQ_PLACEHOLDER_VIDEO,
 } from './souqMediaPlaceholders';
+import { ensureSouqTopBarTemplateFilled } from './topBarConfig';
+import { ensureSouqNavbarTemplateFilled } from './navbarConfig';
+import { ensureSouqHeroSliderTemplateFilled } from './heroSliderConfig';
+import { ensureSouqFeaturedCategoriesTemplateFilled } from './featuredCategoriesConfig';
+import {
+  ensureSouqTopProductsTemplateFilled,
+  ensureSouqUpcomingProductsTemplateFilled,
+  ensureSouqAdvancedProductsTemplateFilled,
+} from './souqProductSectionsConfig';
 
 /**
  * Default Page Builder home for ALL theme-souq-common-* / new merchants.
@@ -57,10 +66,152 @@ export const SOUQ_SECTION_EASY_STYLES = {
 /** Products shown in each product section on the default home. */
 export const SOUQ_DEFAULT_SECTION_PRODUCT_LIMIT = 6;
 
+/**
+ * Phase 2 — Top Bar + Navbar only (kept for migration callers).
+ */
+export function buildSouqFoundationPhase2Blocks(
+  storeNameEn = 'Souq Default Store',
+  storeNameAr = 'متجر سوق الافتراضي',
+): SouqHomeBlock[] {
+  const nameEn = storeNameEn || 'Souq Default Store';
+  const nameAr = storeNameAr || 'متجر سوق الافتراضي';
+  return [
+    {
+      id: 'top_bar',
+      type: 'top_bar',
+      titleEn: `Top Bar 1 — Phase 1 (${nameEn})`,
+      titleAr: `الشريط العلوي ١ — المرحلة ١ (${nameAr})`,
+      visible: true,
+      templateStyle: SOUQ_SECTION_EASY_STYLES.announcement,
+      settings: {
+        topBar: ensureSouqTopBarTemplateFilled(null),
+      },
+    },
+    {
+      id: 'header',
+      type: 'header',
+      titleEn: `Navbar 1 — Phase 2 (${nameEn})`,
+      titleAr: `شريط التنقل ١ — المرحلة ٢ (${nameAr})`,
+      visible: true,
+      templateStyle: SOUQ_SECTION_EASY_STYLES.header,
+      settings: {
+        stickyHeader: true,
+        navbar: ensureSouqNavbarTemplateFilled(null),
+      },
+    },
+  ];
+}
+
+/**
+ * Phase 3 — Top Bar + Navbar + Advanced Slider (Owner unlocked).
+ * Default: all chrome + slider elements visible · placeholders only.
+ */
+export function buildSouqFoundationPhase3Blocks(
+  storeNameEn = 'Souq Default Store',
+  storeNameAr = 'متجر سوق الافتراضي',
+): SouqHomeBlock[] {
+  const nameEn = storeNameEn || 'Souq Default Store';
+  const nameAr = storeNameAr || 'متجر سوق الافتراضي';
+  return [
+    ...buildSouqFoundationPhase2Blocks(nameEn, nameAr),
+    {
+      id: 'hero_slider',
+      type: 'hero_slider',
+      titleEn: `Slider 1 — Phase 3 (${nameEn})`,
+      titleAr: `السلايدر ١ — المرحلة ٣ (${nameAr})`,
+      visible: true,
+      templateStyle: SOUQ_SECTION_EASY_STYLES.hero,
+      settings: {
+        heroSlider: ensureSouqHeroSliderTemplateFilled(null),
+      },
+    },
+  ];
+}
+
+/**
+ * Phase 5 — + Featured Categories (Owner Top-3: Hero · Circular · Lifestyle).
+ */
+export function buildSouqFoundationPhase5Blocks(
+  storeNameEn = 'Souq Default Store',
+  storeNameAr = 'متجر سوق الافتراضي',
+): SouqHomeBlock[] {
+  const nameEn = storeNameEn || 'Souq Default Store';
+  const nameAr = storeNameAr || 'متجر سوق الافتراضي';
+  return [
+    ...buildSouqFoundationPhase3Blocks(nameEn, nameAr),
+    {
+      id: 'featured_categories',
+      type: 'featured_categories',
+      titleEn: `Categories 1 — Phase 5 (${nameEn})`,
+      titleAr: `التصنيفات ١ — المرحلة ٥ (${nameAr})`,
+      visible: true,
+      templateStyle: SOUQ_SECTION_EASY_STYLES.categories,
+      settings: {
+        featuredCategories: ensureSouqFeaturedCategoriesTemplateFilled(null),
+      },
+    },
+  ];
+}
+
+/**
+ * Phase 4 / 6 — + Top · Upcoming · Advanced product sections (Owner Top-2 each).
+ */
+export function buildSouqFoundationPhase6Blocks(
+  storeNameEn = 'Souq Default Store',
+  storeNameAr = 'متجر سوق الافتراضي',
+): SouqHomeBlock[] {
+  const nameEn = storeNameEn || 'Souq Default Store';
+  const nameAr = storeNameAr || 'متجر سوق الافتراضي';
+  return [
+    ...buildSouqFoundationPhase5Blocks(nameEn, nameAr),
+    {
+      id: 'top_products',
+      type: 'top_products',
+      titleEn: `Top Products — Phase 4 (${nameEn})`,
+      titleAr: `أفضل المنتجات — المرحلة ٤ (${nameAr})`,
+      visible: true,
+      templateStyle: SOUQ_SECTION_EASY_STYLES.productCards,
+      settings: {
+        topProducts: ensureSouqTopProductsTemplateFilled(null),
+      },
+    },
+    {
+      id: 'upcoming_products',
+      type: 'upcoming_products',
+      titleEn: `Upcoming Products — Phase 4 (${nameEn})`,
+      titleAr: `المنتجات القادمة — المرحلة ٤ (${nameAr})`,
+      visible: true,
+      templateStyle: SOUQ_SECTION_EASY_STYLES.productCarousel,
+      settings: {
+        upcomingProducts: ensureSouqUpcomingProductsTemplateFilled(null),
+      },
+    },
+    {
+      id: 'advanced_products',
+      type: 'advanced_products',
+      titleEn: `Advanced Product — Phase 4 (${nameEn})`,
+      titleAr: `منتج متقدم — المرحلة ٤ (${nameAr})`,
+      visible: true,
+      templateStyle: SOUQ_SECTION_EASY_STYLES.detailedProducts,
+      settings: {
+        advancedProducts: ensureSouqAdvancedProductsTemplateFilled(null),
+      },
+    },
+  ];
+}
+
+/** @deprecated Prefer Phase 6 — alias kept for older imports. */
+export function buildSouqFoundationPhase1Blocks(
+  storeNameEn = 'Souq Default Store',
+  storeNameAr = 'متجر سوق الافتراضي',
+): SouqHomeBlock[] {
+  return buildSouqFoundationPhase6Blocks(storeNameEn, storeNameAr);
+}
+
 export function buildSouqDefaultHomeBlocks(
   storeNameEn: string,
   storeNameAr: string,
-  accent = '#0f766e',
+  accent = '#2d0a4e',
 ): SouqHomeBlock[] {
   const nameEn = storeNameEn || 'Souq Store';
   const nameAr = storeNameAr || 'متجر سوق';

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Local Admin · All Stores</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --text:#f8fafc; --muted:#94a3b8; --cta:#0d9488; --line:#334155; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:Segoe UI,system-ui,sans-serif; background:var(--bg); color:var(--text); padding:24px; }
+    h1 { font-size:1.25rem; margin:0 0 6px; }
+    p { color:var(--muted); margin:0 0 18px; font-size:.9rem; }
+    .row { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:18px; }
+    a.btn {
+      display:inline-block; text-decoration:none; color:#fff; background:var(--cta);
+      padding:10px 14px; border-radius:10px; font-weight:600; font-size:.9rem;
+    }
+    a.btn.ghost { background:transparent; border:1px solid var(--line); color:var(--text); }
+    .grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; }
+    .card h2 { margin:0 0 4px; font-size:1rem; }
+    .card .mail { color:var(--muted); font-size:.78rem; margin-bottom:10px; word-break:break-all; }
+    .card .links { display:flex; flex-wrap:wrap; gap:8px; }
+    .card a {
+      text-decoration:none; color:#fff; background:#0f766e; padding:7px 10px;
+      border-radius:8px; font-size:.8rem; font-weight:600;
+    }
+    .card a.sec { background:#334155; }
+    .hint { margin-top:16px; font-size:.8rem; color:var(--muted); }
+    code { background:#0b1220; padding:2px 6px; border-radius:6px; }
+  </style>
+</head>
+<body>
+  <h1>Local Admin · Port 3011</h1>
+  <p>Pehle <code>npm run dev</code> ya <code>npm run dev:vite</code> chalao. Phir neeche click karo.</p>
+
+  <div class="row">
+    <a class="btn" href="#" id="openAll">Open ALL store admins</a>
+    <a class="btn ghost" href="http://localhost:3011/master/login" target="_blank" rel="noopener">Master login</a>
+    <a class="btn ghost" href="http://localhost:3011/" target="_blank" rel="noopener">Home</a>
+  </div>
+
+  <div class="grid" id="stores"></div>
+  <p class="hint">Login emails Master-owned. Password = registered store login (local demo map in <code>src/auth/api.ts</code>).</p>
+
+  <script>
+    const P = 'http://localhost:3011';
+    const stores = [
+      { name: 'Souq Default', slug: 'souq-default', email: 'default@souq.mieraf-ksa.com' },
+      { name: 'Flowers / Makkah Gifts', slug: 'flowers', email: 'p4pakistan098@gmail.com' },
+      { name: 'Coffee / HiBrew', slug: 'coffee', email: 'mieraf.sa8@gmail.com' },
+      { name: 'Bleco / Car', slug: 'bleco', email: 'admin@bleco.sa' },
+    ];
+
+    const root = document.getElementById('stores');
+    stores.forEach((s) => {
+      const admin = `${P}/admin?store=${s.slug}&tab=dashboard`;
+      const themes = `${P}/admin?store=${s.slug}&tab=themes`;
+      const login = `${P}/store/login?store=${s.slug}`;
+      const shop = `${P}/?store=${s.slug}`;
+      const el = document.createElement('div');
+      el.className = 'card';
+      el.innerHTML = `
+        <h2>${s.name}</h2>
+        <div class="mail">${s.email}</div>
+        <div class="links">
+          <a href="${admin}" target="_blank" rel="noopener">Admin</a>
+          <a class="sec" href="${themes}" target="_blank" rel="noopener">Themes</a>
+          <a class="sec" href="${login}" target="_blank" rel="noopener">Login</a>
+          <a class="sec" href="${shop}" target="_blank" rel="noopener">Storefront</a>
+        </div>`;
+      root.appendChild(el);
+    });
+
+    document.getElementById('openAll').addEventListener('click', (e) => {
+      e.preventDefault();
+      stores.forEach((s) => {
+        window.open(`${P}/admin?store=${s.slug}&tab=dashboard`, '_blank');
+      });
+      window.open(`${P}/master/login`, '_blank');
+    });
+  </script>
+</body>
+</html>

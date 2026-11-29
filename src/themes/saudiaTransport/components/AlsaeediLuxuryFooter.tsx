@@ -334,7 +334,7 @@ const AlsaeediLuxuryFooterComponent: React.FC<AlsaeediLuxuryFooterProps> = ({
           ======================================================== */}
       <footer className="alsaeedi-footer-shell alsaeedi-reveal text-slate-900 pt-10 pb-28 md:pb-14 relative overflow-hidden select-none bg-white border-t border-[var(--alsaeedi-border)]">
         {/* Inner Container */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 relative z-10">
+        <div className="alsaeedi-page-shell space-y-10 relative z-10">
 
           {/* ----------------------------------------------------
               FEATURE: LUXURY AUTOMOTIVE FOOTER SHOWCASE BANNER

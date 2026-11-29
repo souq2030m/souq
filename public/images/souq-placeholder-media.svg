@@ -1,13 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="Media placeholder">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 720" role="img" aria-label="Souq media">
   <defs>
-    <linearGradient id="mbg" x1="0" y1="0" x2="800" y2="600" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#f8fafc"/>
-      <stop offset="100%" stop-color="#f0fdfa"/>
+    <linearGradient id="m1" x1="0" y1="720" x2="1600" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
     </linearGradient>
   </defs>
-  <rect width="800" height="600" fill="url(#mbg)"/>
-  <rect x="36" y="36" width="728" height="528" rx="24" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="10 8"/>
-  <rect x="280" y="210" width="240" height="180" rx="22" fill="#0d9488" fill-opacity="0.09" stroke="#0f766e" stroke-opacity="0.35" stroke-width="3"/>
-  <circle cx="348" cy="268" r="18" fill="#0f766e" fill-opacity="0.4"/>
-  <path d="M304 358l54-56 42 40 38-46 58 62" fill="none" stroke="#0f766e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect width="1600" height="720" fill="url(#m1)"/>
+  <rect x="560" y="180" width="480" height="360" rx="28" fill="#ffffff" fill-opacity="0.12" stroke="#a5f3fc" stroke-opacity="0.45" stroke-width="2"/>
+  <circle cx="800" cy="360" r="54" fill="#f8fafc" fill-opacity="0.9"/>
+  <path d="M785 330l55 30-55 30z" fill="#0f172a"/>
 </svg>

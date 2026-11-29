@@ -487,6 +487,21 @@ function AdminContent() {
   // Sync Master Admin controls dynamically from backend without full page reload
   useEffect(() => {
     if (mode !== 'store' || !activeStore?.id) return;
+    // Public storefront (?store= / /store/{slug}) — never poll admin controls (hang + auth noise).
+    try {
+      const p = (window.location.pathname || '').toLowerCase();
+      const q = window.location.search || '';
+      const onPublic =
+        p === '/' ||
+        p === '/storefront' ||
+        p.startsWith('/store/') ||
+        q.includes('store=') ||
+        q.includes('fullscreen=1') ||
+        q.includes('tab=storefront');
+      if (onPublic && !p.startsWith('/admin')) return;
+    } catch {
+      /* continue */
+    }
 
     void syncStoreControlsFromBackend(activeStore.id);
 
@@ -976,7 +991,8 @@ function AdminContent() {
     }
     if (!builderExitRef.current) return;
     builderExitRef.current = false;
-    setStoreTab('dashboard');
+    // Return to Themes (not Dashboard) so Store Overview never overlaps builder exit
+    setStoreTab('themes');
   }, [isVisualBuilderOpen, setStoreTab]);
 
   useEffect(() => {
@@ -1276,10 +1292,20 @@ function AdminContent() {
       slug = 'coffee';
     } else if (host.includes('bleco') || host.includes('tanjeed') || host.includes('alsaeedi')) {
       slug = 'car';
+    } else if (host.includes('souq-default')) {
+      slug = 'souq-default';
     } else if (resolvedDomain?.resolved && resolvedDomain.storeId) {
       const sid = String(resolvedDomain.storeId);
       slug =
-        sid === 'store-1' ? 'flowers' : sid === 'store-coffee' ? 'coffee' : sid === 'store-bleco' ? 'car' : '';
+        sid === 'store-1'
+          ? 'flowers'
+          : sid === 'store-coffee'
+            ? 'coffee'
+            : sid === 'store-bleco'
+              ? 'car'
+              : sid === 'store-souq-default'
+                ? 'souq-default'
+                : '';
     }
     if (!slug) return;
     params.set('store', slug);
@@ -1304,6 +1330,8 @@ function AdminContent() {
       navigate('/admin?store=coffee', { replace: true });
     } else if (path === '/flowers/admin') {
       navigate('/admin?store=flowers', { replace: true });
+    } else if (path === '/souq-default/admin' || path === '/store/souq-default/admin') {
+      navigate('/admin?store=souq-default&tab=dashboard', { replace: true });
     } else if (path === '/store' || path === '/store/') {
       navigate(`/admin${search}`, { replace: true });
     } else if (path === '/master' || path === '/master/') {

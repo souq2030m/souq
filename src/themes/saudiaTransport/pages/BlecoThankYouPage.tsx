@@ -105,7 +105,7 @@ export const BlecoThankYouPage: React.FC<Props> = ({
 
   if (!order?.orderNumber) {
     return (
-      <section className="mx-auto w-full max-w-7xl px-4 py-16 text-center" dir={isAr ? 'rtl' : 'ltr'}>
+      <section className="alsaeedi-page-shell py-16 text-center" dir={isAr ? 'rtl' : 'ltr'}>
         <div className="mx-auto max-w-md rounded-3xl border border-[var(--alsaeedi-border)] bg-white p-8 space-y-4">
           <h1 className="text-xl font-black text-[var(--alsaeedi-text)]">
             {isAr ? 'لا يوجد طلب حديث' : 'No recent order'}
@@ -139,7 +139,7 @@ export const BlecoThankYouPage: React.FC<Props> = ({
       className="w-full bg-[var(--alsaeedi-surface)] border-b border-[var(--alsaeedi-border)] py-8 sm:py-12"
       dir={isAr ? 'rtl' : 'ltr'}
     >
-      <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 lg:px-8 space-y-6">
+      <div className="alsaeedi-page-shell space-y-6">
         {/* Animated Luxury Order Confirmation Card */}
         <div className="alsaeedi-success-pop rounded-3xl border border-[var(--alsaeedi-border)] bg-white p-6 sm:p-9 text-center">
           <div className="relative mx-auto mb-4 flex h-20 w-20 items-center justify-center">

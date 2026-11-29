@@ -1393,13 +1393,24 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             (coffeeActive.includes('coffee') || coffeeActive.includes('hibrew'))
           ) {
             parsed['store-coffee'] = 'theme-coffee-artisan';
-            try {
-              localStorage.setItem('unityteck_store_active_theme_map', JSON.stringify(parsed));
-            } catch {
-              /* ignore */
-            }
           } else if (!coffeeActive) {
             parsed['store-coffee'] = 'theme-coffee-artisan';
+          }
+          // Showcase template: never keep stale common-retail over foundation
+          const souqActive = parsed['store-souq-default'];
+          if (
+            !souqActive ||
+            souqActive === 'theme-souq-common-retail' ||
+            souqActive === 'theme-souq-common-catalog' ||
+            souqActive === 'theme-souq-common-services' ||
+            souqActive === 'theme-souq-common-boutique'
+          ) {
+            parsed['store-souq-default'] = 'theme-souq-global-foundation';
+          }
+          try {
+            localStorage.setItem('unityteck_store_active_theme_map', JSON.stringify(parsed));
+          } catch {
+            /* ignore */
           }
           return { ...defaults, ...parsed };
         }
@@ -1811,6 +1822,8 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       if (!hasLiveApiAuth()) {
         const sid = activeStoreIdRef.current;
+        // Guest storefront (incl. souq-default Phase 4+): hydrate real catalog.
+        // Old Phase-1 "Top Bar only" skip marked storeLoaded without fetching → products stayed empty.
         if (sid) {
           try {
             const recentlyLoaded = Date.now() - (storeLoadedAtRef.current[sid] || 0) < 90_000;

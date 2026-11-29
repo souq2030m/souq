@@ -1643,7 +1643,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
 
       {/* 1. SLIM TOP MICRO-BAR (DESKTOP ONLY — MOBILE STAYS SINGLE CLEAN BAR) */}
       <div className="alsaeedi-top-announce hidden lg:block">
-        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 px-4 lg:px-6">
+        <div className="alsaeedi-page-shell flex w-full items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-5 text-xs">
             <span className="flex min-w-0 items-center gap-1.5 text-[var(--alsaeedi-muted)]">
               <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--alsaeedi-accent)]" aria-hidden="true" />
@@ -1682,7 +1682,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
 
       {/* 2. MAIN ULTRA-LUXURY RESPONSIVE NAVBAR */}
       <header className="sticky top-0 z-50 bg-white/95 text-[var(--alsaeedi-text)] border-b border-[var(--alsaeedi-border)] backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 h-15 sm:h-16 flex items-center justify-between gap-2 lg:gap-4">
+        <div className="alsaeedi-page-shell h-15 sm:h-16 flex items-center justify-between gap-2 lg:gap-4">
           {/* Logo & Store Identity (Clean & Responsive — Never Overflows on Mobile) */}
           <button
             type="button"
@@ -2117,7 +2117,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
           />
 
           {/* MAIN PAGE BODY */}
-          <main className="max-w-7xl mx-auto px-3 sm:px-4 py-8 sm:py-12 alsaeedi-main-stack flex flex-col">
+          <main className="alsaeedi-page-shell py-8 sm:py-12 alsaeedi-main-stack flex flex-col">
 
             {/* ========================================================
                 SECTION 1: THE 2 CORE CATEGORIES (أقسامنا الرئيسية: تلابيس المقاعد وأرضيات السيارات)
@@ -2497,7 +2497,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
 
       {/* VIEW 2: ADVANCE SEARCH & 400+ CATALOG VIEW */}
       {viewMode === 'catalog' && (
-        <main id="catalog-view-top" className="max-w-7xl mx-auto px-4 py-8 space-y-6">
+        <main id="catalog-view-top" className="alsaeedi-page-shell py-8 space-y-6">
           <div className="flex items-center justify-between border-b border-slate-200 pb-4">
             <button
               onClick={() => handleResetFilter()}
@@ -3023,7 +3023,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
           (صفحة حجز الخدمات والاستفسارات الفاخرة لمتجر السعيدي)
           ======================================================== */}
       {viewMode === 'booking' && (
-        <main id="booking-view-top" className="max-w-7xl mx-auto px-3 sm:px-6 py-6 sm:py-10 space-y-8 animate-fadeIn">
+        <main id="booking-view-top" className="alsaeedi-page-shell py-6 sm:py-10 space-y-8 animate-fadeIn">
           {/* Breadcrumb & Navigation */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <button
@@ -3127,7 +3127,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
           ======================================================== */}
       {isProductPage && (
         <section className="w-full bg-[var(--alsaeedi-surface)] border-b border-[var(--alsaeedi-border)] py-4 sm:py-6" data-bleco-product-page={productPageId || ''}>
-          <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-4">
+          <div className="alsaeedi-page-shell space-y-4">
             <button
               type="button"
               onClick={closeBlecoProductPage}

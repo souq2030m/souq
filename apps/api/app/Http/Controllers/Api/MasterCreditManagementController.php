@@ -8,6 +8,7 @@ use App\Models\AiMerchantLimit;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\MasterAuditService;
+use App\Support\StoreAiSuiteAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -93,6 +94,19 @@ class MasterCreditManagementController extends Controller
             }
 
             $limit->remaining_credits = $newBalance;
+
+            // Positive grants also raise live Gemini/text hard quotas (store_id isolated)
+            $geminiTopUp = null;
+            if ($amount > 0) {
+                $store = Store::query()->find($storeId);
+                if ($store) {
+                    $geminiTopUp = StoreAiSuiteAccess::applyCreditsTopUp($store, $amount);
+                    if (is_array($geminiTopUp) && ! empty($geminiTopUp['ok'])) {
+                        $limit->monthly_image_limit = (int) $limit->monthly_image_limit
+                            + (int) ($geminiTopUp['images_bonus'] ?? 0);
+                    }
+                }
+            }
             $limit->save();
 
             $tx = AiCreditTransaction::create([
@@ -114,7 +128,12 @@ class MasterCreditManagementController extends Controller
                 $storeId,
                 $validated['merchant_id'] ?? null,
                 ['balance' => $before],
-                ['balance' => $newBalance, 'change' => $amount, 'transaction_id' => $tx->id],
+                [
+                    'balance' => $newBalance,
+                    'change' => $amount,
+                    'transaction_id' => $tx->id,
+                    'gemini_top_up' => $geminiTopUp,
+                ],
                 $reason
             );
 
@@ -122,13 +141,14 @@ class MasterCreditManagementController extends Controller
 
             return response()->json([
                 'success' => true,
-                'message' => "Wallet balance updated to {$newBalance} credits.",
+                'message' => "Wallet balance updated to {$newBalance} credits. Gemini quotas synced.",
                 'data' => [
                     'store_id' => $storeId,
                     'before_balance' => $before,
                     'amount' => $amount,
                     'new_balance' => $newBalance,
                     'transaction_id' => $tx->id,
+                    'gemini_top_up' => $geminiTopUp,
                 ],
             ]);
         } catch (\Exception $e) {

@@ -1,0 +1,21 @@
+# Souq · Dark BG Contrast (LOCKED)
+
+**Owner order:** Dark background pe koi bhi text / icon / link / button label **dark** nahi — contrast lazmi.
+
+## Absolute
+
+1. Agar surface **dark** hai (utility Top Bar, promo strip, header chip, dark mode strip) → foreground = **light** (`#f8fafc` / `#e2e8f0` / white-tint).
+2. Agar surface **light** hai → foreground = **dark** (`#0f172a` / `#334155`).
+3. Global CSS vars (`--souq-text`, `--souq-link`, `--souq-icon`, `a { color }`) **kabhi** dark-on-dark override na karen — strip pe local `color` + inherit / `readableOnBackground`.
+4. Helper reuse: `src/themes/souqCommon/souqContrast.ts` (`isDarkBackground`, `readableOnBackground`) — naya duplicate luminance system mat banao.
+5. Empty / placeholder chrome (`Add phone`) bhi readable — low opacity dark gray banned on dark bg.
+
+## Ban
+
+- Dark navy/slate bg + slate-600 / `#334155` / muted gray text-icons
+- Relying only on parent `color` jab global `a` / link styles override karte hon
+- Fake “looks fine” bina contrast check
+
+## Status
+
+Touching Top Bar / header chrome colors → end **Ho gaya** / **Baqi** + confirm dark bg = light fg.

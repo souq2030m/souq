@@ -41,9 +41,10 @@ final class StoreAiSuiteAccess
     }
 
     /**
-     * Payment packages shown in store popup with full limits info.
+     * Payment packages — price-first sell ladder (Central AI blueprint).
+     * Free plan keeps 30 msgs / 3 imgs / 0 video until merchant buys.
      *
-     * @return list<array{id: string, level: string, label_en: string, label_ar: string, price_sar: int, includes_en: string, includes_ar: string, image_quota: int, text_tokens: int, auto_questions: int, calling_minutes: int}>
+     * @return list<array<string, mixed>>
      */
     public static function paymentPackages(): array
     {
@@ -51,43 +52,151 @@ final class StoreAiSuiteAccess
             [
                 'id' => 'ai_starter',
                 'level' => 'low',
-                'label_en' => 'AI Starter',
-                'label_ar' => 'ذكاء المبتدئ',
-                'price_sar' => 99,
-                'includes_en' => '50 Images/mo · 150,000 Text Tokens · 50 Automation Q&A · 30 Min Voice Calling',
-                'includes_ar' => '50 صورة شهرياً · 150,000 رمز نصي · 50 سؤال أتمتة · 30 دقيقة مكالمات',
-                'image_quota' => 50,
-                'text_tokens' => 150000,
-                'auto_questions' => 50,
+                'label_en' => 'AI Growth Pro',
+                'label_ar' => 'ذكاء النمو المتقدم',
+                'price_sar' => 199,
+                'includes_en' => '300 AI chat msgs/mo · 30 studio images · 0 videos · 100 automation Q&A · Bug report tools',
+                'includes_ar' => '٣٠٠ رسالة دردشة شهرياً · ٣٠ صورة استوديو · ٠ فيديو · ١٠٠ سؤال أتمتة · أدوات بلاغ الأخطاء',
+                'chat_messages' => 300,
+                'image_quota' => 30,
+                'video_quota' => 0,
+                'text_tokens' => 300000,
+                'auto_questions' => 100,
                 'calling_minutes' => 30,
             ],
             [
                 'id' => 'ai_pro',
                 'level' => 'medium',
-                'label_en' => 'AI Growth Pro',
-                'label_ar' => 'ذكاء النمو المتقدم',
+                'label_en' => 'AI Growth Plus',
+                'label_ar' => 'ذكاء النمو بلس',
                 'price_sar' => 249,
-                'includes_en' => '200 Images/mo · 500,000 Text Tokens · 200 Automation Q&A · 120 Min Voice Calling · Bug Fix Diagnostics',
-                'includes_ar' => '200 صورة شهرياً · 500,000 رمز نصي · 200 سؤال أتمتة · 120 دقيقة مكالمات · تشخيص وإصلاح الأخطاء',
-                'image_quota' => 200,
-                'text_tokens' => 500000,
+                'includes_en' => '600 AI chat msgs/mo · 60 studio images · 0 videos · 200 automation Q&A · 60 voice min',
+                'includes_ar' => '٦٠٠ رسالة دردشة شهرياً · ٦٠ صورة استوديو · ٠ فيديو · ٢٠٠ سؤال أتمتة · ٦٠ دقيقة صوت',
+                'chat_messages' => 600,
+                'image_quota' => 60,
+                'video_quota' => 0,
+                'text_tokens' => 600000,
                 'auto_questions' => 200,
-                'calling_minutes' => 120,
+                'calling_minutes' => 60,
             ],
             [
                 'id' => 'ai_enterprise',
                 'level' => 'high',
-                'label_en' => 'AI Unlimited Scale',
-                'label_ar' => 'الذكاء اللامحدود للمؤسسات',
+                'label_en' => 'AI Premium Suite',
+                'label_ar' => 'باقة الذكاء المميزة',
                 'price_sar' => 499,
-                'includes_en' => '1,000 Images/mo · 2,000,000 Text Tokens · 1,000 Automation Q&A · 500 Min Voice Calling · Priority Support',
-                'includes_ar' => '1,000 صورة شهرياً · 2,000,000 رمز نصي · 1,000 سؤال أتمتة · 500 دقيقة مكالمات · دعم فوري مخصص',
-                'image_quota' => 1000,
-                'text_tokens' => 2000000,
-                'auto_questions' => 1000,
-                'calling_minutes' => 500,
+                'includes_en' => '1,500 AI chat msgs/mo · 120 studio images · 3 promo videos · 500 automation Q&A · Priority support',
+                'includes_ar' => '١٬٥٠٠ رسالة دردشة شهرياً · ١٢٠ صورة استوديو · ٣ فيديوهات ترويج · ٥٠٠ سؤال أتمتة · دعم أولوية',
+                'chat_messages' => 1500,
+                'image_quota' => 120,
+                'video_quota' => 3,
+                'text_tokens' => 1500000,
+                'auto_questions' => 500,
+                'calling_minutes' => 120,
             ],
         ];
+    }
+
+    /**
+     * Resolve sell package by id (suite packs + credits top-up sku).
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function resolvePackageById(?string $packageId): ?array
+    {
+        $id = trim((string) $packageId);
+        if ($id === '') {
+            return null;
+        }
+        foreach (self::paymentPackages() as $pkg) {
+            if ((string) ($pkg['id'] ?? '') === $id) {
+                return $pkg;
+            }
+        }
+        // Legacy UI ids
+        $legacy = [
+            'ai_low' => 'ai_starter',
+            'ai_medium' => 'ai_pro',
+            'ai_high' => 'ai_enterprise',
+        ];
+        if (isset($legacy[$id])) {
+            return self::resolvePackageById($legacy[$id]);
+        }
+        if ($id === 'addon-ai-credits-pack' || str_contains(strtolower($id), 'credits')) {
+            return [
+                'id' => 'addon-ai-credits-pack',
+                'level' => 'credits',
+                'label_en' => 'AI Credits Pack (100)',
+                'label_ar' => 'حزمة رصيد الذكاء الاصطناعي (١٠٠)',
+                'price_sar' => 50,
+                'chat_messages' => 100,
+                'image_quota' => 50,
+                'video_quota' => 0,
+                'text_tokens' => 100000,
+                'auto_questions' => 20,
+                'calling_minutes' => 0,
+                'is_topup' => true,
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * One-time credits top-up — raises live Gemini/text quotas for this store_id only.
+     * 100 credits ≈ +50 images + +100 chat messages (+100k tokens).
+     *
+     * @return array{ok: bool, images_bonus: int, messages_bonus: int, tokens_bonus: int}
+     */
+    public static function applyCreditsTopUp(Store $store, int $credits = 100): array
+    {
+        $credits = max(1, $credits);
+        $imagesBonus = max(10, (int) floor($credits / 2));
+        $messagesBonus = $credits;
+        $tokensBonus = $messagesBonus * 1000;
+        $until = Carbon::now()->addDays(30);
+
+        try {
+            $imgService = app(OpenAiImageService::class);
+            $imgCfg = $imgService->forStore($store);
+            $imgCfg->enabled = true;
+            $imgCfg->usage_unlocked = true;
+            $imgCfg->payment_status = 'paid';
+            $imgCfg->payment_required_for_usage = false;
+            $imgCfg->usage_unlocked_until = $until;
+            $imgCfg->monthly_image_quota = max((int) $imgCfg->monthly_image_quota, 0) + $imagesBonus;
+            $imgCfg->save();
+
+            $textConfigs = app(OpenAiConfigService::class);
+            $textCfg = $textConfigs->forStore($store);
+            $textCfg->enabled = true;
+            $textCfg->usage_unlocked = true;
+            $textCfg->payment_status = 'paid';
+            $textCfg->payment_required_for_usage = false;
+            $textCfg->usage_unlocked_until = $until;
+            $textCfg->monthly_token_limit = max((int) $textCfg->monthly_token_limit, 0) + $tokensBonus;
+            $textCfg->daily_token_limit = max(
+                (int) $textCfg->daily_token_limit,
+                (int) ceil($tokensBonus / 10)
+            );
+            $textCfg->save();
+
+            return [
+                'ok' => true,
+                'images_bonus' => $imagesBonus,
+                'messages_bonus' => $messagesBonus,
+                'tokens_bonus' => $tokensBonus,
+            ];
+        } catch (\Throwable $e) {
+            \Log::error('AI credits top-up failed: '.$e->getMessage());
+
+            return [
+                'ok' => false,
+                'images_bonus' => 0,
+                'messages_bonus' => 0,
+                'tokens_bonus' => 0,
+            ];
+        }
     }
 
     /**
@@ -227,7 +336,8 @@ final class StoreAiSuiteAccess
             $imgCfg->payment_status = 'paid';
             $imgCfg->payment_required_for_usage = false;
             $imgCfg->usage_unlocked_until = $until;
-            $imgCfg->monthly_image_quota = (int) ($pkg['image_quota'] ?? 100);
+            $imgQuota = (int) ($pkg['image_quota'] ?? 100);
+            $imgCfg->monthly_image_quota = max((int) $imgCfg->monthly_image_quota, $imgQuota);
             $imgCfg->save();
 
             // 3. Automation config unlock & limits
@@ -247,6 +357,31 @@ final class StoreAiSuiteAccess
             if ($trial->exists) {
                 $trial->status = 'paid';
                 $trial->save();
+            }
+
+            // 5. Wallet + Gemini monthly image hard-cap stay in sync (selling + security)
+            try {
+                $wallet = \App\Models\AiMerchantLimit::query()->firstOrCreate(
+                    ['store_id' => $store->id],
+                    [
+                        'id' => 'ailimit-'.Str::lower(Str::random(12)),
+                        'remaining_credits' => 0,
+                        'daily_image_limit' => max(3, (int) ceil($imgQuota / 10)),
+                        'monthly_image_limit' => $imgQuota,
+                    ]
+                );
+                $wallet->monthly_image_limit = max((int) $wallet->monthly_image_limit, $imgQuota);
+                $wallet->daily_image_limit = max(
+                    (int) $wallet->daily_image_limit,
+                    max(3, (int) ceil($imgQuota / 10))
+                );
+                $wallet->remaining_credits = max((int) $wallet->remaining_credits, 0) + max(
+                    (int) ($pkg['chat_messages'] ?? 0),
+                    (int) ($pkg['image_quota'] ?? 0)
+                );
+                $wallet->save();
+            } catch (\Throwable) {
+                /* wallet table optional on older hosts */
             }
         } catch (\Throwable $e) {
             \Log::error('Error applying AI payment unlock: '.$e->getMessage());

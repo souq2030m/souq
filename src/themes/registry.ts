@@ -139,7 +139,12 @@ export function resolveStoreTheme(
     sId.includes('makkah');
 
   // Isolated clean foundation for store-souq-default ONLY (do not touch other stores)
-  if (sId === 'store-souq-default' || sId === 'souq-default') {
+  if (
+    sId === 'store-souq-default' ||
+    sId === 'souq-default' ||
+    (typeof window !== 'undefined' &&
+      (window.location.hostname || '').toLowerCase().includes('souq-default'))
+  ) {
     return souqGlobalFoundationThemeConfig;
   }
 
@@ -219,29 +224,45 @@ export const THEME_REGISTRY = {
   register: registerTheme,
 };
 
+/**
+ * Warm only the theme chunk that matches THIS URL.
+ * Never default-else to MeccaGifts — that pulled ProductDetail/Checkout/Catalog
+ * (~1MB+) and froze Chrome on souq-default Top Bar preview (Page Unresponsive).
+ * Unknown tenants: DynamicThemeRenderer lazy-loads ViewComponent on demand.
+ */
 if (typeof window !== 'undefined') {
   try {
     const s = window.location.search.toLowerCase();
     const p = window.location.pathname.toLowerCase();
-    if (s.includes('coffee') || p.includes('coffee')) {
+    const host = (window.location.hostname || '').toLowerCase();
+    if (
+      s.includes('souq-default') ||
+      p.includes('souq-default') ||
+      host.includes('souq-default')
+    ) {
+      void import('./souqGlobalFoundation/SouqGlobalFoundationView');
+    } else if (s.includes('coffee') || p.includes('coffee') || host.includes('hibrew')) {
       void import('./coffeeRoasters/CoffeeRoastersThemeView');
     } else if (
       s.includes('car') ||
       s.includes('bleco') ||
       s.includes('transport') ||
       p.includes('car') ||
-      p.includes('bleco')
+      p.includes('bleco') ||
+      host.includes('bleco')
     ) {
       void import('./saudiaTransport/SaudiaTransportThemeView');
     } else if (
       s.includes('flower') ||
       s.includes('gift') ||
       p.includes('flower') ||
-      p.includes('/hadaya')
+      p.includes('/hadaya') ||
+      host.includes('giftshop')
     ) {
       void import('./meccaGifts/MeccaGiftsThemeView');
-    } else {
-      void import('./meccaGifts/MeccaGiftsThemeView'); // souq common shell
     }
-  } catch {}
+    // no else — avoid speculative MeccaGifts preload
+  } catch {
+    /* ignore */
+  }
 }

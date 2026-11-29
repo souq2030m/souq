@@ -45,31 +45,53 @@ $fwd[] = 'X-Forwarded-Host: ' . (string) ($_SERVER['HTTP_HOST'] ?? 'souq-default
 $fwd[] = 'X-Souq-Bridge: souq-default';
 
 $responseHeaders = [];
-$ch = curl_init(SOUQ_CENTRAL_API . $uri);
-curl_setopt_array($ch, [
-    CURLOPT_CUSTOMREQUEST => $method,
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER => $fwd,
-    CURLOPT_CONNECTTIMEOUT => 5,
-    CURLOPT_TIMEOUT => 60,
-    CURLOPT_FOLLOWLOCATION => false,
-    CURLOPT_ENCODING => '',
-    CURLOPT_HEADERFUNCTION => static function ($c, string $line) use (&$responseHeaders): int {
-        $len = strlen($line);
-        if (str_contains($line, ':')) {
-            [$n, $v] = explode(':', $line, 2);
-            $responseHeaders[strtolower(trim($n))] = trim($v);
-        }
-        return $len;
-    },
-]);
-if ($body !== null && $body !== '') {
-    curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+/** Try HTTPS apex, then same-server loopback (Hostinger often blocks self-HTTPS curl). */
+$proxyTargets = [
+    SOUQ_CENTRAL_API . $uri,
+    'http://127.0.0.1' . $uri,
+];
+$out = false;
+$code = 0;
+$err = '';
+$responseHeaders = [];
+
+foreach ($proxyTargets as $target) {
+    $responseHeaders = [];
+    $ch = curl_init($target);
+    $headers = $fwd;
+    if (str_starts_with($target, 'http://127.0.0.1')) {
+        $headers[] = 'Host: mieraf-ksa.com';
+    }
+    curl_setopt_array($ch, [
+        CURLOPT_CUSTOMREQUEST => $method,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 60,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_ENCODING => '',
+        CURLOPT_SSL_VERIFYPEER => false,
+        CURLOPT_SSL_VERIFYHOST => 0,
+        CURLOPT_HEADERFUNCTION => static function ($c, string $line) use (&$responseHeaders): int {
+            $len = strlen($line);
+            if (str_contains($line, ':')) {
+                [$n, $v] = explode(':', $line, 2);
+                $responseHeaders[strtolower(trim($n))] = trim($v);
+            }
+            return $len;
+        },
+    ]);
+    if ($body !== null && $body !== '') {
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+    }
+    $out = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($out !== false && $code > 0 && $code < 500) {
+        break;
+    }
 }
-$out = curl_exec($ch);
-$code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-$err = curl_error($ch);
-curl_close($ch);
 
 if ($out !== false && $code > 0) {
     http_response_code($code);
@@ -84,16 +106,32 @@ if ($out !== false && $code > 0) {
     exit;
 }
 
-// Fallback: legacy in-process include (only when the HTTP hop is unavailable).
-$candidates = [
-    dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . 'mieraf-ksa.com' . DIRECTORY_SEPARATOR . 'public_html' . DIRECTORY_SEPARATOR . 'api' . DIRECTORY_SEPARATOR . 'index.php',
-    '/home/u393490678/domains/mieraf-ksa.com/public_html/api/index.php',
-];
-foreach ($candidates as $path) {
-    if (is_file($path)) {
-        require $path;
-        exit;
+// Last resort: stream file_get_contents to apex (never in-process SQLite include).
+$ctx = stream_context_create([
+    'http' => [
+        'method' => $method,
+        'header' => implode("\r\n", array_merge($fwd, ['Host: mieraf-ksa.com'])),
+        'content' => ($body !== null && $body !== '') ? $body : null,
+        'timeout' => 60,
+        'ignore_errors' => true,
+    ],
+    'ssl' => [
+        'verify_peer' => false,
+        'verify_peer_name' => false,
+    ],
+]);
+$streamOut = @file_get_contents(SOUQ_CENTRAL_API . $uri, false, $ctx);
+if ($streamOut !== false) {
+    $status = 200;
+    if (isset($http_response_header[0]) && preg_match('/\s(\d{3})\s/', $http_response_header[0], $m)) {
+        $status = (int) $m[1];
     }
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Access-Control-Allow-Origin: *');
+    header('X-Souq-Api-Via: central-stream');
+    echo $streamOut;
+    exit;
 }
 
 http_response_code(502);

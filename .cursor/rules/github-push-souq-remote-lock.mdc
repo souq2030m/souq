@@ -1,0 +1,26 @@
+---
+description: GitHub push always to souq2030m/souq remote (not origin/unityteck-saas)
+alwaysApply: true
+---
+
+# GitHub Push · Souq Remote (LOCKED)
+
+**Owner order:** GitHub push **hamesha** is repo pe:
+
+| Item | Value |
+|------|--------|
+| URL | `https://github.com/souq2030m/souq` |
+| Remote name | `souq` |
+| Typical command | `git push souq main` |
+
+## Absolute
+
+1. Jab Owner “push” / “GitHub” bole → command = **`git push souq <branch>`** (default branch usually `main`).
+2. **`origin`** (`hafizfahadilyas/unityteck-saas`) = default push target **nahi**. Sirf jab Owner explicitly `origin` bole.
+3. Agent push **run** mat kare jab tak Owner clearly na bole; command dena OK (extends `owner-fahad-deploy-push-verify`).
+4. Owner ko bar-bar remote yaad na karana — yeh lock enough hai.
+
+## Banned
+
+- `git push origin …` as the default suggestion
+- Confusing `origin` with production Souq GitHub

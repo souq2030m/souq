@@ -69,6 +69,9 @@ export const StoreAiQuotaMeter: React.FC<{
     const textDaily = Number(text?.daily_token_limit ?? 0);
     const textUsed = Number((text as { tokens_used_today?: number } | undefined)?.tokens_used_today ?? 0);
     const textMonthly = Number(text?.monthly_token_limit ?? 0);
+    const messagesLimit = Number(gq.messages_limit ?? 0);
+    const videosLimit = Number(gq.videos_limit ?? 0);
+    const videosUsed = Number(gq.videos_used ?? 0);
     const autoDaily = Number(auto?.daily_question_quota ?? 0);
     const autoUsed = Number((auto as { questions_used_today?: number } | undefined)?.questions_used_today ?? 0);
     const autoMonthly = Number(auto?.monthly_question_quota ?? 0);
@@ -88,27 +91,49 @@ export const StoreAiQuotaMeter: React.FC<{
         remaining: effectivelyUnlockedImg ? imgDailyRem : 0,
         locked: !effectivelyUnlockedImg,
         subEn: imgMonthLimit
-          ? `Month ${imgMonthUsed}/${imgMonthLimit} · left ${imgMonthRem}`
+          ? `Month ${imgMonthUsed}/${imgMonthLimit} · left ${imgMonthRem}${imgMonthRem <= 0 ? ' · Buy credits' : ''}`
           : 'Waiting for quota data',
         subAr: imgMonthLimit
-          ? `الشهر ${imgMonthUsed}/${imgMonthLimit} · متبقي ${imgMonthRem}`
+          ? `الشهر ${imgMonthUsed}/${imgMonthLimit} · متبقي ${imgMonthRem}${imgMonthRem <= 0 ? ' · اشترِ رصيداً' : ''}`
           : 'بانتظار بيانات السعة',
       },
       {
         key: 'text',
         Icon: Wand2,
-        labelEn: 'Text tokens / day',
-        labelAr: 'رموز النص / يوم',
+        labelEn: 'Chat / SEO messages',
+        labelAr: 'رسائل الدردشة وتحسين الظهور',
         used: textUsed,
         limit: textDaily,
         remaining: effectivelyUnlockedText ? Math.max(0, textDaily - textUsed) : 0,
         locked: !effectivelyUnlockedText,
-        subEn: textMonthly
-          ? `Monthly cap ${textMonthly.toLocaleString()}`
-          : 'Waiting for quota data',
-        subAr: textMonthly
-          ? `الحد الشهري ${textMonthly.toLocaleString()}`
-          : 'بانتظار بيانات السعة',
+        subEn: messagesLimit
+          ? `Plan ${messagesLimit} msgs/mo · token cap ${textMonthly.toLocaleString()}`
+          : textMonthly
+            ? `Monthly token cap ${textMonthly.toLocaleString()}`
+            : 'Waiting for quota data',
+        subAr: messagesLimit
+          ? `الخطة ${messagesLimit} رسالة/شهر · حد الرموز ${textMonthly.toLocaleString()}`
+          : textMonthly
+            ? `الحد الشهري للرموز ${textMonthly.toLocaleString()}`
+            : 'بانتظار بيانات السعة',
+      },
+      {
+        key: 'videos',
+        Icon: Gift,
+        labelEn: 'Promo videos / mo',
+        labelAr: 'فيديوهات ترويج / شهر',
+        used: videosUsed,
+        limit: videosLimit,
+        remaining: Math.max(0, videosLimit - videosUsed),
+        locked: videosLimit <= 0,
+        subEn:
+          videosLimit <= 0
+            ? 'Locked — Premium Suite unlocks 3 clips/mo'
+            : `Used ${videosUsed}/${videosLimit}`,
+        subAr:
+          videosLimit <= 0
+            ? 'مقفل — الباقة المميزة تفتح ٣ مقاطع/شهر'
+            : `المستخدم ${videosUsed}/${videosLimit}`,
       },
       {
         key: 'automation',

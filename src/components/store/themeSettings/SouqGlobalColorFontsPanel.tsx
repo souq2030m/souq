@@ -3,6 +3,8 @@ import {
   Check,
   ExternalLink,
   Globe,
+  LayoutTemplate,
+  Layout,
   Megaphone,
   Moon,
   Palette,
@@ -11,6 +13,8 @@ import {
   Sparkles,
   Sun,
   Type,
+  Grid3X3,
+  ShoppingBag,
 } from 'lucide-react';
 import { useTenant } from '../../../context/TenantContext';
 import { usePrefs } from '../../../i18n/PrefsContext';
@@ -28,15 +32,55 @@ import {
   STORE_ENGLISH_FONTS,
   ensureStoreGoogleFontLoaded,
 } from '../../../data/storeGoogleFontsCatalog';
-import { updateThemeSettingsApi } from '../../../api/tenantApi';
+import { fetchWidgetCategories, updateThemeSettingsApi } from '../../../api/tenantApi';
 import { apiFetch, isApiEnabled } from '../../../api/client';
 import {
-  normalizeSouqTopBarSettings,
+  ensureSouqTopBarTemplateFilled,
   type SouqTopBarSettings,
 } from '../../../themes/souqCommon/topBarConfig';
+import {
+  ensureSouqNavbarTemplateFilled,
+  navbarToHeaderPatch,
+  type SouqNavbarSettings,
+} from '../../../themes/souqCommon/navbarConfig';
 import { SouqTopBarSettingsForm } from './SouqTopBarSettingsForm';
+import { SouqNavbarSettingsForm } from './SouqNavbarSettingsForm';
+import { SouqHeroSliderSettingsForm } from './SouqHeroSliderSettingsForm';
+import { SouqFeaturedCategoriesSettingsForm } from './SouqFeaturedCategoriesSettingsForm';
+import { SouqProductRailSettingsForm } from './SouqProductRailSettingsForm';
+import { SouqAdvancedProductsSettingsForm } from './SouqAdvancedProductsSettingsForm';
+import {
+  ensureSouqHeroSliderTemplateFilled,
+  type SouqHeroSliderSettings,
+} from '../../../themes/souqCommon/heroSliderConfig';
+import {
+  ensureSouqFeaturedCategoriesTemplateFilled,
+  type SouqFeaturedCategoriesSettings,
+} from '../../../themes/souqCommon/featuredCategoriesConfig';
+import {
+  ensureSouqTopProductsTemplateFilled,
+  ensureSouqUpcomingProductsTemplateFilled,
+  ensureSouqAdvancedProductsTemplateFilled,
+  filterSouqTopProducts,
+  filterSouqUpcomingProducts,
+  filterSouqAdvancedProducts,
+  type SouqProductRailSettings,
+  type SouqAdvancedProductsSettings,
+} from '../../../themes/souqCommon/souqProductSectionsConfig';
+import { resolveSouqGlobalButton } from '../../../themes/souqCommon/souqBrandKit';
+import {
+  readStoreIdentity,
+  resolveStoreDisplayName,
+} from '../../../themes/settings/storeIdentity';
 
 const FOUNDATION_THEME_ID = 'theme-souq-global-foundation';
+
+interface SouqGlobalColorFontsPanelProps {
+  storefrontHref: string;
+  onOpenStorefront?: () => void;
+  /** Opens Visual Page Builder focused on the current phase section (Top Bar). */
+  onOpenPageBuilder?: () => void;
+}
 
 interface GlobalColorFontsDraft {
   primaryColor: string;
@@ -51,6 +95,18 @@ interface GlobalColorFontsDraft {
   headerTextColor: string;
   footerBgColor: string;
   footerTextColor: string;
+  /** Semantic + chrome — global for all sections */
+  successColor: string;
+  errorColor: string;
+  warningColor: string;
+  infoColor: string;
+  buttonBgColor: string;
+  buttonTextColor: string;
+  buttonHoverColor: string;
+  iconColor: string;
+  hoverBgColor: string;
+  borderColor: string;
+  linkColor: string;
   enableDarkModeSwitch: boolean;
   forceDarkMode: boolean;
   arabicNumerals: boolean;
@@ -63,71 +119,91 @@ interface GlobalColorFontsDraft {
   customFontUrl: string;
 }
 
+/** Souq Default · Royal Purple + Gold · Cairo + Plus Jakarta Sans */
 const DEFAULT_DRAFT: GlobalColorFontsDraft = {
-  primaryColor: '#0f766e',
-  secondaryColor: '#115e59',
-  accentColor: '#d97706',
-  primaryBgColor: '#ffffff',
-  secondaryBgColor: '#f8fafc',
+  primaryColor: '#2d0a4e',
+  secondaryColor: '#5b21b6',
+  accentColor: '#d4af37',
+  primaryBgColor: '#faf7f2',
+  secondaryBgColor: '#f3ebe0',
   productCardBgColor: '#ffffff',
-  mainTextColor: '#0f172a',
-  secondaryTextColor: '#475569',
+  mainTextColor: '#2d0a4e',
+  secondaryTextColor: '#6b5b73',
   headerBgColor: '#ffffff',
-  headerTextColor: '#0f172a',
-  footerBgColor: '#f8fafc',
-  footerTextColor: '#334155',
+  headerTextColor: '#2d0a4e',
+  footerBgColor: '#2d0a4e',
+  footerTextColor: '#f3ebe0',
+  successColor: '#10b981',
+  errorColor: '#ef4444',
+  warningColor: '#d4af37',
+  infoColor: '#7c3aed',
+  buttonBgColor: '#2d0a4e',
+  buttonTextColor: '#ffffff',
+  buttonHoverColor: '#5b21b6',
+  iconColor: '#2d0a4e',
+  hoverBgColor: '#f3ebe0',
+  borderColor: '#e8dcc8',
+  linkColor: '#2d0a4e',
   enableDarkModeSwitch: true,
   forceDarkMode: false,
   arabicNumerals: false,
-  fontFamilyAr: 'Tajawal',
-  fontFamilyEn: 'Inter',
-  headingWeight: '800',
+  fontFamilyAr: 'Cairo',
+  fontFamilyEn: 'Plus Jakarta Sans',
+  headingWeight: '700',
   bodyWeight: '400',
   baseFontSize: 16,
-  lineHeight: 1.6,
+  lineHeight: 1.65,
   customFontUrl: '',
 };
 
 const COLOR_PRESETS = [
   {
-    id: 'emerald',
-    nameEn: 'Saudi Emerald',
-    nameAr: 'زمردي سعودي',
-    primaryColor: '#0f766e',
+    id: 'royal-gold',
+    nameEn: 'Royal Purple + Gold',
+    nameAr: 'ملكي بنفسجي وذهبي',
+    primaryColor: '#2d0a4e',
+    secondaryColor: '#5b21b6',
+    accentColor: '#d4af37',
+  },
+  {
+    id: 'midnight-amber',
+    nameEn: 'Midnight Indigo + Amber',
+    nameAr: 'نيلي ليلي وعنبر',
+    primaryColor: '#1e1b4b',
+    secondaryColor: '#312e81',
+    accentColor: '#f59e0b',
+  },
+  {
+    id: 'modern-ink',
+    nameEn: 'Modern Ink + Cyan',
+    nameAr: 'حبر عصري وسماوي',
+    primaryColor: '#0f172a',
+    secondaryColor: '#1e293b',
+    accentColor: '#06b6d4',
+  },
+  {
+    id: 'mint-slate',
+    nameEn: 'Mint Slate',
+    nameAr: 'نعناعي رمادي',
+    primaryColor: '#134e4a',
     secondaryColor: '#115e59',
-    accentColor: '#d97706',
-  },
-  {
-    id: 'indigo',
-    nameEn: 'Royal Indigo',
-    nameAr: 'نيلي ملكي',
-    primaryColor: '#1e3a8a',
-    secondaryColor: '#1e40af',
-    accentColor: '#0284c7',
-  },
-  {
-    id: 'obsidian',
-    nameEn: 'Obsidian Gold',
-    nameAr: 'أسود وذهبي',
-    primaryColor: '#18181b',
-    secondaryColor: '#27272a',
-    accentColor: '#ca8a04',
+    accentColor: '#2dd4bf',
   },
   {
     id: 'ocean',
-    nameEn: 'Ocean Slate',
+    nameEn: 'Ocean Blue',
     nameAr: 'أزرق محيطي',
     primaryColor: '#0369a1',
     secondaryColor: '#075985',
-    accentColor: '#0d9488',
+    accentColor: '#38bdf8',
   },
   {
-    id: 'rose',
-    nameEn: 'Velvet Crimson',
-    nameAr: 'عنابي فاخر',
-    primaryColor: '#9f1239',
-    secondaryColor: '#881337',
-    accentColor: '#d97706',
+    id: 'obsidian',
+    nameEn: 'Obsidian Amber',
+    nameAr: 'أسود وعنبري',
+    primaryColor: '#18181b',
+    secondaryColor: '#27272a',
+    accentColor: '#f59e0b',
   },
 ] as const;
 
@@ -173,6 +249,29 @@ function extractDraftFromSettings(raw: Record<string, any>): GlobalColorFontsDra
     footerTextColor: String(
       colors.footerTextColor || light.footerText || DEFAULT_DRAFT.footerTextColor,
     ),
+    successColor: String(colors.successColor || light.success || DEFAULT_DRAFT.successColor),
+    errorColor: String(colors.errorColor || light.error || DEFAULT_DRAFT.errorColor),
+    warningColor: String(colors.warningColor || light.warning || DEFAULT_DRAFT.warningColor),
+    infoColor: String(colors.infoColor || light.info || DEFAULT_DRAFT.infoColor),
+    buttonBgColor: resolveSouqGlobalButton(
+      colors.buttonBgColor || light.buttonBg || branding.primaryColor || DEFAULT_DRAFT.buttonBgColor,
+      colors.buttonTextColor || light.buttonText || DEFAULT_DRAFT.buttonTextColor,
+      branding.primaryColor || DEFAULT_DRAFT.buttonBgColor,
+      DEFAULT_DRAFT.buttonTextColor,
+    ).bg,
+    buttonTextColor: resolveSouqGlobalButton(
+      colors.buttonBgColor || light.buttonBg || branding.primaryColor || DEFAULT_DRAFT.buttonBgColor,
+      colors.buttonTextColor || light.buttonText || DEFAULT_DRAFT.buttonTextColor,
+      branding.primaryColor || DEFAULT_DRAFT.buttonBgColor,
+      DEFAULT_DRAFT.buttonTextColor,
+    ).text,
+    buttonHoverColor: String(
+      colors.buttonHoverColor || light.buttonHover || DEFAULT_DRAFT.buttonHoverColor,
+    ),
+    iconColor: String(colors.iconColor || light.icon || branding.primaryColor || DEFAULT_DRAFT.iconColor),
+    hoverBgColor: String(colors.hoverBgColor || light.hoverBg || DEFAULT_DRAFT.hoverBgColor),
+    borderColor: String(colors.borderColor || light.border || DEFAULT_DRAFT.borderColor),
+    linkColor: String(colors.linkColor || light.link || branding.primaryColor || DEFAULT_DRAFT.linkColor),
     enableDarkModeSwitch: Boolean(
       colors.enableDarkModeSwitch ?? colors.enableModeSwitch ?? DEFAULT_DRAFT.enableDarkModeSwitch,
     ),
@@ -192,17 +291,27 @@ function extractDraftFromSettings(raw: Record<string, any>): GlobalColorFontsDra
   };
 }
 
-export const SouqGlobalColorFontsPanel: React.FC<{
-  storefrontHref: string;
-  onOpenStorefront?: () => void;
-}> = ({ storefrontHref, onOpenStorefront }) => {
-  const { activeStore } = useTenant();
+export const SouqGlobalColorFontsPanel: React.FC<SouqGlobalColorFontsPanelProps> = ({
+  storefrontHref,
+  onOpenStorefront,
+  onOpenPageBuilder,
+}) => {
+  const { activeStore, currentProducts } = useTenant();
   const { locale } = usePrefs();
   const { toast } = useToast();
   const isAr = locale === 'ar';
   const storeId = activeStore?.id || 'store-souq-default';
 
-  const [activeStudioTab, setActiveStudioTab] = useState<'topbar' | 'foundation'>('topbar');
+  const [activeStudioTab, setActiveStudioTab] = useState<
+    | 'topbar'
+    | 'navbar'
+    | 'slider'
+    | 'categories'
+    | 'topProducts'
+    | 'upcomingProducts'
+    | 'advancedProducts'
+    | 'foundation'
+  >('topProducts');
 
   const [draft, setDraft] = useState<GlobalColorFontsDraft>(() => {
     const full = readAllThemeSettings(storeId, activeStore || { name: '' }) as Record<string, any>;
@@ -211,8 +320,54 @@ export const SouqGlobalColorFontsPanel: React.FC<{
 
   const [topBarDraft, setTopBarDraft] = useState<SouqTopBarSettings>(() => {
     const full = readAllThemeSettings(storeId, activeStore || { name: '' }) as Record<string, any>;
-    return normalizeSouqTopBarSettings(full);
+    return ensureSouqTopBarTemplateFilled(full);
   });
+
+  const [navbarDraft, setNavbarDraft] = useState<SouqNavbarSettings>(() => {
+    const full = readAllThemeSettings(storeId, activeStore || { name: '' }) as Record<string, any>;
+    return ensureSouqNavbarTemplateFilled(full);
+  });
+
+  const [heroDraft, setHeroDraft] = useState<SouqHeroSliderSettings>(() => {
+    const full = readAllThemeSettings(storeId, activeStore || { name: '' }) as Record<string, any>;
+    return ensureSouqHeroSliderTemplateFilled(full);
+  });
+
+  const [catsDraft, setCatsDraft] = useState<SouqFeaturedCategoriesSettings>(() => {
+    const full = readAllThemeSettings(storeId, activeStore || { name: '' }) as Record<string, any>;
+    return ensureSouqFeaturedCategoriesTemplateFilled(full);
+  });
+
+  const [topProductsDraft, setTopProductsDraft] = useState<SouqProductRailSettings>(() => {
+    const full = readAllThemeSettings(storeId, activeStore || { name: '' }) as Record<string, any>;
+    return ensureSouqTopProductsTemplateFilled(full.topProducts);
+  });
+
+  const [upcomingProductsDraft, setUpcomingProductsDraft] = useState<SouqProductRailSettings>(() => {
+    const full = readAllThemeSettings(storeId, activeStore || { name: '' }) as Record<string, any>;
+    return ensureSouqUpcomingProductsTemplateFilled(full.upcomingProducts);
+  });
+
+  const [advancedProductsDraft, setAdvancedProductsDraft] = useState<SouqAdvancedProductsSettings>(() => {
+    const full = readAllThemeSettings(storeId, activeStore || { name: '' }) as Record<string, any>;
+    return ensureSouqAdvancedProductsTemplateFilled(full.advancedProducts);
+  });
+
+  const [navCategories, setNavCategories] = useState<
+    Array<{ id: string; nameEn: string; nameAr: string; url: string; imageUrl?: string }>
+  >([]);
+
+  const catalogProducts = useMemo(
+    () => (Array.isArray(currentProducts) ? (currentProducts as any[]) : []),
+    [currentProducts],
+  );
+
+  const identity = useMemo(
+    () => readStoreIdentity(storeId, activeStore || { name: '' }),
+    [storeId, activeStore],
+  );
+  const displayStoreName = resolveStoreDisplayName(identity, isAr, activeStore?.name || '');
+  const storeLogoUrl = String(identity?.logoUrl || activeStore?.logo || '').trim();
 
   const [saving, setSaving] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
@@ -222,7 +377,13 @@ export const SouqGlobalColorFontsPanel: React.FC<{
   useEffect(() => {
     const full = readAllThemeSettings(storeId, activeStore || { name: '' }) as Record<string, any>;
     setDraft(extractDraftFromSettings(full));
-    setTopBarDraft(normalizeSouqTopBarSettings(full));
+    setTopBarDraft(ensureSouqTopBarTemplateFilled(full));
+    setNavbarDraft(ensureSouqNavbarTemplateFilled(full));
+    setHeroDraft(ensureSouqHeroSliderTemplateFilled(full));
+    setCatsDraft(ensureSouqFeaturedCategoriesTemplateFilled(full));
+    setTopProductsDraft(ensureSouqTopProductsTemplateFilled(full.topProducts));
+    setUpcomingProductsDraft(ensureSouqUpcomingProductsTemplateFilled(full.upcomingProducts));
+    setAdvancedProductsDraft(ensureSouqAdvancedProductsTemplateFilled(full.advancedProducts));
 
     if (!isApiEnabled()) return;
     let cancelled = false;
@@ -237,7 +398,25 @@ export const SouqGlobalColorFontsPanel: React.FC<{
           setDraft(extractDraftFromSettings(remote));
         }
         if (remote.topBar) {
-          setTopBarDraft(normalizeSouqTopBarSettings(remote));
+          setTopBarDraft(ensureSouqTopBarTemplateFilled(remote));
+        }
+        if (remote.navbar || remote.header) {
+          setNavbarDraft(ensureSouqNavbarTemplateFilled(remote));
+        }
+        if (remote.heroSlider || remote.slides) {
+          setHeroDraft(ensureSouqHeroSliderTemplateFilled(remote));
+        }
+        if (remote.featuredCategories || remote.items) {
+          setCatsDraft(ensureSouqFeaturedCategoriesTemplateFilled(remote));
+        }
+        if (remote.topProducts) {
+          setTopProductsDraft(ensureSouqTopProductsTemplateFilled(remote.topProducts));
+        }
+        if (remote.upcomingProducts) {
+          setUpcomingProductsDraft(ensureSouqUpcomingProductsTemplateFilled(remote.upcomingProducts));
+        }
+        if (remote.advancedProducts) {
+          setAdvancedProductsDraft(ensureSouqAdvancedProductsTemplateFilled(remote.advancedProducts));
         }
       } catch {
         /* local fallback stays active */
@@ -246,12 +425,38 @@ export const SouqGlobalColorFontsPanel: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [storeId]);
+  }, [storeId, activeStore]);
 
   useEffect(() => {
     if (draft.fontFamilyAr) ensureStoreGoogleFontLoaded(draft.fontFamilyAr);
     if (draft.fontFamilyEn) ensureStoreGoogleFontLoaded(draft.fontFamilyEn);
   }, [draft.fontFamilyAr, draft.fontFamilyEn]);
+
+  useEffect(() => {
+    if (!storeId || !isApiEnabled()) return;
+    let cancelled = false;
+    void fetchWidgetCategories(storeId)
+      .then((rows) => {
+        if (cancelled) return;
+        setNavCategories(
+          (rows || []).map((c) => ({
+            id: String(c.id),
+            nameEn: String(c.name || ''),
+            nameAr: String(c.name_ar || c.name || ''),
+            url: c.slug
+              ? `/category/${encodeURIComponent(c.slug)}`
+              : `/category/${encodeURIComponent(c.id)}`,
+            imageUrl: c.image_url || undefined,
+          })),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setNavCategories([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [storeId]);
 
   const setField = <K extends keyof GlobalColorFontsDraft>(
     key: K,
@@ -310,6 +515,17 @@ export const SouqGlobalColorFontsPanel: React.FC<{
         footerBgColor: draft.footerBgColor,
         footerTextColor: draft.footerTextColor,
         promoLabelBgColor: draft.accentColor,
+        successColor: draft.successColor,
+        errorColor: draft.errorColor,
+        warningColor: draft.warningColor,
+        infoColor: draft.infoColor,
+        buttonBgColor: draft.buttonBgColor,
+        buttonTextColor: draft.buttonTextColor,
+        buttonHoverColor: draft.buttonHoverColor,
+        iconColor: draft.iconColor,
+        hoverBgColor: draft.hoverBgColor,
+        borderColor: draft.borderColor,
+        linkColor: draft.linkColor,
         light: {
           background: draft.primaryBgColor,
           backgroundSecondary: draft.secondaryBgColor,
@@ -321,6 +537,17 @@ export const SouqGlobalColorFontsPanel: React.FC<{
           footerBg: draft.footerBgColor,
           footerText: draft.footerTextColor,
           promoLabelBg: draft.accentColor,
+          success: draft.successColor,
+          error: draft.errorColor,
+          warning: draft.warningColor,
+          info: draft.infoColor,
+          buttonBg: draft.buttonBgColor,
+          buttonText: draft.buttonTextColor,
+          buttonHover: draft.buttonHoverColor,
+          icon: draft.iconColor,
+          hoverBg: draft.hoverBgColor,
+          border: draft.borderColor,
+          link: draft.linkColor,
         },
       };
       const nextCustomCode = normalizeStoreCustomCode({
@@ -331,6 +558,7 @@ export const SouqGlobalColorFontsPanel: React.FC<{
       });
       const nextHeader = {
         ...(full.header || {}),
+        ...navbarToHeaderPatch(navbarDraft),
         hideTopBar: !topBarDraft.enabled,
         darkTopBar: topBarDraft.darkTopBar,
         hideImportantLinks: topBarDraft.hideImportantLinks,
@@ -343,6 +571,12 @@ export const SouqGlobalColorFontsPanel: React.FC<{
       full.customCode = nextCustomCode;
       full.header = nextHeader;
       (full as any).topBar = topBarDraft;
+      (full as any).navbar = navbarDraft;
+      (full as any).heroSlider = heroDraft;
+      (full as any).featuredCategories = catsDraft;
+      (full as any).topProducts = topProductsDraft;
+      (full as any).upcomingProducts = upcomingProductsDraft;
+      (full as any).advancedProducts = advancedProductsDraft;
 
       writeAllThemeSettings(storeId, full as any);
       applyStoreCustomCodeLive(storeId, nextCustomCode);
@@ -350,7 +584,7 @@ export const SouqGlobalColorFontsPanel: React.FC<{
       if (isApiEnabled()) {
         await updateThemeSettingsApi(storeId, {
           theme_id: FOUNDATION_THEME_ID,
-          homepage_style: 'Phase 1 — Top Bar Showcase',
+          homepage_style: 'Phase 4 — Product Sections Showcase',
           settings: {
             branding: nextBranding,
             general: nextGeneral,
@@ -358,6 +592,12 @@ export const SouqGlobalColorFontsPanel: React.FC<{
             customCode: nextCustomCode,
             header: nextHeader,
             topBar: topBarDraft,
+            navbar: navbarDraft,
+            heroSlider: heroDraft,
+            featuredCategories: catsDraft,
+            topProducts: topProductsDraft,
+            upcomingProducts: upcomingProductsDraft,
+            advancedProducts: advancedProductsDraft,
           },
           publish: true,
         });
@@ -381,8 +621,17 @@ export const SouqGlobalColorFontsPanel: React.FC<{
                 headerText: draft.headerTextColor,
                 footerBg: draft.footerBgColor,
                 footerText: draft.footerTextColor,
-                buttonBg: draft.primaryColor,
-                buttonText: '#ffffff',
+                success: draft.successColor,
+                error: draft.errorColor,
+                warning: draft.warningColor,
+                info: draft.infoColor,
+                buttonBg: draft.buttonBgColor,
+                buttonText: draft.buttonTextColor,
+                buttonHover: draft.buttonHoverColor,
+                icon: draft.iconColor,
+                hoverBg: draft.hoverBgColor,
+                border: draft.borderColor,
+                link: draft.linkColor,
                 enableModeSwitch: draft.enableDarkModeSwitch,
                 forceDark: draft.forceDarkMode,
               },
@@ -406,8 +655,8 @@ export const SouqGlobalColorFontsPanel: React.FC<{
       window.setTimeout(() => setSavedOk(false), 2500);
       toast(
         isAr
-          ? 'تم حفظ ونشر إعدادات المتجر والشريط العلوي بنجاح'
-          : 'Top Bar and store theme settings saved and published',
+          ? 'تم حفظ ونشر الألوان والشريط العلوي وشريط التنقل بنجاح'
+          : 'Globals, Top Bar, and Navbar saved and published',
         'success',
       );
     } catch {
@@ -431,38 +680,46 @@ export const SouqGlobalColorFontsPanel: React.FC<{
   const effectivePreviewDark = draft.forceDarkMode || previewDark;
 
   const colorFields: Array<{
-    key:
-      | 'primaryColor'
-      | 'secondaryColor'
-      | 'accentColor'
-      | 'primaryBgColor'
-      | 'secondaryBgColor'
-      | 'productCardBgColor'
-      | 'mainTextColor'
-      | 'secondaryTextColor'
-      | 'headerBgColor'
-      | 'headerTextColor'
-      | 'footerBgColor'
-      | 'footerTextColor';
+    key: keyof GlobalColorFontsDraft;
     labelEn: string;
     labelAr: string;
+    group: 'brand' | 'surface' | 'text' | 'semantic' | 'chrome';
   }> = useMemo(
     () => [
-      { key: 'primaryColor', labelEn: 'Primary Brand Color', labelAr: 'اللون الأساسي للهوية' },
-      { key: 'secondaryColor', labelEn: 'Secondary Brand Color', labelAr: 'اللون الثانوي للهوية' },
-      { key: 'accentColor', labelEn: 'Accent & Highlight Color', labelAr: 'لون التمييز والإبراز' },
-      { key: 'primaryBgColor', labelEn: 'Page Background', labelAr: 'خلفية الصفحة الرئيسية' },
-      { key: 'secondaryBgColor', labelEn: 'Section Background', labelAr: 'خلفية الأقسام الفرعية' },
-      { key: 'productCardBgColor', labelEn: 'Card Surface Color', labelAr: 'لون سطح البطاقات' },
-      { key: 'mainTextColor', labelEn: 'Main Text Color', labelAr: 'لون النص الأساسي' },
-      { key: 'secondaryTextColor', labelEn: 'Muted Text Color', labelAr: 'لون النص الفرعي' },
-      { key: 'headerBgColor', labelEn: 'Header Background', labelAr: 'خلفية الترويسة العلوية' },
-      { key: 'headerTextColor', labelEn: 'Header Text Color', labelAr: 'لون نص الترويسة' },
-      { key: 'footerBgColor', labelEn: 'Footer Background', labelAr: 'خلفية التذييل السفلي' },
-      { key: 'footerTextColor', labelEn: 'Footer Text Color', labelAr: 'لون نص التذييل' },
+      { key: 'primaryColor', labelEn: 'Primary Brand', labelAr: 'اللون الأساسي', group: 'brand' },
+      { key: 'secondaryColor', labelEn: 'Secondary Brand', labelAr: 'اللون الثانوي', group: 'brand' },
+      { key: 'accentColor', labelEn: 'Accent / Highlight', labelAr: 'لون التمييز', group: 'brand' },
+      { key: 'primaryBgColor', labelEn: 'Page Background', labelAr: 'خلفية الصفحة', group: 'surface' },
+      { key: 'secondaryBgColor', labelEn: 'Section Background', labelAr: 'خلفية الأقسام', group: 'surface' },
+      { key: 'productCardBgColor', labelEn: 'Card Surface', labelAr: 'سطح البطاقات', group: 'surface' },
+      { key: 'hoverBgColor', labelEn: 'Hover Background', labelAr: 'خلفية التحويم', group: 'surface' },
+      { key: 'borderColor', labelEn: 'Border Color', labelAr: 'لون الحدود', group: 'surface' },
+      { key: 'mainTextColor', labelEn: 'Main Text', labelAr: 'النص الأساسي', group: 'text' },
+      { key: 'secondaryTextColor', labelEn: 'Muted Text', labelAr: 'النص الفرعي', group: 'text' },
+      { key: 'linkColor', labelEn: 'Link Color', labelAr: 'لون الروابط', group: 'text' },
+      { key: 'headerBgColor', labelEn: 'Header Background', labelAr: 'خلفية الترويسة', group: 'text' },
+      { key: 'headerTextColor', labelEn: 'Header Text', labelAr: 'نص الترويسة', group: 'text' },
+      { key: 'footerBgColor', labelEn: 'Footer Background', labelAr: 'خلفية التذييل', group: 'text' },
+      { key: 'footerTextColor', labelEn: 'Footer Text', labelAr: 'نص التذييل', group: 'text' },
+      { key: 'successColor', labelEn: 'Success', labelAr: 'نجاح', group: 'semantic' },
+      { key: 'errorColor', labelEn: 'Error / Danger', labelAr: 'خطأ / خطر', group: 'semantic' },
+      { key: 'warningColor', labelEn: 'Warning', labelAr: 'تحذير', group: 'semantic' },
+      { key: 'infoColor', labelEn: 'Info', labelAr: 'معلومة', group: 'semantic' },
+      { key: 'buttonBgColor', labelEn: 'Button Background', labelAr: 'خلفية الزر', group: 'chrome' },
+      { key: 'buttonTextColor', labelEn: 'Button Text', labelAr: 'نص الزر', group: 'chrome' },
+      { key: 'buttonHoverColor', labelEn: 'Button Hover', labelAr: 'تحويم الزر', group: 'chrome' },
+      { key: 'iconColor', labelEn: 'Icon Color', labelAr: 'لون الأيقونات', group: 'chrome' },
     ],
     [],
   );
+
+  const colorGroups: Array<{ id: typeof colorFields[number]['group']; labelEn: string; labelAr: string }> = [
+    { id: 'brand', labelEn: 'Brand', labelAr: 'الهوية' },
+    { id: 'surface', labelEn: 'Background & Surface', labelAr: 'الخلفية والسطح' },
+    { id: 'text', labelEn: 'Text & Chrome', labelAr: 'النص والترويسة' },
+    { id: 'semantic', labelEn: 'Success · Error · Warning · Info', labelAr: 'نجاح · خطأ · تحذير · معلومة' },
+    { id: 'chrome', labelEn: 'Button · Icon · Hover', labelAr: 'زر · أيقونة · تحويم' },
+  ];
 
   return (
     <form
@@ -499,8 +756,8 @@ export const SouqGlobalColorFontsPanel: React.FC<{
           </div>
           <p className="text-xs" style={{ color: 'var(--muted)' }}>
             {isAr
-              ? 'تطوير تدريجي قسمًا بقسم: المرحلة ١ (الشريط العلوي فقط) إلى جانب الألوان والخطوط الشاملة.'
-              : 'Step-by-step section workflow: Phase 1 (Top Bar only) alongside Global Colors & Fonts.'}
+              ? 'المرحلة ١: الشريط العلوي. الألوان والخطوط والأيقونات والأزرار شاملة — تُحفظ في الإعدادات والثيمات ومحرر الصفحات وتورث لكل الأقسام والمتاجر الجديدة.'
+              : 'Phase 1: Top Bar. Global colors, fonts, icons & buttons — saved in Settings / Themes / Page Builder and inherited by every section and new stores.'}
           </p>
         </div>
 
@@ -526,6 +783,22 @@ export const SouqGlobalColorFontsPanel: React.FC<{
             <span>{isAr ? 'فتح واجهة المتجر' : 'Open Storefront'}</span>
             <ExternalLink className="w-3.5 h-3.5 opacity-70" />
           </a>
+
+          {onOpenPageBuilder ? (
+            <button
+              type="button"
+              onClick={() => onOpenPageBuilder()}
+              className="px-4 py-2.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90"
+              style={{
+                background: 'var(--hover-bg)',
+                borderColor: 'var(--border)',
+                color: 'var(--text)',
+              }}
+            >
+              <LayoutTemplate className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+              <span>{isAr ? 'محرر الصفحات — الشريط العلوي' : 'Page Builder — Top Bar'}</span>
+            </button>
+          ) : null}
 
           <button
             type="submit"
@@ -568,6 +841,72 @@ export const SouqGlobalColorFontsPanel: React.FC<{
 
         <button
           type="button"
+          onClick={() => setActiveStudioTab('navbar')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 cursor-pointer transition-all ${
+            activeStudioTab === 'navbar' ? 'bg-emerald-600 text-white shadow-xs' : ''
+          }`}
+        >
+          <Layout className="w-4 h-4" />
+          <span>{isAr ? 'المرحلة ٢: شريط التنقل' : 'Phase 2: Navbar'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveStudioTab('slider')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 cursor-pointer transition-all ${
+            activeStudioTab === 'slider' ? 'bg-emerald-600 text-white shadow-xs' : ''
+          }`}
+        >
+          <LayoutTemplate className="w-4 h-4" />
+          <span>{isAr ? 'المرحلة ٣: السلايدر' : 'Phase 3: Slider'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveStudioTab('categories')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 cursor-pointer transition-all ${
+            activeStudioTab === 'categories' ? 'bg-emerald-600 text-white shadow-xs' : ''
+          }`}
+        >
+          <Grid3X3 className="w-4 h-4" />
+          <span>{isAr ? 'المرحلة ٥: التصنيفات' : 'Phase 5: Categories'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveStudioTab('topProducts')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 cursor-pointer transition-all ${
+            activeStudioTab === 'topProducts' ? 'bg-emerald-600 text-white shadow-xs' : ''
+          }`}
+        >
+          <ShoppingBag className="w-4 h-4" />
+          <span>{isAr ? 'المرحلة ٤: أفضل المنتجات' : 'Phase 4: Top Products'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveStudioTab('upcomingProducts')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 cursor-pointer transition-all ${
+            activeStudioTab === 'upcomingProducts' ? 'bg-emerald-600 text-white shadow-xs' : ''
+          }`}
+        >
+          <ShoppingBag className="w-4 h-4" />
+          <span>{isAr ? 'المنتجات القادمة' : 'Upcoming Products'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveStudioTab('advancedProducts')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 cursor-pointer transition-all ${
+            activeStudioTab === 'advancedProducts' ? 'bg-emerald-600 text-white shadow-xs' : ''
+          }`}
+        >
+          <ShoppingBag className="w-4 h-4" />
+          <span>{isAr ? 'منتج متقدم' : 'Advanced Product'}</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveStudioTab('foundation')}
           className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 cursor-pointer transition-all ${
             activeStudioTab === 'foundation' ? 'bg-emerald-600 text-white shadow-xs' : ''
@@ -586,6 +925,97 @@ export const SouqGlobalColorFontsPanel: React.FC<{
           onSave={persistAllSettings}
           saving={saving}
           savedOk={savedOk}
+        />
+      ) : activeStudioTab === 'navbar' ? (
+        <SouqNavbarSettingsForm
+          storeId={storeId}
+          storeName={displayStoreName}
+          logoUrl={storeLogoUrl}
+          value={navbarDraft}
+          onChange={setNavbarDraft}
+          onSave={persistAllSettings}
+          saving={saving}
+          savedOk={savedOk}
+          globalHeaderBg={draft.headerBgColor}
+          globalHeaderText={draft.headerTextColor}
+          globalIcon={draft.iconColor}
+          globalPrimary={draft.primaryColor}
+          categories={navCategories}
+        />
+      ) : activeStudioTab === 'slider' ? (
+        <SouqHeroSliderSettingsForm
+          storeId={storeId}
+          value={heroDraft}
+          onChange={setHeroDraft}
+          onSave={persistAllSettings}
+          saving={saving}
+          savedOk={savedOk}
+          globalPrimary={draft.primaryColor}
+          globalButtonBg={draft.buttonBgColor}
+          globalButtonText={draft.buttonTextColor}
+        />
+      ) : activeStudioTab === 'categories' ? (
+        <SouqFeaturedCategoriesSettingsForm
+          storeId={storeId}
+          value={catsDraft}
+          onChange={setCatsDraft}
+          onSave={persistAllSettings}
+          saving={saving}
+          savedOk={savedOk}
+          globalPrimary={draft.primaryColor}
+          globalAccent={draft.accentColor}
+          globalButtonBg={draft.buttonBgColor}
+          globalButtonText={draft.buttonTextColor}
+          globalBg={draft.primaryBgColor}
+          globalText={draft.mainTextColor}
+        />
+      ) : activeStudioTab === 'topProducts' ? (
+        <SouqProductRailSettingsForm
+          kind="top"
+          storeId={storeId}
+          value={topProductsDraft}
+          onChange={setTopProductsDraft}
+          products={filterSouqTopProducts(catalogProducts, topProductsDraft.limit)}
+          onSave={persistAllSettings}
+          saving={saving}
+          savedOk={savedOk}
+          globalPrimary={draft.primaryColor}
+          globalAccent={draft.accentColor}
+          globalButtonBg={draft.buttonBgColor}
+          globalButtonText={draft.buttonTextColor}
+        />
+      ) : activeStudioTab === 'upcomingProducts' ? (
+        <SouqProductRailSettingsForm
+          kind="upcoming"
+          storeId={storeId}
+          value={upcomingProductsDraft}
+          onChange={setUpcomingProductsDraft}
+          products={filterSouqUpcomingProducts(catalogProducts, upcomingProductsDraft.limit)}
+          onSave={persistAllSettings}
+          saving={saving}
+          savedOk={savedOk}
+          globalPrimary={draft.primaryColor}
+          globalAccent={draft.accentColor}
+          globalButtonBg={draft.buttonBgColor}
+          globalButtonText={draft.buttonTextColor}
+        />
+      ) : activeStudioTab === 'advancedProducts' ? (
+        <SouqAdvancedProductsSettingsForm
+          storeId={storeId}
+          value={advancedProductsDraft}
+          onChange={setAdvancedProductsDraft}
+          products={filterSouqAdvancedProducts(
+            catalogProducts,
+            advancedProductsDraft.selectedProductIds || [],
+            advancedProductsDraft.limit,
+          )}
+          onSave={persistAllSettings}
+          saving={saving}
+          savedOk={savedOk}
+          globalPrimary={draft.primaryColor}
+          globalAccent={draft.accentColor}
+          globalButtonBg={draft.buttonBgColor}
+          globalButtonText={draft.buttonTextColor}
         />
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
@@ -627,12 +1057,25 @@ export const SouqGlobalColorFontsPanel: React.FC<{
                       key={preset.id}
                       type="button"
                       onClick={() =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          primaryColor: preset.primaryColor,
-                          secondaryColor: preset.secondaryColor,
-                          accentColor: preset.accentColor,
-                        }))
+                        setDraft((prev) =>
+                          preset.id === 'midnight-amber'
+                            ? {
+                                ...DEFAULT_DRAFT,
+                                enableDarkModeSwitch: prev.enableDarkModeSwitch,
+                                forceDarkMode: prev.forceDarkMode,
+                                arabicNumerals: prev.arabicNumerals,
+                              }
+                            : {
+                                ...prev,
+                                primaryColor: preset.primaryColor,
+                                secondaryColor: preset.secondaryColor,
+                                accentColor: preset.accentColor,
+                                buttonBgColor: preset.primaryColor,
+                                buttonHoverColor: preset.accentColor,
+                                iconColor: preset.accentColor,
+                                linkColor: preset.accentColor,
+                              },
+                        )
                       }
                       className="px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-all"
                       style={{
@@ -651,36 +1094,118 @@ export const SouqGlobalColorFontsPanel: React.FC<{
               </div>
             </div>
 
-            {/* Color Pickers Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {colorFields.map((f) => (
-                <div
-                  key={f.key}
-                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl border"
-                  style={{ borderColor: 'var(--border)', background: 'var(--hover-bg)' }}
-                >
-                  <span className="text-xs font-bold truncate">
-                    {isAr ? f.labelAr : f.labelEn}
-                  </span>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <input
-                      type="text"
-                      dir="ltr"
-                      value={draft[f.key]}
-                      onChange={(e) => setField(f.key, e.target.value)}
-                      className="w-20 px-2 py-1 text-xs font-mono rounded-lg border text-center outline-none"
-                      style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-                    />
-                    <input
-                      type="color"
-                      value={/^#[0-9a-fA-F]{6}$/.test(draft[f.key]) ? draft[f.key] : '#0f766e'}
-                      onChange={(e) => setField(f.key, e.target.value)}
-                      className="w-8 h-8 rounded-lg cursor-pointer border p-0.5"
-                      style={{ borderColor: 'var(--border)' }}
-                    />
+            {/* Full global color palette — brand · surface · text · semantic · button/icon/hover */}
+            <div className="space-y-4">
+              {colorGroups.map((g) => (
+                <div key={g.id} className="space-y-2">
+                  <p className="text-[11px] font-black uppercase tracking-wide" style={{ color: 'var(--muted)' }}>
+                    {isAr ? g.labelAr : g.labelEn}
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {colorFields
+                      .filter((f) => f.group === g.id)
+                      .map((f) => {
+                        const hex = String(draft[f.key] ?? '');
+                        return (
+                          <div
+                            key={f.key}
+                            className="flex items-center justify-between gap-2 p-2.5 rounded-xl border"
+                            style={{ borderColor: 'var(--border)', background: 'var(--hover-bg)' }}
+                          >
+                            <span className="text-xs font-bold truncate">
+                              {isAr ? f.labelAr : f.labelEn}
+                            </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <input
+                                type="text"
+                                dir="ltr"
+                                value={hex}
+                                onChange={(e) => setField(f.key, e.target.value as never)}
+                                className="w-20 px-2 py-1 text-xs font-mono rounded-lg border text-center outline-none"
+                                style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+                              />
+                              <input
+                                type="color"
+                                value={/^#[0-9a-fA-F]{6}$/.test(hex) ? hex : '#0f766e'}
+                                onChange={(e) => setField(f.key, e.target.value as never)}
+                                className="w-8 h-8 rounded-lg cursor-pointer border p-0.5"
+                                style={{ borderColor: 'var(--border)' }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
                   </div>
                 </div>
               ))}
+            </div>
+
+            {/* Live token preview */}
+            <div
+              className="rounded-xl border p-3.5 space-y-3"
+              style={{ borderColor: 'var(--border)', background: 'var(--hover-bg)' }}
+            >
+              <p className="text-xs font-black">
+                {isAr
+                  ? 'معاينة اللوحة الشاملة (أزرار · أيقونات · حالات)'
+                  : 'Global palette preview (buttons · icons · states)'}
+              </p>
+              <div className="flex flex-wrap gap-2 items-center">
+                <span
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors"
+                  style={{ backgroundColor: draft.buttonBgColor, color: draft.buttonTextColor }}
+                  onMouseEnter={(e) => {
+                    (e.currentTarget as HTMLSpanElement).style.backgroundColor = draft.buttonHoverColor;
+                  }}
+                  onMouseLeave={(e) => {
+                    (e.currentTarget as HTMLSpanElement).style.backgroundColor = draft.buttonBgColor;
+                  }}
+                >
+                  {isAr ? 'زر أساسي' : 'Primary Button'}
+                </span>
+                <span
+                  className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border"
+                  style={{ borderColor: draft.linkColor, color: draft.linkColor }}
+                >
+                  {isAr ? 'رابط / إطار' : 'Link / Outline'}
+                </span>
+                <span
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-full text-white text-sm font-black"
+                  style={{ backgroundColor: draft.iconColor }}
+                  title={isAr ? 'أيقونة' : 'Icon'}
+                >
+                  ★
+                </span>
+                <span
+                  className="px-2.5 py-1 rounded-lg text-[10px] font-bold text-white"
+                  style={{ backgroundColor: draft.successColor }}
+                >
+                  {isAr ? 'نجاح' : 'Success'}
+                </span>
+                <span
+                  className="px-2.5 py-1 rounded-lg text-[10px] font-bold text-white"
+                  style={{ backgroundColor: draft.errorColor }}
+                >
+                  {isAr ? 'خطأ' : 'Error'}
+                </span>
+                <span
+                  className="px-2.5 py-1 rounded-lg text-[10px] font-bold text-white"
+                  style={{ backgroundColor: draft.warningColor }}
+                >
+                  {isAr ? 'تحذير' : 'Warning'}
+                </span>
+                <span
+                  className="px-2.5 py-1 rounded-lg text-[10px] font-bold text-white"
+                  style={{ backgroundColor: draft.infoColor }}
+                >
+                  {isAr ? 'معلومة' : 'Info'}
+                </span>
+              </div>
+              <p className="text-[10px]" style={{ color: 'var(--muted)' }}>
+                {isAr
+                  ? 'كل الأقسام والصفحات الجديدة ترث هذه الألوان بعد الحفظ والنشر.'
+                  : 'All sections and new pages inherit these colors after Save & Publish.'}
+              </p>
             </div>
 
             {/* Dark Mode & Arabic Numerals Toggles */}

@@ -15,19 +15,25 @@ use Illuminate\Support\Str;
 final class AiMediaCredits
 {
     /**
-     * @return array{images: int, videos: int, images_daily: int, videos_daily: int}
+     * Plan base caps (Souq Central AI blueprint) — Free tight for upsell; paid unlocks sell.
+     *
+     * @return array{images: int, videos: int, images_daily: int, videos_daily: int, messages: int}
      */
     public static function limitsForStore(Store $store): array
     {
         $code = Plans::effectiveCode($store);
 
+        // Free/Starter 0 SAR: 30 msgs / 3 imgs / 0 video
+        // Paid+Pro Growth: 300 msgs / 30 imgs / 0 video
+        // Premium: 1,500 msgs / 120 imgs / 3 videos
+        // Enterprise custom: pooled high caps
         $base = match ($code) {
-            'free' => ['images' => 8, 'videos' => 0, 'images_daily' => 1, 'videos_daily' => 0],
-            'paid' => ['images' => 25, 'videos' => 0, 'images_daily' => 2, 'videos_daily' => 0],
-            'pro' => ['images' => 60, 'videos' => 8, 'images_daily' => 5, 'videos_daily' => 1],
-            'premium' => ['images' => 200, 'videos' => 30, 'images_daily' => 10, 'videos_daily' => 2],
-            'custom' => ['images' => 500, 'videos' => 50, 'images_daily' => 20, 'videos_daily' => 3],
-            default => ['images' => 8, 'videos' => 0, 'images_daily' => 1, 'videos_daily' => 0],
+            'free' => ['images' => 3, 'videos' => 0, 'images_daily' => 1, 'videos_daily' => 0, 'messages' => 30],
+            'paid' => ['images' => 30, 'videos' => 0, 'images_daily' => 3, 'videos_daily' => 0, 'messages' => 300],
+            'pro' => ['images' => 30, 'videos' => 0, 'images_daily' => 5, 'videos_daily' => 0, 'messages' => 300],
+            'premium' => ['images' => 120, 'videos' => 3, 'images_daily' => 10, 'videos_daily' => 1, 'messages' => 1500],
+            'custom' => ['images' => 500, 'videos' => 50, 'images_daily' => 20, 'videos_daily' => 3, 'messages' => 5000],
+            default => ['images' => 3, 'videos' => 0, 'images_daily' => 1, 'videos_daily' => 0, 'messages' => 30],
         };
 
         // Master can raise Gemini image caps via store_openai_image_configs (increment panel).
@@ -114,6 +120,8 @@ final class AiMediaCredits
      *   videos_daily_limit: int,
      *   videos_used_today: int,
      *   videos_remaining_today: int,
+     *   messages_limit: int,
+     *   upgrade_hint: array{en: string, ar: string},
      *   image_provider_ready: bool,
      *   video_provider_ready: bool
      * }
@@ -160,6 +168,11 @@ final class AiMediaCredits
             'videos_daily_limit' => $limits['videos_daily'],
             'videos_used_today' => (int) $dayUsage->videos_used,
             'videos_remaining_today' => $videosRemainingDay,
+            'messages_limit' => (int) ($limits['messages'] ?? 30),
+            'upgrade_hint' => [
+                'en' => 'Quota reached. Buy AI Growth Pro, Premium, or an AI Credits Pack to continue.',
+                'ar' => 'انتهت الحصة. اشترِ باقة النمو أو المميزة أو حزمة رصيد الذكاء للمتابعة.',
+            ],
             'image_provider_ready' => $imageReady,
             'video_provider_ready' => $videoReady,
         ];
@@ -178,16 +191,18 @@ final class AiMediaCredits
                 return [
                     'ok' => false,
                     'code' => 'image_daily_quota_exhausted',
-                    'message' => 'Daily AI image generation limit reached for this store. Try again tomorrow.',
+                    'message' => 'Daily AI image generation limit reached for this store. Try again tomorrow or buy extra AI credits.',
                     'snapshot' => $snap,
+                    'upgrade_required' => true,
                 ];
             }
             if ($snap['images_remaining'] <= 0 || (($snap['images_limit'] - $snap['images_used']) <= 0)) {
                 return [
                     'ok' => false,
                     'code' => 'image_quota_exhausted',
-                    'message' => 'Monthly AI image generation limit reached for this store.',
+                    'message' => 'Monthly AI image generation limit reached. Upgrade plan or buy AI Credits Pack (50 SAR).',
                     'snapshot' => $snap,
+                    'upgrade_required' => true,
                 ];
             }
         }
@@ -197,16 +212,18 @@ final class AiMediaCredits
                 return [
                     'ok' => false,
                     'code' => 'video_daily_quota_exhausted',
-                    'message' => 'Daily AI video generation limit reached for this store.',
+                    'message' => 'Daily AI video generation limit reached. Premium includes short promo clips.',
                     'snapshot' => $snap,
+                    'upgrade_required' => true,
                 ];
             }
             if ($snap['videos_remaining'] <= 0 || (($snap['videos_limit'] - $snap['videos_used']) <= 0)) {
                 return [
                     'ok' => false,
                     'code' => 'video_quota_exhausted',
-                    'message' => 'Monthly AI video generation limit reached for this store.',
+                    'message' => 'Monthly AI video limit reached. Upgrade to Premium Suite for promo clips.',
                     'snapshot' => $snap,
+                    'upgrade_required' => true,
                 ];
             }
         }

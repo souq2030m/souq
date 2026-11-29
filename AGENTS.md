@@ -7,13 +7,19 @@
 
 ---
 
-## 0) 30-second start (har naye agent ke liye)
+## 0) 30-second start (har naye agent ke liye) — LOCKED
 
-1. Read **this file** (`AGENTS.md`).
-2. Obey **all** always-on rules in `.cursor/rules/*.mdc` (Cursor unko auto-load karta hai).
-3. Deep context: `docs/00-master-project-goal.md` → `docs/01-phases-and-golden-rules.md` → task-specific doc.
-4. **Inspect → Reuse → Extend → Test.** UI rebuild **banned**.
-5. Deploy **sirf** jab user explicitly bole (`deploy`, `deploy:fast`, `Hostinger pe bhejo`).
+**Owner law:** Nayi chat / naya account / cloud agent = **pehli action** yeh boot. Purani chat se assume **mat** karo. Code, redesign, ya deploy **banned** jab tak yeh steps na hue.
+
+1. **PEHLE** read **this file** (`AGENTS.md`) end-to-end enough for §0–§3 + commands.
+2. **PEHLE** skim / obey **all** `.cursor/rules/*.mdc` (Cursor auto-loads alwaysApply). Especially: `new-chat-read-rules-first`, `zero-mock-saudi-saas`, `no-deploy-without-ask`, `no-language-mix`, `do-not-break-working-final`, `owner-fahad-locked-done-surfaces`, `owner-fahad-deploy-push-verify`, `souq-default-*`, `live-verify-before-done`.
+3. **Active Souq Default work:** read **`docs/47-souq-default-ai-agent-handoff-next.md`** — **LIVE NEXT** row + integrity path (chat history nahi aati).
+4. Deep context (task ke baad): `docs/00-master-project-goal.md` → `docs/01-phases-and-golden-rules.md` → `docs/46` workflow.
+5. **Inspect → Reuse → Extend → Test.** UI rebuild **banned**.
+6. Deploy **sirf** jab user explicitly bole (`deploy`, `deploy:fast`, `Hostinger pe bhejo`).
+
+**Owner paste (nayi chat mein bol sakte ho):**  
+`Read AGENTS.md + all .cursor/rules + docs/47 first. Do not rebuild. Deploy only if I ask.`
 
 ---
 
@@ -56,6 +62,7 @@ Full stack: `docs/02-tech-stack-no-vps.md`
 |------|-----------------|
 | Do not rebuild Master/Store/Storefront UI | `master-project-goal.mdc` · `docs/00` |
 | Working FINAL = do not touch / rewrite | `do-not-break-working-final.mdc` |
+| **Nayi chat = pehle saari rules** | `new-chat-read-rules-first.mdc` · `AGENTS.md` §0 · `docs/47` |
 | **Owner Fahad freeze — all fixed dashboard/web (lifetime)** | `owner-fahad-locked-done-surfaces.mdc` — unlock sirf jab Owner explicitly bole |
 | **Owner Fahad deploy/push; agent = commands + verify after “ho gaya”** | `owner-fahad-deploy-push-verify.mdc` |
 | AR chrome = Arabic only · EN = English only | `no-language-mix.mdc` |
@@ -67,6 +74,7 @@ Full stack: `docs/02-tech-stack-no-vps.md`
 | Holst tokens admin chrome | `global-modal-holst-tokens.mdc` · `design-pixel-golden.mdc` |
 | Coffee storefront look locked | `coffee-frontend-ui-lock.mdc` |
 | Common themes · 100/300/500 SAR · marketplace | `souq-common-theme-subscription-lock.mdc` · `docs/36` |
+| **Souq default section-by-section + NEXT path** | `souq-default-section-top2-global-lifetime.mdc` · **`docs/47`** · `docs/46` |
 | Page builder / theme steps | `page-builder-theme-customizer.mdc` · `docs/31` |
 | Store login email = Master only | `store-login-email-master.mdc` |
 | Customers never get `/admin` | `customer-storefront-no-dashboard.mdc` |
@@ -140,9 +148,9 @@ Feature specs: `docs/requirements/` (if present) + `designs/**/*.docx`.
 1. Same PC: dusre Cursor account se **isi folder** ko Open Folder — ya Git clone of this repo.
 2. Confirm `.cursor/rules/` aur `AGENTS.md` clone/folder ke andar hain.
 3. `.env` / `apps/api/.env` **manually copy** (gitignored — secrets account se nahi aate).
-4. Naye chat mein bas yeh bolo (optional):  
-   `Read AGENTS.md and follow .cursor/rules. Do not rebuild UI. Deploy only if I ask.`
-5. **Purani chat history transfer nahi hoti** — is liye yeh files hain.
+4. Naye chat mein bas yeh bolo (optional but recommended):  
+   `Read AGENTS.md + all .cursor/rules + docs/47 first. Do not rebuild. Deploy only if I ask.`
+5. **Purani chat history transfer nahi hoti** — is liye yeh files hain. Agent **pehle** §0 boot + saari rules padhe.
 
 ---
 

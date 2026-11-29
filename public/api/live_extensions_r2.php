@@ -484,12 +484,13 @@ function souq_store_plan_code(PDO $pdo, string $storeId): string
 /** @return array{images:int,videos:int,images_daily:int,videos_daily:int} */
 function souq_ai_limits(string $plan): array
 {
+    // Central AI blueprint: Free 3 img / Pro 30 / Premium 120+3 video — tight free = sell pressure
     return match ($plan) {
-        'paid' => ['images' => 25, 'videos' => 0, 'images_daily' => 2, 'videos_daily' => 0],
-        'pro' => ['images' => 60, 'videos' => 8, 'images_daily' => 5, 'videos_daily' => 1],
-        'premium' => ['images' => 200, 'videos' => 30, 'images_daily' => 10, 'videos_daily' => 2],
-        'custom' => ['images' => 500, 'videos' => 50, 'images_daily' => 20, 'videos_daily' => 3],
-        default => ['images' => 8, 'videos' => 0, 'images_daily' => 1, 'videos_daily' => 0],
+        'paid' => ['images' => 30, 'videos' => 0, 'images_daily' => 3, 'videos_daily' => 0, 'messages' => 300],
+        'pro' => ['images' => 30, 'videos' => 0, 'images_daily' => 5, 'videos_daily' => 0, 'messages' => 300],
+        'premium' => ['images' => 120, 'videos' => 3, 'images_daily' => 10, 'videos_daily' => 1, 'messages' => 1500],
+        'custom' => ['images' => 500, 'videos' => 50, 'images_daily' => 20, 'videos_daily' => 3, 'messages' => 5000],
+        default => ['images' => 3, 'videos' => 0, 'images_daily' => 1, 'videos_daily' => 0, 'messages' => 30],
     };
 }
 
@@ -620,6 +621,11 @@ function souq_ai_quota_snapshot(PDO $pdo, string $storeId): array
         'videos_daily_limit' => $limits['videos_daily'],
         'videos_used_today' => $videosUsedToday,
         'videos_remaining_today' => $videosRemainingDay,
+        'messages_limit' => (int) ($limits['messages'] ?? 30),
+        'upgrade_hint' => [
+            'en' => 'Quota reached. Buy AI Growth Pro, Premium, or an AI Credits Pack to continue.',
+            'ar' => 'انتهت الحصة. اشترِ باقة النمو أو المميزة أو حزمة رصيد الذكاء للمتابعة.',
+        ],
         'image_provider_ready' => $imageReady,
         'video_provider_ready' => $videoReady,
         'models' => souq_ai_model_catalog(),
@@ -4369,7 +4375,7 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                 ['id' => 'addon-ai-images', 'category' => 'ai', 'name_en' => 'AI Image Studio', 'name_ar' => 'استوديو الصور بالذكاء الاصطناعي', 'price_sar' => 149, 'billing' => 'monthly', 'currency' => 'SAR', 'unlocked' => false, 'description_en' => 'Product photoshoot and creatives.', 'description_ar' => 'تصوير المنتجات والإبداعات.', 'master_must_approve' => true],
                 ['id' => 'addon-ai-video', 'category' => 'ai', 'name_en' => 'AI Video Studio', 'name_ar' => 'استوديو الفيديو بالذكاء الاصطناعي', 'price_sar' => 199, 'billing' => 'monthly', 'currency' => 'SAR', 'unlocked' => false, 'description_en' => 'Short promo videos.', 'description_ar' => 'فيديوهات ترويجية قصيرة.', 'master_must_approve' => true],
                 ['id' => 'addon-ai-calling', 'category' => 'ai', 'name_en' => 'AI Voice / Calling Extra', 'name_ar' => 'المكالمات الصوتية الإضافية', 'price_sar' => 199, 'billing' => 'monthly', 'currency' => 'SAR', 'unlocked' => false, 'description_en' => 'Voice minutes pack — Master unlock after payment.', 'description_ar' => 'حزمة دقائق صوتية — يفتحها الماستر بعد الدفع.', 'master_must_approve' => true],
-                ['id' => 'addon-ai-credits-pack', 'category' => 'credits', 'name_en' => 'AI Credits Pack (100)', 'name_ar' => 'حزمة رصيد الذكاء الاصطناعي (١٠٠)', 'price_sar' => 50, 'billing' => 'one_time', 'currency' => 'SAR', 'unlocked' => false, 'description_en' => 'Extra AI credits.', 'description_ar' => 'رصيد إضافي.', 'master_must_approve' => true],
+                ['id' => 'addon-ai-credits-pack', 'category' => 'credits', 'name_en' => 'AI Credits Pack (100)', 'name_ar' => 'حزمة رصيد الذكاء الاصطناعي (١٠٠)', 'price_sar' => 50, 'billing' => 'one_time', 'currency' => 'SAR', 'unlocked' => false, 'description_en' => '+50 studio images · +100 AI chat msgs when monthly quota ends. Master unlock after pay.', 'description_ar' => '+٥٠ صورة استوديو · +١٠٠ رسالة ذكاء عند نفاد الحصة. يفتحها الماستر بعد الدفع.', 'master_must_approve' => true, 'grants' => ['images' => 50, 'messages' => 100, 'credits' => 100]],
             ],
             'levels' => ['low' => ['label' => 'Low'], 'medium' => ['label' => 'Medium'], 'high' => ['label' => 'High']],
             'master_owned' => true,

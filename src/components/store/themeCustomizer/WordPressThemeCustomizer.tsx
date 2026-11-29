@@ -1186,7 +1186,7 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
 
   return (
     <div
-      className="fixed inset-0 z-99999 flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 select-none overflow-hidden font-sans transition-colors"
+      className="fixed inset-0 z-[99999] flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 select-none overflow-hidden font-sans transition-colors"
       style={{ direction: isAr ? 'rtl' : 'ltr' }}
     >
       {/* ══════════════════════════════════════════════════════════════ */}

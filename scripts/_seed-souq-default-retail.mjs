@@ -59,12 +59,12 @@ async function main() {
       category_ar: 'ساعات وإكسسوارات',
       category_en: 'Watches & Accessories',
       sku: 'SOUQ-WATCH-01',
-      inventory: 50,
-      image: '/images/souq-placeholder-media.svg',
-      images: JSON.stringify(['/images/souq-placeholder-media.svg']),
+      stock: 50,
+      image_url: '/images/souq_default_product.jpg?v=19',
+      gallery_urls: JSON.stringify(['/images/souq_default_product.jpg?v=19']),
       status: 'published',
       is_active: 1,
-      featured: 1,
+      is_featured: 1,
       rating: null,
       reviews_count: 0,
       badge: 'الأكثر طلباً',
@@ -86,12 +86,12 @@ async function main() {
       category_ar: 'إلكترونيات وأجهزة',
       category_en: 'Electronics & Audio',
       sku: 'SOUQ-HEADPHONE-02',
-      inventory: 35,
-      image: '/images/souq-placeholder-media.svg',
-      images: JSON.stringify(['/images/souq-placeholder-media.svg']),
+      stock: 35,
+      image_url: '/images/souq_default_hero_2.jpg?v=19',
+      gallery_urls: JSON.stringify(['/images/souq_default_hero_2.jpg?v=19']),
       status: 'published',
       is_active: 1,
-      featured: 1,
+      is_featured: 1,
       rating: null,
       reviews_count: 0,
       badge: 'مميز',
@@ -113,12 +113,12 @@ async function main() {
       category_ar: 'ساعات وإكسسوارات',
       category_en: 'Watches & Accessories',
       sku: 'SOUQ-SUNGLASS-03',
-      inventory: 60,
-      image: '/images/souq-placeholder-media.svg',
-      images: JSON.stringify(['/images/souq-placeholder-media.svg']),
+      stock: 60,
+      image_url: '/images/souq_default_cat_accessories.jpg?v=19',
+      gallery_urls: JSON.stringify(['/images/souq_default_cat_accessories.jpg?v=19']),
       status: 'published',
       is_active: 1,
-      featured: 1,
+      is_featured: 1,
       rating: null,
       reviews_count: 0,
       badge: 'وصل حديثاً',
@@ -140,12 +140,12 @@ async function main() {
       category_ar: 'هدايا ومجموعات راقية',
       category_en: 'Luxury Gifts & Sets',
       sku: 'SOUQ-GIFTBOX-04',
-      inventory: 40,
-      image: '/images/souq-placeholder-media.svg',
-      images: JSON.stringify(['/images/souq-placeholder-media.svg']),
+      stock: 40,
+      image_url: '/images/souq_default_cat_bags.jpg?v=19',
+      gallery_urls: JSON.stringify(['/images/souq_default_cat_bags.jpg?v=19']),
       status: 'published',
       is_active: 1,
-      featured: 1,
+      is_featured: 1,
       rating: null,
       reviews_count: 0,
       badge: 'عرض حصري',
@@ -182,7 +182,7 @@ async function main() {
       name_ar: 'ساعات وإكسسوارات',
       name_en: 'Watches & Accessories',
       slug: 'watches-accessories',
-      image: '/images/souq-placeholder-media.svg',
+      image_url: '/images/souq_default_cat_accessories.jpg?v=19',
       sort_order: 1,
       is_active: 1
     },
@@ -193,7 +193,7 @@ async function main() {
       name_ar: 'إلكترونيات وأجهزة',
       name_en: 'Electronics & Audio',
       slug: 'electronics-audio',
-      image: '/images/souq-placeholder-media.svg',
+      image_url: '/images/souq_default_hero_2.jpg?v=19',
       sort_order: 2,
       is_active: 1
     },
@@ -204,7 +204,7 @@ async function main() {
       name_ar: 'هدايا ومجموعات راقية',
       name_en: 'Luxury Gifts & Sets',
       slug: 'luxury-gifts',
-      image: '/images/souq-placeholder-media.svg',
+      image_url: '/images/souq_default_cat_bags.jpg?v=19',
       sort_order: 3,
       is_active: 1
     }
@@ -225,16 +225,24 @@ async function main() {
     console.log(`✓ Inserted category: ${cat.name_en}`);
   }
 
-  // 5. Update store_themes settings & builder_layouts to purge coffee machine banner
-  const [bLayouts] = await c.query('SELECT * FROM builder_layouts WHERE store_id = ?', [STORE_ID]);
-  console.log(`Found ${bLayouts.length} builder layout rows`);
-  for (const bl of bLayouts) {
-    let blocksStr = bl.blocks;
-    if (typeof blocksStr === 'string' && blocksStr.includes('saudi_hero_banner_2')) {
-      blocksStr = blocksStr.replace(/saudi_hero_banner_2\.(jpg|webp)/g, '/images/souq-placeholder-hero.svg');
-      await c.query('UPDATE builder_layouts SET blocks = ? WHERE store_id = ? AND theme_id = ?', [blocksStr, bl.store_id, bl.theme_id]);
-      console.log(`✓ Sanitized builder_layout blocks for ${bl.theme_id}`);
+  // 5. Optional builder_layouts sanitize (table may not exist on shared central schema)
+  try {
+    const [bLayouts] = await c.query('SELECT * FROM builder_layouts WHERE store_id = ?', [STORE_ID]);
+    console.log(`Found ${bLayouts.length} builder layout rows`);
+    for (const bl of bLayouts) {
+      let blocksStr = bl.blocks;
+      if (typeof blocksStr === 'string' && blocksStr.includes('saudi_hero_banner_2')) {
+        blocksStr = blocksStr.replace(/saudi_hero_banner_2\.(jpg|webp)/g, '/images/souq-placeholder-hero.svg');
+        await c.query('UPDATE builder_layouts SET blocks = ? WHERE store_id = ? AND theme_id = ?', [
+          blocksStr,
+          bl.store_id,
+          bl.theme_id,
+        ]);
+        console.log(`✓ Sanitized builder_layout blocks for ${bl.theme_id}`);
+      }
     }
+  } catch (err) {
+    console.warn('skip builder_layouts:', err?.code || err?.message || err);
   }
 
   const [sThemes] = await c.query('SELECT * FROM store_themes WHERE store_id = ?', [STORE_ID]);

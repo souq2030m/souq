@@ -8,7 +8,10 @@
  */
 
 import { DEFAULT_HEADER_SETTINGS } from '../themes/settings/headerCustomSettings';
-import { buildSouqDefaultHomeBlocks } from '../themes/souqCommon/defaultHomeBlocks';
+import {
+  buildSouqDefaultHomeBlocks,
+  buildSouqFoundationPhase6Blocks,
+} from '../themes/souqCommon/defaultHomeBlocks';
 import { isApiEnabled } from '../api/client';
 import { fetchBuilderLayoutApi, saveBuilderLayoutApi } from '../api/tenantApi';
 
@@ -90,7 +93,9 @@ export function createCanonicalBlocks(themeId: string, store?: any): ThemeBlockE
     store?.id === 'store-souq-default' ||
     store?.slug === 'souq-default'
   ) {
-    return [];
+    const nameEn = store?.nameEn || store?.name || 'Souq Default Store';
+    const nameAr = store?.nameAr || store?.name || 'متجر سوق الافتراضي';
+    return withDefaultSettings(buildSouqFoundationPhase6Blocks(nameEn, nameAr));
   }
   const isCoffee = (themeId && themeId.includes('coffee')) || store?.id === 'store-coffee';
   const isCar =
@@ -100,11 +105,11 @@ export function createCanonicalBlocks(themeId: string, store?: any): ThemeBlockE
     tid.includes('souq-common') ||
     tid.includes('souqcommon') ||
     tid.includes('commerce-starter') ||
-    store?.id === 'store-souq-default' ||
     (store?.id &&
       store.id !== 'store-1' &&
       store.id !== 'store-coffee' &&
       store.id !== 'store-bleco' &&
+      store.id !== 'store-souq-default' &&
       !isCoffee &&
       !isCar);
 

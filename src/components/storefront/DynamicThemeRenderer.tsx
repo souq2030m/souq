@@ -16,6 +16,7 @@ import {
 import { applyDocumentFavicon } from '../../utils/portalHead';
 import { DashboardLoader } from '../common/DashboardLoader';
 import { SkeletonPage } from '../common/skeleton';
+import { SouqFoundationShellSkeleton } from '../../themes/souqCommon/components/SouqFoundationShellSkeleton';
 import { storeIdFromPublicLocation, storeSlugFromStorePath } from '../../utils/storefrontLinks';
 
 export interface DynamicThemeRendererProps {
@@ -98,6 +99,17 @@ function LightThemeFallback() {
     <div className="w-full min-h-[50vh] p-4 sm:p-6 bg-white dark:bg-slate-950" aria-busy="true" role="status">
       <SkeletonPage layout="storefront" hasHeader={false} />
     </div>
+  );
+}
+
+function FoundationTopBarFallback({ locale }: { locale?: string }) {
+  return (
+    <SouqFoundationShellSkeleton
+      locale={locale === 'en' ? 'en' : 'ar'}
+      showTopBar
+      showNavbar
+      showHero
+    />
   );
 }
 
@@ -387,8 +399,15 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
     !!effectiveStoreId &&
     (readAllThemeSettings(effectiveStoreId, activeStore).colors?.enableLoadingScreen ?? false);
 
+  const isSouqFoundation =
+    effectiveStoreId === 'store-souq-default' ||
+    String(effectiveThemeId || manifest?.id || '').includes('global-foundation') ||
+    String(manifest?.slug || '') === 'souqGlobalFoundation';
+
   const suspenseFallback = isPreviewEmbed ? (
     <div className="min-h-[40vh] w-full bg-white" aria-busy="true" aria-hidden />
+  ) : isSouqFoundation ? (
+    <FoundationTopBarFallback locale={locale} />
   ) : brandSplashOn ? (
     <DashboardLoader storeId={effectiveStoreId} storeName={activeStore?.name} />
   ) : (
@@ -396,6 +415,12 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
   );
 
   if (!effectiveStoreId || !manifest || !ThemeComponent) {
+    const waitingSouqDefault =
+      String(storeId || urlStoreParam || '').toLowerCase().includes('souq-default') ||
+      String(activeStore?.id || '').includes('souq-default');
+    if (waitingSouqDefault) {
+      return <FoundationTopBarFallback locale={locale} />;
+    }
     const isAr = locale === 'ar';
     return (
       <div className="w-full min-h-[40vh] flex items-center justify-center bg-white text-neutral-500 text-sm px-4 text-center">

@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useRef } from 'react';
+﻿import React, { useMemo, useState, useRef } from 'react';
 import { Check, Download, Lock, Sparkles, Star, Globe, Upload, Eye } from 'lucide-react';
 import type { ThemeItem } from '../../types';
 import type { Store } from '../../types';
@@ -221,21 +221,22 @@ export const ThemeStoreGrid: React.FC<Props> = ({
                   alt={themeTitle}
                   loading="lazy"
                   decoding="async"
+                  fetchPriority="low"
                   onError={(e) => {
                     const target = e.target as HTMLImageElement;
                     if (target.src.endsWith('.webp')) {
                       target.src = target.src.replace('.webp', '.png');
                     }
                   }}
-                  className="w-full h-auto min-h-full block object-cover object-top transition-transform duration-[6000ms] ease-in-out group-hover:translate-y-[-60%]"
+                  className="w-full h-auto min-h-full block object-cover object-top transition-transform duration-[3000ms] ease-linear will-change-transform group-hover:translate-y-[-60%]"
                 />
 
                 <div className="absolute top-2.5 start-2.5 end-2.5 flex items-center justify-between z-10 pointer-events-none">
-                  <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-950/85 text-white backdrop-blur-xs border border-white/20 shadow-md">
+                  <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-950/85 text-white border border-white/20 shadow-md">
                     {themeCategory}
                   </span>
                   {locked ? (
-                    <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-black/80 text-white backdrop-blur-xs inline-flex items-center gap-1 border border-white/20">
+                    <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-black/80 text-white inline-flex items-center gap-1 border border-white/20">
                       <Lock className="w-3 h-3" /> Pro
                     </span>
                   ) : meta.priceSar === 0 ? (
@@ -250,7 +251,7 @@ export const ThemeStoreGrid: React.FC<Props> = ({
                 </div>
 
                 {/* Hover Details & Preview Action */}
-                <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 z-20">
+                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 z-20">
                   <button
                     type="button"
                     onClick={() => install(theme, meta)}

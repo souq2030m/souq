@@ -69,7 +69,7 @@ export const PRESET_SIMULATED_DOMAINS: SimulatedDomain[] = [
   {
     domain: 'souq-default.mieraf-ksa.com',
     expectedStoreId: 'store-souq-default',
-    expectedThemeId: 'theme-souq-common-retail',
+    expectedThemeId: 'theme-souq-global-foundation',
     labelAr: 'متجر سوق الافتراضي — نطاق مركزي',
     labelEn: 'Souq default store — central subdomain',
     type: 'subdomain',
@@ -212,7 +212,7 @@ export function resolveStoreActiveTheme(store: Store): string {
     return 'theme-flora-luxe';
   }
   if (store.id === 'store-souq-default' || store.slug === 'souq-default') {
-    return 'theme-souq-common-retail';
+    return 'theme-souq-global-foundation';
   }
   return 'theme-souq-common-retail';
 }
@@ -284,7 +284,7 @@ export function resolveDomainLocal(
         storeName: 'متجر سوق الافتراضي',
         domain: clean,
         domainType: 'subdomain',
-        activeThemeId: 'theme-souq-common-retail',
+        activeThemeId: 'theme-souq-global-foundation',
         sslStatus: 'pending',
       };
     }

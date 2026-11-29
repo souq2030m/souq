@@ -1,0 +1,132 @@
+---
+description: Souq default theme — top-2 designs per section, global tokens, new-store inherit, lifetime fix
+alwaysApply: true
+---
+
+# Souq Default · Top-2 · Global · Lifetime (LOCKED)
+
+**Owner Fahad · Showcase:** `store-souq-default` · `https://souq-default.mieraf-ksa.com/`  
+**Handoff / NEXT (naya agent lazmi):** `docs/47-souq-default-ai-agent-handoff-next.md` — update LIVE NEXT every status change  
+**Workflow:** `docs/46-souq-default-section-approval-workflow.md`  
+**Image / settings refs:** Store Themes English Edited + `docs/_incoming/Store_Themes_English_Edited.*`  
+
+### LIVE NEXT (mirror docs/47 §1 — keep in sync)
+
+1. Phase 4 Products: Top · Upcoming · Advanced — Top-2 each · Ready for Owner review (local)  
+2. Owner review AR/EN + mobile/desktop → band weaker / keep winner → FIX  
+3. Deploy / push only if Owner asks  
+
+
+## Admin (template store)
+
+| Item | Value |
+|------|--------|
+| Login email | `default@souq.mieraf-ksa.com` (Master-owned Active/Inactive + change email) |
+| Local login | `http://localhost:3011/store/login?store=souq-default` |
+| Local dashboard | `http://localhost:3011/admin?store=souq-default&tab=dashboard` |
+| Local Themes | `http://localhost:3011/admin?store=souq-default&tab=themes` |
+| Live storefront | `https://souq-default.mieraf-ksa.com/` |
+| Live admin (central host) | `https://mieraf-ksa.com/admin?store=souq-default&tab=dashboard` |
+
+## Skeleton · ultra-fast page (Owner Fahad · LOCKED)
+
+| Law | Detail |
+|-----|--------|
+| **Look** | Har section ka loading = **pill/circle skeleton** (Owner ref: dark Top Bar pills + tinted Navbar pills + white CTA bone) — `SouqFoundationShellSkeleton` |
+| **Scope** | Suspense / first paint / future sections — same bone language (no random slate full-page splash) |
+| **Speed** | Full page open target **≤ ~2 seconds** · ultra-fast · lean chunks · local settings paint pehle · API soft hydrate |
+| **Ban** | Heavy brand splash on souq-default · hanging spinner · skeleton that never swaps to real UI |
+
+## Top-2 show / kill rule (Owner Fahad · LOCKED)
+
+| Section | Pattern |
+|---------|---------|
+| **Navbar** | **Ek chrome** · andar **do tarah** (modes) — e.g. classic-inline vs centered+sidebar. **Do stacked navbars nahi.** Merchant/Owner designOption se mode switch. |
+| **Baqi sab** (Top Bar · Slider · future sections) | **2 alag designs** · **dono show** storefront pe compare ke liye · baad mein Owner weak wala **band** (visibleDesigns / hide) · jo acha hai woh **rehta** |
+
+1. Doc image refs → pick best 2 → implement **both** (Navbar = one shell + 2 modes)  
+2. Review pe dono dikhao (Navbar modes switchable; others stacked/visible)  
+3. Owner FIX → kill loser → winner = **LIFETIME FIX LOOK**
+
+## Per section (lifetime workflow)
+
+1. Doc image refs review → **select best 2** → present briefly → implement both (Navbar = dual-mode shell)  
+2. **All viewports + devices + browsers** (see QA gate below) + AR/EN + multi-currency chrome  
+3. **Three surfaces required** before “section done”:
+   - Storefront
+   - Dashboard **Customize Themes / Settings** (every element editable)
+   - **Page Builder** (same section; live canvas + inspector)
+4. Fully **dynamic** + `store_id` isolated — zero mock commerce  
+5. Owner approval → then next section only  
+6. Jo section Owner ne **approve / FIX / DONE** kaha → **LIFETIME FIX LOOK** — no redesign/restyle/rewrite without Owner unlock (`do-not-break-working-final` + `owner-fahad-locked-done-surfaces`)
+
+## QA gate — every section (LOCKED LOOK)
+
+Har section “Ready for Review” se pehle yeh sab pass:
+
+| Gate | Requirement |
+|------|-------------|
+| **Mobile** | Phones (small → large), touch targets, no horizontal overflow, dedicated mobile layout when needed |
+| **Tablet** | Portrait + landscape |
+| **Laptop** | Small laptop (~1366) + large laptop |
+| **Desktop** | Full HD+; boxed/full width both clean |
+| **Speed** | Lean chunks; no speculative heavy theme preload; soft SPA; no main-thread hang |
+| **Browsers** | Chrome, Edge, Firefox, Safari (iOS/macOS) — no vendor-only CSS as sole path |
+| **Multi-language** | AR RTL + EN LTR full chrome isolation (`no-language-mix`) |
+| **Multi-currency** | Currency badge/switcher chrome real per store settings (KSA default SAR/ر.س; more currencies when store enables) |
+| **Look** | Spacing/alignment/overlap-free; same visual quality all sizes |
+
+Fail any row → fix pehle, next section mat shuru.
+
+## Global tokens (all sections inherit)
+
+Saved via Themes studio + `PUT theme-settings` + `PUT …/global-styles` per `store_id`:
+
+- Colors (primary / secondary / accent / surfaces / text / header / footer / dark mode)
+- Font families (AR + EN) + weights / base size / line-height
+- **Buttons** (bg/text follow brand primary unless merchant overrides)
+- **Icons** (accent / icon color tokens)
+- Top Bar and future sections **must consume** these globals — no one-off hardcode brand palette
+
+## New stores
+
+After flagship pilots: `ProvisionNewStoreService` + Souq common defaults → same theme pack / builder blocks / global settings model.  
+Showcase `store-souq-default` is the living template; do not force Flora/coffee/car onto new tenants.
+
+## Persist
+
+Settings · Themes · Page Builder drafts/publish → Hostinger MySQL (`store_themes` / builder layout) + local cache bust. Soft SPA — no full reload required after save.
+
+## Storefront showcase rule (Owner)
+
+`souq-default` storefront shows **ONLY the section currently in build** (Phase 1 = Top Bar alone).  
+No option-comparison cards, live-tester strips, or future sections on the public page.  
+Editing = `/admin` Themes + Page Builder. After section FIX + look testing final → next (Mobile Arabic First polish if asked, then Navbar).
+
+## Optimize · lean · images · theme switch (LOCKED MEMORY · LOOK)
+
+Owner order — har section / har agent:
+
+| Rule | Law |
+|------|-----|
+| **Lean code** | Kam se kam LOC · reuse helpers · no duplicate systems · no drive-by rewrite of working UI |
+| **Kam files** | Extend existing (`SouqTopBar`, `topBarConfig`, foundation View) — naya file sirf jab zaroorat |
+| **Images** | Default = `/images/souq-placeholder-*.svg` only · no Unsplash/stock · merchant uploads compressed · version `?v=` / hashed · WebP when pipeline exists · lazy off-screen |
+| **Theme switch** | Buy/switch = `theme_id` + `settings.by_theme` archive/restore **only** · **NO DATA LOSS** — products, categories, orders, customers, shipping, payments, media **never wiped** (`StoreThemeController` + `ProvisionNewStoreService`) |
+| **Look** | Approved section look = lifetime FIX — optimize under the hood OK; visual redesign **banned** bina Owner unlock |
+| **Fully dynamic** | Har section element (icon / font / color / bg / text / links) Customize + Page Builder se change · **no fake / dummy / mock** · MySQL API only · empty = empty |
+| **Top Bar** | **2 alag designs** (utility+promo · marquee) · dono show / baad mein kill · fields editable · Phase 1 locked look |
+| **Navbar** | **Ek chrome + 2 modes** — dual stacked navbars **banned** |
+| **Slider** | **2 alag designs** · `visibleDesigns` dono ON → stack · Owner band → winner |
+| **System pages** | Shop/Cart/Checkout/… builder preview for `store-souq-default` = **foundation shell** (`SouqFoundationBuilderPagePreview`) · **never** MeccaGifts/Flowers · products/pages = this `store_id` + dashboard/API only (empty OK) |
+
+## Ban
+
+- Skipping Customize or Builder for a section  
+- Inventing more than Owner-approved sections on showcase  
+- Touching lifetime-fixed sections without Owner ask  
+- Cross-tenant decorate / fake Connected / INITIAL_* as live truth  
+- Theme switch that deletes catalog/commerce  
+- Heavy Unsplash / unoptimized giant images on default provision path  
+- Bloated one-off files when existing module extends
+---

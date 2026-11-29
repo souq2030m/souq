@@ -49,7 +49,7 @@ export const BlecoTrackOrderPage: React.FC<Props> = ({
       className="w-full bg-[var(--alsaeedi-surface)] border-b border-[var(--alsaeedi-border)] py-8 sm:py-12"
       dir={isAr ? 'rtl' : 'ltr'}
     >
-      <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
+      <div className="alsaeedi-page-shell">
         <button
           type="button"
           onClick={onBack}

@@ -2,7 +2,10 @@
  * Phase 1 — Storefront Top Bar Schema, Presets & Helpers
  * Source of Truth: Store_Themes_English_Edited.docx (Pages 9, 16, 50–54 · image3, image8, image33, image34)
  * Strictly presentation-scoped per store_id; zero mock commerce records.
+ * Colors follow souqBrandKit (Midnight Indigo) — layout look stays LOCKED.
  */
+
+import { SOUQ_BRAND, remappedSouqBrandColor } from './souqBrandKit';
 
 export type SouqTopBarDesignOption =
   | 'option-1-conversion-utility'
@@ -118,6 +121,9 @@ export interface SouqTopBarSettings {
   // Store Utility Strip (P9 Header Top Bar, image3, image8)
   showUtilityBar: boolean;
   darkTopBar: boolean;
+  /** Utility strip background (editable; contrast auto-fixes text/icons). */
+  utilityBgColor: string;
+  utilityTextColor: string;
   showContactInfo: boolean;
   contactPhone: string;
   contactEmail: string;
@@ -140,62 +146,56 @@ export interface SouqTopBarSettings {
   customCssClass: string;
 }
 
+/**
+ * Living Default template — full Top Bar structure (editable later).
+ * No fake coupons / #hash / invent KPIs — merchant replaces copy & URLs anytime.
+ */
 export const DEFAULT_SOUQ_TOP_BAR_MESSAGES: SouqTopBarMessage[] = [
   {
-    id: 'tb-msg-1',
+    id: 'tb-msg-welcome',
     icon: 'Truck',
-    badgeAr: 'شحن سريع',
-    badgeEn: 'Fast Delivery',
-    textAr: 'شحن مجاني لجميع مناطق المملكة للطلبات فوق ٢٠٠ ر.س',
-    textEn: 'Free nationwide KSA shipping on all orders above 200 SAR',
-    linkType: 'Discount Page',
-    linkUrl: '#offers',
-    active: true,
-  },
-  {
-    id: 'tb-msg-2',
-    icon: 'Gift',
-    badgeAr: 'عرض لفترة محدودة',
-    badgeEn: 'Limited Offer',
-    textAr: 'خصم إضافي ١٥٪ على التشكيلة المختارة — استخدم الرمز SOUQ15',
-    textEn: 'Extra 15% OFF curated seasonal picks — Use code SOUQ15',
-    linkType: 'Discount Page',
-    linkUrl: '#offers',
-    active: true,
-  },
-  {
-    id: 'tb-msg-3',
-    icon: 'ShieldCheck',
-    badgeAr: 'دفع آمن',
-    badgeEn: 'Secure Checkout',
-    textAr: 'خيارات دفع مرنة وآمنة عبر مدى وأبل باي وتابي وتمارا',
-    textEn: 'Flexible & secure checkout with Mada, Apple Pay, Tabby & Tamara',
+    badgeAr: 'شحن',
+    badgeEn: 'Shipping',
+    textAr: 'توصيل سريع لجميع مدن المملكة — عدّل هذه الرسالة من الإعدادات',
+    textEn: 'Fast delivery across KSA — edit this message in settings',
     linkType: 'Landing Page',
-    linkUrl: '#payment-options',
+    linkUrl: '/shop',
+    active: true,
+  },
+  {
+    id: 'tb-msg-offer',
+    icon: 'Sparkles',
+    badgeAr: 'جديد',
+    badgeEn: 'New',
+    textAr: 'أضف عرضك هنا — النص والرابط قابلان للتعديل بالكامل',
+    textEn: 'Add your offer here — text and link are fully editable',
+    linkType: 'Landing Page',
+    linkUrl: '/shop',
     active: true,
   },
 ];
 
+/** Default quick links — labels/URLs editable; empty store catalog stays empty elsewhere. */
 export const DEFAULT_SOUQ_TOP_BAR_LINKS: SouqTopBarQuickLink[] = [
   {
     id: 'tb-link-track',
     labelAr: 'تتبع الطلب',
     labelEn: 'Track Order',
-    url: '#track-order',
+    url: '/track-order',
     active: true,
   },
   {
-    id: 'tb-link-returns',
-    labelAr: 'سياسة الاستبدال والاسترجاع',
-    labelEn: 'Exchange & Returns',
-    url: '#returns-policy',
+    id: 'tb-link-shop',
+    labelAr: 'المتجر',
+    labelEn: 'Shop',
+    url: '/shop',
     active: true,
   },
   {
-    id: 'tb-link-privacy',
-    labelAr: 'سياسة الخصوصية',
-    labelEn: 'Privacy Policy',
-    url: '#privacy-policy',
+    id: 'tb-link-help',
+    labelAr: 'اتصل بنا',
+    labelEn: 'Contact',
+    url: '/contact',
     active: true,
   },
 ];
@@ -216,10 +216,11 @@ export const DEFAULT_SOUQ_TOP_BAR_SETTINGS: SouqTopBarSettings = {
   showBadge: true,
 
   bgType: 'gradient',
-  bgColor: '#0f766e',
-  bgGradientEnd: '#115e59',
+  /** Neutral slate chrome — Owner: no full-bleed royal purple wash on top/utility */
+  bgColor: '#0f172a',
+  bgGradientEnd: '#1e293b',
   textColor: '#ffffff',
-  iconColor: '#fde68a',
+  iconColor: '#d4af37',
   fontSizePx: 13,
   fontWeight: '600',
   textAlign: 'center',
@@ -232,7 +233,7 @@ export const DEFAULT_SOUQ_TOP_BAR_SETTINGS: SouqTopBarSettings = {
   animationSpeed: 'medium',
   pauseOnHover: true,
 
-  enableCountdown: true,
+  enableCountdown: false,
   countdownEndDate: '',
   countdownStyle: 'boxes',
   showDays: false,
@@ -243,7 +244,7 @@ export const DEFAULT_SOUQ_TOP_BAR_SETTINGS: SouqTopBarSettings = {
   showButton: true,
   buttonTextAr: 'تسوق الآن',
   buttonTextEn: 'Shop Now',
-  buttonLink: '#offers',
+  buttonLink: '/shop',
   buttonStyle: 'filled',
   buttonSize: 'sm',
 
@@ -253,9 +254,11 @@ export const DEFAULT_SOUQ_TOP_BAR_SETTINGS: SouqTopBarSettings = {
 
   showUtilityBar: true,
   darkTopBar: true,
+  utilityBgColor: '#0f172a',
+  utilityTextColor: '#f8fafc',
   showContactInfo: true,
-  contactPhone: '+966 50 123 4567',
-  contactEmail: 'care@souq-default.mieraf-ksa.com',
+  contactPhone: '',
+  contactEmail: '',
   hideImportantLinks: false,
   importantLinks: DEFAULT_SOUQ_TOP_BAR_LINKS,
   hideSocialLinks: false,
@@ -267,8 +270,8 @@ export const DEFAULT_SOUQ_TOP_BAR_SETTINGS: SouqTopBarSettings = {
   mobileAnimationType: 'inherit',
   mobileAnimationSpeed: 'medium',
   useMobileMessage: false,
-  mobileMessageAr: 'شحن مجاني للطلبات فوق ٢٠٠ ر.س — تسوق الآن',
-  mobileMessageEn: 'Free KSA shipping over 200 SAR — Shop Now',
+  mobileMessageAr: '',
+  mobileMessageEn: '',
 
   customCssClass: '',
 };
@@ -305,45 +308,45 @@ export function normalizeSouqTopBarSettings(
   const hdr = asObj(root.header);
   const d = DEFAULT_SOUQ_TOP_BAR_SETTINGS;
 
-  let messages: SouqTopBarMessage[] = d.messages;
-  if (Array.isArray(tb.messages) && tb.messages.length > 0) {
+  let messages: SouqTopBarMessage[] = [];
+  if (Array.isArray(tb.messages)) {
     messages = tb.messages.map((m: any, idx: number) => ({
       id: str(m?.id, `tb-msg-${idx + 1}`),
       icon: (['Gift', 'Truck', 'Percent', 'Sparkles', 'ShieldCheck', 'Tag'].includes(m?.icon)
         ? m.icon
         : 'Sparkles') as SouqTopBarIconName,
-      badgeAr: typeof m?.badgeAr === 'string' ? m.badgeAr : d.messages[0].badgeAr,
-      badgeEn: typeof m?.badgeEn === 'string' ? m.badgeEn : d.messages[0].badgeEn,
-      textAr: str(m?.textAr || m?.text, d.messages[idx % d.messages.length].textAr),
-      textEn: str(m?.textEn || m?.text, d.messages[idx % d.messages.length].textEn),
-      linkType: (m?.linkType || 'Discount Page') as SouqTopBarLinkType,
-      linkUrl: typeof m?.linkUrl === 'string' ? m.linkUrl : '#offers',
+      badgeAr: typeof m?.badgeAr === 'string' ? m.badgeAr : '',
+      badgeEn: typeof m?.badgeEn === 'string' ? m.badgeEn : '',
+      textAr: typeof m?.textAr === 'string' ? m.textAr : typeof m?.text === 'string' ? m.text : '',
+      textEn: typeof m?.textEn === 'string' ? m.textEn : typeof m?.text === 'string' ? m.text : '',
+      linkType: (m?.linkType || 'External Link') as SouqTopBarLinkType,
+      linkUrl: typeof m?.linkUrl === 'string' ? m.linkUrl : '',
       active: bool(m?.active, true),
     }));
   } else if (Array.isArray(ann.messages) && ann.messages.length > 0 && Object.keys(tb).length === 0) {
-    // Only bridge legacy announcementBar messages when topBar hasn't been configured yet
+    // Legacy announcementBar only when topBar never configured — keep merchant text, no invent badges
     messages = ann.messages.map((m: any, idx: number) => ({
       id: str(m?.id, `tb-ann-${idx + 1}`),
       icon: (['Gift', 'Truck', 'Percent', 'Sparkles', 'ShieldCheck', 'Tag'].includes(m?.icon)
         ? m.icon
-        : 'Gift') as SouqTopBarIconName,
-      badgeAr: d.messages[idx % d.messages.length].badgeAr,
-      badgeEn: d.messages[idx % d.messages.length].badgeEn,
-      textAr: str(m?.textAr, d.messages[idx % d.messages.length].textAr),
-      textEn: str(m?.textEn || m?.text, d.messages[idx % d.messages.length].textEn),
-      linkType: 'Discount Page',
-      linkUrl: typeof m?.link === 'string' ? m.link : '#offers',
+        : 'Sparkles') as SouqTopBarIconName,
+      badgeAr: '',
+      badgeEn: '',
+      textAr: typeof m?.textAr === 'string' ? m.textAr : '',
+      textEn: typeof m?.textEn === 'string' ? m.textEn : typeof m?.text === 'string' ? m.text : '',
+      linkType: 'External Link' as SouqTopBarLinkType,
+      linkUrl: typeof m?.link === 'string' ? m.link : '',
       active: bool(m?.active, true),
     }));
   }
 
-  let importantLinks: SouqTopBarQuickLink[] = d.importantLinks;
-  if (Array.isArray(tb.importantLinks) && tb.importantLinks.length > 0) {
+  let importantLinks: SouqTopBarQuickLink[] = [];
+  if (Array.isArray(tb.importantLinks)) {
     importantLinks = tb.importantLinks.map((l: any, idx: number) => ({
       id: str(l?.id, `tb-link-${idx + 1}`),
-      labelAr: str(l?.labelAr, d.importantLinks[idx % d.importantLinks.length].labelAr),
-      labelEn: str(l?.labelEn, d.importantLinks[idx % d.importantLinks.length].labelEn),
-      url: typeof l?.url === 'string' ? l.url : '#',
+      labelAr: typeof l?.labelAr === 'string' ? l.labelAr : '',
+      labelEn: typeof l?.labelEn === 'string' ? l.labelEn : '',
+      url: typeof l?.url === 'string' ? l.url : '',
       active: bool(l?.active, true),
     }));
   }
@@ -376,10 +379,17 @@ export function normalizeSouqTopBarSettings(
     bgType: (['solid', 'gradient', 'glass', 'transparent'].includes(tb.bgType)
       ? tb.bgType
       : d.bgType) as SouqTopBarBgType,
-    bgColor: str(tb.bgColor, d.bgColor),
-    bgGradientEnd: str(tb.bgGradientEnd, d.bgGradientEnd),
-    textColor: str(tb.textColor, d.textColor),
-    iconColor: str(tb.iconColor, d.iconColor),
+    // Owner: chrome bg = slate (never remap teal → royal purple wash)
+    bgColor: (() => {
+      const c = remappedSouqBrandColor(str(tb.bgColor, d.bgColor), '#0f172a');
+      return /^#(?:2d0a4e|5b21b6|4c1d95|3b0764|12041f|581c87)$/i.test(c) ? '#0f172a' : c;
+    })(),
+    bgGradientEnd: (() => {
+      const c = remappedSouqBrandColor(str(tb.bgGradientEnd, d.bgGradientEnd), '#1e293b');
+      return /^#(?:2d0a4e|5b21b6|4c1d95|3b0764|12041f|581c87)$/i.test(c) ? '#1e293b' : c;
+    })(),
+    textColor: str(tb.textColor, d.textColor) || '#ffffff',
+    iconColor: remappedSouqBrandColor(str(tb.iconColor, d.iconColor), SOUQ_BRAND.accent),
     fontSizePx: num(tb.fontSizePx, d.fontSizePx, 11, 18),
     fontWeight: (['500', '600', '700'].includes(tb.fontWeight)
       ? tb.fontWeight
@@ -424,6 +434,21 @@ export function normalizeSouqTopBarSettings(
 
     showUtilityBar: bool(tb.showUtilityBar, d.showUtilityBar),
     darkTopBar: bool(tb.darkTopBar ?? hdr.darkTopBar, d.darkTopBar),
+    utilityBgColor: (() => {
+      const raw = remappedSouqBrandColor(
+        str(
+          tb.utilityBgColor,
+          bool(tb.darkTopBar ?? hdr.darkTopBar, d.darkTopBar) ? '#0f172a' : SOUQ_BRAND.surface,
+        ),
+        '#0f172a',
+      );
+      // Owner: never paint utility strip as solid royal purple
+      return /^#(?:2d0a4e|5b21b6|4c1d95|3b0764|12041f|581c87)$/i.test(raw) ? '#0f172a' : raw;
+    })(),
+    utilityTextColor: str(
+      tb.utilityTextColor,
+      bool(tb.darkTopBar ?? hdr.darkTopBar, d.darkTopBar) ? '#ffffff' : SOUQ_BRAND.text,
+    ),
     showContactInfo: bool(tb.showContactInfo, d.showContactInfo),
     contactPhone: typeof tb.contactPhone === 'string' ? tb.contactPhone : d.contactPhone,
     contactEmail: typeof tb.contactEmail === 'string' ? tb.contactEmail : d.contactEmail,
@@ -450,6 +475,33 @@ export function normalizeSouqTopBarSettings(
     mobileMessageEn: str(tb.mobileMessageEn, d.mobileMessageEn),
 
     customCssClass: typeof tb.customCssClass === 'string' ? tb.customCssClass.trim() : '',
+  };
+}
+
+/**
+ * Fill empty Top Bar slots with Default template pieces so Layers / homepage
+ * preview never look "half hidden". Merchant can edit or clear later.
+ */
+export function ensureSouqTopBarTemplateFilled(
+  raw?: Record<string, any> | SouqTopBarSettings | null,
+): SouqTopBarSettings {
+  const base = normalizeSouqTopBarSettings(
+    raw && typeof raw === 'object' && 'enabled' in (raw as object) && !('topBar' in (raw as object))
+      ? { topBar: raw }
+      : (raw as Record<string, any>) || {},
+  );
+  const d = DEFAULT_SOUQ_TOP_BAR_SETTINGS;
+  // Fill empty lists / missing CTA copy only — never force-on toggles (ribbon / Customize parity).
+  return {
+    ...base,
+    messages: base.messages.length > 0 ? base.messages : d.messages.map((m) => ({ ...m })),
+    importantLinks:
+      base.importantLinks.length > 0
+        ? base.importantLinks
+        : d.importantLinks.map((l) => ({ ...l })),
+    buttonTextAr: base.buttonTextAr || d.buttonTextAr,
+    buttonTextEn: base.buttonTextEn || d.buttonTextEn,
+    buttonLink: base.buttonLink || d.buttonLink,
   };
 }
 

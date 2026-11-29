@@ -90,9 +90,12 @@ export default defineConfig(({mode}) => {
     },
     plugins: [react(), tailwindcss(), injectClerkPublishableKey(clerkPublishableKey)],
     resolve: {
-    alias: {
+      alias: {
         '@': path.resolve(import.meta.dirname, '.'),
+        react: path.resolve(import.meta.dirname, 'node_modules/react'),
+        'react-dom': path.resolve(import.meta.dirname, 'node_modules/react-dom'),
       },
+      dedupe: ['react', 'react-dom'],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

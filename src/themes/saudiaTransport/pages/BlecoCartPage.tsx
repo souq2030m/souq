@@ -21,7 +21,7 @@ export const BlecoCartPage: React.FC<Props> = ({
 }) => {
   if (cart.length === 0) {
     return (
-      <section className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-16 text-center" dir={isAr ? 'rtl' : 'ltr'}>
+      <section className="alsaeedi-page-shell py-16 text-center" dir={isAr ? 'rtl' : 'ltr'}>
         <div className="mx-auto max-w-md rounded-3xl border border-[var(--alsaeedi-border)] bg-white p-8 space-y-4">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--alsaeedi-accent-soft)] text-[var(--alsaeedi-accent)]">
             <ShoppingBag className="h-8 w-8" />
@@ -52,7 +52,7 @@ export const BlecoCartPage: React.FC<Props> = ({
       className="w-full bg-[var(--alsaeedi-surface)] border-b border-[var(--alsaeedi-border)] py-6 sm:py-10"
       dir={isAr ? 'rtl' : 'ltr'}
     >
-      <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 lg:px-8">
+      <div className="alsaeedi-page-shell">
         <div className="mb-6 pb-4 border-b border-[var(--alsaeedi-border)]">
           <h1 className="text-2xl font-black text-[var(--alsaeedi-text)] sm:text-3xl">
             {isAr ? 'سلة التسوق' : 'Shopping Cart'}

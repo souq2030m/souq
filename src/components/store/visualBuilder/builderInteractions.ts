@@ -50,6 +50,7 @@ export function widgetPosition(widget: { overlap?: boolean }): 'absolute' | 'rel
 const FIXED_CHROME_TYPES = new Set([
   'announcement',
   'announcement_bar',
+  'top_bar',
   'header',
   'navbar',
   'main-menu',
@@ -60,6 +61,7 @@ const FIXED_CHROME_TYPES = new Set([
 const FIXED_CHROME_IDS = new Set([
   'announcement',
   'announcement_bar',
+  'top_bar',
   'header',
   'navbar',
   'main-menu',
@@ -73,8 +75,8 @@ export function isFixedChromeBlock(block: { type?: string; id?: string } | null 
   const id = String(block.id || '').toLowerCase().trim();
   if (FIXED_CHROME_TYPES.has(type)) return true;
   if (FIXED_CHROME_IDS.has(id)) return true;
-  // id prefixes: header_*, footer_*, announcement_*
-  if (/^(announcement|header|navbar|main[-_]?menu|footer)(_|$)/i.test(id)) return true;
+  // id prefixes: header_*, footer_*, announcement_*, top_bar_*
+  if (/^(announcement|top[_-]?bar|header|navbar|main[-_]?menu|footer)(_|$)/i.test(id)) return true;
   return false;
 }
 

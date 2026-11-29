@@ -10,4 +10,5 @@ assert.equal(coffeeCanvasMode(false, 0, 'hero', types), 'other');
 assert.equal(showRestoreAllBanner(true, 2), false);
 assert.equal(showRestoreAllBanner(false, 0), false);
 assert.equal(showRestoreAllBanner(false, 3), true);
+assert.equal(showRestoreAllBanner(false, 1, { isSouqPhase1: true }), false);
 console.log('coffee canvas mode ok');

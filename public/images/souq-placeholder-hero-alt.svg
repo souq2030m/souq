@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 720" role="img" aria-label="Souq lifestyle hero">
+  <defs>
+    <linearGradient id="h2" x1="1600" y1="0" x2="0" y2="720" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#020617"/>
+      <stop offset="40%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#164e63"/>
+    </linearGradient>
+    <radialGradient id="h2r" cx="30%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="720" fill="url(#h2)"/>
+  <rect width="1600" height="720" fill="url(#h2r)"/>
+  <!-- product shelf blocks -->
+  <g transform="translate(180 160)">
+    <rect width="420" height="400" rx="28" fill="#f8fafc" fill-opacity="0.95"/>
+    <rect x="28" y="28" width="364" height="220" rx="18" fill="#e2e8f0"/>
+    <circle cx="210" cy="120" r="36" fill="#06b6d4" fill-opacity="0.35"/>
+    <rect x="28" y="270" width="220" height="18" rx="9" fill="#0f172a" fill-opacity="0.75"/>
+    <rect x="28" y="304" width="160" height="12" rx="6" fill="#94a3b8"/>
+    <rect x="28" y="340" width="110" height="36" rx="18" fill="#06b6d4"/>
+  </g>
+  <g transform="translate(640 210)">
+    <rect width="300" height="320" rx="24" fill="#ffffff" fill-opacity="0.12" stroke="#67e8f9" stroke-opacity="0.35" stroke-width="2"/>
+    <rect x="24" y="24" width="252" height="160" rx="14" fill="#1e293b"/>
+    <rect x="24" y="210" width="180" height="14" rx="7" fill="#e2e8f0" fill-opacity="0.7"/>
+    <rect x="24" y="240" width="120" height="12" rx="6" fill="#94a3b8" fill-opacity="0.7"/>
+  </g>
+  <g transform="translate(980 250)">
+    <rect width="260" height="280" rx="24" fill="#ffffff" fill-opacity="0.1" stroke="#67e8f9" stroke-opacity="0.3" stroke-width="2"/>
+    <rect x="22" y="22" width="216" height="140" rx="14" fill="#0f172a"/>
+    <rect x="22" y="186" width="150" height="12" rx="6" fill="#cbd5e1" fill-opacity="0.7"/>
+  </g>
+</svg>

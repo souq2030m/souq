@@ -1,0 +1,37 @@
+---
+description: Souq Default themes — one merchant text input (EN or AR); auto-fill sibling via autoBilingualPair
+globs: src/themes/souqCommon/**,src/themes/souqGlobalFoundation/**,src/components/store/themeSettings/Souq*.tsx,src/components/store/visualBuilder/inspectors/Souq*.tsx
+alwaysApply: true
+---
+
+# Souq Default · Single Input · Auto Bilingual (LOCKED)
+
+**Path:** Default / common themes only (`store-souq-default` · `theme-souq-common-*` · Customize Themes + Page Builder).  
+**Helper (reuse — do not fork):** `src/i18n/autoBilingual.ts` → `autoBilingualPair` / `autoBilingualLabels`  
+**UI pattern:** coffee `BiFields` in `coffeeFormKit.tsx` (one box → writes both EN + AR).
+
+## Absolute
+
+1. **One visible input** per merchant text field (promo line, link label, badge, CTA, countdown copy, section title, …).
+2. Merchant may type **English or Arabic** (or known glossary term) in that **same** box.
+3. On change → fill **both** persisted keys (`textEn`/`textAr`, `labelEn`/`labelAr`, `*En`/`*Ar`) via `autoBilingualPair`:
+   - Glossary hit → proper EN + AR pair
+   - Unknown → mirror same string to both sides (never invent fake marketing copy)
+4. **Storefront display** still locale-picks: AR chrome → prefer `*Ar`; EN → prefer `*En` (`no-language-mix`).
+5. **Chrome labels** (platform UI) stay locale-only — this rule is for **merchant content**, not admin chrome strings.
+
+## Ban
+
+- Twin side-by-side EN + AR textboxes for the **same** merchant string on Souq Default Customize / Builder forms
+- A second auto-translate system / API / localStorage fake translator
+- Weakening AR/EN chrome isolation or inventing bilingual KPIs
+- Applying this to **customer checkout** (that stays `checkout-single-input-bilingual.mdc` — one field, no dual persist)
+
+## When building next sections (Navbar onward)
+
+- New merchant text controls → single input + `autoBilingualPair` from day one
+- Existing dual boxes on Top Bar / future forms → migrate to single-input when Owner unlocks that surface (do not restyle locked look; UX input count only)
+
+## Status
+
+Touching Souq Default text fields → end **Ho gaya** / **Baqi** + confirm single-input + both `*En`/`*Ar` persisted.

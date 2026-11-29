@@ -11,6 +11,7 @@ import { preloadVisualThemeBuilder } from './visualBuilder/preloadVisualBuilder'
 import { ThemeBuilderLoadingShell } from './visualBuilder/ThemeBuilderLoadingShell';
 import { buildStorefrontHomeUrl } from '../../utils/storefrontLinks';
 import { useAdminInnerLayer } from '../../hooks/useAdminInnerLayer';
+import { isSouqCommonTenant } from '../../themes/souqCommon/isSouqCommonTenant';
 
 const VisualThemeBuilder = React.lazy<React.ComponentType<any>>(() =>
   preloadVisualThemeBuilder().then((m: any) => ({ default: m.VisualThemeBuilder })),
@@ -133,8 +134,17 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
   });
 
   useEffect(() => {
-    preloadVisualThemeBuilder();
-  }, []);
+    // Souq Phase 1: do not eager-download Flora/Coffee builder stacks on Themes tab mount
+    if (isSouqCommonTenant(activeStore)) return;
+    // Defer the 400KB+ builder chunk until the page is idle so the Themes page paints instantly.
+    const w = window as any;
+    const run = () => { preloadVisualThemeBuilder().catch(() => {}); };
+    const handle = w.requestIdleCallback ? w.requestIdleCallback(run, { timeout: 4000 }) : setTimeout(run, 2500);
+    return () => {
+      if (w.requestIdleCallback && w.cancelIdleCallback) w.cancelIdleCallback(handle);
+      else clearTimeout(handle);
+    };
+  }, [activeStore.id]);
 
   useEffect(() => {
     setBuilderThemeId(currentThemeId);
@@ -155,7 +165,7 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
     const tid = cleanTarget || currentThemeId;
     setBuilderInitialPage(resolvedPage);
     if (onCustomizeTheme) {
-      onCustomizeTheme(tid);
+      onCustomizeTheme(tid, resolvedPage);
       return;
     }
 
@@ -247,7 +257,27 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
         <SouqGlobalColorFontsPanel
           storefrontHref={liveStoreHref}
           onOpenStorefront={isLocalHost ? onOpenStorefront : undefined}
+          onOpenPageBuilder={() => openVisualBuilder(currentThemeId, 'home')}
         />
+
+        {!onCustomizeTheme && isVisualBuilderOpen && (
+          <React.Suspense fallback={<ThemeBuilderLoadingShell />}>
+            <VisualThemeBuilder
+              isOpen={isVisualBuilderOpen}
+              themeId={builderThemeId || currentThemeId}
+              initialPage={builderInitialPage as any}
+              onClose={requestCloseVisualBuilder}
+              onPublishSuccess={() => {
+                toast(
+                  isAr
+                    ? 'تم نشر تعديلات الشريط العلوي على المتجر'
+                    : 'Top Bar changes published to the storefront',
+                  'success',
+                );
+              }}
+            />
+          </React.Suspense>
+        )}
       </div>
     );
   }

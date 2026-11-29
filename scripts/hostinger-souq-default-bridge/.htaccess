@@ -9,11 +9,30 @@ DirectoryIndex index.php
   RewriteCond %{HTTP:X-Forwarded-Proto} !https
   RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L,QSA]
 
-  # Images / fonts / payment-methods / mockups still OK via redirect (not module CORS)
+  # LIFETIME: serve local /images first (no HTML 302 — browsers treat redirect body as broken <img>).
+  # Only fall back to apex when the file is missing on this docroot.
+  RewriteCond %{REQUEST_FILENAME} -f
+  RewriteRule ^images/ - [L]
+  RewriteCond %{DOCUMENT_ROOT}/images/$1 !-f
   RewriteRule ^images/(.*)$ https://mieraf-ksa.com/images/$1 [R=302,L,NE,QSA]
+
+  RewriteCond %{REQUEST_FILENAME} -f
+  RewriteRule ^payment-methods/ - [L]
+  RewriteCond %{DOCUMENT_ROOT}/payment-methods/$1 !-f
   RewriteRule ^payment-methods/(.*)$ https://mieraf-ksa.com/payment-methods/$1 [R=302,L,NE,QSA]
+
+  RewriteCond %{REQUEST_FILENAME} -f
+  RewriteRule ^theme-mockups/ - [L]
+  RewriteCond %{DOCUMENT_ROOT}/theme-mockups/$1 !-f
   RewriteRule ^theme-mockups/(.*)$ https://mieraf-ksa.com/theme-mockups/$1 [R=302,L,NE,QSA]
+
+  RewriteCond %{REQUEST_FILENAME} -f
+  RewriteRule ^fonts/ - [L]
+  RewriteCond %{DOCUMENT_ROOT}/fonts/$1 !-f
   RewriteRule ^fonts/(.*)$ https://mieraf-ksa.com/fonts/$1 [R=302,L,NE,QSA]
+
+  RewriteCond %{DOCUMENT_ROOT}/favicon.ico -f
+  RewriteRule ^favicon\.ico$ - [L]
   RewriteRule ^favicon\.ico$ https://mieraf-ksa.com/favicon.ico [R=302,L]
 
   # Do NOT redirect /assets — index.php rewrites HTML to absolute mieraf URLs

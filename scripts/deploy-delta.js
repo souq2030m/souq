@@ -305,6 +305,10 @@ async function uploadTarget(target) {
       rel.startsWith('api/') ||
       /\.(php|html|json)$/i.test(rel) ||
       rel.startsWith('assets/') ||
+      // LIFETIME: Souq Default / common storefront media (hero · cats · product placeholders)
+      // Without this, Vite local serves public/images but Hostinger 404 → broken imgs live-only.
+      /^images\/souq(_|-)/i.test(rel) ||
+      /^images\/souq-placeholder/i.test(rel) ||
       /^images\/bleco_hero_car_luxury/i.test(rel)
     );
   };

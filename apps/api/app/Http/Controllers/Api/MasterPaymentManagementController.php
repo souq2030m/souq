@@ -12,6 +12,7 @@ use App\Models\Store;
 use App\Models\StoreAiPayment;
 use App\Models\Subscription;
 use App\Services\MasterAuditService;
+use App\Support\StoreAiSuiteAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -114,9 +115,38 @@ class MasterPaymentManagementController extends Controller
             // Top up wallet
             $limit = AiMerchantLimit::firstOrCreate(
                 ['store_id' => $payment->store_id],
-                ['remaining_credits' => 200, 'daily_image_limit' => 25, 'monthly_image_limit' => 200]
+                [
+                    'id' => 'ailimit_'.Str::lower(Str::random(12)),
+                    'remaining_credits' => 0,
+                    'daily_image_limit' => 1,
+                    'monthly_image_limit' => 3,
+                ]
             );
             $limit->remaining_credits += $creditsGranted;
+
+            // Security + selling: unlock REAL Gemini/text quotas for this store_id only
+            $store = Store::query()->find($payment->store_id);
+            $selectedPkg = StoreAiSuiteAccess::resolvePackageById((string) $payment->package_id);
+            $geminiApplied = null;
+            if ($store) {
+                if ($selectedPkg && empty($selectedPkg['is_topup'])) {
+                    StoreAiSuiteAccess::applyPaymentUnlock($store, $selectedPkg);
+                    $limit->monthly_image_limit = max(
+                        (int) $limit->monthly_image_limit,
+                        (int) ($selectedPkg['image_quota'] ?? 0)
+                    );
+                    $geminiApplied = 'suite_unlock';
+                } else {
+                    $topUpCredits = $selectedPkg
+                        ? max(100, (int) ($selectedPkg['chat_messages'] ?? 100))
+                        : max(50, $creditsGranted);
+                    $geminiApplied = StoreAiSuiteAccess::applyCreditsTopUp($store, $topUpCredits);
+                    if (is_array($geminiApplied) && ! empty($geminiApplied['ok'])) {
+                        $limit->monthly_image_limit = (int) $limit->monthly_image_limit
+                            + (int) ($geminiApplied['images_bonus'] ?? 0);
+                    }
+                }
+            }
             $limit->save();
 
             // Record transaction
@@ -139,7 +169,12 @@ class MasterPaymentManagementController extends Controller
                 $payment->store_id,
                 null,
                 ['status' => $beforeStatus],
-                ['status' => 'approved', 'credits_granted' => $creditsGranted, 'payment_id' => $payment->id],
+                [
+                    'status' => 'approved',
+                    'credits_granted' => $creditsGranted,
+                    'payment_id' => $payment->id,
+                    'gemini_quota_applied' => $geminiApplied,
+                ],
                 $validated['reason'] ?? "Payment approved by {$adminName}"
             );
 
@@ -147,7 +182,7 @@ class MasterPaymentManagementController extends Controller
 
             return response()->json([
                 'success' => true,
-                'message' => "Payment #{$payment->id} approved. Entitlements and {$creditsGranted} credits activated.",
+                'message' => "Payment #{$payment->id} approved. Entitlements, Gemini quotas, and {$creditsGranted} credits activated.",
                 'data' => $payment,
             ]);
         } catch (\Exception $e) {

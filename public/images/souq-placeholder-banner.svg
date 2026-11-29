@@ -1,15 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" role="img" aria-label="Banner placeholder">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" role="img" aria-label="Souq banner">
   <defs>
-    <linearGradient id="bbg" x1="0" y1="0" x2="1200" y2="600" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0f766e"/>
-      <stop offset="100%" stop-color="#134e4a"/>
+    <linearGradient id="b1" x1="0" y1="0" x2="1200" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#0891b2"/>
     </linearGradient>
   </defs>
-  <rect width="1200" height="600" fill="url(#bbg)"/>
-  <circle cx="960" cy="300" r="220" fill="#2dd4bf" fill-opacity="0.14"/>
-  <rect x="44" y="44" width="1112" height="512" rx="28" fill="#ffffff" fill-opacity="0.06" stroke="#99f6e4" stroke-opacity="0.3" stroke-width="2" stroke-dasharray="10 8"/>
-  <rect x="740" y="130" width="350" height="340" rx="24" fill="#ffffff" fill-opacity="0.08" stroke="#ccfbf1" stroke-opacity="0.3" stroke-width="2"/>
-  <rect x="855" y="255" width="120" height="90" rx="14" fill="none" stroke="#ccfbf1" stroke-opacity="0.7" stroke-width="4"/>
-  <circle cx="892" cy="286" r="10" fill="#99f6e4" fill-opacity="0.7"/>
-  <path d="M866 332l28-28 22 20 20-24 28 32" fill="none" stroke="#ccfbf1" stroke-opacity="0.75" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect width="1200" height="400" rx="24" fill="url(#b1)"/>
+  <circle cx="980" cy="200" r="140" fill="#22d3ee" fill-opacity="0.15"/>
+  <rect x="72" y="120" width="280" height="28" rx="14" fill="#f8fafc" fill-opacity="0.9"/>
+  <rect x="72" y="168" width="360" height="16" rx="8" fill="#94a3b8" fill-opacity="0.8"/>
+  <rect x="72" y="220" width="140" height="40" rx="20" fill="#06b6d4"/>
 </svg>

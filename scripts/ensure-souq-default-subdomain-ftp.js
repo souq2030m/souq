@@ -72,6 +72,18 @@ async function main() {
         path.join(bridgeLocal, '.htaccess'),
         `${remoteDir}/.htaccess`,
       );
+      // LIFETIME: HTTP proxy to central MySQL — without this, /api falls to SQLite
+      await ensureDir(client, `${remoteDir}/api`);
+      await uploadFile(
+        client,
+        path.join(bridgeLocal, 'api', 'index.php'),
+        `${remoteDir}/api/index.php`,
+      );
+      await uploadFile(
+        client,
+        path.join(bridgeLocal, 'api', 'commerce.php'),
+        `${remoteDir}/api/commerce.php`,
+      );
     } catch (e) {
       console.log('SKIP', remoteDir, String(e?.message || e));
     }

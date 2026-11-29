@@ -1,12 +1,23 @@
 let visualBuilderPromise: Promise<unknown> | null = null;
 
 /**
- * Eagerly preloads the VisualThemeBuilder module chunk so that when the user
- * clicks "Customize Theme", it opens immediately (0ms delay) from memory.
+ * Preloads the VisualThemeBuilder module chunk.
+ * Failed imports reset so Retry can fetch a fresh chunk.
  */
 export const preloadVisualThemeBuilder = (): Promise<unknown> => {
   if (!visualBuilderPromise) {
-    visualBuilderPromise = import('./VisualThemeBuilder');
+    visualBuilderPromise = import('./VisualThemeBuilder').then(
+      (m) => m,
+      (err) => {
+        visualBuilderPromise = null;
+        throw err;
+      },
+    );
   }
   return visualBuilderPromise;
+};
+
+/** Clear cached preload (Retry / hard recovery). */
+export const resetVisualThemeBuilderPreload = (): void => {
+  visualBuilderPromise = null;
 };

@@ -1,6 +1,10 @@
 import React from 'react';
 import type { ThemeManifest } from '../types';
 
+/**
+ * Lazy only — eager import caused registry ↔ TenantContext circular graph and hung Vite/browser.
+ * Suspense fallback = SouqFoundationShellSkeleton (Top Bar + Navbar + Hero same look).
+ */
 const SouqGlobalFoundationView = React.lazy(() =>
   import('./SouqGlobalFoundationView').then((m) => ({
     default: m.SouqGlobalFoundationView,
@@ -24,13 +28,14 @@ export const souqGlobalFoundationThemeConfig: ThemeManifest = {
   previewImage: '/images/souq-placeholder-hero.svg',
   tags: ['souq-default', 'global-colors', 'global-fonts', 'foundation'],
   defaultColors: {
-    primary: '#0f766e',
-    secondary: '#115e59',
-    accent: '#d97706',
+    primary: '#1e1b4b',
+    secondary: '#312e81',
+    accent: '#f59e0b',
     surface: '#ffffff',
-    background: '#ffffff',
-    text: '#0f172a',
+    background: '#fffbeb',
+    text: '#1e1b4b',
   },
+  // Brand kit: Midnight Indigo + Amber · real JPG heroes — souqBrandKit.ts
   homeStyles: [
     {
       id: 'global-foundation',

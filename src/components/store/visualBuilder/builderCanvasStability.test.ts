@@ -15,10 +15,13 @@ const startRail = builderRailAsideClass(true);
 assert.match(startRail, /lg:absolute/);
 assert.doesNotMatch(startRail, /lg:static/);
 assert.match(startRail, /start-0/);
+assert.match(startRail, /min-h-0/);
+assert.match(startRail, /max-h-\[100dvh\]/);
 
 const endRail = builderRailAsideClass(false);
 assert.match(endRail, /end-0/);
 assert.match(endRail, /lg:absolute/);
+assert.match(endRail, /min-h-0/);
 
 assert.deepEqual(
   builderCanvasRailInset({

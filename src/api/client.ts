@@ -9,17 +9,18 @@ import { getAuthToken } from '../auth/session';
 import { friendlyHttpError, toUserFriendlyError } from '../utils/userFriendlyError';
 
 export function getApiBase(): string {
+  // LIFETIME: tenant subdomains ({slug}.mieraf-ksa.com) must NEVER use relative /api.
+  // Their docroot /api can fall to SQLite → "Store not found" / empty catalog (souq-default).
+  // Check host BEFORE VITE_API_URL so a baked `/api` env cannot poison live subdomains.
+  if (typeof window !== 'undefined') {
+    const h = window.location.hostname.toLowerCase();
+    if (/\.mieraf-ksa\.com$/.test(h) && h !== 'www.mieraf-ksa.com' && h !== 'mieraf-ksa.com') {
+      return 'https://mieraf-ksa.com/api';
+    }
+  }
   const url = import.meta.env.VITE_API_URL as string | undefined;
   if (url && String(url).trim() !== '') {
     return String(url).replace(/\/$/, '');
-  }
-  // Tenant subdomains ({slug}.mieraf-ksa.com) run on isolated docroots whose local /api
-  // can fall back to SQLite ("Store not found"). Always use the central MySQL gateway.
-  if (typeof window !== 'undefined') {
-    const h = window.location.hostname.toLowerCase();
-    if (/\.mieraf-ksa\.com$/.test(h) && h !== 'www.mieraf-ksa.com') {
-      return 'https://mieraf-ksa.com/api';
-    }
   }
   return '/api';
 }
@@ -108,18 +109,25 @@ export function resolveApiBaseForStore(storeId?: string, override?: string): str
   const wantsMieraf = /mieraf-ksa\.com/i.test(live);
   const wantsGiftshop = /giftshop-sa\.com/i.test(live);
   const onGiftshop = /giftshop-sa\.com$/i.test(host);
-  const onMieraf = /mieraf-ksa\.com$/i.test(host);
+  const onMierafApex = host === 'mieraf-ksa.com' || host === 'www.mieraf-ksa.com';
+  // Tenant subdomains share *.mieraf-ksa.com but their /api is NOT central MySQL.
+  const onMierafSubdomain = /\.mieraf-ksa\.com$/i.test(host) && !onMierafApex;
+  // Only relative/local — never treat https://mieraf-ksa.com/api as "relative"
+  // (endsWith('/api') wrongly matched absolute central URL and broke subdomain routing).
   const relativeOrLocal =
     base === '/api' ||
-    base.endsWith('/api') ||
+    base === 'api' ||
     /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/api$/i.test(base);
+
+  // LIFETIME: {slug}.mieraf-ksa.com → always apex MySQL API (never subdomain /api SQLite).
+  if (onMierafSubdomain && wantsMieraf) return live;
 
   // Route to the Hostinger API that owns this store_id.
   // Bleco/coffee live on mieraf MySQL — tanjeedmakkah.com /api is not that DB (often down).
   // Flowers live on giftshop — never read them from central by mistake.
   if (relativeOrLocal) {
     if (import.meta.env.DEV && wantsMieraf) return live;
-    if (wantsMieraf && !onMieraf) return live;
+    if (wantsMieraf && !onMierafApex && !onMierafSubdomain) return live;
     if (wantsGiftshop && !onGiftshop) return live;
   }
   return base;
@@ -269,7 +277,28 @@ export async function apiFetch<T>(
     invalidateApiGetCache(storeId);
   }
 
-  const requestUrl = joinUrl(resolveApiBaseForStore(storeId, options.baseUrl), path);
+  let requestUrl = joinUrl(resolveApiBaseForStore(storeId, options.baseUrl), path);
+  // LIFETIME hard guard: never call {slug}.mieraf-ksa.com/api (SQLite / Store not found).
+  if (typeof window !== 'undefined') {
+    const h = window.location.hostname.toLowerCase();
+    const onTenantSub =
+      /\.mieraf-ksa\.com$/.test(h) && h !== 'mieraf-ksa.com' && h !== 'www.mieraf-ksa.com';
+    if (onTenantSub) {
+      const apex = liveApiBaseForStore(storeId);
+      if (requestUrl.startsWith('/api/') || requestUrl === '/api') {
+        requestUrl = joinUrl(apex, requestUrl.replace(/^\/api/, '') || '/');
+      } else {
+        try {
+          const u = new URL(requestUrl, window.location.origin);
+          if (u.hostname !== 'mieraf-ksa.com' && u.hostname.endsWith('.mieraf-ksa.com') && u.pathname.startsWith('/api')) {
+            requestUrl = joinUrl(apex, u.pathname.replace(/^\/api/, '') + u.search);
+          }
+        } catch {
+          /* keep */
+        }
+      }
+    }
+  }
   const cacheKey = getCacheKey(methodUp, requestUrl, storeId, liveSanctum ? token : null);
 
   if (isGet) {

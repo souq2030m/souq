@@ -1,15 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" role="img" aria-label="Category placeholder">
-  <defs>
-    <linearGradient id="cbg" x1="0" y1="0" x2="640" y2="640" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#f0fdfa"/>
-      <stop offset="100%" stop-color="#e2e8f0"/>
-    </linearGradient>
-  </defs>
-  <rect width="640" height="640" fill="url(#cbg)"/>
-  <circle cx="320" cy="320" r="244" fill="#ffffff" stroke="#99f6e4" stroke-width="3" stroke-dasharray="12 10"/>
-  <circle cx="320" cy="320" r="108" fill="#0d9488" fill-opacity="0.1"/>
-  <rect x="266" y="266" width="46" height="46" rx="12" fill="none" stroke="#0f766e" stroke-width="5"/>
-  <rect x="328" y="266" width="46" height="46" rx="12" fill="none" stroke="#0f766e" stroke-width="5"/>
-  <rect x="266" y="328" width="46" height="46" rx="12" fill="none" stroke="#0f766e" stroke-width="5"/>
-  <circle cx="351" cy="351" r="23" fill="#0d9488" fill-opacity="0.28" stroke="#0f766e" stroke-width="5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 480" role="img" aria-label="Souq category">
+  <rect width="600" height="480" rx="28" fill="#0f172a"/>
+  <rect x="40" y="40" width="250" height="190" rx="20" fill="#1e293b"/>
+  <rect x="310" y="40" width="250" height="190" rx="20" fill="#164e63"/>
+  <rect x="40" y="250" width="250" height="190" rx="20" fill="#0891b2" fill-opacity="0.55"/>
+  <rect x="310" y="250" width="250" height="190" rx="20" fill="#06b6d4" fill-opacity="0.35"/>
 </svg>

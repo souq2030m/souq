@@ -73,12 +73,12 @@ export const souqCommonRetailThemeConfig = buildCommonManifest(
   'Souq Common Retail',
   'سوق المشترك — تجزئة',
   {
-    primary: '#0f766e',
-    secondary: '#115e59',
-    accent: '#d97706',
+    primary: '#2d0a4e',
+    secondary: '#5b21b6',
+    accent: '#d4af37',
     surface: '#ffffff',
-    background: '#ffffff',
-    text: '#111827',
+    background: '#faf7f2',
+    text: '#2d0a4e',
   },
 );
 

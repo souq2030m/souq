@@ -17,9 +17,16 @@ class SouqAiPaymentCatalogTest extends TestCase
     {
         $packages = StoreAiSuiteAccess::paymentPackages();
         $this->assertCount(3, $packages);
-        $this->assertSame(99, $packages[0]['price_sar']);
+        $this->assertSame(199, $packages[0]['price_sar']);
         $this->assertSame(249, $packages[1]['price_sar']);
         $this->assertSame(499, $packages[2]['price_sar']);
+        $this->assertSame(30, (int) $packages[0]['image_quota']);
+        $this->assertSame(120, (int) $packages[2]['image_quota']);
+        $this->assertSame(3, (int) ($packages[2]['video_quota'] ?? 0));
+        $credits = StoreAiSuiteAccess::resolvePackageById('addon-ai-credits-pack');
+        $this->assertNotNull($credits);
+        $this->assertTrue((bool) ($credits['is_topup'] ?? false));
+        $this->assertSame(50, (int) ($credits['image_quota'] ?? 0));
 
         $store = Store::query()->create([
             'id' => 'store-ai-pay',

@@ -40,7 +40,8 @@ export function builderRailAsideClass(singleRailStart: boolean): string {
   const dock = singleRailStart
     ? 'start-0 border-e border-slate-200 slide-in-from-start'
     : 'end-0 border-s border-slate-200 slide-in-from-end';
-  return `vb-rail-aside fixed inset-y-0 z-50 bg-white shadow-2xl flex flex-col select-none lg:absolute lg:z-30 lg:shadow-xl animate-in duration-200 ${dock}`;
+  // min-h-0 + h-full: inspector/layers body can scroll (80% zoom / short viewports) without overlap
+  return `vb-rail-aside fixed inset-y-0 z-50 h-full max-h-[100dvh] min-h-0 bg-white shadow-2xl flex flex-col select-none lg:absolute lg:inset-y-0 lg:h-full lg:z-30 lg:shadow-xl animate-in duration-200 ${dock}`;
 }
 
 export type BuilderCanvasRailInset = { startPx: number; endPx: number };

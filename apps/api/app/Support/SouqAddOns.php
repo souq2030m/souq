@@ -119,9 +119,10 @@ final class SouqAddOns
                 'price_sar' => 50,
                 'billing' => 'one_time',
                 'feature_flag' => null,
-                'description_en' => 'Extra AI credits when monthly quota is exhausted.',
-                'description_ar' => 'رصيد إضافي عند نفاد الحصة الشهرية.',
+                'description_en' => '+50 studio images · +100 AI chat msgs when quota ends. Master unlock after pay.',
+                'description_ar' => '+٥٠ صورة استوديو · +١٠٠ رسالة ذكاء عند نفاد الحصة. يفتحها الماستر بعد الدفع.',
                 'min_plan' => 'starter',
+                'grants' => ['images' => 50, 'messages' => 100, 'credits' => 100],
             ],
         ];
     }

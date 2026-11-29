@@ -11,7 +11,13 @@ export function coffeeCanvasMode(
   return 'compact';
 }
 
-export function showRestoreAllBanner(isCoffee: boolean, blockCount: number): boolean {
+export function showRestoreAllBanner(
+  isCoffee: boolean,
+  blockCount: number,
+  opts?: { isSouqPhase1?: boolean },
+): boolean {
   if (isCoffee || blockCount === 0) return false;
+  // Souq default Phase 1 = Top Bar only — never prompt to restore 24 flower sections
+  if (opts?.isSouqPhase1) return false;
   return blockCount < 6;
 }

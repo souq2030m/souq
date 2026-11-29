@@ -3,8 +3,50 @@
  */
 import { SOUQ_COMMON_SETTINGS_DEFAULTS } from './commonSettingsDefaults';
 import type { AllThemeSettings } from '../settings/themeSettingsStore';
+import { SOUQ_BRAND, resolveSouqGlobalButton } from './souqBrandKit';
 
 export type SouqCssVarMap = Record<`--${string}`, string>;
+
+const SB_DOC_KEYS = [
+  '--sb-color',
+  '--sb-color-deep',
+  '--sb-thumb',
+  '--sb-thumb-hover',
+  '--sb-glow',
+  '--sb-track',
+] as const;
+
+/**
+ * Page / canvas scrollbar → store global primary (royal purple), not Holst teal.
+ * Returns cleanup that restores previous inline values (admin Holst after leave).
+ */
+export function applySouqGlobalScrollbarVars(
+  primaryRaw?: string | null,
+  secondaryRaw?: string | null,
+): () => void {
+  if (typeof document === 'undefined') return () => undefined;
+  const primary = String(primaryRaw || '').trim() || SOUQ_BRAND.primary;
+  const deep = String(secondaryRaw || '').trim() || SOUQ_BRAND.secondary;
+  const root = document.documentElement;
+  const prev = Object.fromEntries(
+    SB_DOC_KEYS.map((k) => [k, root.style.getPropertyValue(k)]),
+  ) as Record<(typeof SB_DOC_KEYS)[number], string>;
+
+  root.style.setProperty('--sb-color', primary);
+  root.style.setProperty('--sb-color-deep', deep);
+  root.style.setProperty('--sb-thumb', `color-mix(in srgb, ${primary} 82%, ${deep} 18%)`);
+  root.style.setProperty('--sb-thumb-hover', `color-mix(in srgb, ${primary} 45%, ${deep} 55%)`);
+  root.style.setProperty('--sb-glow', `color-mix(in srgb, ${deep} 42%, transparent)`);
+  root.style.setProperty('--sb-track', `color-mix(in srgb, ${primary} 14%, #f7f2fb 86%)`);
+
+  return () => {
+    for (const k of SB_DOC_KEYS) {
+      const v = prev[k];
+      if (v) root.style.setProperty(k, v);
+      else root.style.removeProperty(k);
+    }
+  };
+}
 
 export function buildSouqStorefrontCssVars(
   settings: AllThemeSettings,
@@ -36,7 +78,9 @@ export function buildSouqStorefrontCssVars(
   };
 
   const primary = String(
-    branding.primaryColor || SOUQ_COMMON_SETTINGS_DEFAULTS.branding.primaryColor || '#0d9488',
+    branding.primaryColor ||
+      SOUQ_COMMON_SETTINGS_DEFAULTS.branding.primaryColor ||
+      SOUQ_BRAND.primary,
   );
   const accent = String(colorsRaw.promoLabelBgColor || lightPalette.promoLabelBg || '#ef4444');
   const bg = isDark
@@ -66,11 +110,30 @@ export function buildSouqStorefrontCssVars(
   const footerText = isDark || footerApi.forceDark
     ? String(darkPalette.footerText || '#cccccc')
     : String(footerApi.textColor || lightPalette.footerText || '#374151');
-  const border = isDark ? '#2d3135' : '#e5e7eb';
+  const border = isDark
+    ? String(colorsRaw.borderColor || darkPalette.border || '#2d3135')
+    : String(colorsRaw.borderColor || lightPalette.border || '#e2e8f0');
+  const success = String(colorsRaw.successColor || lightPalette.success || '#059669');
+  const error = String(colorsRaw.errorColor || lightPalette.error || '#dc2626');
+  const warning = String(colorsRaw.warningColor || lightPalette.warning || '#d97706');
+  const info = String(colorsRaw.infoColor || lightPalette.info || '#0284c7');
+  const resolvedBtn = resolveSouqGlobalButton(
+    colorsRaw.buttonBgColor || lightPalette.buttonBg,
+    colorsRaw.buttonTextColor || lightPalette.buttonText,
+    primary,
+    '#ffffff',
+  );
+  const buttonBg = resolvedBtn.bg;
+  const buttonText = resolvedBtn.text;
+  const buttonHover = String(colorsRaw.buttonHoverColor || lightPalette.buttonHover || primary);
+  const icon = String(colorsRaw.iconColor || lightPalette.icon || primary);
+  const hoverBg = String(colorsRaw.hoverBgColor || lightPalette.hoverBg || (isDark ? '#1e293b' : '#f1f5f9'));
+  const link = String(colorsRaw.linkColor || lightPalette.link || primary);
   const font = String(
     (settings.general as { fontFamily?: string } | undefined)?.fontFamily ||
+      branding.fontFamilyAr ||
       branding.fontFamily ||
-      'Tajawal',
+      'Cairo',
   );
 
   return {
@@ -88,8 +151,18 @@ export function buildSouqStorefrontCssVars(
     '--souq-footer-bg': footerBg,
     '--souq-footer-text': footerText,
     '--souq-promo-bg': accent,
+    '--souq-success': success,
+    '--souq-error': error,
+    '--souq-warning': warning,
+    '--souq-info': info,
+    '--souq-button-bg': buttonBg,
+    '--souq-button-text': buttonText,
+    '--souq-button-hover': buttonHover,
+    '--souq-icon': icon,
+    '--souq-hover-bg': hoverBg,
+    '--souq-link': link,
     '--souq-font': `${font}, system-ui, sans-serif`,
     '--sb-color': primary,
-    '--sb-color-deep': `color-mix(in srgb, ${primary} 65%, #0f172a 35%)`,
+    '--sb-color-deep': `color-mix(in srgb, ${primary} 65%, ${SOUQ_BRAND.secondary} 35%)`,
   };
 }

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+﻿import React, { useCallback, useMemo, useState } from 'react';
 import { useAdminInnerLayer } from '../../../hooks/useAdminInnerLayer';
 import {
   Palette,
@@ -30,26 +30,29 @@ import {
 import { useTenant } from '../../../context/TenantContext';
 import { usePrefs } from '../../../i18n/PrefsContext';
 import { buildStorefrontHomeUrl } from '../../../utils/storefrontLinks';
-import { StoreIdentityForm } from './StoreIdentityForm';
-import { GeneralOptionsForm } from './GeneralOptionsForm';
-import { StoreColorsForm } from './StoreColorsForm';
-import { CategoryCartCustomerForm } from './CategoryCartCustomerForm';
-import { AdvancedSliderForm } from './AdvancedSliderForm';
-import { ProductVideosForm } from './ProductVideosForm';
-import { ProductTabsForm } from './ProductTabsForm';
-import { DetailedProductsForm } from './DetailedProductsForm';
-import { ImageGridForm } from './ImageGridForm';
-import { CustomLinksForm } from './CustomLinksForm';
-import { BannersForm } from './BannersForm';
-import { BlogForm } from './BlogForm';
-import { AnnouncementBarForm } from './AnnouncementBarForm';
-import { EnhancedFeaturesForm } from './EnhancedFeaturesForm';
-import { ProductCardsForm } from './ProductCardsForm';
-import { CustomProductsForm } from './CustomProductsForm';
-import { SpecialOfferCountdownForm } from './SpecialOfferCountdownForm';
-import { StoreStatisticsForm } from './StoreStatisticsForm';
 import { ConnectedWorkspaceBanner } from '../../common/ConnectedWorkspaceBanner';
 import { isCoffeeStore } from '../../../themes/settings/coffeeThemeDefaults';
+
+const lazyForm = (loader: () => Promise<any>, name: string) =>
+  React.lazy(() => loader().then((m) => ({ default: m[name] })));
+const StoreIdentityForm = lazyForm(() => import('./StoreIdentityForm'), 'StoreIdentityForm');
+const GeneralOptionsForm = lazyForm(() => import('./GeneralOptionsForm'), 'GeneralOptionsForm');
+const StoreColorsForm = lazyForm(() => import('./StoreColorsForm'), 'StoreColorsForm');
+const CategoryCartCustomerForm = lazyForm(() => import('./CategoryCartCustomerForm'), 'CategoryCartCustomerForm');
+const AdvancedSliderForm = lazyForm(() => import('./AdvancedSliderForm'), 'AdvancedSliderForm');
+const ProductVideosForm = lazyForm(() => import('./ProductVideosForm'), 'ProductVideosForm');
+const ProductTabsForm = lazyForm(() => import('./ProductTabsForm'), 'ProductTabsForm');
+const DetailedProductsForm = lazyForm(() => import('./DetailedProductsForm'), 'DetailedProductsForm');
+const ImageGridForm = lazyForm(() => import('./ImageGridForm'), 'ImageGridForm');
+const CustomLinksForm = lazyForm(() => import('./CustomLinksForm'), 'CustomLinksForm');
+const BannersForm = lazyForm(() => import('./BannersForm'), 'BannersForm');
+const BlogForm = lazyForm(() => import('./BlogForm'), 'BlogForm');
+const AnnouncementBarForm = lazyForm(() => import('./AnnouncementBarForm'), 'AnnouncementBarForm');
+const EnhancedFeaturesForm = lazyForm(() => import('./EnhancedFeaturesForm'), 'EnhancedFeaturesForm');
+const ProductCardsForm = lazyForm(() => import('./ProductCardsForm'), 'ProductCardsForm');
+const CustomProductsForm = lazyForm(() => import('./CustomProductsForm'), 'CustomProductsForm');
+const SpecialOfferCountdownForm = lazyForm(() => import('./SpecialOfferCountdownForm'), 'SpecialOfferCountdownForm');
+const StoreStatisticsForm = lazyForm(() => import('./StoreStatisticsForm'), 'StoreStatisticsForm');
 
 export interface ThemeSectionMeta {
   id: string;
@@ -409,6 +412,7 @@ export const ThemeSettingsMaster: React.FC<ThemeSettingsMasterProps> = ({
           </div>
 
           {/* Render the Active Component */}
+          <React.Suspense fallback={<div className="p-8 text-center text-xs" style={{ color: 'var(--muted)' }}>Loading…</div>}>
           {activeSection.id === '01_store_identity' && <StoreIdentityForm />}
           {activeSection.id === '02_general_options' && <GeneralOptionsForm />}
           {activeSection.id === '03_store_colors' && <StoreColorsForm />}
@@ -427,6 +431,7 @@ export const ThemeSettingsMaster: React.FC<ThemeSettingsMasterProps> = ({
           {activeSection.id === '16_custom_products' && <CustomProductsForm />}
           {activeSection.id === '17_special_offer_countdown' && <SpecialOfferCountdownForm />}
           {activeSection.id === '18_store_statistics' && <StoreStatisticsForm />}
+          </React.Suspense>
         </div>
       ) : (
         /* MAIN 18-SECTION BROWSER & THUMBNAIL GALLERY */
@@ -505,7 +510,7 @@ export const ThemeSettingsMaster: React.FC<ThemeSettingsMasterProps> = ({
                       setActiveSectionId(section.id);
                     }
                   }}
-                  className="group rounded-2xl border overflow-hidden bg-white dark:bg-slate-900 shadow-xs hover:shadow-xl transition-all duration-300 flex flex-col justify-between cursor-pointer transform hover:-translate-y-1"
+                  className="group rounded-2xl border overflow-hidden bg-white dark:bg-slate-900 shadow-xs hover:shadow-xl transition-shadow duration-200 flex flex-col justify-between cursor-pointer [content-visibility:auto]"
                   style={{ borderColor: 'var(--border)' }}
                 >
                   <div>
@@ -516,7 +521,7 @@ export const ThemeSettingsMaster: React.FC<ThemeSettingsMasterProps> = ({
                         alt={section.titleEn}
                         loading="lazy"
                         decoding="async"
-                        className="w-full h-full object-cover object-top filter brightness-95 group-hover:scale-105 transition-transform duration-500"
+                        className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
                         onError={(e) => {
                           const target = e.target as HTMLImageElement;
                           if (target.src.endsWith('.webp')) {

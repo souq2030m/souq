@@ -1,4 +1,4 @@
-import { apiFetch } from './client';
+import { apiFetch, liveApiBaseForStore } from './client';
 import { readAuthSession } from '../auth/session';
 import {
   mapCoupon,
@@ -4478,9 +4478,11 @@ export async function fetchStorefrontCatalogPage(
   perPage = 48,
 ): Promise<{ data: Product[]; total: number; lastPage: number }> {
   const q = `?store_id=${encodeURIComponent(storeId)}&page=${page}&per_page=${perPage}`;
+  // LIFETIME: always hit the Hostinger MySQL origin for this store_id
+  // (tenant subdomains' /api often falls to SQLite → empty catalog).
   const res = await apiFetch<{ data?: ApiProductRow[]; meta?: { total?: number; last_page?: number } }>(
     `/storefront/catalog${q}`,
-    { storeId, skipAuth: true, timeoutMs: 18_000 },
+    { storeId, skipAuth: true, timeoutMs: 18_000, baseUrl: liveApiBaseForStore(storeId) },
   );
   const data = (res.data ?? []).map(mapProduct);
   return {

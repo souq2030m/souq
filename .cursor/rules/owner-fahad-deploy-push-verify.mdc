@@ -11,9 +11,13 @@ alwaysApply: true
 
 1. **Deploy** — Owner khud. Agent `npm run deploy:*` / FTP / Hostinger push **kabhi nahi** (extends `no-deploy-without-ask`).
 2. **GitHub push / commit** — Owner khud. Agent commit/push **sirf** jab Owner clearly bole; default = commands do, run mat karo.
-3. **Agent duty** = short **commands** dena + jab Owner bole **“ho gaya” / “deploy ho gaya” / “push ho gaya”** → **live check** (health, affected URLs, chunks, smoke). Theek / nahi batao.
-4. Dono Hostinger = flowers `giftshop-sa.com` + central `mieraf-ksa.com` → command: `npm run deploy:fast` (ya alag `deploy:fast:flowers` + `deploy:fast:central`).
-5. Helper (commands only): `npm run owner:sdt09` · `scripts/owner-release-sdt09.mjs`
+3. **Default GitHub remote (LOCKED):** push **hamesha** `souq` → `https://github.com/souq2030m/souq`  
+   - Command: `git push souq main` (ya current branch)  
+   - Remote name = `souq` (already configured)  
+   - **`origin`** (`hafizfahadilyas/unityteck-saas`) = **default push nahi** — Owner alag se na bole to `origin` mat use karo / mat suggest karo
+4. **Agent duty** = short **commands** dena + jab Owner bole **“ho gaya” / “deploy ho gaya” / “push ho gaya”** → **live check** (health, affected URLs, chunks, smoke). Theek / nahi batao.
+5. Dono Hostinger = flowers `giftshop-sa.com` + central `mieraf-ksa.com` → command: `npm run deploy:fast` (ya alag `deploy:fast:flowers` + `deploy:fast:central`).
+6. Helper (commands only): `npm run owner:sdt09` · `scripts/owner-release-sdt09.mjs`
 
 ## After Owner “ho gaya”
 
@@ -23,5 +27,6 @@ Probe at least: both `/api/health` → `active_live_mysql` · touched storefront
 
 - Agent auto-deploy “help” ke naam pe  
 - Claiming live OK bina probe  
-- Push bina Owner ask
+- Push bina Owner ask  
+- Default push command mein `origin` dena jab Owner ne `souq` / `souq2030m/souq` lock kiya ho
 ---
