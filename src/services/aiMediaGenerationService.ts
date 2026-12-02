@@ -64,6 +64,10 @@ export interface AiMediaQuota {
   videos_daily_limit?: number;
   videos_used_today?: number;
   videos_remaining_today?: number;
+  messages_limit?: number;
+  messages_used?: number;
+  messages_remaining?: number;
+  messages_used_today?: number;
   image_provider_ready: boolean;
   video_provider_ready: boolean;
   models?: AiMediaModelOption[];

@@ -160,12 +160,13 @@ export const SuperAdminControlCenter: React.FC = () => {
       if (activeSection === 'overview') {
         const data = await fetchCentralOverview();
         setOverview(data);
-      } else if (activeSection === 'merchants') {
+      } else if (activeSection === 'merchants' || activeSection === 'stores') {
+        // Store Management = merchants with store rows (not store-plans catalog)
         const res = await fetchMerchantsList();
-        setMerchants(res.data);
-      } else if (activeSection === 'store-plans' || activeSection === 'stores') {
+        setMerchants(Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []);
+      } else if (activeSection === 'store-plans') {
         const res = await fetchStorePlans();
-        setStorePlans(res);
+        setStorePlans(Array.isArray(res) ? res : []);
       } else if (activeSection === 'ai-subscriptions') {
         const res = await fetchAiPlans();
         setAiPlans(res);
@@ -223,26 +224,37 @@ export const SuperAdminControlCenter: React.FC = () => {
 
   return (
     <div
-      className="flex-1 flex flex-col min-h-screen bg-slate-950 text-slate-100 font-sans"
+      className="flex-1 flex flex-col min-h-screen font-sans master-cc-shell"
       dir={isAr ? 'rtl' : 'ltr'}
-      style={{ fontFamily: 'var(--font-ui, system-ui)' }}
+      style={{
+        fontFamily: 'var(--font-ui, system-ui)',
+        background: 'var(--page, #f4fbf9)',
+        color: 'var(--text, #0f172a)',
+      }}
     >
-      {/* ── Top Executive Header ── */}
-      <header className="px-6 py-4 bg-slate-900/90 border-b border-slate-800 backdrop-blur flex items-center justify-between sticky top-0 z-30">
+      {/* ── Top Executive Header — Holst light ── */}
+      <header
+        className="px-6 py-4 border-b backdrop-blur flex items-center justify-between sticky top-0 z-30"
+        style={{ background: 'var(--surface, #fff)', borderColor: 'var(--border, #e2e8f0)' }}
+      >
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-emerald-500 p-0.5 shadow-lg shadow-indigo-500/20">
-            <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
-              <Sparkles className="w-5 h-5 text-indigo-400 animate-pulse" />
-            </div>
+          <div
+            className="w-10 h-10 rounded-xl flex items-center justify-center shadow-sm"
+            style={{ background: 'var(--portal-cta, #0d9488)', color: '#fff' }}
+          >
+            <Sparkles className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-lg font-black tracking-tight flex items-center gap-2">
+            <h1 className="text-lg font-black tracking-tight flex items-center gap-2" style={{ color: 'var(--text)' }}>
               <span>{isAr ? 'منصة سوق — مركز التحكم المركزي للماستر' : 'SOUQ PLATFORM — MASTER ADMIN CENTRAL CONTROL'}</span>
-              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              <span
+                className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full border"
+                style={{ color: '#059669', borderColor: '#a7f3d0', background: '#ecfdf5' }}
+              >
                 PROD v2.0
               </span>
             </h1>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs" style={{ color: 'var(--muted, #64748b)' }}>
               {isAr
                 ? 'إدارة مركزية كاملة لجميع التجار والمتاجر واشتراكات الذكاء والمدفوعات والميزات'
                 : 'Centralized authority over all merchants, stores, AI services, subscriptions, and permissions.'}
@@ -255,9 +267,10 @@ export const SuperAdminControlCenter: React.FC = () => {
             type="button"
             onClick={() => setRefreshKey((k) => k + 1)}
             disabled={loading}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition unity-btn-ghost"
+            style={{ color: 'var(--text)', borderColor: 'var(--border)', background: 'var(--surface)' }}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-indigo-400' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} style={{ color: 'var(--accent, #0d9488)' }} />
             <span>{isAr ? 'تحديث البيانات' : 'Refresh State'}</span>
           </button>
         </div>
@@ -267,10 +280,11 @@ export const SuperAdminControlCenter: React.FC = () => {
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* Navigation Rail / Mini Sections */}
         <nav
-          className="w-72 bg-slate-900/60 border-e border-slate-800 overflow-y-auto p-2 space-y-1 custom-sidebar-scroll shrink-0"
+          className="master-cc-nav w-72 border-e overflow-y-auto p-2 space-y-1 custom-sidebar-scroll shrink-0"
           aria-label="Control Center Sections"
+          style={{ background: '#fff', borderColor: 'var(--border, #e2e8f0)' }}
         >
-          <div className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="master-cc-nav-label px-3 py-2 text-[11px] font-bold uppercase tracking-wider">
             {isAr ? 'أقسام لوحة التحكم (٢٦ قسماً)' : 'Control Sections (26 Modules)'}
           </div>
           {CONTROL_SECTIONS.map((sec) => {
@@ -281,13 +295,14 @@ export const SuperAdminControlCenter: React.FC = () => {
                 key={sec.id}
                 type="button"
                 onClick={() => setActiveSection(sec.id)}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition text-start ${
-                  isActive
-                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
-                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                className={`master-cc-nav-btn w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition text-start ${
+                  isActive ? 'is-active' : ''
                 }`}
               >
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                <Icon
+                  className="master-cc-nav-icon w-4 h-4 shrink-0"
+                  style={{ color: isActive ? '#fff' : 'var(--muted, #64748b)' }}
+                />
                 <span className="truncate">{isAr ? sec.nameAr : sec.nameEn}</span>
               </button>
             );
@@ -363,38 +378,55 @@ export const SuperAdminControlCenter: React.FC = () => {
                 </div>
               </div>
 
-              {/* Service Matrix Status */}
-              <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
-                <h3 className="text-sm font-bold text-slate-200">
+              {/* Service Matrix Status — Holst light surfaces (no dark-on-dark) */}
+              <div
+                className="p-6 rounded-2xl border space-y-4"
+                style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+              >
+                <h3 className="text-sm font-bold" style={{ color: 'var(--text)' }}>
                   {isAr ? 'حالة البنية التحتية والأنظمة المركزية' : 'Core Infrastructure Health'}
                 </h3>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                  <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-3">
+                  <div
+                    className="p-3 rounded-xl border flex items-center gap-3"
+                    style={{ background: '#fff', borderColor: 'var(--border)' }}
+                  >
                     <div className="w-3 h-3 rounded-full bg-emerald-500 animate-ping" />
                     <div>
-                      <div className="text-xs font-bold text-white">MySQL Database</div>
-                      <div className="text-[10px] text-emerald-400 font-mono">Connected (Hostinger)</div>
+                      <div className="text-xs font-bold" style={{ color: 'var(--text)' }}>MySQL Database</div>
+                      <div className="text-[10px] font-mono" style={{ color: '#059669' }}>Connected (Hostinger)</div>
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-3">
+                  <div
+                    className="p-3 rounded-xl border flex items-center gap-3"
+                    style={{ background: '#fff', borderColor: 'var(--border)' }}
+                  >
                     <div className="w-3 h-3 rounded-full bg-emerald-500" />
                     <div>
-                      <div className="text-xs font-bold text-white">Google Gemini API</div>
-                      <div className="text-[10px] text-emerald-400 font-mono">Connected & Verified</div>
+                      <div className="text-xs font-bold" style={{ color: 'var(--text)' }}>
+                        {isAr ? 'واجهة جوجل جيميني' : 'Google Gemini API'}
+                      </div>
+                      <div className="text-[10px] font-mono" style={{ color: '#059669' }}>Connected & Verified</div>
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-3">
+                  <div
+                    className="p-3 rounded-xl border flex items-center gap-3"
+                    style={{ background: '#fff', borderColor: 'var(--border)' }}
+                  >
                     <div className="w-3 h-3 rounded-full bg-emerald-500" />
                     <div>
-                      <div className="text-xs font-bold text-white">ZATCA E-Invoicing</div>
-                      <div className="text-[10px] text-emerald-400 font-mono">Phase 2 Enforced</div>
+                      <div className="text-xs font-bold" style={{ color: 'var(--text)' }}>ZATCA E-Invoicing</div>
+                      <div className="text-[10px] font-mono" style={{ color: '#059669' }}>Phase 2 Enforced</div>
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-3">
+                  <div
+                    className="p-3 rounded-xl border flex items-center gap-3"
+                    style={{ background: '#fff', borderColor: 'var(--border)' }}
+                  >
                     <div className="w-3 h-3 rounded-full bg-indigo-500" />
                     <div>
-                      <div className="text-xs font-bold text-white">Dynamic Config Sync</div>
-                      <div className="text-[10px] text-indigo-400 font-mono">No-Reload Push Active</div>
+                      <div className="text-xs font-bold" style={{ color: 'var(--text)' }}>Dynamic Config Sync</div>
+                      <div className="text-[10px] font-mono" style={{ color: '#4f46e5' }}>No-Reload Push Active</div>
                     </div>
                   </div>
                 </div>
@@ -402,12 +434,24 @@ export const SuperAdminControlCenter: React.FC = () => {
             </div>
           )}
 
-          {/* ── 2. MERCHANT MANAGEMENT ── */}
-          {activeSection === 'merchants' && (
+          {/* ── 2–3. MERCHANT + STORE MANAGEMENT (same live merchant list) ── */}
+          {(activeSection === 'merchants' || activeSection === 'stores') && (
             <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-2xl bg-slate-900 border border-slate-800">
+              <div className="master-cc-banner p-4 rounded-2xl">
+                <h3 className="text-sm font-bold" style={{ color: 'var(--text)' }}>
+                  {activeSection === 'stores'
+                    ? (isAr ? 'إدارة المتاجر المركزية' : 'Store Management')
+                    : (isAr ? 'إدارة التجار الشاملة' : 'Merchant Management')}
+                </h3>
+                <p className="text-xs" style={{ color: 'var(--muted)' }}>
+                  {activeSection === 'stores'
+                    ? (isAr ? 'قائمة المتاجر المرتبطة بكل تاجر — بيانات حقيقية حسب المتجر' : 'Live stores linked to each merchant — real store_id rows only')
+                    : (isAr ? 'تحكم كامل بالتجار والاشتراكات والأرصدة' : 'Full merchant control — credits, plans, and access')}
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-2xl border" style={{ background: '#fff', borderColor: 'var(--border)' }}>
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-slate-300">
+                  <span className="text-xs font-bold" style={{ color: 'var(--muted)' }}>
                     {selectedMerchantIds.length}{' '}
                     {isAr ? 'تاجر محدد' : 'merchants selected'}
                   </span>
@@ -507,7 +551,7 @@ export const SuperAdminControlCenter: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-medium">
-                    {merchants.map((m) => {
+                    {(activeSection === 'stores' ? merchants.filter((m) => !!m.store) : merchants).map((m) => {
                       const isSelected = selectedMerchantIds.includes(m.id);
                       return (
                         <tr key={m.id} className="hover:bg-slate-800/40 transition">
@@ -535,16 +579,16 @@ export const SuperAdminControlCenter: React.FC = () => {
                           </td>
                           <td className="p-3">
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20 uppercase">
-                              {m.store_plan.code}
+                              {m.store_plan?.code || '—'}
                             </span>
                           </td>
                           <td className="p-3">
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 uppercase">
-                              {m.ai_plan.code}
+                              {m.ai_plan?.code || '—'}
                             </span>
                           </td>
                           <td className="p-3 font-mono font-bold text-emerald-400">
-                            {m.wallet.remaining_credits}
+                            {m.wallet?.remaining_credits ?? 0}
                           </td>
                           <td className="p-3">
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -575,12 +619,12 @@ export const SuperAdminControlCenter: React.FC = () => {
           {/* ── 5. STORE PLAN MANAGEMENT ── */}
           {activeSection === 'store-plans' && (
             <div className="space-y-6">
-              <div className="p-4 rounded-2xl bg-indigo-950/30 border border-indigo-800/40 flex items-center justify-between">
+              <div className="master-cc-banner p-4 rounded-2xl flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-bold text-indigo-200">
+                  <h3 className="text-sm font-bold" style={{ color: 'var(--text, #0f172a)' }}>
                     {isAr ? 'إدارة باقات المتاجر الرسمية (١٠٠ - ٣٠٠ - ٥٠٠ ر.س)' : 'Default Store Plans (100, 300, 500 SAR)'}
                   </h3>
-                  <p className="text-xs text-indigo-300/80">
+                  <p className="text-xs" style={{ color: 'var(--muted, #64748b)' }}>
                     {isAr
                       ? 'تعديل أسعار وحدود الباقات للمشتركين الجدد دون التأثير على اشتراكات التجار السارية'
                       : 'Update catalog prices and limits for future purchases. Existing merchant terms are preserved.'}
@@ -588,32 +632,45 @@ export const SuperAdminControlCenter: React.FC = () => {
                 </div>
               </div>
 
+              {storePlans.length === 0 && !loading ? (
+                <div className="p-6 rounded-2xl border text-sm" style={{ background: '#fff', borderColor: 'var(--border)', color: 'var(--muted)' }}>
+                  {isAr ? 'لا توجد باقات متاحة حالياً' : 'No store plans found'}
+                </div>
+              ) : null}
+
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {storePlans.map((plan) => (
-                  <div key={plan.id} className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4 relative flex flex-col justify-between">
+                  <div
+                    key={plan.id}
+                    className="p-6 rounded-2xl border space-y-4 relative flex flex-col justify-between"
+                    style={{ background: '#fff', borderColor: 'var(--border)', color: 'var(--text)' }}
+                  >
                     <div>
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">{plan.code}</span>
-                        <span className="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-mono">
+                        <span className="text-xs font-bold uppercase tracking-wider" style={{ color: '#d97706' }}>{plan.code}</span>
+                        <span
+                          className="text-xs px-2 py-0.5 rounded-full font-mono"
+                          style={{ background: '#f1f5f9', color: 'var(--muted)' }}
+                        >
                           {plan.subscriptions_count || 0} {isAr ? 'متجر مشترك' : 'stores'}
                         </span>
                       </div>
-                      <h4 className="text-lg font-black text-white mt-1">{plan.name}</h4>
-                      <div className="text-2xl font-black text-white mt-2">
-                        {plan.price_sar} <span className="text-xs font-normal text-slate-400">SAR / month</span>
+                      <h4 className="text-lg font-black mt-1" style={{ color: 'var(--text)' }}>{plan.name}</h4>
+                      <div className="text-2xl font-black mt-2" style={{ color: 'var(--text)' }}>
+                        {plan.price_sar} <span className="text-xs font-normal" style={{ color: 'var(--muted)' }}>SAR / month</span>
                       </div>
 
-                      <div className="mt-4 space-y-2 text-xs text-slate-300">
-                        <div className="flex justify-between border-b border-slate-800 pb-1">
-                          <span className="text-slate-400">{isAr ? 'حد المنتجات' : 'Products Limit'}</span>
+                      <div className="mt-4 space-y-2 text-xs" style={{ color: 'var(--text)' }}>
+                        <div className="flex justify-between border-b pb-1" style={{ borderColor: 'var(--border)' }}>
+                          <span style={{ color: 'var(--muted)' }}>{isAr ? 'حد المنتجات' : 'Products Limit'}</span>
                           <span className="font-bold">{plan.product_limit ? plan.product_limit : '∞ Unlimited'}</span>
                         </div>
-                        <div className="flex justify-between border-b border-slate-800 pb-1">
-                          <span className="text-slate-400">{isAr ? 'المساحة التخزينية' : 'Storage Limit'}</span>
+                        <div className="flex justify-between border-b pb-1" style={{ borderColor: 'var(--border)' }}>
+                          <span style={{ color: 'var(--muted)' }}>{isAr ? 'المساحة التخزينية' : 'Storage Limit'}</span>
                           <span className="font-bold">{plan.storage_mb} MB</span>
                         </div>
-                        <div className="flex justify-between border-b border-slate-800 pb-1">
-                          <span className="text-slate-400">{isAr ? 'فريق العمل' : 'Team Seats'}</span>
+                        <div className="flex justify-between border-b pb-1" style={{ borderColor: 'var(--border)' }}>
+                          <span style={{ color: 'var(--muted)' }}>{isAr ? 'فريق العمل' : 'Team Seats'}</span>
                           <span className="font-bold">{plan.team_seats} seats</span>
                         </div>
                       </div>
@@ -633,7 +690,8 @@ export const SuperAdminControlCenter: React.FC = () => {
                           });
                         }
                       }}
-                      className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white transition cursor-pointer"
+                      className="w-full py-2 rounded-xl text-xs font-bold transition cursor-pointer unity-btn-primary"
+                      style={{ background: 'var(--portal-cta, #0d9488)', color: '#fff' }}
                     >
                       {isAr ? 'تعديل سعر الباقة والميزات' : 'Edit Plan Price & Features'}
                     </button>

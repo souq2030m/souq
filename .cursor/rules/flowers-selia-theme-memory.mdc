@@ -1,0 +1,38 @@
+---
+description: Flowers (store-1) has Selia default theme installed — Owner memory (lifetime)
+alwaysApply: true
+---
+
+# Flowers · Selia Theme Installed (Owner Memory · LOCKED)
+
+**Owner:** Fahad · **Saved:** 2026-12-02  
+**Order:** Agent ne pehle “Flowers pe Selia nahi” assume kiya — **galat**. Owner ne Flowers pe **Selia default theme de diya**. Memory mein rakho.
+
+## Live truth
+
+| Item | Value |
+|------|--------|
+| Store | `store-1` · Makkah Fresh Flowers |
+| Domain | `https://giftshop-sa.com` |
+| Active theme | **`theme-souq-selia-default`** (Selia) |
+| Live probe | `GET /api/storefront/resolve-domain?domain=giftshop-sa.com` → `active_theme_id: theme-souq-selia-default` |
+
+## Who has Selia (default pack) now
+
+| Store | Theme |
+|-------|--------|
+| **Flowers** `store-1` / giftshop-sa.com | **Selia** `theme-souq-selia-default` |
+| **Ahad** `store-ahadstore` | Selia |
+| **Souq Default** `store-souq-default` | Selia wire / showcase (DB may still show foundation — frontend Selia path) |
+
+## Absolute
+
+1. Flowers = **Selia storefront** ab — purana Flora-only assume **banned**.
+2. Theme switch / Selia customize / media carry / catalog = **same ALL-merchants rules** (`default-themes-*`, `theme-switch-media-carry-lock`) — Flowers included.
+3. **Data keep:** products / orders / customers / shipping / pay of `store-1` never wipe on theme talk.
+4. Flagship Flora **look** retired on live giftshop while Selia is active — do not “restore Flora” without Owner unlock.
+5. Local `TenantContext` fallback may still list `'store-1': 'theme-flora-luxe'` — **live API wins**; do not treat that fallback as production truth.
+
+## Status
+
+Touch Flowers theme / Selia → end **Ho gaya** / **Baqi** + confirm Selia on `store-1`.

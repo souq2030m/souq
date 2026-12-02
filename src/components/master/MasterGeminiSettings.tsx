@@ -36,6 +36,7 @@ import {
 import { usePrefs } from '../../i18n/PrefsContext';
 import { useToast } from '../common/ToastProvider';
 import { GlobalModal } from '../common/GlobalModal';
+import { MasterHubTabs } from './MasterHubTabs';
 import {
   fetchGeminiSettings,
   saveGeminiSettings,
@@ -114,13 +115,13 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
 
   // Translations
   const t = useMemo(() => ({
-    title: isAr ? 'إدارة الذكاء الاصطناعي (Google Gemini)' : 'Google Gemini AI Management',
+    title: isAr ? 'إدارة الذكاء الاصطناعي من جوجل جيميني' : 'Google Gemini AI Management',
     subtitle: isAr
       ? 'لوحة التحكم المتكاملة للمزود الذكي: النماذج الرسمية، إعدادات التوليد، حدود التجار، والتكلفة الفعلية'
       : 'Comprehensive Google Gemini AI configuration: official models, image studio settings, merchant quotas, and actual usage pricing',
     tabs: {
       general: isAr ? 'الإعدادات العامة' : 'General Settings',
-      api_config: isAr ? 'تهيئة واجهة البرمجة (API)' : 'API Configuration',
+      api_config: isAr ? 'تهيئة واجهة البرمجة' : 'API Configuration',
       models: isAr ? 'نماذج الذكاء الاصطناعي' : 'AI Models',
       image_settings: isAr ? 'إعدادات توليد الصور' : 'Image Generation',
       merchant_limits: isAr ? 'حدود وأرصدة التجار' : 'Merchant Limits & Credits',
@@ -140,8 +141,58 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
     statusMaint: isAr ? 'صيانة' : 'Maintenance',
   }), [isAr]);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const defaultConfig = useMemo<GeminiProviderConfig>(
+    () => ({
+      id: 'cfg-gemini-local-fallback',
+      provider_id: 'provider-gemini',
+      enabled: false,
+      default_model: 'gemini-2.5-flash-image',
+      default_text_model: 'gemini-flash-latest',
+      default_image_model: 'gemini-2.5-flash-image',
+      default_language: 'ar',
+      default_image_quality: 'balanced',
+      default_aspect_ratio: '1:1',
+      max_image_resolution: '2K',
+      default_generation_mode: 'text_to_image',
+      feature_text_to_image: true,
+      feature_image_to_image: true,
+      feature_product_photography: true,
+      feature_background_replacement: true,
+      feature_lifestyle_scenes: true,
+      feature_promotional_banners: true,
+      feature_social_creatives: true,
+      feature_product_variations: true,
+      allowed_aspect_ratios: ['1:1', '4:5', '5:4', '3:4', '4:3', '2:3', '3:2', '9:16', '16:9', '21:9'],
+      output_format: 'webp',
+      storage_location: 'public_disk',
+      compression_quality: 90,
+      max_upload_size_mb: 10,
+      all_merchants_enabled: true,
+      default_daily_image_limit: 25,
+      default_monthly_image_limit: 200,
+      default_daily_credit_allowance: 25,
+      default_monthly_credit_allowance: 200,
+      max_images_per_request: 2,
+      monthly_spending_limit_usd: 100,
+      api_timeout_seconds: 60,
+      retry_enabled: true,
+      max_retries: 3,
+      request_concurrency_limit: 5,
+      rate_limit_per_minute: 60,
+      provider_fallback_enabled: true,
+      fallback_model: 'gemini-3.1-flash-lite-image',
+      failure_alerts_enabled: true,
+      global_maintenance_mode: false,
+      notes: null,
+    }),
+    [],
+  );
+
   const loadAll = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [settingsRes, modelsRes, merchantsRes, pricingRes, analyticsRes] = await Promise.all([
         fetchGeminiSettings(),
@@ -151,19 +202,53 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
         fetchAnalytics({ period: analyticsPeriod }),
       ]);
 
-      setProvider(settingsRes.provider);
-      setApiKeyInfo(settingsRes.api_key);
-      setConfig(settingsRes.config);
+      setProvider(
+        settingsRes.provider || {
+          id: 'provider-gemini',
+          slug: 'gemini',
+          name: 'Google Gemini AI',
+          display_name_ar: 'جوجل جيميني للذكاء الاصطناعي',
+          display_name_en: 'Google Gemini AI',
+          status: 'disabled',
+          is_default: true,
+          api_endpoint: 'https://generativelanguage.googleapis.com/v1beta',
+          connection_status: 'untested',
+          last_connection_test_at: null,
+          last_connection_error: null,
+        },
+      );
+      setApiKeyInfo(
+        settingsRes.api_key || { has_key: false, masked: '', preview: 'Not Configured', length: 0 },
+      );
+      setConfig(settingsRes.config || defaultConfig);
       setModels(modelsRes.models || []);
       setMerchants(merchantsRes.merchants || []);
       setPricing(pricingRes);
       setAnalytics(analyticsRes);
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), 'error');
+      const msg = err instanceof Error ? err.message : String(err);
+      setLoadError(msg);
+      setConfig((prev) => prev || defaultConfig);
+      setProvider((prev) =>
+        prev || {
+          id: 'provider-gemini',
+          slug: 'gemini',
+          name: 'Google Gemini AI',
+          display_name_ar: 'جوجل جيميني للذكاء الاصطناعي',
+          display_name_en: 'Google Gemini AI',
+          status: 'disabled',
+          is_default: true,
+          api_endpoint: 'https://generativelanguage.googleapis.com/v1beta',
+          connection_status: 'failed',
+          last_connection_test_at: null,
+          last_connection_error: msg,
+        },
+      );
+      toast(msg, 'error');
     } finally {
       setLoading(false);
     }
-  }, [analyticsPeriod, toast]);
+  }, [analyticsPeriod, toast, defaultConfig]);
 
   useEffect(() => {
     loadAll();
@@ -276,44 +361,93 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
   if (loading && !config) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[420px] gap-3">
-        <RefreshCw className="w-8 h-8 animate-spin text-purple-500" />
-        <span className="text-sm font-medium text-slate-400">
-          {isAr ? 'جاري تحميل إعدادات Gemini AI...' : 'Loading Gemini AI configuration...'}
+        <RefreshCw className="w-8 h-8 animate-spin" style={{ color: 'var(--portal-600)' }} />
+        <span className="text-sm font-medium" style={{ color: 'var(--muted)' }}>
+          {isAr ? 'جاري تحميل إعدادات جيميني...' : 'Loading Gemini AI configuration...'}
         </span>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto px-2 sm:px-4 pb-12 font-[var(--font-ui)]" dir={isAr ? 'rtl' : 'ltr'}>
-      {/* Top Banner / Hero Header */}
-      <div className="relative overflow-hidden rounded-2xl border border-purple-500/20 bg-gradient-to-br from-slate-900 via-purple-950/20 to-slate-950 p-6 shadow-xl">
+    <div
+      className="space-y-6 max-w-7xl mx-auto px-2 sm:px-4 pb-12"
+      style={{ fontFamily: 'var(--font-ui)' }}
+      dir={isAr ? 'rtl' : 'ltr'}
+      lang={isAr ? 'ar' : 'en'}
+    >
+      {loadError ? (
+        <div
+          className="rounded-2xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          style={{
+            borderColor: 'color-mix(in srgb, var(--tone-danger) 35%, transparent)',
+            background: 'color-mix(in srgb, var(--tone-danger) 8%, var(--surface))',
+            color: 'var(--text)',
+          }}
+          role="alert"
+        >
+          <div className="flex items-start gap-2 text-sm">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--tone-danger)' }} />
+            <span>
+              {isAr
+                ? `تعذر تحميل إعدادات جيميني من الخادم: ${loadError}`
+                : `Could not load Gemini settings from server: ${loadError}`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => loadAll()}
+            className="unity-btn-primary text-xs px-3 py-2 rounded-xl shrink-0"
+          >
+            {isAr ? 'إعادة المحاولة' : 'Retry'}
+          </button>
+        </div>
+      ) : null}
+
+      {/* Top Banner — Holst light (never dark teal + black title) */}
+      <div className="master-page-hero relative overflow-hidden rounded-2xl border p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-500/40 flex items-center justify-center text-purple-400 shadow-inner">
-                <Sparkles className="w-5 h-5 animate-pulse" />
+              <div
+                className="w-10 h-10 rounded-xl flex items-center justify-center shadow-sm"
+                style={{
+                  background: 'var(--portal-cta, #0d9488)',
+                  color: '#fff',
+                }}
+              >
+                <Sparkles className="w-5 h-5" />
               </div>
-              <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+              <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2 flex-wrap" style={{ color: 'var(--text)' }}>
                 {t.title}
-                <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                  Google AI Studio
+                <span
+                  className="text-xs px-2.5 py-0.5 rounded-full font-semibold border"
+                  style={{
+                    background: '#ecfdf5',
+                    color: '#047857',
+                    borderColor: '#a7f3d0',
+                  }}
+                >
+                  {isAr ? 'استوديو الذكاء من جوجل' : 'Google AI Studio'}
                 </span>
               </h1>
             </div>
-            <p className="text-sm text-slate-400 max-w-3xl leading-relaxed">
+            <p className="master-page-hero__sub text-sm max-w-3xl leading-relaxed">
               {t.subtitle}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {/* Status Indicator */}
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs font-semibold">
-              <span className="text-slate-400">{isAr ? 'حالة المزود:' : 'Provider:'}</span>
+            <div
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold"
+              style={{ background: '#fff', borderColor: 'var(--border)', color: 'var(--text)' }}
+            >
+              <span style={{ color: 'var(--muted)' }}>{isAr ? 'حالة المزود:' : 'Provider:'}</span>
               <span className={`flex items-center gap-1.5 ${
-                config?.enabled ? 'text-emerald-400' : 'text-rose-400'
+                config?.enabled ? 'text-emerald-600' : 'text-rose-600'
               }`}>
-                <span className={`w-2 h-2 rounded-full ${config?.enabled ? 'bg-emerald-400 animate-ping' : 'bg-rose-400'}`} />
+                <span className={`w-2 h-2 rounded-full ${config?.enabled ? 'bg-emerald-500 animate-ping' : 'bg-rose-500'}`} />
                 {config?.enabled ? t.statusActive : t.statusDisabled}
               </span>
             </div>
@@ -321,13 +455,13 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
             {/* Connection Badge */}
             <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold ${
               provider?.connection_status === 'connected'
-                ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
-                : 'bg-amber-950/40 border-amber-500/40 text-amber-300'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                : 'bg-amber-50 border-amber-200 text-amber-700'
             }`}>
               {provider?.connection_status === 'connected' ? (
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
               ) : (
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
               )}
               <span>{provider?.connection_status === 'connected' ? t.connected : t.disconnected}</span>
             </div>
@@ -337,7 +471,7 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
               type="button"
               onClick={handleTestConnection}
               disabled={testing}
-              className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 active:scale-95 text-white text-xs font-semibold transition-all flex items-center gap-2 shadow-lg shadow-purple-600/20 cursor-pointer disabled:opacity-50"
+              className="unity-btn-primary px-3.5 py-2 rounded-xl text-white text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${testing ? 'animate-spin' : ''}`} />
               <span>{testing ? t.testing : t.testConn}</span>
@@ -346,47 +480,111 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
         </div>
       </div>
 
-      {/* Tabs Navigation Bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-sidebar-scroll border-b border-slate-800/80">
-        {[
-          { id: 'general', icon: Sliders, label: t.tabs.general },
-          { id: 'api_config', icon: KeyRound, label: t.tabs.api_config },
-          { id: 'models', icon: Cpu, label: t.tabs.models },
-          { id: 'image_settings', icon: ImageIcon, label: t.tabs.image_settings },
-          { id: 'merchant_limits', icon: ShieldCheck, label: t.tabs.merchant_limits },
-          { id: 'pricing', icon: DollarSign, label: t.tabs.pricing },
-          { id: 'analytics', icon: BarChart3, label: t.tabs.analytics },
-          { id: 'logs', icon: FileCode2, label: t.tabs.logs },
-          { id: 'advanced', icon: Settings, label: t.tabs.advanced },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id as GeminiSettingsTab)}
-              className={`flex items-center gap-2 px-3.5 py-2.5 rounded-t-xl text-xs sm:text-sm font-semibold transition-all shrink-0 cursor-pointer border-b-2 ${
-                isActive
-                  ? 'border-purple-500 text-purple-400 bg-purple-500/10'
-                  : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
-              }`}
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Big hub tabs — same PortalHubCard UI as merchant Reports */}
+      <MasterHubTabs
+        aria-label={isAr ? 'أقسام إدارة جيميني' : 'Gemini management sections'}
+        activeId={activeTab}
+        onChange={(id) => setActiveTab(id as GeminiSettingsTab)}
+        items={[
+          {
+            id: 'general',
+            icon: Sliders,
+            labelEn: 'General Settings',
+            labelAr: 'الإعدادات العامة',
+            descEn: 'Provider status, language, and defaults.',
+            descAr: 'حالة المزود واللغة والإعدادات الافتراضية.',
+          },
+          {
+            id: 'api_config',
+            icon: KeyRound,
+            labelEn: 'API Configuration',
+            labelAr: 'تهيئة واجهة البرمجة',
+            descEn: 'Secure Gemini API key and endpoint.',
+            descAr: 'مفتاح جيميني الآمن ونقطة الاتصال.',
+          },
+          {
+            id: 'models',
+            icon: Cpu,
+            labelEn: 'AI Models',
+            labelAr: 'نماذج الذكاء الاصطناعي',
+            descEn: 'Enable, prioritize, and price models.',
+            descAr: 'تفعيل النماذج وترتيبها وتسعيرها.',
+          },
+          {
+            id: 'image_settings',
+            icon: ImageIcon,
+            labelEn: 'Image Generation',
+            labelAr: 'إعدادات توليد الصور',
+            descEn: 'Studio features, ratios, and output.',
+            descAr: 'ميزات الاستوديو والنسب والمخرجات.',
+          },
+          {
+            id: 'merchant_limits',
+            icon: ShieldCheck,
+            labelEn: 'Merchant Limits & Credits',
+            labelAr: 'حدود وأرصدة التجار',
+            descEn: 'Per-store quotas, pause, and credits.',
+            descAr: 'حصص كل متجر والإيقاف والرصيد.',
+          },
+          {
+            id: 'pricing',
+            icon: DollarSign,
+            labelEn: 'Pricing & Costs',
+            labelAr: 'الأسعار وإدارة التكلفة',
+            descEn: 'Spend caps and model unit costs.',
+            descAr: 'حدود الإنفاق وتكلفة النماذج.',
+          },
+          {
+            id: 'analytics',
+            icon: BarChart3,
+            labelEn: 'Usage Analytics',
+            labelAr: 'تحليلات الاستخدام',
+            descEn: 'Requests, images, and cost trends.',
+            descAr: 'الطلبات والصور واتجاه التكلفة.',
+          },
+          {
+            id: 'logs',
+            icon: FileCode2,
+            labelEn: 'API Logs & Errors',
+            labelAr: 'سجلات النظام والأخطاء',
+            descEn: 'Live request log and failures.',
+            descAr: 'سجل الطلبات المباشر والأخطاء.',
+          },
+          {
+            id: 'advanced',
+            icon: Settings,
+            labelEn: 'Advanced Settings',
+            labelAr: 'إعدادات متقدمة',
+            descEn: 'Retries, rate limits, maintenance.',
+            descAr: 'إعادة المحاولة والحدود والصيانة.',
+          },
+        ]}
+      />
 
-      {/* TAB 1: General Settings */}
-      {activeTab === 'general' && config && (
+      {/* TAB 1: General Settings — never blank: fallback config always mounted after load */}
+      {activeTab === 'general' && (
         <div className="space-y-6">
+          {!config ? (
+            <div
+              className="rounded-2xl border px-4 py-8 text-center text-sm"
+              style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--muted)' }}
+            >
+              {isAr ? 'لا توجد إعدادات بعد — أعد المحاولة أو احفظ الإعدادات العامة.' : 'No settings yet — retry load or save General Settings.'}
+            </div>
+          ) : (
+          <>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Core Provider Controls */}
-            <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
-              <h2 className="text-base font-bold text-white flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-purple-400" />
+            <div
+              className="p-5 rounded-2xl border space-y-4"
+              style={{
+                background: 'var(--surface)',
+                borderColor: 'var(--border)',
+                color: 'var(--text)',
+              }}
+            >
+              <h2 className="text-base font-bold flex items-center gap-2" style={{ color: 'var(--text)' }}>
+                <Sliders className="w-4 h-4" style={{ color: 'var(--portal-600)' }} />
                 {isAr ? 'حالة المزود والخدمة' : 'Provider & Service Status'}
               </h2>
 
@@ -443,8 +641,8 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
                   onChange={(e) => setConfig({ ...config, default_language: e.target.value as any })}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white focus:outline-none focus:border-purple-500"
                 >
-                  <option value="ar">{isAr ? 'العربية (Arabic First)' : 'Arabic (Primary)'}</option>
-                  <option value="en">{isAr ? 'الإنجليزية (English)' : 'English'}</option>
+                  <option value="ar">{isAr ? 'العربية أولاً' : 'Arabic (Primary)'}</option>
+                  <option value="en">{isAr ? 'الإنجليزية' : 'English'}</option>
                   <option value="auto">{isAr ? 'كشف تلقائي حسب المتجر' : 'Auto Detect'}</option>
                 </select>
               </div>
@@ -529,11 +727,11 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
                   onChange={(e) => setConfig({ ...config, default_aspect_ratio: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white focus:outline-none focus:border-purple-500"
                 >
-                  <option value="1:1">1:1 (Square / منتجات المتاجر)</option>
-                  <option value="4:5">4:5 (Portrait / إنستغرام)</option>
-                  <option value="9:16">9:16 (Story / تيك توك وسناب)</option>
-                  <option value="16:9">16:9 (Landscape / بنرات العرض)</option>
-                  <option value="21:9">21:9 (Ultra-wide / واجهات الهيرو)</option>
+                  <option value="1:1">{isAr ? '١:١ (مربع / منتجات المتجر)' : '1:1 (Square / store products)'}</option>
+                  <option value="4:5">{isAr ? '٤:٥ (عمودي / إنستغرام)' : '4:5 (Portrait / Instagram)'}</option>
+                  <option value="9:16">{isAr ? '٩:١٦ (قصة / تيك توك وسناب)' : '9:16 (Story / TikTok & Snap)'}</option>
+                  <option value="16:9">{isAr ? '١٦:٩ (أفقي / بنرات العرض)' : '16:9 (Landscape / banners)'}</option>
+                  <option value="21:9">{isAr ? '٢١:٩ (عريض جداً / الهيرو)' : '21:9 (Ultra-wide / hero)'}</option>
                 </select>
               </div>
             </div>
@@ -544,12 +742,14 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
               type="button"
               onClick={handleSaveConfig}
               disabled={saving}
-              className="px-6 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-sm shadow-lg shadow-purple-600/30 flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+              className="unity-btn-primary px-6 py-2.5 rounded-xl text-white font-semibold text-sm flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
               <span>{saving ? t.saving : t.save}</span>
             </button>
           </div>
+          </>
+          )}
         </div>
       )}
 

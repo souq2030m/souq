@@ -51,6 +51,17 @@ export function masterLoginUrl(search = ''): string {
   return `${MASTER_ADMIN_LOGIN_URL}${q}`;
 }
 
+/** True on /master and /master/* — Master Admin never loads Clerk. */
+export function isMasterAdminPath(pathname?: string | null): boolean {
+  const path = String(
+    pathname ?? (typeof window !== 'undefined' ? window.location.pathname : ''),
+  )
+    .toLowerCase()
+    .split('?')[0]
+    .replace(/\/+$/, '') || '/';
+  return path === '/master' || path.startsWith('/master/');
+}
+
 /** Hard navigation to central Master (cross-host). */
 export function redirectToCentralMaster(pathAndSearch = '/master/login'): void {
   if (typeof window === 'undefined') return;

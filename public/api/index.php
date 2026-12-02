@@ -1058,6 +1058,13 @@ function formatProduct(array $row, bool $lite = false, bool $attachGroupChildren
         ? souq_is_grouped_product_type($productType)
         : (strtolower(trim($productType)) === 'grouped');
 
+    // Merchant Estimated Profit = sales − Σ(qty × cost_price). Never invent margin.
+    $costRaw = $row['cost_price'] ?? $full['cost_price'] ?? $full['costPrice'] ?? null;
+    $costPrice = null;
+    if ($costRaw !== null && $costRaw !== '' && is_numeric($costRaw)) {
+        $costPrice = round((float) $costRaw, 2);
+    }
+
     $formatted = array_merge($full, [
         'id' => (string)$row['id'],
         'storeId' => (string)$row['store_id'],
@@ -1069,6 +1076,8 @@ function formatProduct(array $row, bool $lite = false, bool $attachGroupChildren
         'price' => $pricing['price'],
         'originalPrice' => $pricing['original_price'] ?? $pricing['price'],
         'original_price' => $pricing['original_price'] ?? $pricing['price'],
+        'cost_price' => $costPrice,
+        'costPrice' => $costPrice,
         'storefront_price' => $pricing['price'],
         'storefront_original_price' => $pricing['original_price'],
         'storefront_on_sale' => $pricing['on_sale'],
@@ -1389,7 +1398,7 @@ function listStoreProducts(PDO $pdo, string $storeId, array $query, bool $public
     $offset = ($page - 1) * $perPage;
     // Lean columns for list/catalog — skip heavy description blobs when present as separate cols.
     // Keep `data` for gallery fallback but avoid SELECT * wildcard expansion cost on wide tables.
-    $listCols = 'id, store_id, name, name_ar, sku, price, original_price, stock, category, category_ar, image_url, gallery_urls, status, is_active, data, updated_at, sale_starts_at, sale_ends_at, product_type, brand';
+    $listCols = 'id, store_id, name, name_ar, sku, price, original_price, cost_price, stock, category, category_ar, image_url, gallery_urls, status, is_active, data, updated_at, sale_starts_at, sale_ends_at, product_type, brand';
     try {
         $stmt = $pdo->prepare("SELECT $listCols FROM products WHERE $sqlWhere ORDER BY updated_at DESC, id ASC LIMIT $perPage OFFSET $offset");
         $stmt->execute($params);
@@ -1405,7 +1414,12 @@ function listStoreProducts(PDO $pdo, string $storeId, array $query, bool $public
             continue;
         }
         $seen[$id] = true;
-        $products[] = formatProduct($row, true);
+        $formatted = formatProduct($row, true);
+        // Public storefront must never see merchant cost (Estimated Profit input).
+        if ($publicCatalog) {
+            unset($formatted['cost_price'], $formatted['costPrice']);
+        }
+        $products[] = $formatted;
     }
     $wantFacets = !$publicCatalog || !empty($query['facets']) || !empty($query['include_counts']);
     $categories = [];
@@ -1825,6 +1839,7 @@ if ($uri === '/products' && $method === 'POST') {
             'seo_description' => ['seo_description', 'seoDescription'],
             'product_type' => ['product_type', 'productType'],
             'brand' => ['brand'],
+            'cost_price' => ['cost_price', 'costPrice'],
         ] as $col => $keys) {
             if (!function_exists('souq_table_has_column') || !souq_table_has_column($pdo, 'products', $col)) {
                 continue;
@@ -1850,6 +1865,12 @@ if ($uri === '/products' && $method === 'POST') {
                     'message_ar' => 'المنتجات المجمعة متاحة فقط لمتجر هايبرو للقهوة.',
                 ]);
                 exit;
+            }
+            if ($col === 'cost_price') {
+                if ($v === '' || !is_numeric($v)) {
+                    continue;
+                }
+                $v = round((float) $v, 2);
             }
             $cols[] = $col;
             $vals[] = $v;
@@ -2080,14 +2101,28 @@ if (preg_match('#^/products/([^/]+)$#', $uri, $matches) && in_array($method, ['P
             $sets[] = 'data = ?';
             $params[] = json_encode($mergedData, JSON_UNESCAPED_UNICODE);
         }
-        foreach (['seo_title' => ['seo_title', 'seoTitle'], 'seo_description' => ['seo_description', 'seoDescription']] as $col => $keys) {
+        foreach ([
+            'seo_title' => ['seo_title', 'seoTitle'],
+            'seo_description' => ['seo_description', 'seoDescription'],
+            'cost_price' => ['cost_price', 'costPrice'],
+        ] as $col => $keys) {
             if (!function_exists('souq_table_has_column') || !souq_table_has_column($pdo, 'products', $col)) {
                 continue;
             }
             foreach ($keys as $k) {
                 if (array_key_exists($k, $inputData)) {
-                    $sets[] = "`{$col}` = ?";
-                    $params[] = $inputData[$k];
+                    $val = $inputData[$k];
+                    if ($col === 'cost_price') {
+                        if ($val === null || $val === '') {
+                            $sets[] = '`cost_price` = NULL';
+                        } elseif (is_numeric($val)) {
+                            $sets[] = '`cost_price` = ?';
+                            $params[] = round((float) $val, 2);
+                        }
+                    } else {
+                        $sets[] = "`{$col}` = ?";
+                        $params[] = $val;
+                    }
                     break;
                 }
             }
@@ -3825,15 +3860,31 @@ function souq_ensure_social_tables(PDO $pdo): void {
     $ensured = true;
 }
 
+// TikTok + Meta + Snapchat OAuth (one-click) — before manual social_accounts handlers
+require_once __DIR__ . '/tiktok_oauth.php';
+require_once __DIR__ . '/meta_oauth.php';
+if (souq_tiktok_oauth_dispatch($pdo, (string)$uri, (string)$method, is_string($storeId) ? $storeId : null, is_array($inputData) ? $inputData : [])) {
+    exit;
+}
+if (souq_meta_oauth_dispatch($pdo, (string)$uri, (string)$method, is_string($storeId) ? $storeId : null, is_array($inputData) ? $inputData : [])) {
+    exit;
+}
+
 if (preg_match('#^/social/accounts(?:/([^/]+)/(test|disconnect))?$#', $uri, $mSocAcc)) {
     souq_ensure_social_tables($pdo);
+    souq_tiktok_ensure_columns($pdo);
     $resolvedStore = (string)($storeId ?: ($inputData['store_id'] ?? 'store-1'));
     $subPlatform = $mSocAcc[1] ?? null;
     $subAction = $mSocAcc[2] ?? null;
 
     if ($subAction === 'disconnect' && $subPlatform) {
-        $st = $pdo->prepare("UPDATE social_accounts SET is_connected = 0, access_token = NULL, handle = NULL, followers_count = '0', last_error = NULL, updated_at = CURRENT_TIMESTAMP WHERE store_id = ? AND platform = ?");
-        $st->execute([$resolvedStore, $subPlatform]);
+        $st = $pdo->prepare("UPDATE social_accounts SET is_connected = 0, access_token = NULL, refresh_token = NULL, handle = NULL, followers_count = '0', avatar_url = NULL, platform_user_id = NULL, granted_scopes = NULL, connection_status = 'not_connected', last_error = NULL, updated_at = CURRENT_TIMESTAMP WHERE store_id = ? AND platform = ?");
+        try {
+            $st->execute([$resolvedStore, $subPlatform]);
+        } catch (Throwable $e) {
+            $st = $pdo->prepare("UPDATE social_accounts SET is_connected = 0, access_token = NULL, handle = NULL, followers_count = '0', last_error = NULL, updated_at = CURRENT_TIMESTAMP WHERE store_id = ? AND platform = ?");
+            $st->execute([$resolvedStore, $subPlatform]);
+        }
         echo json_encode(['ok' => true, 'status' => 'not_connected']);
         exit;
     }
@@ -3933,12 +3984,18 @@ if (preg_match('#^/social/accounts(?:/([^/]+)/(test|disconnect))?$#', $uri, $mSo
             'is_connected' => $isConn,
             'account_name' => $row['account_name'] ?? null,
             'handle' => $row['handle'] ?? null,
+            'avatar_url' => $row['avatar_url'] ?? null,
+            'platform_user_id' => $row['platform_user_id'] ?? null,
+            'granted_scopes' => $row['granted_scopes'] ?? null,
             'page_id' => $row['page_id'] ?? null,
             'ig_user_id' => $row['ig_user_id'] ?? null,
             'followers_count' => $isConn ? ($row['followers_count'] ?? '0') : '0',
             'has_token' => !empty($row['access_token']),
+            'token_expires_at' => $row['token_expires_at'] ?? null,
+            'refresh_expires_at' => $row['refresh_expires_at'] ?? null,
             'last_tested_at' => $row['last_tested_at'] ?? null,
             'last_error' => $row['last_error'] ?? null,
+            'connection_status' => $row['connection_status'] ?? null,
             'status' => !$live ? 'not_available' : ($isConn ? 'connected' : 'not_connected'),
         ];
     }

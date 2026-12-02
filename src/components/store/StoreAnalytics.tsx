@@ -562,7 +562,7 @@ export const StoreAnalytics: React.FC<StoreAnalyticsProps> = ({ onNavigateTab })
         <div className="lg:col-span-5 p-5 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xs">
           <div className="flex items-center justify-between mb-3">
             <h2 className="font-extrabold text-sm text-slate-900 dark:text-white">
-              {isAr ? 'توزيع الزيارات حسب أيام الأسبوع' : 'Visits by weekday'}
+              {isAr ? 'توزيع الزيارات حسب أيام الشهر' : 'Visits by day of month'}
             </h2>
             <span className="text-[10px] font-bold text-slate-500">
               {isAr ? 'أحداث واجهة المتجر' : 'Storefront events'}

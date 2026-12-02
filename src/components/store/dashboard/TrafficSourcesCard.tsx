@@ -190,6 +190,7 @@ export const TrafficSourcesCard: React.FC<TrafficSourcesCardProps> = React.memo(
                     fill="transparent"
                     stroke={seg.color}
                     strokeWidth={strokeWidth}
+                    strokeLinecap="butt"
                     strokeDasharray={dasharray}
                     strokeDashoffset={dashoffset}
                     className="transition-all duration-300 hover:opacity-90"
@@ -239,6 +240,11 @@ export const TrafficSourcesCard: React.FC<TrafficSourcesCardProps> = React.memo(
                   className="flex items-center justify-between gap-1.5 sm:gap-2 text-xs font-semibold py-0.5 px-1 sm:px-1.5 -mx-1 sm:-mx-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
                 >
                   <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0 ring-1 ring-black/5"
+                      style={{ background: ch.color }}
+                      aria-hidden
+                    />
                     {renderChannelIcon(ch.iconType)}
                     <span
                       className="text-slate-900 dark:text-slate-100 font-bold text-[11.5px] sm:text-xs whitespace-nowrap"
@@ -247,7 +253,10 @@ export const TrafficSourcesCard: React.FC<TrafficSourcesCardProps> = React.memo(
                       {isAr ? ch.nameAr : ch.name}
                     </span>
                   </div>
-                  <span className="text-slate-950 dark:text-white font-black text-xs tabular-nums shrink-0 ps-1.5">
+                  <span
+                    className="font-black text-xs tabular-nums shrink-0 ps-1.5"
+                    style={{ color: ch.color }}
+                  >
                     {ch.percentage}%
                   </span>
                 </div>

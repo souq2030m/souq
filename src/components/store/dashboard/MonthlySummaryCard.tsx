@@ -58,7 +58,9 @@ export const MonthlySummaryCard: React.FC<MonthlySummaryCardProps> = React.memo(
       value: typeof profitValue === 'number' ? profitValue.toLocaleString() : profitValue,
       growth: profitGrowth,
       icon: TrendingUp,
-      tooltip: isAr ? 'الأرباح التقديرية' : 'Estimated profit',
+      tooltip: isAr
+        ? 'المبيعات ناقص سعر تكلفة المنتجات. إذا لم تُحدد تكلفة المنتج يظهر 0'
+        : 'Sales minus product Cost Price. Shows 0 until Cost Price is set on products.',
     },
     {
       id: 'orders',
@@ -84,7 +86,7 @@ export const MonthlySummaryCard: React.FC<MonthlySummaryCardProps> = React.memo(
           </div>
           <div className="min-w-0">
             <h3 className="text-sm font-black leading-tight truncate" style={{ color: 'var(--text)' }}>
-              {isAr ? 'ملخص شهري' : 'Monthly Summary'}
+              {isAr ? 'ملخص الفترة' : 'Period Summary'}
             </h3>
             <p className="text-[11px] font-bold truncate" style={{ color: 'var(--muted)' }}>
               {monthName}

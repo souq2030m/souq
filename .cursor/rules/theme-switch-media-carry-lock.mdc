@@ -1,0 +1,45 @@
+---
+description: Theme switch keeps banner + category images for ALL merchants (lifetime)
+alwaysApply: true
+---
+
+# Theme Switch · Media Carry (LIFETIME · ALL merchants)
+
+**Owner order:** Purane / naye **saare** merchants — theme switch pe product images ki tarah **banner + category images asani se aayen**. Flowers-only nahi · platform-wide · har `store_id`.
+
+## Truth
+
+| Media | Source | Theme switch |
+|-------|--------|--------------|
+| **Product images** | MySQL `products` / catalog API | Always same store — never wipe |
+| **Category images** | MySQL `categories.image_url` + theme `featuredCategories` | Hydrate from catalog; fill empty theme slots |
+| **Banner / hero / slider / logo** | Theme settings JSON | Carry old theme URLs into **empty** slots on new theme; archive in `by_theme` |
+
+## Absolute
+
+1. Switch = `theme_id` + `settings.by_theme` archive/restore + **`ThemeMediaCarryOver`** (Laravel) / `theme_media_carry_over.php` (router dual path).
+2. **Never** delete products, categories, orders, customers, media library files.
+3. Carry fills **empty / placeholder** slots only — do not overwrite merchant images already on the target theme.
+4. Exclude only `souq-placeholder*` (and empty) — Flowers `/images/hadaya_*` etc. **are** carry-eligible merchant/theme media.
+5. Scope = **every store** (flowers, coffee, bleco, souq-default, new tenants) — no Flowers-only fork.
+6. Empty catalog category `image_url` → empty / keep theme slot — **zero fake** Unsplash invent.
+7. Flora hardcoded category/banner paths ≠ platform truth — merchant must set **Categories admin** images for cross-theme carry (`default-themes-full-dynamic-api-lock`).
+8. Default themes: checkout · cart · pay · shipping · SEO · tracking · abandoned · invoices · loyalty · coupons · gift cards · reports · WhatsApp/notifications · customer profile = **DB/API only** (same rule file).
+
+## Code
+
+- `apps/api/app/Support/ThemeMediaCarryOver.php` + `StoreThemeController@update`
+- `public/api/theme_media_carry_over.php` + `router.php` theme-settings
+- Frontend hydrate: `src/themes/shared/hydrateThemeCategoryMedia.ts` (Selia + reuse)
+
+## Ban
+
+- Theme switch that drops banners/categories while products stay
+- Instant Connected / invent category images
+- Cross-tenant media copy
+- Redesigning locked Flora/coffee look “to fix” — use carry + catalog hydrate instead
+
+## Status
+
+Touch theme switch / media carry → end **Ho gaya** / **Baqi** + confirm ALL merchants + no catalog wipe.
+---

@@ -114,6 +114,12 @@ export type AiSuiteStatus = {
   gemini_ready: boolean;
   trial?: AiTrialStatus;
   bank_transfer_details?: BankTransferDetails;
+  online_payment?: {
+    ready?: boolean;
+    gateway?: string;
+    methods?: string[];
+    status?: 'connected' | 'not_connected' | string;
+  };
   payments?: AiPaymentRecord[];
   modules: {
     images: AiSuiteModuleStatus;
@@ -207,9 +213,10 @@ export type AiDevSupportRequest = {
 };
 
 export async function fetchStoreAiDevRequests(storeId: string): Promise<AiDevSupportRequest[]> {
-  const res = await apiFetch<{ data: AiDevSupportRequest[] }>('/ai-suite/dev-requests', {
+  const res = await apiFetch<{ data: AiDevSupportRequest[] } | null>('/ai-suite/dev-requests', {
     method: 'GET',
     storeId,
+    allowNotFound: true,
   });
   return Array.isArray(res?.data) ? res.data : [];
 }

@@ -1,16 +1,19 @@
 ﻿import React, { useMemo, useState, useRef } from 'react';
-import { Check, Download, Lock, Sparkles, Star, Globe, Upload, Eye } from 'lucide-react';
+import { Check, Download, Lock, Sparkles, Star, Globe, Upload } from 'lucide-react';
 import type { ThemeItem } from '../../types';
 import type { Store } from '../../types';
 import { planHasFullThemes, planInfoForStore } from '../../auth/plans';
 import { FLOWERS_THEME_ID, FLOWERS_HOMEPAGES } from '../../themes/flowersPremium/pack';
 import {
+  isThemeDeviceMockupUrl,
+  resolveThemeMarketplaceThumbnail,
   resolveThemeStoreMeta,
   type ThemeStoreMeta,
 } from '../../auth/themeMarketplace';
 import { useToast } from '../common/ToastProvider';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { SouqEMakkahMark } from './SouqEMakkahLogo';
+import { ThemeDeviceMockup } from './ThemeDeviceMockup';
 
 export type { ThemeStoreMeta };
 
@@ -73,8 +76,8 @@ export const ThemeStoreGrid: React.FC<Props> = ({
     const themeDisplayName = isAr ? (theme.nameAr || theme.name) : (theme.nameEn || theme.name);
     toast(
       isAr
-        ? `تم تثبيت ثيم "${themeDisplayName}" على متجر${store.name}بنجاح`
-        : `Theme "${themeDisplayName}" installed on ${store.name} successfully`,
+        ? `تم تثبيت ثيم "${themeDisplayName}" على متجر ${store.name} بنجاح — التبديل فوري`
+        : `Theme "${themeDisplayName}" installed on ${store.name} — switched instantly`,
       'success',
     );
   };
@@ -193,7 +196,7 @@ export const ThemeStoreGrid: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
         {listings.map(({ theme, meta }) => {
           const locked = meta.isProOnly && !full;
           const active = theme.id === activeThemeId;
@@ -202,11 +205,13 @@ export const ThemeStoreGrid: React.FC<Props> = ({
           const themeTitle = isAr ? (theme.nameAr || theme.name) : (theme.nameEn || theme.name);
           const themeBlurb = isAr ? meta.blurbAr : meta.blurbEn;
           const themeCategory = isAr ? (theme.categoryAr || theme.category) : (theme.categoryEn || theme.category);
+          const thumbSrc = resolveThemeMarketplaceThumbnail(theme);
+          const styleChips = (theme.homepageStyles || []).slice(0, 3);
 
           return (
             <article
               key={theme.id}
-              className="rounded-2xl border overflow-hidden flex flex-col group transition-all duration-200 hover:shadow-xl"
+              className="rounded-2xl border overflow-hidden flex flex-col min-h-0 group transition-shadow duration-200 hover:shadow-lg"
               style={{
                 background: 'var(--surface)',
                 borderColor: active ? 'var(--accent)' : 'var(--border)',
@@ -214,127 +219,150 @@ export const ThemeStoreGrid: React.FC<Props> = ({
                 opacity: locked ? 0.92 : 1,
               }}
             >
-              {/* Theme Screenshot Preview with Smooth Hover Scroll */}
-              <div className="relative h-64 w-full overflow-hidden bg-slate-950 select-none border-b" style={{ borderColor: 'var(--border)' }}>
-                <img
-                  src={(theme.thumbnail || '/theme-mockups/real_storefront_fullpage.webp').replace(/\.png$/, '.webp')}
-                  alt={themeTitle}
-                  loading="lazy"
-                  decoding="async"
-                  fetchPriority="low"
-                  onError={(e) => {
-                    const target = e.target as HTMLImageElement;
-                    if (target.src.endsWith('.webp')) {
-                      target.src = target.src.replace('.webp', '.png');
-                    }
-                  }}
-                  className="w-full h-auto min-h-full block object-cover object-top transition-transform duration-[3000ms] ease-linear will-change-transform group-hover:translate-y-[-60%]"
-                />
+              {/* Salla-style multi-device preview (composed JPG or CSS device frames) */}
+              <div
+                className="relative w-full shrink-0 overflow-hidden select-none border-b"
+                style={{ height: 220, borderColor: 'var(--border)', background: 'var(--hover-bg)' }}
+              >
+                {isThemeDeviceMockupUrl(thumbSrc) ? (
+                  <img
+                    src={thumbSrc}
+                    alt={themeTitle}
+                    loading="lazy"
+                    decoding="async"
+                    fetchPriority="low"
+                    onError={(e) => {
+                      const target = e.target as HTMLImageElement;
+                      if (!target.dataset.fallback) {
+                        target.dataset.fallback = '1';
+                        target.src = '/theme-mockups/device_common_retail.jpg';
+                      }
+                    }}
+                    className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-[2500ms] ease-out group-hover:scale-[1.03]"
+                  />
+                ) : (
+                  <ThemeDeviceMockup
+                    src={thumbSrc}
+                    stageColor={theme.previewColor}
+                    alt={themeTitle}
+                    onImgError={(e) => {
+                      const target = e.target as HTMLImageElement;
+                      if (!target.dataset.fallback) {
+                        target.dataset.fallback = '1';
+                        target.src = '/theme-mockups/device_common_retail.jpg';
+                      }
+                    }}
+                  />
+                )}
 
-                <div className="absolute top-2.5 start-2.5 end-2.5 flex items-center justify-between z-10 pointer-events-none">
-                  <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-950/85 text-white border border-white/20 shadow-md">
+                <div className="absolute top-2.5 inset-x-2.5 flex items-start justify-between gap-2 z-10 pointer-events-none">
+                  <span className="max-w-[55%] truncate text-[10px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-lg bg-black/70 text-white backdrop-blur-[2px]">
                     {themeCategory}
                   </span>
                   {locked ? (
-                    <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-black/80 text-white inline-flex items-center gap-1 border border-white/20">
+                    <span className="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-lg bg-black/80 text-white inline-flex items-center gap-1">
                       <Lock className="w-3 h-3" /> Pro
                     </span>
                   ) : meta.priceSar === 0 ? (
-                    <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-emerald-600 text-white shadow-md">
-                      {isAr ? 'مضمّن مجاناً' : 'Included Free'}
+                    <span className="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-lg bg-emerald-600 text-white">
+                      {isAr ? 'مجاني' : 'Free'}
                     </span>
                   ) : (
-                    <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 shadow-md">
-                      {money(meta.priceSar)}/{isAr ? 'شهرياً' : 'mo'}
+                    <span className="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950">
+                      {money(meta.priceSar)}/{isAr ? 'شهر' : 'mo'}
                     </span>
                   )}
                 </div>
-
-                {/* Hover Details & Preview Action */}
-                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 z-20">
-                  <button
-                    type="button"
-                    onClick={() => install(theme, meta)}
-                    className="px-4 py-2 rounded-xl bg-slate-900/95 hover:bg-slate-900 text-white text-xs font-black shadow-xl flex items-center gap-1.5 transition-all transform hover:scale-105 cursor-pointer border border-white/20"
-                  >
-                    <Eye className="w-4 h-4 text-emerald-400" />
-                    <span>{isAr ? 'معاينة وتفاصيل الثيم' : 'Details & Preview'}</span>
-                  </button>
-                </div>
               </div>
 
-              <div className="p-4 flex-1 flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-sm font-black leading-tight" style={{ color: 'var(--text)' }}>
+              <div className="p-4 flex-1 flex flex-col gap-2.5 min-w-0">
+                <div className="flex items-start gap-2 min-w-0">
+                  <h3
+                    className="text-sm font-bold leading-snug line-clamp-2 min-w-0 flex-1"
+                    style={{ color: 'var(--text)' }}
+                    title={themeTitle}
+                  >
                     {themeTitle}
                   </h3>
-                  <div className="flex items-center gap-1 text-[11px] font-bold text-amber-500 shrink-0">
+                  <div className="flex items-center gap-0.5 text-[11px] font-bold text-amber-500 shrink-0 pt-0.5">
                     <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                    <span>{theme.rating.toFixed(1)}</span>
+                    <span>{Number(theme.rating || 0).toFixed(1)}</span>
                   </div>
                 </div>
 
-                <p className="text-xs leading-relaxed font-medium" style={{ color: 'var(--muted)' }}>
+                <p
+                  className="text-xs leading-relaxed font-medium line-clamp-2 min-h-[2.5rem]"
+                  style={{ color: 'var(--muted)' }}
+                  title={themeBlurb}
+                >
                   {themeBlurb}
                 </p>
 
-                {/* Supported Languages Tag */}
                 <div
-                  className="p-2 rounded-xl border flex items-center gap-2 text-[10px] font-semibold"
+                  className="inline-flex items-center gap-1.5 self-start max-w-full px-2 py-1 rounded-lg text-[10px] font-semibold"
                   style={{
-                    background: 'color-mix(in srgb, var(--accent) 6%, var(--surface))',
-                    borderColor: 'var(--border)',
+                    background: 'color-mix(in srgb, var(--accent) 8%, var(--surface))',
                     color: 'var(--text)',
                   }}
                 >
-                  <Globe className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                  <Globe className="w-3 h-3 shrink-0" style={{ color: 'var(--accent)' }} />
                   <span className="truncate">
-                    {isAr ? (
-                      <>اللغات المدعومة: <strong>العربية (RTL)</strong> · <strong>الإنجليزية (LTR)</strong> · <strong>الأوردو (اردو)</strong></>
-                    ) : (
-                      <>Supported Languages: <strong>Arabic (RTL)</strong> · <strong>English (LTR)</strong> · <strong>Urdu (اردو)</strong></>
-                    )}
+                    {isAr ? 'العربية · الإنجليزية' : 'Arabic · English'}
                   </span>
                 </div>
 
-                <div className="flex flex-wrap gap-1">
-                  {theme.homepageStyles.slice(0, 4).map((s) => (
-                    <span
-                      key={s}
-                      className="text-[9px] font-semibold px-2 py-0.5 rounded-md border"
-                      style={{ borderColor: 'var(--border)', color: 'var(--text)', background: 'var(--hover-bg)' }}
-                    >
-                      {s}
-                    </span>
-                  ))}
-                  {theme.homepageStyles.length > 4 ? (
-                    <span className="text-[9px] font-semibold" style={{ color: 'var(--muted)' }}>
-                      +{theme.homepageStyles.length - 4}
-                    </span>
-                  ) : null}
-                </div>
+                {styleChips.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5 max-h-[3.25rem] overflow-hidden">
+                    {styleChips.map((s) => (
+                      <span
+                        key={s}
+                        className="text-[10px] font-semibold px-2 py-0.5 rounded-md border truncate max-w-full"
+                        style={{
+                          borderColor: 'var(--border)',
+                          color: 'var(--muted)',
+                          background: 'var(--hover-bg)',
+                        }}
+                        title={s}
+                      >
+                        {s}
+                      </span>
+                    ))}
+                    {(theme.homepageStyles || []).length > 3 ? (
+                      <span className="text-[10px] font-semibold self-center" style={{ color: 'var(--muted)' }}>
+                        +{(theme.homepageStyles || []).length - 3}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
 
-                <div className="mt-auto pt-2.5 flex items-center justify-between gap-2 border-t" style={{ borderColor: 'var(--border)' }}>
-                  <span className="text-xs font-bold" style={{ color: 'var(--text)' }}>
+                <div
+                  className="mt-auto pt-3 flex items-center justify-between gap-3 border-t shrink-0"
+                  style={{ borderColor: 'var(--border)' }}
+                >
+                  <span
+                    className="text-xs font-bold truncate min-w-0"
+                    style={{ color: 'var(--text)' }}
+                  >
                     {active
-                      ? (isAr ? 'النشط حالياً على المتجر' : 'Active on store')
+                      ? (isAr ? 'نشط على المتجر' : 'Active')
                       : meta.priceSar === 0
                         ? (isAr ? 'مجاني' : 'Free')
                         : `${money(meta.priceSar)}/${isAr ? 'شهر' : 'mo'}`}
                   </span>
                   {active ? (
-                    <span className="text-xs font-bold inline-flex items-center gap-1 text-emerald-600">
-                      <Check className="w-3.5 h-3.5" /> {isAr ? 'مثبت ونشط' : 'Installed & Active'}
+                    <span className="shrink-0 text-xs font-bold inline-flex items-center gap-1 text-emerald-600 whitespace-nowrap">
+                      <Check className="w-3.5 h-3.5" />
+                      {isAr ? 'مثبت' : 'Installed'}
                     </span>
                   ) : (
                     <button
                       type="button"
                       onClick={() => install(theme, meta)}
-                      className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer hover:opacity-90 shadow-2xs"
-                      style={{ background: locked ? 'var(--muted)' : 'var(--active-bg)' }}
+                      className="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer hover:opacity-90 whitespace-nowrap"
+                      style={{ background: locked ? 'var(--muted)' : 'var(--portal-cta)' }}
                     >
-                      {locked ? <Lock className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5 text-white" />}
-                      {locked ? (isAr ? 'لباقة برو فقط' : 'Pro only') : (isAr ? 'تثبيت الثيم' : 'Install Theme')}
+                      {locked ? <Lock className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
+                      {locked ? (isAr ? 'برو' : 'Pro') : (isAr ? 'تثبيت' : 'Install')}
                     </button>
                   )}
                 </div>

@@ -20,6 +20,7 @@ import {
 import { GlobalModal } from '../common/GlobalModal';
 import { useToast } from '../common/ToastProvider';
 import {
+  submitAiOnlinePayment,
   submitAiPaymentProof,
   type AiPaymentPackage,
   type AiSuiteModule,
@@ -35,52 +36,58 @@ type Props = {
   module?: AiSuiteModule;
   packages: AiPaymentPackage[];
   bankDetails?: BankTransferDetails;
+  onlinePayment?: {
+    ready?: boolean;
+    gateway?: string;
+    methods?: string[];
+    status?: string;
+  } | null;
   trial?: AiTrialStatus | null;
   onPaymentSuccess?: () => void;
 };
 
-type PayMethod = 'bank' | 'wallet';
+type PayMethod = 'bank' | 'wallet' | 'card';
 
 /** Fallback only if API packages empty — IDs match live Hostinger catalog. */
 const FALLBACK_PACKAGES: AiPaymentPackage[] = [
   {
-    id: 'ai_starter',
+    id: 'ai_low',
     level: 'low',
-    label_en: 'AI Growth Pro',
-    label_ar: 'ذكاء النمو المتقدم',
-    price_sar: 199,
-    includes_en: '300 AI chat msgs/mo · 30 studio images · 0 videos · 100 Q&A',
-    includes_ar: '٣٠٠ رسالة شهرياً · ٣٠ صورة استوديو · ٠ فيديو · ١٠٠ سؤال',
-    image_quota: 30,
-    text_tokens: 300000,
-    auto_questions: 100,
+    label_en: 'AI Starter Suite',
+    label_ar: 'باقة الذكاء الأساسية',
+    price_sar: 99,
+    includes_en: '50 Studio Images/mo · 150k Text Tokens · 50 Auto Q&A',
+    includes_ar: '٥٠ صورة استوديو شهرياً · ١٥٠ ألف رمز · ٥٠ سؤال أتمتة',
+    image_quota: 50,
+    text_tokens: 150000,
+    auto_questions: 50,
     calling_minutes: 30,
   },
   {
-    id: 'ai_pro',
+    id: 'ai_medium',
     level: 'medium',
-    label_en: 'AI Growth Plus',
-    label_ar: 'ذكاء النمو بلس',
+    label_en: 'AI Growth Pro',
+    label_ar: 'باقة ذكاء النمو المتقدم',
     price_sar: 249,
-    includes_en: '600 AI chat msgs/mo · 60 studio images · 0 videos · 200 Q&A',
-    includes_ar: '٦٠٠ رسالة شهرياً · ٦٠ صورة استوديو · ٠ فيديو · ٢٠٠ سؤال',
-    image_quota: 60,
-    text_tokens: 600000,
+    includes_en: '200 Studio Images/mo · 500k Text Tokens · 200 Auto Q&A',
+    includes_ar: '٢٠٠ صورة استوديو شهرياً · ٥٠٠ ألف رمز · ٢٠٠ سؤال أتمتة',
+    image_quota: 200,
+    text_tokens: 500000,
     auto_questions: 200,
-    calling_minutes: 60,
+    calling_minutes: 120,
   },
   {
-    id: 'ai_enterprise',
+    id: 'ai_high',
     level: 'high',
-    label_en: 'AI Premium Suite',
-    label_ar: 'باقة الذكاء المميزة',
+    label_en: 'AI Enterprise Unlimited',
+    label_ar: 'باقة المؤسسات اللامحدودة',
     price_sar: 499,
-    includes_en: '1,500 AI chat msgs/mo · 120 studio images · 3 promo videos · 500 Q&A',
-    includes_ar: '١٬٥٠٠ رسالة شهرياً · ١٢٠ صورة استوديو · ٣ فيديوهات · ٥٠٠ سؤال',
-    image_quota: 120,
-    text_tokens: 1500000,
-    auto_questions: 500,
-    calling_minutes: 120,
+    includes_en: '1,000 Studio Images/mo · 2M Text Tokens · 1,000 Auto Q&A',
+    includes_ar: '١٬٠٠٠ صورة استوديو شهرياً · ٢ مليون رمز · ١٬٠٠٠ سؤال أتمتة',
+    image_quota: 1000,
+    text_tokens: 2000000,
+    auto_questions: 1000,
+    calling_minutes: 500,
   },
 ];
 
@@ -107,6 +114,7 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
   storeId,
   packages,
   bankDetails,
+  onlinePayment,
   trial,
   onPaymentSuccess,
 }) => {
@@ -122,6 +130,12 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submittedPending, setSubmittedPending] = useState(false);
+  const [cardName, setCardName] = useState('');
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardMonth, setCardMonth] = useState('');
+  const [cardYear, setCardYear] = useState('');
+  const [cardCvc, setCardCvc] = useState('');
+  const cardReady = Boolean(onlinePayment?.ready);
 
   const displayPackages = useMemo(() => {
     const src = packages?.length ? packages : FALLBACK_PACKAGES;
@@ -167,8 +181,13 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
     setSenderName('');
     setProofFile(null);
     setProofPreview(null);
-    setPayMethod(bankReady ? 'bank' : walletReady ? 'wallet' : 'bank');
-  }, [isOpen, displayPackages, bankReady, walletReady]);
+    setPayMethod(cardReady ? 'card' : bankReady ? 'bank' : walletReady ? 'wallet' : 'bank');
+    setCardName('');
+    setCardNumber('');
+    setCardMonth('');
+    setCardYear('');
+    setCardCvc('');
+  }, [isOpen, displayPackages, bankReady, walletReady, cardReady]);
 
   const handleCopy = (text: string, key: string) => {
     if (!text) {
@@ -202,6 +221,52 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
       toast(isAr ? 'اختر باقة أولاً' : 'Select a package first', 'error');
       return;
     }
+
+    if (payMethod === 'card') {
+      if (!cardReady) {
+        toast(isAr ? 'بوابة البطاقة غير متصلة' : 'Card gateway Not Connected', 'error');
+        return;
+      }
+      if (!cardName.trim() || cardNumber.replace(/\s/g, '').length < 12 || !cardMonth || !cardYear || cardCvc.length < 3) {
+        toast(isAr ? 'أدخل بيانات البطاقة كاملة' : 'Enter complete card details', 'error');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = await submitAiOnlinePayment(storeId, {
+          package_id: activePkg.id,
+          payment_method: 'card',
+          cardholder_name: cardName.trim(),
+          card_number: cardNumber.replace(/\s/g, ''),
+          expiry_month: cardMonth,
+          expiry_year: cardYear,
+          cvc: cardCvc,
+          gateway: 'moyasar',
+        });
+        if (res.ok) {
+          setSubmittedPending(true);
+          toast(
+            isAr
+              ? res.message_ar || 'تم الدفع الإلكتروني وفُتحت الحصص لهذا المتجر'
+              : res.message || 'Online payment completed — quotas unlocked for this store',
+            'success',
+          );
+          onPaymentSuccess?.();
+        } else {
+          toast(
+            (isAr ? res.message_ar : res.message) ||
+              (isAr ? 'فشل الدفع بالبطاقة' : 'Card payment failed'),
+            'error',
+          );
+        }
+      } catch (err) {
+        toast(err instanceof Error ? err.message : String(err), 'error');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     if (payMethod === 'bank' && !bankReady) {
       toast(
         isAr ? 'بيانات التحويل البنكي غير مهيأة' : 'Bank transfer details not configured',
@@ -513,7 +578,26 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
                   {isAr ? '2. طريقة الدفع الحقيقية' : '2. Real payment method'}
                 </label>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
+                  <button
+                    type="button"
+                    onClick={() => cardReady && setPayMethod('card')}
+                    disabled={!cardReady}
+                    className="px-3 py-3 rounded-xl border text-xs font-black flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    style={{
+                      background: payMethod === 'card' ? 'var(--portal-cta)' : 'var(--surface)',
+                      color: payMethod === 'card' ? '#fff' : 'var(--text)',
+                      borderColor: 'var(--border)',
+                    }}
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    {isAr ? 'بطاقة (مدى/فيزا)' : 'Card (Mada/Visa)'}
+                    {!cardReady && (
+                      <span className="text-[10px] font-semibold opacity-90">
+                        ({isAr ? 'غير متصل' : 'Not Connected'})
+                      </span>
+                    )}
+                  </button>
                   <button
                     type="button"
                     onClick={() => setPayMethod('bank')}
@@ -554,18 +638,73 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
                   </button>
                 </div>
 
-                {/* Card / BNPL — honest Not Connected (no fake Instant pay) */}
-                <div
-                  className="rounded-xl border p-3 mb-3 flex flex-wrap items-center gap-3 text-xs"
-                  style={{ borderColor: 'var(--border)', background: 'color-mix(in srgb, var(--muted) 6%, var(--surface))', color: 'var(--muted)' }}
-                >
-                  <CreditCard className="w-4 h-4 shrink-0" />
-                  <span className="font-semibold">
-                    {isAr
-                      ? 'البطاقة البنكية الفورية وتابي/تمارا: غير متصلة بعد — الدفع المعتمد حالياً تحويل بنكي أو محفظة مع إيصال.'
-                      : 'Instant card & Tabby/Tamara: Not Connected yet — use bank transfer or wallet + slip for now.'}
-                  </span>
-                </div>
+                {!cardReady && !bankReady && !walletReady && (
+                  <div
+                    className="rounded-xl border p-3 mb-3 flex flex-wrap items-center gap-3 text-xs"
+                    style={{ borderColor: 'var(--border)', background: 'color-mix(in srgb, var(--muted) 6%, var(--surface))', color: 'var(--muted)' }}
+                  >
+                    <CreditCard className="w-4 h-4 shrink-0" />
+                    <span className="font-semibold">
+                      {isAr
+                        ? 'لا توجد طريقة دفع مفعّلة بعد. الماستر يضبط ميسر أو بيانات التحويل البنكي الحقيقية.'
+                        : 'No payment method connected yet. Master must set Moyasar or real bank transfer details.'}
+                    </span>
+                  </div>
+                )}
+
+                {payMethod === 'card' && cardReady && (
+                  <div className="rounded-xl border p-4 space-y-3 mb-3" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
+                    <div className="text-xs font-black" style={{ color: 'var(--text)' }}>
+                      {isAr ? 'دفع فوري عبر ميسر (مباشر)' : 'Instant Moyasar card payment'}
+                    </div>
+                    <input
+                      value={cardName}
+                      onChange={(e) => setCardName(e.target.value)}
+                      placeholder={isAr ? 'اسم حامل البطاقة' : 'Cardholder name'}
+                      className="w-full px-3 py-2.5 rounded-xl border text-xs font-semibold"
+                      style={inputStyle()}
+                      autoComplete="cc-name"
+                    />
+                    <input
+                      value={cardNumber}
+                      onChange={(e) => setCardNumber(e.target.value)}
+                      placeholder={isAr ? 'رقم البطاقة' : 'Card number'}
+                      className="w-full px-3 py-2.5 rounded-xl border text-xs font-semibold tracking-wider"
+                      style={inputStyle()}
+                      inputMode="numeric"
+                      autoComplete="cc-number"
+                    />
+                    <div className="grid grid-cols-3 gap-2">
+                      <input
+                        value={cardMonth}
+                        onChange={(e) => setCardMonth(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                        placeholder={isAr ? 'شهر' : 'MM'}
+                        className="px-3 py-2.5 rounded-xl border text-xs font-semibold"
+                        style={inputStyle()}
+                        inputMode="numeric"
+                        autoComplete="cc-exp-month"
+                      />
+                      <input
+                        value={cardYear}
+                        onChange={(e) => setCardYear(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                        placeholder={isAr ? 'سنة' : 'YYYY'}
+                        className="px-3 py-2.5 rounded-xl border text-xs font-semibold"
+                        style={inputStyle()}
+                        inputMode="numeric"
+                        autoComplete="cc-exp-year"
+                      />
+                      <input
+                        value={cardCvc}
+                        onChange={(e) => setCardCvc(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                        placeholder="CVC"
+                        className="px-3 py-2.5 rounded-xl border text-xs font-semibold"
+                        style={inputStyle()}
+                        inputMode="numeric"
+                        autoComplete="cc-csc"
+                      />
+                    </div>
+                  </div>
+                )}
 
                 {payMethod === 'bank' && (
                   <div className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>

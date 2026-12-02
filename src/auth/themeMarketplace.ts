@@ -1,7 +1,7 @@
 /**
- * Theme Marketplace pricing — store-scoped free vs paid.
- * Only the current store’s own default/official theme is Included Free.
- * Every other catalog theme is paid (no cross-tenant free duplicates).
+ * Theme Marketplace pricing — platform default FREE for EVERY merchant
+ * (flowers / coffee / car / central / new store-{slug} 20·40·100+).
+ * Extra / cross-flagship skins stay paid.
  */
 
 import type { Store, ThemeItem } from '../types';
@@ -10,6 +10,18 @@ import { FLOWERS_THEME_ID } from '../themes/flowersPremium/pack';
 import { SAUDIA_TRANSPORT_THEME_ID } from '../themes/saudiaTransport';
 
 export const THEME_MARKET_PRICE_SAR = 49;
+
+/** Default free pack — Install free + instant switch for all tenants. */
+export const PLATFORM_FREE_DEFAULT_THEME_IDS = [
+  'theme-souq-selia-default',
+  'theme-souq-common-retail',
+] as const;
+
+export function isPlatformFreeDefaultThemeId(themeId?: string | null): boolean {
+  if (!themeId) return false;
+  const id = themeId.trim().toLowerCase();
+  return (PLATFORM_FREE_DEFAULT_THEME_IDS as readonly string[]).includes(id);
+}
 
 /** Canonical free coffee theme id (one coffee theme — no catalog duplicates). */
 export const COFFEE_OFFICIAL_THEME_ID = 'theme-coffee-artisan';
@@ -62,6 +74,12 @@ const THEME_BLURBS: Record<string, Omit<ThemeStoreMeta, 'priceSar' | 'isProOnly'
     blurbEn:
       'Official flagship theme for HiBrew KSA: 20-bar espresso machines, titanium mills, and luxury barista stations.',
   },
+  'theme-souq-selia-default': {
+    publisherAr: 'منصة سوق · ثيم سيليا الافتراضي',
+    publisherEn: 'Souq Platform · Selia Default Theme',
+    blurbAr: 'ثيم سيليا الرسمي من حزمة الثيمات الافتراضية — تخصيص مباشر من واجهة المتجر للتاجر.',
+    blurbEn: 'Official Selia default pack — merchant Customize lives on the live storefront.',
+  },
 };
 
 /** Coffee theme family ids that resolve to the same live pack. */
@@ -83,30 +101,138 @@ export function isCoffeeStoreId(storeId?: string | null): boolean {
   return storeId === 'store-coffee' || storeId.includes('coffee');
 }
 
+export const SELIA_OFFICIAL_THEME_ID = 'theme-souq-selia-default';
+
+/** Retired / incomplete packs — never show in Theme Store (any merchant). */
+export const RETIRED_MARKETPLACE_THEME_IDS = [
+  'theme-souq-global-foundation',
+  'souq-global-foundation',
+  'global-color-fonts',
+] as const;
+
+export function isRetiredMarketplaceThemeId(themeId?: string | null): boolean {
+  if (!themeId) return false;
+  const id = themeId.trim().toLowerCase();
+  if ((RETIRED_MARKETPLACE_THEME_IDS as readonly string[]).includes(id)) return true;
+  if (id.includes('global-foundation')) return true;
+  return false;
+}
+
+export function isSeliaThemeId(themeId?: string | null): boolean {
+  if (!themeId) return false;
+  const id = themeId.toLowerCase();
+  return id === SELIA_OFFICIAL_THEME_ID || id.includes('selia');
+}
+
 /**
- * Only the store’s own default/official theme is free for that store.
- * Cross-store themes are never free (no “Included Free” leaks).
+ * Living Selia showcase tenants (template + Ahad).
+ * Customize StudioBar for ALL merchants = `isSeliaThemeId(activeTheme)` — not this list alone.
+ */
+export function isSeliaStoreId(storeId?: string | null): boolean {
+  if (!storeId) return false;
+  return (
+    storeId === 'store-ahadstore' ||
+    storeId === 'store-souq-default' ||
+    storeId === 'ahadstore' ||
+    storeId === 'souq-default'
+  );
+}
+
+/** Salla-style multi-device (iMac + iPad + iPhone) marketplace previews. */
+export const THEME_DEVICE_MOCKUP_BY_ID: Record<string, string> = {
+  'theme-souq-selia-default': '/theme-mockups/device_selia.jpg',
+  'theme-souq-common-retail': '/theme-mockups/device_common_retail.jpg',
+  'theme-souq-common-catalog': '/theme-mockups/device_common_retail.jpg',
+  'theme-souq-common-services': '/theme-mockups/device_common_retail.jpg',
+  'theme-souq-common-boutique': '/theme-mockups/device_common_retail.jpg',
+  'theme-flora-luxe': '/theme-mockups/device_flora_luxe.jpg',
+  'theme-mecca-gifts': '/theme-mockups/device_flora_luxe.jpg',
+  'theme-makkah-royal': '/theme-mockups/device_makkah_royal.jpg',
+  [COFFEE_OFFICIAL_THEME_ID]: '/theme-mockups/device_coffee.jpg',
+  'theme-coffee': '/theme-mockups/device_coffee.jpg',
+  [SAUDIA_TRANSPORT_THEME_ID]: '/theme-mockups/device_bleco.jpg',
+};
+
+/** True when thumbnail is already a composed multi-device marketing mockup. */
+export function isThemeDeviceMockupUrl(url?: string | null): boolean {
+  const u = String(url || '').toLowerCase();
+  return u.includes('/theme-mockups/device_') || u.includes('/device_');
+}
+
+/** Prefer Salla-style device mockups; fall back to layout screenshots. */
+export function resolveThemeMarketplaceThumbnail(theme: ThemeItem): string {
+  const id = String(theme.id || '').toLowerCase();
+  const mapped = THEME_DEVICE_MOCKUP_BY_ID[id];
+  if (mapped) return mapped;
+
+  if (isSeliaThemeId(id)) return THEME_DEVICE_MOCKUP_BY_ID['theme-souq-selia-default'];
+  if (isCoffeeThemeId(id)) return THEME_DEVICE_MOCKUP_BY_ID[COFFEE_OFFICIAL_THEME_ID];
+  if (id.includes('transport') || id.includes('bleco') || id.includes('saudia')) {
+    return THEME_DEVICE_MOCKUP_BY_ID[SAUDIA_TRANSPORT_THEME_ID];
+  }
+  if (id.includes('flora') || id.includes('flower') || id.includes('mecca-gift') || id === 'theme-gifts') {
+    return THEME_DEVICE_MOCKUP_BY_ID['theme-flora-luxe'];
+  }
+  if (id.includes('makkah') || id.includes('royal')) {
+    return THEME_DEVICE_MOCKUP_BY_ID['theme-makkah-royal'];
+  }
+  if (id.includes('souq-common') || id.includes('common-retail') || id.includes('common-catalog')) {
+    return THEME_DEVICE_MOCKUP_BY_ID['theme-souq-common-retail'];
+  }
+
+  const raw = String(theme.thumbnail || '').trim();
+  if (raw && isThemeDeviceMockupUrl(raw)) return raw;
+  if (raw && !raw.includes('souq-placeholder') && !raw.includes('/src/assets/') && !raw.includes('unsplash.com')) {
+    return raw.replace(/\.png$/i, '.webp');
+  }
+  return THEME_DEVICE_MOCKUP_BY_ID['theme-souq-common-retail'];
+}
+
+/**
+ * Marketplace catalog for ALL merchants (new / old / upcoming):
+ * drop retired foundation + unregistered / empty shells.
+ */
+export function filterWorkingMarketplaceThemes(themes: ThemeItem[]): ThemeItem[] {
+  return themes.filter((t) => {
+    if (!t?.id) return false;
+    if (isRetiredMarketplaceThemeId(t.id)) return false;
+    const name = `${t.nameEn || ''} ${t.name || ''}`.toLowerCase();
+    if (name.includes('global color') && name.includes('foundation')) return false;
+    // Keep platform free defaults even if rating not set
+    if (isPlatformFreeDefaultThemeId(t.id) || isSeliaThemeId(t.id)) return true;
+    // Drop zero-rated incomplete shells (not flagship / not own default)
+    if (Number(t.rating || 0) <= 0 && !t.isDefault) return false;
+    return true;
+  });
+}
+
+/**
+ * Free for every merchant:
+ * 1) Platform default pack (Selia + Common Retail)
+ * 2) That store’s own official / native theme
+ * Paid: other flagship skins & premium common SKUs.
  */
 export function isIncludedFreeTheme(storeId: string, theme: ThemeItem): boolean {
+  if (isPlatformFreeDefaultThemeId(theme.id) || isSeliaThemeId(theme.id)) {
+    return true;
+  }
+
   const nativeId = getDefaultStoreTheme(storeId);
 
   if (isCoffeeStoreId(storeId)) {
-    // One free coffee theme only
-    return theme.id === COFFEE_OFFICIAL_THEME_ID || theme.id === 'theme-coffee';
+    if (theme.id === COFFEE_OFFICIAL_THEME_ID || theme.id === 'theme-coffee') return true;
   }
 
   if (theme.storeId === storeId && theme.isDefault) return true;
   if (theme.id === nativeId) return true;
 
-  // Flowers / gifts store
   if (
     (storeId === 'store-1' || storeId.includes('flower') || storeId.includes('gift')) &&
-    (theme.id === FLOWERS_THEME_ID || theme.id === 'theme-mecca-gifts')
+    (theme.id === FLOWERS_THEME_ID || theme.id === 'theme-mecca-gifts' || theme.id === 'theme-makkah-royal')
   ) {
     return true;
   }
 
-  // Bleco / car store
   if (
     (storeId === 'store-bleco' || storeId.includes('bleco') || storeId.includes('car')) &&
     theme.id === SAUDIA_TRANSPORT_THEME_ID
@@ -115,6 +241,58 @@ export function isIncludedFreeTheme(storeId: string, theme: ThemeItem): boolean 
   }
 
   return false;
+}
+
+/** Catalog cards injected for every store marketplace (free defaults). */
+export function platformFreeDefaultThemeCards(storeId: string): ThemeItem[] {
+  return [
+    {
+      id: SELIA_OFFICIAL_THEME_ID,
+      storeId,
+      name: 'سيليا — الثيم الافتراضي',
+      nameAr: 'سيليا — الثيم الافتراضي',
+      nameEn: 'Selia — Default Theme',
+      category: 'Default',
+      categoryAr: 'افتراضي',
+      categoryEn: 'Default',
+      tagline: 'ثيم سيليا الافتراضي المجاني — تثبيت فوري لكل التجار.',
+      taglineAr: 'ثيم سيليا الافتراضي المجاني — تثبيت فوري لكل التجار.',
+      taglineEn: 'Free Selia default pack — instant Install for every merchant.',
+      previewColor: '#0f766e',
+      thumbnail: '/theme-mockups/device_selia.jpg',
+      badge: 'مجاني',
+      badgeAr: 'مجاني',
+      badgeEn: 'Included Free',
+      homepageStyles: ['Selia Maison'],
+      tier: 'full',
+      activeStoresCount: 1,
+      isDefault: true,
+      rating: 5,
+    },
+    {
+      id: 'theme-souq-common-retail',
+      storeId,
+      name: 'سوق المشترك — تجزئة',
+      nameAr: 'سوق المشترك — تجزئة',
+      nameEn: 'Souq Common Retail',
+      category: 'Default',
+      categoryAr: 'افتراضي',
+      categoryEn: 'Default',
+      tagline: 'القالب الافتراضي المجاني لكل متجر جديد.',
+      taglineAr: 'القالب الافتراضي المجاني لكل متجر جديد.',
+      taglineEn: 'Free default pack for every new merchant store.',
+      previewColor: '#0f766e',
+      thumbnail: '/theme-mockups/device_common_retail.jpg',
+      badge: 'مجاني',
+      badgeAr: 'مجاني',
+      badgeEn: 'Included Free',
+      homepageStyles: ['Modern Bento', 'Grid Showcase', 'Soft Minimalist'],
+      tier: 'full',
+      activeStoresCount: 1,
+      isDefault: true,
+      rating: 5,
+    },
+  ];
 }
 
 export function resolveThemeStoreMeta(theme: ThemeItem, store: Store): ThemeStoreMeta {

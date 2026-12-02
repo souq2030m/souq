@@ -20,9 +20,15 @@ class SocialAccount extends Model
         'followers_count',
         'page_id',
         'ig_user_id',
+        'platform_user_id',
+        'avatar_url',
+        'granted_scopes',
         'access_token',
+        'refresh_token',
         'token_expires_at',
+        'refresh_expires_at',
         'is_connected',
+        'connection_status',
         'last_tested_at',
         'last_error',
     ];
@@ -32,12 +38,14 @@ class SocialAccount extends Model
         return [
             'is_connected' => 'boolean',
             'token_expires_at' => 'datetime',
+            'refresh_expires_at' => 'datetime',
             'last_tested_at' => 'datetime',
         ];
     }
 
     protected $hidden = [
         'access_token',
+        'refresh_token',
     ];
 
     public function store(): BelongsTo

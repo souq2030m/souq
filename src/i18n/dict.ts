@@ -821,7 +821,7 @@ const dict = {
     navReports: 'التقارير الأساسية',
     navSettings: 'إعدادات المنصة',
     navStoreSettings: 'إعدادات المتجر',
-    navControlCenter: 'مركز تحكم السوبر أدمن (Control Center)',
+    navControlCenter: 'مركز تحكم المشرف الأعلى',
     navLiveStorefront: 'واجهة المتجر المباشرة',
     navProductsPublish: 'المنتجات فقط',
     navMediaLibrary: 'مكتبة الوسائط',

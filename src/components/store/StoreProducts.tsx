@@ -94,6 +94,7 @@ import {
 } from './ProductEditDrawer';
 import { ProductFiltersPanel, type ProductFilterCriteria } from './ProductFiltersPanel';
 import { getProductChannelLabel } from '../../config/productChannels';
+import { getProductTypeLabel, productTypeMatchesFilter } from '../../config/productTypes';
 import { resolveGoogleTaxonomyLabel } from '../../config/googleProductTaxonomy';
 import { mergeProductCatalogExtras } from '../../utils/productCatalogExtras';
 import { ProductCategoryMultiPicker } from './ProductCategoryMultiPicker';
@@ -652,14 +653,10 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
         }
       }
 
-      // 4. Product Type filter
+      // 4. Product Type filter — Single / Group / Bundled
       if (filterCriteria.productType !== 'All') {
-        const pType = ((p as any).type || (p as any).productType || 'physical').toLowerCase();
-        const targetType = filterCriteria.productType.toLowerCase();
-        if (targetType.includes('physical') && !pType.includes('physical') && pType !== 'standard') return false;
-        if (targetType.includes('service') && !pType.includes('service') && !pType.includes('custom')) return false;
-        if (targetType.includes('digital') && !pType.includes('digital')) return false;
-        if (targetType.includes('bundle') && !pType.includes('bundle')) return false;
+        const pType = String((p as any).productType || (p as any).type || 'single');
+        if (!productTypeMatchesFilter(pType, filterCriteria.productType)) return false;
       }
 
       // 5. Sales Channel filter
@@ -882,11 +879,6 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
       return;
     }
     const grouped = Boolean(opts?.grouped);
-    const readyTypeTitle = grouped
-      ? 'grouped'
-      : isAr
-        ? 'منتج جاهز'
-        : 'Ready Product';
     const draft: Product = {
       id: `draft-${Date.now()}`,
       storeId: activeStore.id,
@@ -907,7 +899,7 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
       galleryUrls: [],
       description: '',
       subtitle: '',
-      productType: readyTypeTitle,
+      productType: grouped ? 'grouped' : 'single',
       type: grouped ? 'grouped-product' : 'ready-product',
       isGrouped: grouped,
       purchasable: !grouped,
@@ -1406,7 +1398,7 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
             <button
               type="button"
               onClick={() => setShowProductsMoreMenu((open) => !open)}
-              className="p-2 rounded-xl border shadow-xs cursor-pointer transition-all hover:opacity-90"
+              className="h-9 w-9 inline-flex items-center justify-center rounded-xl border shadow-xs cursor-pointer transition-all hover:opacity-90 overflow-hidden"
               style={{
                 background: showProductsMoreMenu ? 'var(--bg)' : 'var(--surface)',
                 borderColor: 'var(--border)',
@@ -1518,8 +1510,14 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
           return (
             <div
               key={card.key}
-              className="store-glass-kpi p-3 sm:p-5 rounded-2xl border shadow-2xs flex flex-col justify-between transition-all min-w-0"
-              style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+              className="store-glass-kpi p-3 sm:p-5 rounded-2xl border flex flex-col justify-between transition-all min-w-0"
+              style={{
+                background: 'var(--surface)',
+                border: '1px solid var(--border)',
+                borderColor: 'var(--border)',
+                color: 'var(--text)',
+                boxShadow: 'none',
+              }}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold" style={{ color: 'var(--muted)' }}>
@@ -1576,17 +1574,19 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
         <div className={isSideDrawerOpen && editingProduct ? 'lg:col-span-5 xl:col-span-6 min-w-0 flex flex-col min-h-0' : 'w-full flex flex-col flex-1 min-h-0'}>
           {/* ── PRODUCTS TABLE / GRID CARD CONTAINER (Makdah Flowers Spec & Mockup 06 Exact) ── */}
           <div
-            className="rounded-2xl border shadow-xs overflow-visible flex flex-col flex-1"
+            className="rounded-2xl border flex flex-col flex-1 overflow-hidden"
             style={{
               minHeight: 'calc(100dvh - 12rem)',
               background: 'var(--surface)',
+              border: '1px solid var(--border)',
               borderColor: 'var(--border)',
               color: 'var(--text)',
+              boxShadow: 'none',
             }}
           >
-            {/* ── TABLE TOOLBAR — no overlap: left actions wrap; columns cluster isolated ── */}
+            {/* ── TABLE TOOLBAR — top corners match card (no square bleed) ── */}
             <div
-              className="p-3 border-b flex flex-col gap-3 relative z-30 overflow-visible"
+              className="p-3 border-b flex flex-col gap-3 relative z-30 rounded-t-2xl"
               style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
             >
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 min-w-0">
@@ -1888,10 +1888,7 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                             </label>
 
                             {/* Single ⋮ actions menu — keeps product data visible on mobile */}
-                            <div
-                              className="relative z-20 pointer-events-auto"
-                              style={{ background: 'var(--surface)' }}
-                            >
+                            <div className="relative z-20 pointer-events-auto bg-transparent">
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1899,7 +1896,7 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                                   e.stopPropagation();
                                   setActiveActionMenuId(activeActionMenuId === prod.id ? null : prod.id);
                                 }}
-                                className="min-h-10 min-w-10 p-2 rounded-xl border shadow-2xs cursor-pointer transition-colors hover:opacity-90 touch-manipulation flex items-center justify-center"
+                                className="h-9 w-9 min-h-9 min-w-9 p-0 rounded-xl border shadow-2xs cursor-pointer transition-colors hover:opacity-90 touch-manipulation inline-flex items-center justify-center overflow-hidden"
                                 style={{ borderColor: 'var(--border)', color: 'var(--muted)', background: 'var(--surface)' }}
                                 title={isAr ? 'إجراءات المنتج' : 'Product actions'}
                                 aria-label={isAr ? 'إجراءات المنتج' : 'Product actions'}
@@ -2047,10 +2044,13 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
               </div>
             ) : (
               /* ── 2. TABLE VIEW — fixed column mins + horizontal scroll (no column squash) ── */
-              <div className="min-w-0 w-full">
+              <div
+                className={`min-w-0 w-full overflow-x-auto rounded-xl border ${isInlineEdit ? 'u-products-inline-edit' : ''}`}
+                style={{ borderColor: 'var(--border)' }}
+              >
                 <table className="w-max min-w-full text-start text-xs border-separate border-spacing-0">
                   <thead className="sticky top-0 z-20" style={{ background: 'var(--surface)' }}>
-                    <tr className="border-b" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
+                    <tr style={{ background: 'var(--surface)' }}>
                       {/* Selection Checkbox */}
                       <th className="py-3 px-2 w-10 min-w-[40px] text-center whitespace-nowrap" style={{ borderBottom: '1px solid var(--border)' }}>
                         <input
@@ -2112,7 +2112,10 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
 
                       {/* Category */}
                       {visibleColumns.category && (
-                        <th className="py-3 px-2 min-w-[130px] text-start font-bold text-[11px] whitespace-nowrap" style={{ color: 'var(--muted)', borderBottom: '1px solid var(--border)' }}>
+                        <th
+                          className="py-3 px-2 min-w-[180px] text-start font-bold text-[11px] whitespace-nowrap"
+                          style={{ color: 'var(--muted)', borderBottom: '1px solid var(--border)' }}
+                        >
                           {t('categoryLabel')}
                         </th>
                       )}
@@ -2133,7 +2136,10 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
 
                       {/* Brand */}
                       {visibleColumns.brand && !tableCompact && (
-                        <th className="py-3 px-2 min-w-[110px] text-start font-bold text-[11px] whitespace-nowrap hidden lg:table-cell" style={{ color: 'var(--muted)', borderBottom: '1px solid var(--border)' }}>
+                        <th
+                          className="py-3 ps-2 pe-3 min-w-[120px] text-start font-bold text-[11px] whitespace-nowrap hidden lg:table-cell"
+                          style={{ color: 'var(--muted)', borderBottom: '1px solid var(--border)' }}
+                        >
                           {isAr ? 'العلامة التجارية' : 'Brand'}
                         </th>
                       )}
@@ -2173,13 +2179,20 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                         </th>
                       )}
 
-                      {/* Actions — sticky end so controls stay visible while scrolling */}
+                      {/* Actions — sticky end; width must match body cells (⋮ only) */}
                       {visibleColumns.actions && (
                         <th
-                          className="py-3 px-2 text-center font-bold text-[11px] w-36 min-w-[148px] whitespace-nowrap sticky end-0 z-30 shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.08)]"
-                          style={{ color: 'var(--muted)', borderBottom: '1px solid var(--border)', background: 'var(--surface)' }}
+                          className="py-3 px-1.5 text-center font-bold text-[11px] w-14 min-w-[3.5rem] max-w-[3.5rem] whitespace-nowrap sticky end-0 z-30"
+                          style={{
+                            color: 'var(--muted)',
+                            borderBottom: '1px solid var(--border)',
+                            borderInlineStart: '1px solid var(--border)',
+                            background: 'var(--surface)',
+                            boxShadow: 'none',
+                          }}
                         >
-                          {isAr ? 'إجراءات' : 'Actions'}
+                          <span className="sr-only">{isAr ? 'إجراءات' : 'Actions'}</span>
+                          <MoreVertical className="w-3.5 h-3.5 mx-auto opacity-60" aria-hidden />
                         </th>
                       )}
                     </tr>
@@ -2417,28 +2430,33 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                               </td>
                             )}
 
-                            {/* Category — multi select with toggles + Add New */}
+                            {/* Category — inline edit: one row (picker + Add) EN/AR */}
                             {visibleColumns.category && (
-                              <td className="py-2.5 px-2 min-w-[150px] font-medium text-xs align-middle" style={{ borderBottom: '1px solid var(--border)', color: 'var(--text)' }}>
+                              <td
+                                className="py-2 px-2 min-w-[180px] max-w-[220px] font-medium text-xs align-middle"
+                                style={{ borderBottom: '1px solid var(--border)', color: 'var(--text)' }}
+                              >
                                 {isInlineEdit ? (
-                                  <ProductCategoryMultiPicker
-                                    compact
-                                    selected={productSelectedCategories(prod)}
-                                    options={
-                                      categoryOptions.length > 0
-                                        ? categoryOptions
-                                        : categories.map((c) => ({
-                                            value: c,
-                                            label: getProductDisplayCategory(c, locale),
-                                          }))
-                                    }
-                                    storeCategories={storeCategoryRows}
-                                    storeId={activeStore.id}
-                                    isAr={isAr}
-                                    locale={locale}
-                                    onChange={(next, primary) => handleInlineCategoriesChange(prod.id, next, primary)}
-                                    onCategoriesCreated={() => void reloadStoreCategories()}
-                                  />
+                                  <div className="w-full min-w-0 max-w-[200px]">
+                                    <ProductCategoryMultiPicker
+                                      compact
+                                      selected={productSelectedCategories(prod)}
+                                      options={
+                                        categoryOptions.length > 0
+                                          ? categoryOptions
+                                          : categories.map((c) => ({
+                                              value: c,
+                                              label: getProductDisplayCategory(c, locale),
+                                            }))
+                                      }
+                                      storeCategories={storeCategoryRows}
+                                      storeId={activeStore.id}
+                                      isAr={isAr}
+                                      locale={locale}
+                                      onChange={(next, primary) => handleInlineCategoriesChange(prod.id, next, primary)}
+                                      onCategoriesCreated={() => void reloadStoreCategories()}
+                                    />
+                                  </div>
                                 ) : (
                                   <div className="flex flex-wrap gap-0.5 max-w-[160px]">
                                     {productSelectedCategories(prod).length > 0 ? (
@@ -2506,17 +2524,20 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
 
                             {/* Brand */}
                             {visibleColumns.brand && !tableCompact && (
-                              <td className="py-2.5 px-2 min-w-[110px] whitespace-nowrap text-xs hidden lg:table-cell align-middle" style={{ borderBottom: '1px solid var(--border)', color: 'var(--text)' }}>
+                              <td
+                                className="py-2.5 ps-2 pe-3 min-w-[120px] max-w-[140px] whitespace-nowrap text-xs hidden lg:table-cell align-middle"
+                                style={{ borderBottom: '1px solid var(--border)', color: 'var(--text)' }}
+                              >
                                 {isInlineEdit ? (
                                   <input
                                     type="text"
                                     defaultValue={brandVal}
                                     onBlur={(e) => handleInlineFieldChange(prod.id, 'brand', e.target.value)}
-                                    className="w-24 px-1.5 py-1 text-xs rounded-lg border bg-white dark:bg-slate-900 focus:outline-none"
+                                    className="w-full max-w-[7rem] px-1.5 py-1 text-xs rounded-lg border bg-white dark:bg-slate-900 focus:outline-none"
                                     style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
                                   />
                                 ) : brandVal ? (
-                                  <span className="max-w-[120px] truncate block" title={brandVal}>{brandVal}</span>
+                                  <span className="max-w-[7.5rem] truncate block" title={brandVal}>{brandVal}</span>
                                 ) : (
                                   <span className="text-slate-400">-</span>
                                 )}
@@ -2535,7 +2556,12 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                                     style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
                                   />
                                 ) : productTypeVal ? (
-                                  <span className="max-w-[130px] truncate block" title={productTypeVal}>{productTypeVal}</span>
+                                  <span
+                                    className="max-w-[130px] truncate block"
+                                    title={getProductTypeLabel(productTypeVal, isAr)}
+                                  >
+                                    {getProductTypeLabel(productTypeVal, isAr)}
+                                  </span>
                                 ) : (
                                   <span className="text-slate-400">-</span>
                                 )}
@@ -2621,11 +2647,16 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                               </td>
                             )}
 
-                            {/* Actions — single ⋮ menu so product/price columns stay readable */}
+                            {/* Actions — single ⋮; width matches header (no Brand overlap) */}
                             {visibleColumns.actions && (
                               <td
-                                className="py-2.5 px-2 text-center whitespace-nowrap relative w-12 min-w-[3rem] align-middle sticky end-0 z-10 shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.08)]"
-                                style={{ borderBottom: '1px solid var(--border)', background: 'var(--surface)' }}
+                                className="py-2.5 px-1.5 text-center whitespace-nowrap relative w-14 min-w-[3.5rem] max-w-[3.5rem] align-middle sticky end-0 z-20"
+                                style={{
+                                  borderBottom: '1px solid var(--border)',
+                                  borderInlineStart: '1px solid var(--border)',
+                                  background: 'var(--surface)',
+                                  boxShadow: 'none',
+                                }}
                               >
                                 <div className="inline-flex items-center justify-center w-full relative z-20 pointer-events-auto">
                                   <div className="relative">
@@ -2636,8 +2667,13 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                                         e.stopPropagation();
                                         setActiveActionMenuId(activeActionMenuId === prod.id ? null : prod.id);
                                       }}
-                                      className="min-h-10 min-w-10 sm:min-h-9 sm:min-w-9 p-2 rounded-lg border hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shadow-xs transition-colors touch-manipulation flex items-center justify-center"
-                                      style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
+                                      className="h-8 w-8 min-h-8 min-w-8 p-0 rounded-xl border hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors touch-manipulation inline-flex items-center justify-center overflow-hidden"
+                                      style={{
+                                        borderColor: 'var(--border)',
+                                        color: 'var(--muted)',
+                                        background: 'var(--surface)',
+                                        boxShadow: 'none',
+                                      }}
                                       title={isAr ? 'إجراءات المنتج' : 'Product actions'}
                                       aria-label={isAr ? 'إجراءات المنتج' : 'Product actions'}
                                       aria-expanded={activeActionMenuId === prod.id}

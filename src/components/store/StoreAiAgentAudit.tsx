@@ -160,25 +160,25 @@ export const StoreAiAgentAudit: React.FC<Props> = ({ onNavigateTab, onBackToOver
       case 'payment':
         return 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800';
       case 'shipping':
-        return 'text-blue-600 bg-blue-50 dark:bg-blue-950/50 border-blue-200 dark:border-blue-800';
+        return 'border-[color:var(--border)]';
       case 'tax':
         return 'text-amber-600 bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800';
       case 'legal':
-        return 'text-purple-600 bg-purple-50 dark:bg-purple-950/50 border-purple-200 dark:border-purple-800';
+        return 'border-[color:var(--border)]';
       case 'seo':
         return 'text-rose-600 bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800';
       default:
-        return 'text-slate-600 bg-slate-50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800';
+        return 'border-[color:var(--border)]';
     }
   };
 
   if (loading && !auditData) {
     return (
       <div className="flex flex-col items-center justify-center p-16 text-center">
-        <Loader2 className="w-9 h-9 animate-spin text-purple-600 mb-3" />
+        <Loader2 className="w-9 h-9 animate-spin mb-3" style={{ color: 'var(--portal-cta)' }} />
         <p className="text-sm font-bold" style={{ color: 'var(--text)' }}>
           {isAr
-            ? 'جاري فحص إعدادات المتجر بالكامل (الدفع، الشحن، الضريبة، السياسات، السيو)...'
+            ? 'جاري فحص إعدادات المتجر بالكامل (الدفع، الشحن، الضريبة، السياسات، تحسين الظهور)...'
             : 'Auditing complete store setup (Payments, Shipping, Tax, Policies, SEO)...'}
         </p>
         <p className="text-xs font-semibold mt-1" style={{ color: 'var(--muted)' }}>
@@ -226,20 +226,27 @@ export const StoreAiAgentAudit: React.FC<Props> = ({ onNavigateTab, onBackToOver
         </button>
       </div>
 
-      {/* Main Health Gauge Banner */}
+      {/* Main Health Gauge Banner — Holst glass */}
       <div
         className="p-6 rounded-3xl border shadow-sm relative overflow-hidden"
         style={{
-          background: 'linear-gradient(135deg, rgba(168, 85, 247, 0.08) 0%, rgba(59, 130, 246, 0.04) 100%)',
-          borderColor: 'rgba(168, 85, 247, 0.25)',
+          background: 'linear-gradient(135deg, color-mix(in srgb, var(--portal-cta) 12%, transparent) 0%, var(--surface) 100%)',
+          borderColor: 'color-mix(in srgb, var(--portal-cta) 28%, var(--border))',
         }}
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 border border-purple-200 dark:border-purple-800 flex items-center gap-1.5">
+              <span
+                className="px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border flex items-center gap-1.5"
+                style={{
+                  background: 'color-mix(in srgb, var(--portal-cta) 14%, transparent)',
+                  color: 'var(--portal-cta)',
+                  borderColor: 'color-mix(in srgb, var(--portal-cta) 35%, transparent)',
+                }}
+              >
                 <Sparkles className="w-3.5 h-3.5" />
-                {isAr ? 'وكيل الفحص الذكي (Gemini Free)' : 'AI Store Health Agent'}
+                {isAr ? 'وكيل فحص صحة المتجر' : 'AI Store Health Agent'}
               </span>
 
               <span
@@ -341,8 +348,8 @@ export const StoreAiAgentAudit: React.FC<Props> = ({ onNavigateTab, onBackToOver
               {isAr ? 'شفافية التكاليف ورسوم سوق: ' : 'Pricing & Platform Fee Transparency: '}
             </span>
             {isAr
-              ? 'توليد وإعداد الإعدادات يتم مجاناً 100% عبر واجهة Google Gemini Free API Tier الرسمية. رسوم منصة سوق: 0 ر.س (مشمولة مجاناً في باقتك).'
-              : 'AI generation runs 100% free via Google Gemini Free API tier. Platform fee to Souq: 0 SAR (Included in your plan).'}
+              ? 'توليد وإعداد الإعدادات يتم عبر طبقة جيميني المجانية للمنصة. رسوم منصة سوق: ٠ ر.س (مشمولة في باقتك). الحصة معزولة لكل متجر.'
+              : 'AI generation uses the platform Gemini free tier. Souq fee: 0 SAR (included). Quotas are isolated per store.'}
           </div>
         </div>
 
@@ -453,16 +460,13 @@ export const StoreAiAgentAudit: React.FC<Props> = ({ onNavigateTab, onBackToOver
                         </button>
                       )}
 
-                      {/* Action 2: Fix with AI (Gemini Free 1-click auto fix) */}
+                      {/* Action 2: Fix with AI — Holst CTA (real Gemini · store isolated) */}
                       {issue.can_ai_fix && (
                         <button
                           type="button"
                           onClick={() => handleFixWithAi(issue)}
                           disabled={isFixing}
-                          className="px-4 py-2 rounded-xl text-xs font-bold text-white flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
-                          style={{
-                            background: 'linear-gradient(135deg, #9333EA 0%, #7E22CE 100%)',
-                          }}
+                          className="unity-btn-primary px-4 py-2 rounded-xl text-xs font-bold text-white flex items-center gap-1.5 transition-all shadow-md cursor-pointer disabled:opacity-60"
                           title={isAr ? issue.ai_fix_label_ar : issue.ai_fix_label_en}
                         >
                           {isFixing ? (
@@ -470,7 +474,9 @@ export const StoreAiAgentAudit: React.FC<Props> = ({ onNavigateTab, onBackToOver
                           ) : (
                             <Wand2 className="w-3.5 h-3.5" />
                           )}
-                          {isAr ? 'إصلاح بالذكاء الاصطناعي (مجاناً)' : 'Fix with AI (Free)'}
+                          {isFixing
+                            ? (isAr ? 'جاري الإصلاح الذكي…' : 'Applying AI fix…')
+                            : (isAr ? 'إصلاح بالذكاء الاصطناعي' : 'Fix with AI')}
                         </button>
                       )}
 
@@ -540,8 +546,8 @@ export const StoreAiAgentAudit: React.FC<Props> = ({ onNavigateTab, onBackToOver
                   <button
                     type="button"
                     onClick={() => handleUnskip(item.id)}
-                    className="px-3 py-1.5 rounded-lg border text-xs font-bold text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/40 transition-colors cursor-pointer shrink-0"
-                    style={{ borderColor: 'rgba(168, 85, 247, 0.3)' }}
+                    className="px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer shrink-0"
+                    style={{ borderColor: 'var(--border)', color: 'var(--accent)' }}
                   >
                     <RotateCcw className="w-3 h-3 inline me-1" />
                     {isAr ? 'استعادة للتنبيهات' : 'Restore to Active'}

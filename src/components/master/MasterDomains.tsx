@@ -33,7 +33,7 @@ import { useToast } from '../common/ToastProvider';
 import { GlobalModal } from '../common/GlobalModal';
 import { getStoreDisplayName, getStoreDisplayOwner } from '../../utils/storeLocalization';
 import { DomainRoutingTester } from '../store/domains/DomainRoutingTester';
-import { ModernSegmentedTabs } from '../common/ModernSegmentedTabs';
+import { MasterHubTabs } from './MasterHubTabs';
 
 export const MasterDomains: React.FC = () => {
   const { 
@@ -304,35 +304,42 @@ export const MasterDomains: React.FC = () => {
       {/* Multi-Domain Dynamic Routing Tester (Phase 6.1) */}
       <DomainRoutingTester embeddedIn="master" />
 
-      {/* Tabs — modern segmented toggles */}
-      <ModernSegmentedTabs
-        accent="portal"
+      <MasterHubTabs
         aria-label={isAr ? 'أقسام النطاقات' : 'Domains sections'}
-        value={activeTab}
+        activeId={activeTab}
         onChange={setActiveTab}
         items={[
           {
             id: 'all',
-            label: isAr ? 'جميع النطاقات والاستضافات' : 'All Domains & Hosting',
             icon: Globe,
-            count: domains.length,
+            labelEn: 'All Domains & Hosting',
+            labelAr: 'جميع النطاقات والاستضافات',
+            descEn: `${domains.length} domains across all merchants.`,
+            descAr: `${domains.length} نطاقًا عبر جميع التجار.`,
           },
           {
             id: 'pending',
-            label: isAr ? 'طلبات بانتظار الاعتماد' : 'Pending Requests',
             icon: Clock,
-            count: domains.filter((d) => d.status !== 'active').length,
+            labelEn: 'Pending Requests',
+            labelAr: 'طلبات بانتظار الاعتماد',
+            descEn: `${domains.filter((d) => d.status !== 'active').length} waiting for approval.`,
+            descAr: `${domains.filter((d) => d.status !== 'active').length} بانتظار الاعتماد.`,
           },
           {
             id: 'hostinger',
-            label: isAr ? 'بيانات ربط واجهة هوستنجر' : 'Hostinger API & Server',
             icon: Server,
+            labelEn: 'Hostinger API & Server',
+            labelAr: 'بيانات ربط واجهة هوستنجر',
+            descEn: 'API keys and server routing.',
+            descAr: 'مفاتيح الواجهة وتوجيه الخادم.',
           },
           {
             id: 'logs',
-            label: isAr ? 'سجل العمليات والأمان' : 'Security Audit Logs',
             icon: FileText,
-            count: auditLogs.length,
+            labelEn: 'Security Audit Logs',
+            labelAr: 'سجل العمليات والأمان',
+            descEn: `${auditLogs.length} recent security events.`,
+            descAr: `${auditLogs.length} حدث أمان حديث.`,
           },
         ]}
       />

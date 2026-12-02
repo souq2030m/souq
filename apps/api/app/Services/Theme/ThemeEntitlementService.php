@@ -40,11 +40,32 @@ final class ThemeEntitlementService
             ->all();
     }
 
+    /**
+     * Platform default free pack — Install free for EVERY merchant (new + flagship).
+     *
+     * @return list<string>
+     */
+    public static function platformFreeDefaultThemeIds(): array
+    {
+        return [
+            'theme-souq-selia-default',
+            'theme-souq-common-retail',
+        ];
+    }
+
     public function isUnlocked(Store $store, string $themeId): bool
     {
         $themeId = trim($themeId);
         if ($themeId === '') {
             return false;
+        }
+
+        // Lifetime: default free themes unlock for coffee / car / flowers / all new stores.
+        if (in_array($themeId, self::platformFreeDefaultThemeIds(), true)) {
+            return true;
+        }
+        if (str_contains(strtolower($themeId), 'selia')) {
+            return true;
         }
 
         $plan = Plans::effectiveCode($store);
@@ -66,6 +87,7 @@ final class ThemeEntitlementService
 
         $theme = ThemeCatalog::query()->find($themeId);
         if (! $theme) {
+            // Unknown catalog id: allow only platform free aliases (already handled above)
             return false;
         }
 

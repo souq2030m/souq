@@ -385,23 +385,23 @@ export const StoreInventory: React.FC = () => {
   const statusBadge = (tone: StockTone) => {
     if (tone === 'out') {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border border-rose-200/80">
-          <PackageX className="w-3 h-3" />
-          {isAr ? 'نفد المخزون' : 'Out of Stock'}
+        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border border-rose-200/80">
+          <PackageX className="w-3 h-3 shrink-0" />
+          {isAr ? 'نفد' : 'Out'}
         </span>
       );
     }
     if (tone === 'low') {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-200/80">
-          <AlertTriangle className="w-3 h-3" />
-          {isAr ? 'مخزون منخفض' : 'Low Stock'}
+        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-200/80">
+          <AlertTriangle className="w-3 h-3 shrink-0" />
+          {isAr ? 'منخفض' : 'Low'}
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200/80">
-        <CheckCircle2 className="w-3 h-3" />
+      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200/80">
+        <CheckCircle2 className="w-3 h-3 shrink-0" />
         {isAr ? 'متوفر' : 'In Stock'}
       </span>
     );
@@ -717,15 +717,15 @@ export const StoreInventory: React.FC = () => {
             </button>
           </div>
 
-          <div className="p-4 rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
-            <div className="relative w-full lg:w-80">
+          <div className="p-3 rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[160px] max-w-md">
               <Search className="w-4 h-4 text-[color:var(--muted)] absolute start-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={isAr ? 'بحث بالاسم أو رمز المنتج...' : 'Search by product name or SKU...'}
-                className="w-full ps-9 pe-4 py-2 text-xs rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] outline-none focus:ring-2"
+                className="w-full ps-9 pe-3 py-2 text-xs rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] outline-none focus:ring-2"
                 style={{ ['--tw-ring-color' as string]: 'var(--accent)' }}
               />
             </div>
@@ -733,7 +733,7 @@ export const StoreInventory: React.FC = () => {
             <select
               value="all"
               onChange={() => goWarehouses()}
-              className="px-3 py-2 text-xs rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] cursor-pointer"
+              className="px-2.5 py-2 text-xs rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] cursor-pointer shrink-0"
               aria-label={isAr ? 'المستودع' : 'Warehouse'}
             >
               <option value="all">{isAr ? 'كل المستودعات' : 'All Warehouses'}</option>
@@ -742,7 +742,7 @@ export const StoreInventory: React.FC = () => {
             <select
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
-              className="px-3 py-2 text-xs rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] cursor-pointer"
+              className="px-2.5 py-2 text-xs rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] cursor-pointer shrink-0 max-w-[140px]"
             >
               <option value="all">{isAr ? 'كل التصنيفات' : 'All Categories'}</option>
               {categories.map((c) => (
@@ -752,7 +752,7 @@ export const StoreInventory: React.FC = () => {
               ))}
             </select>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto">
+            <div className="flex items-center gap-1 flex-wrap">
               {(
                 [
                   ['all', isAr ? 'الكل' : 'All'],
@@ -765,7 +765,7 @@ export const StoreInventory: React.FC = () => {
                   key={id}
                   type="button"
                   onClick={() => setFilterStatus(id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 ${
+                  className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 ${
                     filterStatus === id
                       ? 'text-white'
                       : 'bg-[color:var(--surface)] text-[color:var(--muted)] border border-[color:var(--border)]'
@@ -778,21 +778,36 @@ export const StoreInventory: React.FC = () => {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] overflow-hidden shadow-xs">
-            <div className="overflow-x-auto">
-              <table className="w-full text-start text-xs">
+          <div
+            className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] overflow-hidden shadow-xs"
+            data-inventory-all-table="1"
+          >
+            <div className="w-full overflow-x-hidden">
+              <table className="w-full max-w-full text-xs table-fixed">
+                <colgroup>
+                  <col style={{ width: '22%' }} />
+                  <col style={{ width: '12%' }} />
+                  <col style={{ width: '10%' }} />
+                  <col style={{ width: '8%' }} />
+                  <col style={{ width: '8%' }} />
+                  <col style={{ width: '6%' }} />
+                  <col style={{ width: '6%' }} />
+                  <col style={{ width: '7%' }} />
+                  <col style={{ width: '9%' }} />
+                  <col style={{ width: '12%' }} />
+                </colgroup>
                 <thead className="bg-[color:var(--surface)] border-b border-[color:var(--border)] text-[color:var(--muted)] font-bold uppercase">
                   <tr>
-                    <th className="py-3.5 px-4 text-start">{isAr ? 'المنتج' : 'Product'}</th>
-                    <th className="py-3.5 px-4 text-start">{isAr ? 'رمز المنتج' : 'SKU'}</th>
-                    <th className="py-3.5 px-4 text-start">{isAr ? 'التصنيف' : 'Category'}</th>
-                    <th className="py-3.5 px-4 text-start">{isAr ? 'المستودع' : 'Warehouse'}</th>
-                    <th className="py-3.5 px-4 text-center">{isAr ? 'المتاح' : 'Available'}</th>
-                    <th className="py-3.5 px-4 text-center">{isAr ? 'محجوز' : 'Reserved'}</th>
-                    <th className="py-3.5 px-4 text-center">{isAr ? 'وارد' : 'Incoming'}</th>
-                    <th className="py-3.5 px-4 text-center">{isAr ? 'الحد الأدنى' : 'Min Level'}</th>
-                    <th className="py-3.5 px-4 text-start">{isAr ? 'الحالة' : 'Status'}</th>
-                    <th className="py-3.5 px-4 text-end">{isAr ? 'إجراءات' : 'Actions'}</th>
+                    <th className="u-inv-th text-start">{isAr ? 'المنتج' : 'Product'}</th>
+                    <th className="u-inv-th text-start">{isAr ? 'الرمز' : 'SKU'}</th>
+                    <th className="u-inv-th text-start">{isAr ? 'التصنيف' : 'Category'}</th>
+                    <th className="u-inv-th text-start">{isAr ? 'المستودع' : 'Warehouse'}</th>
+                    <th className="u-inv-th text-center">{isAr ? 'المتاح' : 'Available'}</th>
+                    <th className="u-inv-th text-center">{isAr ? 'محجوز' : 'Reserved'}</th>
+                    <th className="u-inv-th text-center">{isAr ? 'وارد' : 'Incoming'}</th>
+                    <th className="u-inv-th text-center">{isAr ? 'الحد' : 'Min'}</th>
+                    <th className="u-inv-th text-center">{isAr ? 'الحالة' : 'Status'}</th>
+                    <th className="u-inv-th text-center">{isAr ? 'إجراء' : 'Action'}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[color:var(--border)]">
@@ -803,62 +818,65 @@ export const StoreInventory: React.FC = () => {
                       </td>
                     </tr>
                   ) : (
-                    paged.map(({ product, qty, tone, reorder }) => (
+                    paged.map(({ product, qty, tone, reorder }) => {
+                      const name = getProductDisplayName(product, locale);
+                      const cat = getProductDisplayCategory(product, locale) || '—';
+                      return (
                       <tr
                         key={product.id}
                         className="hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
                       >
-                        <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-3 min-w-[180px]">
+                        <td className="u-inv-td align-middle">
+                          <div className="flex items-center gap-2 min-w-0">
                             <img
                               src={product.image || product.images?.[0] || FALLBACK_PRODUCT_IMAGE}
-                              alt={getProductDisplayName(product, locale)}
+                              alt={name}
                               onError={(e) => handleImageError(e, FALLBACK_PRODUCT_IMAGE)}
-                              className="w-10 h-10 rounded-lg object-cover border border-[color:var(--border)] shrink-0 bg-[color:var(--surface)]"
+                              className="w-8 h-8 rounded-md object-cover border border-[color:var(--border)] shrink-0 bg-[color:var(--surface)]"
                             />
-                            <span className="font-bold text-[color:var(--text)] block truncate">
-                              {getProductDisplayName(product, locale)}
+                            <span dir="auto" className="u-inv-wrap font-bold text-[color:var(--text)]" title={name}>
+                              {name}
                             </span>
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-[color:var(--muted)]">
-                          {product.sku || '—'}
+                        <td className="u-inv-td align-middle font-mono text-[color:var(--muted)]" title={product.sku || undefined}>
+                          <span className="block truncate whitespace-nowrap">{product.sku || '—'}</span>
                         </td>
-                        <td className="py-3.5 px-4 text-[color:var(--text)]">
-                          {getProductDisplayCategory(product, locale) || '—'}
+                        <td className="u-inv-td align-middle text-[color:var(--text)]" title={cat}>
+                          <span dir="auto" className="u-inv-wrap">{cat}</span>
                         </td>
-                        <td className="py-3.5 px-4 text-[color:var(--muted)]">—</td>
-                        <td className="py-3.5 px-4 text-center">
+                        <td className="u-inv-td align-middle text-[color:var(--muted)] text-center">—</td>
+                        <td className="u-inv-td align-middle text-center">
                           <input
                             type="number"
                             min={0}
                             value={qty}
                             onChange={(e) => handleStockInput(product.id, e.target.value, qty)}
-                            className="w-16 px-2 py-1 text-center font-bold text-xs rounded-lg border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] outline-none focus:ring-2 font-mono"
+                            className="w-12 px-1 py-1 text-center font-bold text-xs rounded-lg border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] outline-none focus:ring-2 font-mono"
                             style={{ ['--tw-ring-color' as string]: 'var(--accent)' }}
                           />
                         </td>
-                        <td className="py-3.5 px-4 text-center text-[color:var(--muted)]">0</td>
-                        <td className="py-3.5 px-4 text-center text-[color:var(--muted)]">0</td>
-                        <td className="py-3.5 px-4 text-center font-mono">{reorder}</td>
-                        <td className="py-3.5 px-4">{statusBadge(tone)}</td>
-                        <td className="py-3.5 px-4 text-end">
-                          <div className="flex items-center justify-end gap-1">
+                        <td className="u-inv-td align-middle text-center text-[color:var(--muted)]">0</td>
+                        <td className="u-inv-td align-middle text-center text-[color:var(--muted)]">0</td>
+                        <td className="u-inv-td align-middle text-center font-mono">{reorder}</td>
+                        <td className="u-inv-td align-middle text-center">{statusBadge(tone)}</td>
+                        <td className="u-inv-td align-middle text-center">
+                          <div className="inline-flex items-center justify-center gap-0.5 flex-nowrap">
                             <button
                               type="button"
                               onClick={() => handleStockDelta(product.id, qty, -1)}
-                              className="w-7 h-7 rounded-lg border border-[color:var(--border)] text-[color:var(--text)] flex items-center justify-center cursor-pointer"
+                              className="w-6 h-6 rounded-md border border-[color:var(--border)] text-[color:var(--text)] inline-flex items-center justify-center cursor-pointer shrink-0"
                               title={isAr ? 'إنقاص 1' : 'Decrease 1'}
                             >
-                              <Minus className="w-3.5 h-3.5" />
+                              <Minus className="w-3 h-3" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleStockDelta(product.id, qty, 1)}
-                              className="w-7 h-7 rounded-lg border border-[color:var(--border)] text-[color:var(--text)] flex items-center justify-center cursor-pointer"
+                              className="w-6 h-6 rounded-md border border-[color:var(--border)] text-[color:var(--text)] inline-flex items-center justify-center cursor-pointer shrink-0"
                               title={isAr ? 'زيادة 1' : 'Increase 1'}
                             >
-                              <Plus className="w-3.5 h-3.5" />
+                              <Plus className="w-3 h-3" />
                             </button>
                             <button
                               type="button"
@@ -868,31 +886,24 @@ export const StoreInventory: React.FC = () => {
                                   'info',
                                 )
                               }
-                              className="w-7 h-7 rounded-lg border border-[color:var(--border)] text-[color:var(--text)] flex items-center justify-center cursor-pointer"
+                              className="w-6 h-6 rounded-md border border-[color:var(--border)] text-[color:var(--text)] inline-flex items-center justify-center cursor-pointer shrink-0"
                               title={isAr ? 'عرض التفاصيل' : 'View Details'}
                             >
-                              <Eye className="w-3.5 h-3.5" />
+                              <Eye className="w-3 h-3" />
                             </button>
                             <button
                               type="button"
                               onClick={() => setInventoryView('transfers')}
-                              className="w-7 h-7 rounded-lg border border-[color:var(--border)] text-[color:var(--text)] flex items-center justify-center cursor-pointer"
+                              className="w-6 h-6 rounded-md border border-[color:var(--border)] text-[color:var(--text)] inline-flex items-center justify-center cursor-pointer shrink-0"
                               title={isAr ? 'نقل مخزون' : 'Transfer Stock'}
                             >
-                              <ArrowLeftRight className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setInventoryView('movements')}
-                              className="w-7 h-7 rounded-lg border border-[color:var(--border)] text-[color:var(--text)] flex items-center justify-center cursor-pointer"
-                              title={isAr ? 'سجل الحركات' : 'Movement History'}
-                            >
-                              <History className="w-3.5 h-3.5" />
+                              <ArrowLeftRight className="w-3 h-3" />
                             </button>
                           </div>
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>

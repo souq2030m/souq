@@ -268,6 +268,52 @@ export function getStudioSlotInfo(now: Date = new Date()): {
   }
 }
 
+/**
+ * Prefer Hostinger MySQL wallet (`/ai-media/quota`) when synced.
+ * localStorage alone is NOT production truth — call syncStudioQuotaFromServer on open.
+ */
+export async function syncStudioQuotaFromServer(storeId: string): Promise<StudioQuotaState> {
+  const { fetchAiMediaQuota } = await import('./aiMediaGenerationService');
+  const snap = await fetchAiMediaQuota(storeId);
+  const slotInfo = getStudioSlotInfo();
+  const dailyLimit = Math.max(1, Number(snap.images_daily_limit ?? 5));
+  const usedToday = Math.max(0, Number(snap.images_used_today ?? 0));
+  const slotLimit = Math.max(1, Math.ceil(dailyLimit / 2));
+  const slotUsed = Math.min(slotLimit, usedToday % slotLimit === 0 && usedToday > 0 ? slotLimit : usedToday % slotLimit);
+  const next: StudioQuotaState = {
+    storeId,
+    dailyLimit,
+    usedToday,
+    slotLimit,
+    slotUsed,
+    currentSlot: slotInfo.slot,
+    lastResetDate: todayStr(),
+    lastSlotReset: slotInfo.slotKey,
+    cooldownUntil: usedToday >= dailyLimit ? slotInfo.nextUnlockMs : null,
+    nextSlotUnlockTime: slotInfo.nextUnlockMs,
+    isPro: ['pro', 'premium', 'custom', 'paid'].includes(String(snap.plan_code || '').toLowerCase()),
+    proPendingApproval: false,
+    proRequestedPlanAmountSar: 199,
+  };
+  saveStudioQuota(storeId, next);
+  try {
+    localStorage.setItem(
+      `unityteck_studio_quota_server_${storeId}`,
+      JSON.stringify({
+        images_limit: snap.images_limit,
+        images_used: snap.images_used,
+        images_remaining: snap.images_remaining,
+        messages_limit: (snap as { messages_limit?: number }).messages_limit,
+        messages_used: (snap as { messages_used?: number }).messages_used,
+        synced_at: Date.now(),
+      }),
+    );
+  } catch {
+    /* ignore */
+  }
+  return next;
+}
+
 export function getStudioQuota(storeId: string): StudioQuotaState {
   const key = `unityteck_studio_quota_${storeId}`;
   const slotInfo = getStudioSlotInfo();

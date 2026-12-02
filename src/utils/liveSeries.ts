@@ -5,7 +5,7 @@
 import type { CSSProperties } from 'react';
 import type { Order } from '../types';
 
-export type DateRangeKey = 'today' | 'yesterday' | 'week' | 'month' | 'year' | 'all';
+export type DateRangeKey = 'today' | 'yesterday' | 'week' | 'month' | 'year' | 'all' | 'custom';
 
 export function rangeBounds(key: DateRangeKey): { start: Date; end: Date } | null {
   const end = new Date();
@@ -33,7 +33,27 @@ export function rangeBounds(key: DateRangeKey): { start: Date; end: Date } | nul
     start.setFullYear(start.getFullYear() - 1);
     return { start, end };
   }
+  // 'all' | 'custom' — caller supplies bounds or no filter
   return null;
+}
+
+/** Parse `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm` into Date (local). */
+export function parseCustomDateTime(
+  raw: string | null | undefined,
+  endOfDay = false,
+): Date | null {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const d = new Date(`${s}T${endOfDay ? '23:59:59' : '00:00:00'}`);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) {
+    const d = new Date(s.length === 16 ? `${s}:00` : s);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 export function parseOrderDate(raw: string | number | Date | undefined | null): Date | null {
@@ -129,26 +149,29 @@ export function filterOrdersByRange(
   customEnd?: Date | string | null,
 ): Order[] {
   if (key === 'all') {
-    if (customStart && customEnd) {
-      const start =
-        typeof customStart === 'string'
-          ? new Date(customStart + (customStart.includes('T') ? '' : 'T00:00:00'))
-          : new Date(customStart);
-      start.setHours(0, 0, 0, 0);
-      const end =
-        typeof customEnd === 'string'
-          ? new Date(customEnd + (customEnd.includes('T') ? '' : 'T23:59:59'))
-          : new Date(customEnd);
-      end.setHours(23, 59, 59, 999);
-      const [actualStart, actualEnd] =
-        start.getTime() <= end.getTime() ? [start, end] : [end, start];
-      return orders.filter((o) => {
-        const d = getOrderDate(o);
-        if (!d) return true;
-        return d >= actualStart && d <= actualEnd;
-      });
-    }
     return orders;
+  }
+  if (key === 'custom') {
+    const start =
+      typeof customStart === 'string'
+        ? parseCustomDateTime(customStart, false)
+        : customStart
+          ? new Date(customStart)
+          : null;
+    const end =
+      typeof customEnd === 'string'
+        ? parseCustomDateTime(customEnd, true)
+        : customEnd
+          ? new Date(customEnd)
+          : null;
+    if (!start || !end) return orders;
+    const [actualStart, actualEnd] =
+      start.getTime() <= end.getTime() ? [start, end] : [end, start];
+    return orders.filter((o) => {
+      const d = getOrderDate(o);
+      if (!d) return true;
+      return d >= actualStart && d <= actualEnd;
+    });
   }
   const bounds = rangeBounds(key);
   if (!bounds) return orders;

@@ -69,6 +69,7 @@ import type { ProductEditSectionKey } from './ProductEditDrawer';
 import { CoffeeLearnMoreProductSection } from './CoffeeLearnMoreProductSection';
 import { GroupedProductMembersPanel } from './GroupedProductMembersPanel';
 import { MediaUploadField } from '../common/MediaUploadField';
+import { SaudiRiyalSymbol } from '../common/SaudiRiyalSymbol';
 import {
   isCoffeeProductEditorStore,
   isPurchaseCustomField,
@@ -968,50 +969,6 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
       onVisibleSectionsChange(base);
     }
   };
-
-  const showAllEditorSections = () => {
-    const allOn: Record<EditorSectionKey, boolean> = {
-      images: true,
-      basic: true,
-      pricing: true,
-      inventory: true,
-      variations: true,
-      options: true,
-      category_tags: true,
-      custom_fields: true,
-      learn_more: true,
-      seo: true,
-    };
-    setLocalSectionVisibility(allOn);
-    onVisibleSectionsChange?.({
-      images: true,
-      basic: true,
-      pricing: true,
-      inventory: true,
-      variations: true,
-      customFields: true,
-      learnMore: true,
-      seo: true,
-      categoryTags: true,
-    });
-  };
-
-  const hiddenSectionKeys = (
-    [
-      ['images', isAr ? 'صور المنتج' : 'Product Images'],
-      ['basic', isAr ? 'المعلومات الأساسية' : 'Basic Information'],
-      ['pricing', isAr ? 'التسعير' : 'Pricing'],
-      ['inventory', isAr ? 'المخزون والشحن' : 'Inventory & Shipping'],
-      ['variations', isAr ? 'الخيارات والتنوعات' : 'Options & Variations'],
-      ['category_tags', isAr ? 'التصنيف والوسوم' : 'Category & Tags'],
-      ['learn_more', isAr ? 'صفحة اعرف المزيد' : 'Learn More Page'],
-      ['custom_fields', isAr ? 'الحقول المخصصة' : 'Custom Fields'],
-      ['seo', isAr ? 'إعدادات تحسين محركات البحث' : 'SEO Settings'],
-    ] as Array<[EditorSectionKey, string]>
-  ).filter(([key]) => {
-    if (key === 'learn_more' && !showCoffeeLearnMore) return false;
-    return !sectionVisibility[key];
-  });
 
   // ── Handlers ──
   const applyMainImageUrl = (url: string) => {
@@ -2219,14 +2176,10 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
   }, [createSteps]);
 
   return (
-    <div className="u-page p-4 sm:p-6 pb-28 sm:pb-32 max-w-[1600px] mx-auto space-y-5 w-full min-w-0 product-editor-page">
+    <div className="u-page p-3 sm:p-5 pb-28 sm:pb-32 max-w-[1600px] mx-auto space-y-4 w-full min-w-0 product-editor-page">
       {/* ── HEADER ROW (sticky so Save stays visible; opaque so sections never bleed through) ── */}
       <div
-        className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sticky top-0 z-30 -mx-1 px-1 py-2 rounded-xl border-b product-editor-top-bar"
-        style={{
-          background: 'var(--surface)',
-          borderColor: 'color-mix(in srgb, var(--border) 70%, transparent)',
-        }}
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sticky top-0 z-30 product-editor-top-bar"
       >
         <div>
           {/* Green vertical indicator bar & Title */}
@@ -2414,41 +2367,16 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
       {/* ── MAIN GRID (100% Mockup 07 Layout) ── */}
       <form
         onSubmit={handleSubmit}
-        className={`space-y-5 pb-32 sm:pb-36 ${isCreateMode ? 'product-create-form-animate' : ''}`}
+        className={`space-y-4 pb-32 sm:pb-36 ${isCreateMode ? 'product-create-form-animate' : ''}`}
       >
-        {hiddenSectionKeys.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 p-3 rounded-2xl border border-amber-200/80 dark:border-amber-900/50 bg-amber-50/70 dark:bg-amber-950/20">
-            <span className="text-xs font-bold text-amber-900 dark:text-amber-200">
-              {isAr ? 'أقسام مخفية:' : 'Hidden sections:'}
-            </span>
-            {hiddenSectionKeys.map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => toggleEditorSection(key)}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 text-amber-800 dark:text-amber-200 cursor-pointer hover:bg-amber-100/80 dark:hover:bg-amber-900/40"
-              >
-                {isAr ? `إظهار ·${label}` : `Show · ${label}`}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={showAllEditorSections}
-              className="ms-auto text-[11px] font-bold text-amber-800 dark:text-amber-200 underline cursor-pointer"
-            >
-              {isAr ? 'إظهار الكل' : 'Show All'}
-            </button>
-          </div>
-        )}
-
         {/* ROW 1: Product Images + Basic Information */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           {/* CARD 1: PRODUCT IMAGES */}
           {sectionVisibility.images && (
             <div
               id="pe-sec-images"
-              className="lg:col-span-5 h-full flex flex-col p-5 rounded-2xl shadow-xs space-y-4 product-create-section"
-              style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--card-fg)', animationDelay: '40ms' }}
+              className="lg:col-span-5 h-full flex flex-col space-y-4 product-create-section"
+              style={{ color: 'var(--card-fg)', animationDelay: '40ms' }}
             >
               {/* Card Header */}
               <div className="flex items-center justify-between gap-3">
@@ -2505,22 +2433,23 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                 onChange={handleAddMultipleFiles}
               />
 
-              {/* Main Image & Thumbnails side-by-side or stacked */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-                {/* Large Main Preview (approx 7 cols) — Holst media stage (no navy slate) */}
-                <div className="u-media-stage sm:col-span-8 relative rounded-2xl overflow-hidden aspect-square flex items-center justify-center p-4 group">
+              {/* Main Image & Thumbnails — flat (no shadows), equal sidebar tiles */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div
+                  className="u-media-stage u-pe-main-media sm:col-span-8 relative rounded-xl overflow-hidden aspect-square flex items-center justify-center p-3 group border"
+                  style={{ border: '1px solid var(--input-border, var(--border, #cbd5e1))', background: 'var(--input-bg, #ffffff)' }}
+                >
                   {gallery.length > 0 && !isSyntheticProductImage(gallery[selectedImageIndex] || gallery[0]) ? (
                     <>
-                      {/* Action Buttons top-end */}
-                      <div className="absolute top-3 end-3 flex items-center gap-1.5 z-10">
+                      <div className="u-media-actions absolute top-2 end-2">
                         <button
                           type="button"
                           onClick={() => mainFileInputRef.current?.click()}
-                          className="unity-btn-primary px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 shadow-md transition-all cursor-pointer text-xs font-bold"
+                          className="unity-btn-primary h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-bold"
                           title={isAr ? 'تغيير واستبدال الصورة فوراً من جهازك' : 'Upload & replace from device'}
                         >
-                          <UploadCloud className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline">{isAr ? 'تغيير من الجهاز' : 'Change'}</span>
+                          <UploadCloud className="w-3.5 h-3.5 shrink-0" />
+                          <span className="hidden sm:inline">{isAr ? 'تغيير' : 'Change'}</span>
                         </button>
                         <button
                           type="button"
@@ -2528,7 +2457,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                             setMediaPickerTarget('main');
                             setIsMediaPickerOpen(true);
                           }}
-                          className="p-2 rounded-xl flex items-center justify-center shadow-md transition-all cursor-pointer"
+                          className="h-8 w-8 rounded-lg inline-flex items-center justify-center cursor-pointer"
                           style={{ background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)' }}
                           title={isAr ? 'اختيار من مكتبة الوسائط' : 'Choose from Media Library'}
                         >
@@ -2537,7 +2466,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                         <button
                           type="button"
                           onClick={handleRemoveMainImage}
-                          className="p-2 rounded-xl flex items-center justify-center shadow-md transition-all cursor-pointer"
+                          className="h-8 w-8 rounded-lg inline-flex items-center justify-center cursor-pointer"
                           style={{ background: 'var(--surface)', color: 'var(--tone-danger)', border: '1px solid var(--border)' }}
                           title={isAr ? 'حذف الصورة' : 'Remove image'}
                         >
@@ -2546,17 +2475,17 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                       </div>
 
                       <div
-                        className="absolute bottom-3 start-3 px-3 py-1 rounded-full backdrop-blur-xs text-[11px] font-bold z-10 flex items-center gap-1.5 shadow-md"
-                        style={{ background: 'color-mix(in srgb, var(--portal-950) 82%, transparent)', color: '#fff' }}
+                        className="absolute bottom-2 start-2 px-2 py-0.5 rounded-md text-[10px] font-bold z-20 inline-flex items-center gap-1 pointer-events-none"
+                        style={{ background: 'color-mix(in srgb, var(--portal-950) 78%, transparent)', color: '#fff' }}
                       >
-                        <Check className="w-3 h-3" style={{ color: 'var(--portal-400)' }} />
+                        <Check className="w-3 h-3 shrink-0" style={{ color: 'var(--portal-400)' }} />
                         <span>{isAr ? 'الصورة الرئيسية' : 'Main Image'}</span>
                       </div>
 
                       <button
                         type="button"
                         onClick={() => setIsLightboxOpen(true)}
-                        className="absolute bottom-3 end-3 w-8 h-8 rounded-xl flex items-center justify-center shadow-md transition-all cursor-pointer z-10"
+                        className="absolute bottom-2 end-2 h-8 w-8 rounded-lg inline-flex items-center justify-center cursor-pointer z-20"
                         style={{ background: 'color-mix(in srgb, var(--portal-950) 70%, transparent)', color: '#fff' }}
                         title={isAr ? 'تكبير الصورة' : 'Expand full image'}
                       >
@@ -2567,7 +2496,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                         src={gallery[selectedImageIndex] || gallery[0]}
                         alt={name}
                         onError={(e) => handleImageError(e, FALLBACK_SVG_PLACEHOLDER)}
-                        className="w-full h-full object-contain filter drop-shadow-xl transition-transform duration-200 group-hover:scale-102"
+                        className="relative z-0 w-full h-full object-contain"
                       />
                     </>
                   ) : (
@@ -2603,8 +2532,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                   )}
                 </div>
 
-                {/* Thumbnails strip & Add button — equal fixed heights */}
-                <div className="sm:col-span-4 flex flex-col gap-2.5 max-h-[460px] overflow-y-auto custom-scroll pe-1">
+                <div className="sm:col-span-4 flex flex-col gap-2 max-h-[460px] overflow-y-auto custom-scroll">
                   <div className="text-[11px] font-semibold flex items-center justify-between px-0.5" style={{ color: 'var(--muted)' }}>
                     <span>{isAr ? `الصور (${gallery.length})` : `All Images (${gallery.length})`}</span>
                     <span className="text-[10px]">{isAr ? 'تعديل أو استبدال' : 'Edit / Replace'}</span>
@@ -2613,16 +2541,15 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                   {gallery.map((url, idx) => (
                     <div
                       key={idx}
-                      className={`group/thumb relative h-24 w-full shrink-0 rounded-xl overflow-hidden border-2 transition-all p-1 u-media-stage flex items-center justify-center ${
-                        selectedImageIndex === idx
-                          ? 'border-teal-600 ring-2 ring-teal-500/30'
-                          : 'hover:opacity-95'
+                      className={`u-pe-gallery-thumb group/thumb relative h-20 w-full shrink-0 rounded-xl overflow-hidden border transition-colors p-1 u-media-stage flex items-center justify-center ${
+                        selectedImageIndex === idx ? 'is-active' : ''
                       }`}
-                      style={
-                        selectedImageIndex === idx
-                          ? { borderColor: 'var(--accent)', boxShadow: '0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent)' }
-                          : { borderColor: 'var(--border)' }
-                      }
+                      style={{
+                        border: selectedImageIndex === idx
+                          ? '2px solid var(--accent, #0d9488)'
+                          : '1px solid var(--input-border, var(--border, #cbd5e1))',
+                        background: 'var(--input-bg, #ffffff)',
+                      }}
                     >
                       <img
                         src={url || FALLBACK_SVG_PLACEHOLDER}
@@ -2633,16 +2560,16 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                         title={isAr ? 'اضغط للعرض كصورة رئيسية' : 'Click to preview as main image'}
                       />
 
-                      {/* Main Image tag */}
                       {selectedImageIndex === idx && (
-                        <span className="unity-btn-primary absolute bottom-1 start-1 px-1.5 py-0.5 rounded text-[9px] font-bold leading-none z-10">
+                        <span
+                          className="absolute top-1 start-1 px-1.5 py-0.5 rounded text-[9px] font-bold leading-none z-10"
+                          style={{ background: 'var(--portal-cta)', color: '#fff' }}
+                        >
                           {isAr ? 'معروضة' : 'Active'}
                         </span>
                       )}
 
-                      {/* Hover action overlay */}
-                      <div className="absolute top-1 end-1 flex items-center gap-1 opacity-0 group-hover/thumb:opacity-100 transition-opacity bg-black/75 backdrop-blur-xs p-1 rounded-lg z-20">
-                        {/* Replace from Device */}
+                      <div className="absolute top-1 end-1 flex items-center gap-0.5 opacity-0 group-hover/thumb:opacity-100 transition-opacity bg-black/70 p-0.5 rounded-md z-20">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -2650,13 +2577,11 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                             setTargetThumbIndex(idx);
                             thumbFileInputRef.current?.click();
                           }}
-                          className="p-1 rounded text-white hover:text-teal-300 transition-colors cursor-pointer"
+                          className="p-1 rounded text-white hover:text-teal-300 cursor-pointer"
                           title={isAr ? 'استبدال من جهازك فوراً' : 'Replace from Device'}
                         >
                           <UploadCloud className="w-3 h-3" />
                         </button>
-
-                        {/* Replace from Media Library */}
                         <button
                           type="button"
                           onClick={(e) => {
@@ -2665,20 +2590,18 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                             setTargetThumbIndex(idx);
                             setIsMediaPickerOpen(true);
                           }}
-                          className="p-1 rounded text-white hover:text-teal-300 transition-colors cursor-pointer"
+                          className="p-1 rounded text-white hover:text-teal-300 cursor-pointer"
                           title={isAr ? 'استبدال من مكتبة الوسائط' : 'Replace from Media Library'}
                         >
                           <ImageIcon className="w-3 h-3" />
                         </button>
-
-                        {/* Delete Thumbnail */}
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleRemoveThumbnail(idx);
                           }}
-                          className="p-1 rounded text-white hover:text-rose-400 transition-colors cursor-pointer"
+                          className="p-1 rounded text-white hover:text-rose-400 cursor-pointer"
                           title={isAr ? 'حذف هذه الصورة' : 'Delete image'}
                         >
                           <X className="w-3 h-3" />
@@ -2687,14 +2610,14 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                     </div>
                   ))}
 
-                  {/* Add Images action buttons — same height as thumbs */}
-                  <div className="grid grid-cols-2 gap-2 pt-1">
+                  {/* Upload + Library — same h-20 as thumbs */}
+                  <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => addFilesInputRef.current?.click()}
-                      className="h-24 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-1 transition-all cursor-pointer"
+                      className="u-pe-gallery-action u-pe-gallery-action--accent h-20 min-h-20 rounded-xl border border-dashed flex flex-col items-center justify-center gap-1 cursor-pointer"
                       style={{
-                        borderColor: 'var(--accent)',
+                        border: '1px dashed var(--accent, #0d9488)',
                         color: 'var(--accent)',
                         background: 'color-mix(in srgb, var(--accent) 6%, var(--surface))',
                       }}
@@ -2712,40 +2635,17 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                         setMediaPickerTarget('gallery');
                         setIsMediaPickerOpen(true);
                       }}
-                      className="h-24 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer"
+                      className="u-pe-gallery-action h-20 min-h-20 rounded-xl border border-dashed flex flex-col items-center justify-center gap-1 cursor-pointer"
+                      style={{
+                        border: '1px dashed var(--input-border, var(--border, #cbd5e1))',
+                        color: 'var(--muted)',
+                        background: 'var(--input-bg, var(--surface))',
+                      }}
                       title={isAr ? 'اختيار من مكتبة الوسائط' : 'Choose from Media Library'}
                     >
                       <ImageIcon className="w-4 h-4" />
                       <span className="text-[10px] font-bold text-center leading-tight">
                         {isAr ? 'المكتبة' : 'Library'}
-                      </span>
-                    </button>
-
-                    {/* AI image-from-prompt — Coming Soon (not wired on product details) */}
-                    <button
-                      type="button"
-                      onClick={() => toast(aiUi.imgPromptToast, 'info')}
-                      className="col-span-2 h-14 rounded-xl border-2 border-dashed flex items-center justify-center gap-2 transition-all cursor-not-allowed opacity-80"
-                      style={{
-                        borderColor: 'color-mix(in srgb, var(--accent) 35%, var(--border))',
-                        color: 'var(--muted)',
-                        background: 'color-mix(in srgb, var(--accent) 5%, var(--surface))',
-                      }}
-                      title={aiUi.imgPromptTitle}
-                      aria-disabled="true"
-                    >
-                      <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
-                      <span className="text-[10px] font-bold text-center leading-tight" style={{ color: 'var(--text)' }}>
-                        {aiUi.imgPromptLabel}
-                      </span>
-                      <span
-                        className="text-[9px] font-extrabold px-1.5 py-0.5 rounded-md shrink-0"
-                        style={{
-                          background: 'color-mix(in srgb, var(--accent) 16%, transparent)',
-                          color: 'var(--accent)',
-                        }}
-                      >
-                        {aiUi.imgPromptSoon}
                       </span>
                     </button>
                   </div>
@@ -2758,7 +2658,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
           {sectionVisibility.basic && (
             <div
               id="pe-sec-basic"
-              className="lg:col-span-7 h-full flex flex-col bg-[var(--surface)] p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4 product-create-section"
+              className="lg:col-span-7 h-full flex flex-col space-y-4 product-create-section"
               style={{ animationDelay: '90ms' }}
             >
               {/* Card Header */}
@@ -2792,10 +2692,10 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                 </button>
               </div>
 
-              {/* Form Row 1: Product Name * and SKU * */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Form: Title full-width, then SKU · Brand · Status aligned */}
+              <div className="space-y-3.5">
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-1">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
                     <label className="text-xs font-bold" style={{ color: 'var(--text)' }}>
                       {isAr ? 'اسم المنتج / العنوان' : 'Product Name / Title'}{' '}
                       <span className="text-rose-500">*</span>
@@ -2822,31 +2722,13 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                           ? 'مثال: اسم المنتج'
                           : 'e.g. Product name'
                     }
-                    className="w-full px-3 py-2 rounded-xl border text-xs font-medium focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                    className="w-full px-3 py-2.5 rounded-xl border text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
                     style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold block mb-1" style={{ color: 'var(--text)' }}>
-                    {isAr ? 'رمز المنتج' : 'SKU'} <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={sku}
-                    onChange={(e) => setSku(e.target.value)}
-                    placeholder={isAr ? 'مثال: SHOE-RED-001' : 'e.g. SHOE-RED-001'}
-                    className="w-full px-3 py-2 rounded-xl border text-xs font-mono font-bold uppercase focus:outline-none focus:ring-2 focus:ring-teal-500/20"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                  />
-                </div>
-              </div>
-
-              {/* Form Row 2: Categories (multi + Add New), Brand, Product status */}
-              <div className="space-y-3">
-                <div>
-                  <label className="text-xs font-bold block mb-1" style={{ color: 'var(--text)' }}>
+                  <label className="text-xs font-bold block mb-1.5" style={{ color: 'var(--text)' }}>
                     {isAr ? 'التصنيفات' : 'Categories'}
                   </label>
                   <ProductCategoryMultiPicker
@@ -2872,16 +2754,30 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-bold block mb-1" style={{ color: 'var(--text)' }}>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="min-w-0">
+                    <label className="text-xs font-bold block mb-1.5" style={{ color: 'var(--text)' }}>
+                      {isAr ? 'رمز المنتج' : 'SKU'} <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={sku}
+                      onChange={(e) => setSku(e.target.value)}
+                      placeholder={isAr ? 'مثال: SHOE-RED-001' : 'e.g. SHOE-RED-001'}
+                      className="w-full px-3 py-2.5 rounded-xl border text-xs font-mono font-bold uppercase focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
+                      style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="text-xs font-bold block mb-1.5" style={{ color: 'var(--text)' }}>
                       {isAr ? 'العلامة التجارية' : 'Brand'}
                     </label>
                     <select
                       value={brand}
                       onChange={(e) => setBrand(e.target.value)}
-                      className="w-full px-2.5 py-2 rounded-xl border text-xs font-medium cursor-pointer focus:outline-none"
-                      style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                      className="w-full px-2.5 py-2.5 rounded-xl border text-xs font-medium cursor-pointer focus:outline-none"
+                      style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border, var(--border))', color: 'var(--input-fg)' }}
                     >
                       <option value={storeName}>{storeName}</option>
                       {availableBrands.map((b) => (
@@ -2891,9 +2787,8 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                       <option value="Adidas">Adidas</option>
                     </select>
                   </div>
-
-                  <div>
-                    <label className="text-xs font-bold block mb-1" style={{ color: 'var(--text)' }}>
+                  <div className="min-w-0">
+                    <label className="text-xs font-bold block mb-1.5" style={{ color: 'var(--text)' }}>
                       {isAr ? 'حالة المنتج' : 'Product status'}
                     </label>
                     <select
@@ -2901,8 +2796,8 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                       onChange={(e) =>
                         setMerchantVisibility(e.target.value as 'active' | 'draft' | 'scheduled')
                       }
-                      className="w-full px-2.5 py-2 rounded-xl border text-xs font-medium cursor-pointer focus:outline-none"
-                      style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                      className="w-full px-2.5 py-2.5 rounded-xl border text-xs font-medium cursor-pointer focus:outline-none"
+                      style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border, var(--border))', color: 'var(--input-fg)' }}
                     >
                       <option value="active">{isAr ? 'نشط' : 'Active'}</option>
                       <option value="draft">{isAr ? 'مسودة' : 'Draft'}</option>
@@ -2956,7 +2851,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                     value={googleTaxonomy}
                     onChange={(e) => setGoogleTaxonomy(e.target.value)}
                     className="w-full px-2.5 py-2 rounded-xl border text-xs font-medium cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                    style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border, var(--border))', color: 'var(--input-fg)' }}
                   >
                     <option value="">
                       {isAr ? 'اختر تصنيف جوجل' : 'Select a Google category'}
@@ -3010,7 +2905,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
         </div>
 
         {sectionVisibility.basic && (
-          <div className="bg-[var(--surface)] p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+          <div className="space-y-3 product-create-section">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <h3 className="text-xs font-bold" style={{ color: 'var(--text)' }}>
                 {isAr ? 'الوصف الكامل (عناوين، صور، فيديو)' : 'Full Description (headings, images, video)'}
@@ -3044,12 +2939,12 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
         )}
 
         {/* ROW 2: Pricing (left) + Inventory & Shipping (center/right) — equal card heights */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           {/* CARD 4: PRICING */}
           {sectionVisibility.pricing && (
             <div
               id="pe-sec-pricing"
-              className="lg:col-span-5 h-full flex flex-col bg-[var(--surface)] p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4 product-create-section"
+              className="lg:col-span-5 h-full flex flex-col space-y-4 product-create-section"
               style={{ animationDelay: '140ms' }}
             >
               {/* Header */}
@@ -3064,11 +2959,15 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                 </div>
               </div>
 
-              {/* Regular, sale, cost, tax */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div>
-                  <label className="text-xs font-bold block mb-1" style={{ color: 'var(--text)' }}>
-                    {isAr ? 'السعر الأساسي (⃁)' : 'Regular Price (⃁)'} <span className="text-rose-500">*</span>
+              {/* Regular, sale, cost, tax — equal-height row; official Riyal symbol (no SAR text) */}
+              <div className="u-pe-price-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="u-pe-price-cell min-w-0">
+                  <label className="u-pe-field-label text-xs font-bold" style={{ color: 'var(--text)' }}>
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      {isAr ? 'السعر الأساسي' : 'Regular Price'}
+                      <SaudiRiyalSymbol decorative isAr={isAr} className="inline-block w-3.5 h-4 shrink-0" />
+                      <span className="text-rose-500" aria-hidden>*</span>
+                    </span>
                   </label>
                   <input
                     type="number"
@@ -3077,14 +2976,17 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                     required
                     value={price}
                     onChange={(e) => setPrice(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border text-xs font-bold font-mono focus:outline-none focus:ring-2 focus:ring-teal-500/20"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                    className="u-pe-price-control w-full rounded-xl border text-xs font-bold font-mono focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
+                    style={{ background: 'var(--input-bg)', border: '1px solid var(--border)', color: 'var(--input-fg)' }}
                   />
                 </div>
 
-                <div>
-                  <label className="text-xs font-bold block mb-1" style={{ color: 'var(--text)' }}>
-                    {isAr ? 'سعر البيع / الخصم (⃁)' : 'Sale Price (⃁)'}
+                <div className="u-pe-price-cell min-w-0">
+                  <label className="u-pe-field-label text-xs font-bold" style={{ color: 'var(--text)' }}>
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      {isAr ? 'سعر البيع' : 'Sale Price'}
+                      <SaudiRiyalSymbol decorative isAr={isAr} className="inline-block w-3.5 h-4 shrink-0" />
+                    </span>
                   </label>
                   <input
                     type="number"
@@ -3092,14 +2994,17 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                     step="0.01"
                     value={discountedPrice}
                     onChange={(e) => setDiscountedPrice(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border text-xs font-bold font-mono focus:outline-none focus:ring-2 focus:ring-teal-500/20"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                    className="u-pe-price-control w-full rounded-xl border text-xs font-bold font-mono focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
+                    style={{ background: 'var(--input-bg)', border: '1px solid var(--border)', color: 'var(--input-fg)' }}
                   />
                 </div>
 
-                <div>
-                  <label className="text-xs font-bold block mb-1" style={{ color: 'var(--text)' }}>
-                    {isAr ? 'سعر التكلفة (⃁)' : 'Cost Price (⃁)'}
+                <div className="u-pe-price-cell min-w-0">
+                  <label className="u-pe-field-label text-xs font-bold" style={{ color: 'var(--text)' }}>
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      {isAr ? 'سعر التكلفة' : 'Cost Price'}
+                      <SaudiRiyalSymbol decorative isAr={isAr} className="inline-block w-3.5 h-4 shrink-0" />
+                    </span>
                   </label>
                   <input
                     type="number"
@@ -3107,32 +3012,55 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                     step="0.01"
                     value={costPrice}
                     onChange={(e) => setCostPrice(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border text-xs font-bold font-mono focus:outline-none focus:ring-2 focus:ring-teal-500/20"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                    className="u-pe-price-control w-full rounded-xl border text-xs font-bold font-mono focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
+                    style={{ background: 'var(--input-bg)', border: '1px solid var(--border)', color: 'var(--input-fg)' }}
                   />
                 </div>
 
-                <div>
-                  <label className="text-xs font-bold block mb-1" style={{ color: 'var(--text)' }}>
-                    {isAr ? 'نسبة الضريبة' : 'Tax Rate'}
+                <div className="u-pe-price-cell min-w-0">
+                  <label className="u-pe-field-label text-xs font-bold" style={{ color: 'var(--text)' }}>
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      {isAr ? 'نسبة الضريبة' : 'Tax Rate'}
+                    </span>
                   </label>
-                  <select
-                    value={taxRate}
-                    onChange={(e) => setTaxRate(Number(e.target.value))}
-                    className="w-full px-2.5 py-2 rounded-xl border text-xs font-medium cursor-pointer focus:outline-none"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                  <div
+                    className="u-pe-tax-shell u-pe-price-control relative w-full rounded-xl"
+                    style={{
+                      border: '1px solid var(--border)',
+                      background: 'var(--input-bg)',
+                      boxShadow: 'none',
+                    }}
                   >
-                    <option value={15}>15% (VAT)</option>
-                    <option value={5}>5% (Reduced Tax)</option>
-                    <option value={0}>0% (Tax Exempt)</option>
-                  </select>
+                    <select
+                      value={taxRate}
+                      onChange={(e) => setTaxRate(Number(e.target.value))}
+                      className="w-full h-full rounded-xl text-xs font-medium cursor-pointer focus:outline-none pe-8"
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        boxShadow: 'none',
+                        color: 'var(--input-fg)',
+                        paddingInline: '0.75rem',
+                      }}
+                    >
+                      <option value={15}>{isAr ? '15٪ (ضريبة القيمة المضافة)' : '15% (VAT)'}</option>
+                      <option value={5}>{isAr ? '5٪ (مخفّضة)' : '5% (Reduced Tax)'}</option>
+                      <option value={0}>{isAr ? '0٪ (معفاة)' : '0% (Tax Exempt)'}</option>
+                    </select>
+                    <span
+                      className="pointer-events-none absolute top-1/2 -translate-y-1/2 end-2.5 text-slate-400 text-[10px]"
+                      aria-hidden
+                    >
+                      ▾
+                    </span>
+                  </div>
                 </div>
               </div>
 
               {/* Discount Schedule */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                <div>
-                  <label className="text-xs font-bold block mb-1" style={{ color: 'var(--text)' }}>
+              <div className="u-pe-price-grid grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="u-pe-price-cell min-w-0">
+                  <label className="u-pe-field-label text-xs font-bold" style={{ color: 'var(--text)' }}>
                     {isAr ? 'بداية الخصم' : 'Discount Start'}
                   </label>
                   <input
@@ -3140,12 +3068,12 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                     value={discountStartAt ? String(discountStartAt).slice(0, 16) : ''}
                     onChange={(e) => setDiscountStartAt(e.target.value)}
                     disabled={!discountedPrice || discountedPrice <= 0}
-                    className="w-full px-3 py-2 rounded-xl border text-xs font-medium focus:outline-none disabled:opacity-50"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                    className="w-full rounded-xl border text-xs font-medium focus:outline-none disabled:opacity-50"
+                    style={{ background: 'var(--input-bg)', border: '1px solid var(--border)', color: 'var(--input-fg)' }}
                   />
                 </div>
-                <div>
-                  <label className="text-xs font-bold block mb-1" style={{ color: 'var(--text)' }}>
+                <div className="u-pe-price-cell min-w-0">
+                  <label className="u-pe-field-label text-xs font-bold" style={{ color: 'var(--text)' }}>
                     {isAr ? 'نهاية الخصم' : 'Discount End'}
                   </label>
                   <input
@@ -3153,8 +3081,8 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                     value={discountEndAt ? String(discountEndAt).slice(0, 16) : ''}
                     onChange={(e) => setDiscountEndAt(e.target.value)}
                     disabled={!discountedPrice || discountedPrice <= 0}
-                    className="w-full px-3 py-2 rounded-xl border text-xs font-medium focus:outline-none disabled:opacity-50"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                    className="w-full rounded-xl border text-xs font-medium focus:outline-none disabled:opacity-50"
+                    style={{ background: 'var(--input-bg)', border: '1px solid var(--border)', color: 'var(--input-fg)' }}
                   />
                 </div>
               </div>
@@ -3167,7 +3095,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
           {sectionVisibility.inventory && (
             <div
               id="pe-sec-inventory"
-              className="lg:col-span-7 h-full flex flex-col bg-[var(--surface)] p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4 product-create-section"
+              className="lg:col-span-7 h-full flex flex-col space-y-4 product-create-section"
               style={{ animationDelay: '180ms' }}
             >
               {/* Header */}
@@ -3182,11 +3110,14 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                 </div>
               </div>
 
-              {/* Row 1: Stock Quantity *, Low Stock Alert, Stock Status */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="text-xs font-bold block mb-1" style={{ color: 'var(--text)' }}>
-                    {isAr ? 'كمية المخزون' : 'Stock Quantity'} <span className="text-rose-500">*</span>
+              {/* Row 1: Stock Quantity *, Low Stock Alert, Stock Status — equal border + height */}
+              <div className="u-pe-price-grid grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="u-pe-price-cell min-w-0">
+                  <label className="u-pe-field-label text-xs font-bold" style={{ color: 'var(--text)' }}>
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      {isAr ? 'كمية المخزون' : 'Stock Quantity'}
+                      <span className="text-rose-500" aria-hidden>*</span>
+                    </span>
                   </label>
                   <input
                     type="number"
@@ -3194,49 +3125,74 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                     required
                     value={stock}
                     onChange={(e) => setStock(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border text-xs font-bold font-mono focus:outline-none focus:ring-2 focus:ring-teal-500/20"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                    className="u-pe-price-control w-full rounded-xl border text-xs font-bold font-mono focus:outline-none"
+                    style={{ background: 'var(--input-bg)', border: '1px solid var(--border)', color: 'var(--input-fg)' }}
                   />
                 </div>
 
-                <div>
-                  <label className="text-xs font-bold block mb-1" style={{ color: 'var(--text)' }}>
-                    {isAr ? 'تنبيه انخفاض المخزون' : 'Low Stock Alert'}
+                <div className="u-pe-price-cell min-w-0">
+                  <label className="u-pe-field-label text-xs font-bold" style={{ color: 'var(--text)' }}>
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      {isAr ? 'تنبيه انخفاض المخزون' : 'Low Stock Alert'}
+                    </span>
                   </label>
                   <input
                     type="number"
                     min="0"
                     value={lowStockAlert}
                     onChange={(e) => setLowStockAlert(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border text-xs font-bold font-mono focus:outline-none focus:ring-2 focus:ring-teal-500/20"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                    className="u-pe-price-control w-full rounded-xl border text-xs font-bold font-mono focus:outline-none"
+                    style={{ background: 'var(--input-bg)', border: '1px solid var(--border)', color: 'var(--input-fg)' }}
                   />
                 </div>
 
-                <div>
-                  <label className="text-xs font-bold block mb-1" style={{ color: 'var(--text)' }}>
-                    {isAr ? 'حالة المخزون' : 'Stock Status'}
+                <div className="u-pe-price-cell min-w-0">
+                  <label className="u-pe-field-label text-xs font-bold" style={{ color: 'var(--text)' }}>
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      {isAr ? 'حالة المخزون' : 'Stock Status'}
+                    </span>
                   </label>
-                  <div className="relative">
+                  <div
+                    className="u-pe-tax-shell u-pe-stock-status u-pe-price-control relative w-full rounded-xl"
+                    style={{
+                      border: '1px solid var(--border)',
+                      background: 'var(--input-bg)',
+                      boxShadow: 'none',
+                    }}
+                  >
                     <select
                       value={stockStatus}
                       onChange={(e) => setStockStatus(e.target.value)}
-                      className="w-full ps-8 pe-3 py-2 rounded-xl border text-xs font-medium cursor-pointer focus:outline-none"
-                      style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                      className="w-full h-full rounded-xl text-xs font-medium cursor-pointer focus:outline-none"
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        boxShadow: 'none',
+                        color: 'var(--input-fg)',
+                        paddingInlineStart: '2rem',
+                        paddingInlineEnd: '1.75rem',
+                      }}
                     >
                       <option value="in_stock">{isAr ? 'متوفر' : 'In Stock'}</option>
                       <option value="low_stock">{isAr ? 'منخفض' : 'Low Stock'}</option>
                       <option value="out_of_stock">{isAr ? 'نفذ المخزون' : 'Out of Stock'}</option>
                     </select>
                     <span
-                      className={`absolute start-2.5 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full ${
+                      className={`pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full ${
                         stockStatus === 'in_stock'
                           ? 'bg-emerald-500'
                           : stockStatus === 'low_stock'
                           ? 'bg-amber-500'
                           : 'bg-rose-500'
                       }`}
+                      aria-hidden
                     />
+                    <span
+                      className="pointer-events-none absolute top-1/2 -translate-y-1/2 end-2.5 text-slate-400 text-[10px]"
+                      aria-hidden
+                    >
+                      ▾
+                    </span>
                   </div>
                 </div>
               </div>
@@ -3345,40 +3301,6 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                     </button>
                   </div>
                 </div>
-
-                <div
-                  className="rounded-xl border p-3 space-y-2"
-                  style={{ borderColor: 'var(--border)', background: 'var(--hover-bg)' }}
-                >
-                  <p className="text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
-                    {isAr
-                      ? 'أسعار الشحن والوقت المتوقع وخيارات الدفع تُدار من صفحة الشحن.'
-                      : 'Shipping rates, ETA, and payment options are managed on the Shipping page.'}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      try {
-                        sessionStorage.setItem('unityteck-shipping-view', 'methods');
-                      } catch {
-                        /* storage may be unavailable */
-                      }
-                      onNavigateTab?.('shipping');
-                      window.setTimeout(() => {
-                        window.dispatchEvent(
-                          new CustomEvent('unityteck-shipping-view', { detail: 'methods' }),
-                        );
-                      }, 60);
-                    }}
-                    className="unity-btn-primary w-full px-3 py-2.5 rounded-xl text-xs font-bold border cursor-pointer inline-flex items-center justify-center gap-2"
-                  >
-                    <Truck className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {isAr ? 'فتح صفحة الشحن' : 'Open Shipping page'}
-                    </span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-90" />
-                  </button>
-                </div>
               </div>
             </div>
           )}
@@ -3388,7 +3310,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
         {(sectionVisibility.options || sectionVisibility.variations) && (
           <div
             id="pe-sec-options"
-            className="bg-[var(--surface)] p-5 sm:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-6 product-create-section"
+            className="space-y-6 product-create-section"
             style={{ animationDelay: '220ms' }}
           >
             {/* Header matching reference screenshot */}
@@ -4166,20 +4088,27 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
         {sectionVisibility.custom_fields && (
           <div
             id="pe-sec-custom"
-            className="bg-[var(--surface)] p-5 sm:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-5 product-create-section"
+            className="space-y-5 product-create-section"
             style={{ animationDelay: '260ms' }}
           >
             {/* Header matching reference screenshot */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-3 min-w-0">
-                <div className="mt-0.5 w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border"
+                  style={{
+                    background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))',
+                    borderColor: 'color-mix(in srgb, var(--accent) 28%, var(--border))',
+                    color: 'var(--accent)',
+                  }}
+                >
                   <Package className="w-5 h-5 stroke-[2.2]" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-bold text-base text-slate-900 dark:text-slate-100 leading-tight">
+                  <h3 className="font-bold text-base leading-tight" style={{ color: 'var(--text)' }}>
                     {isAr ? 'الحقول المخصصة' : 'Custom Fields'}
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
                     {isAr
                       ? showCoffeeLearnMore
                         ? 'حقول الشراء لهذا المنتج فقط. محتوى اعرف المزيد في القسم أعلاه.'
@@ -4194,7 +4123,12 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                 <button
                   type="button"
                   onClick={handleOpenAddField}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-blue-500/50 text-blue-600 dark:text-blue-400 bg-white dark:bg-slate-900/60 hover:bg-blue-50 dark:hover:bg-blue-950/40 font-bold text-xs transition-colors shadow-2xs cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border font-bold text-xs transition-colors shadow-sm cursor-pointer"
+                  style={{
+                    borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))',
+                    color: 'var(--accent)',
+                    background: 'var(--surface)',
+                  }}
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{isAr ? 'إضافة حقل' : 'Add Field'}</span>
@@ -4203,25 +4137,49 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
             </div>
 
             {/* Custom Fields Table (Matches Reference Screenshot) */}
-            <div className="overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-800">
+            <div
+              className="u-pe-table-shell overflow-x-auto rounded-xl"
+              style={{ border: '1px solid var(--border)', background: 'var(--surface)' }}
+            >
               <table className="w-full text-start text-xs border-collapse">
                 <thead>
-                  <tr className="bg-slate-50/80 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                    <th className="py-3 px-4 text-start">{isAr ? 'اسم الحقل' : 'Field Name'}</th>
-                    <th className="py-3 px-4 text-start w-36">{isAr ? 'نوع الحقل' : 'Field Type'}</th>
-                    <th className="py-3 px-4 text-center w-24">{isAr ? 'مطلوب' : 'Required'}</th>
-                    <th className="py-3 px-4 text-start">{isAr ? 'القاعدة الشرطية' : 'Conditional Rule'}</th>
-                    <th className="py-3 px-4 text-start w-28">{isAr ? 'سعر إضافي' : 'Extra Price'}</th>
+                  <tr
+                    className="text-[11px] font-bold"
+                    style={{
+                      background: 'color-mix(in srgb, var(--surface) 92%, #e2e8f0)',
+                      color: 'var(--muted)',
+                      borderBottom: '1px solid var(--border)',
+                    }}
+                  >
+                    <th className="py-3 px-4 text-start" style={{ borderInlineEnd: '1px solid var(--border)' }}>
+                      {isAr ? 'اسم الحقل' : 'Field Name'}
+                    </th>
+                    <th className="py-3 px-4 text-start w-36" style={{ borderInlineEnd: '1px solid var(--border)' }}>
+                      {isAr ? 'نوع الحقل' : 'Field Type'}
+                    </th>
+                    <th className="py-3 px-4 text-center w-24" style={{ borderInlineEnd: '1px solid var(--border)' }}>
+                      {isAr ? 'مطلوب' : 'Required'}
+                    </th>
+                    <th className="py-3 px-4 text-start" style={{ borderInlineEnd: '1px solid var(--border)' }}>
+                      {isAr ? 'القاعدة الشرطية' : 'Conditional Rule'}
+                    </th>
+                    <th className="py-3 px-4 text-start w-28" style={{ borderInlineEnd: '1px solid var(--border)' }}>
+                      {isAr ? 'سعر إضافي' : 'Extra Price'}
+                    </th>
                     <th className="py-3 px-4 text-end w-24">{isAr ? 'إجراءات' : 'Actions'}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                <tbody>
                   {(showCoffeeLearnMore
                     ? customFields.filter((f) => isPurchaseCustomField(f))
                     : customFields
                   ).length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-slate-400 text-xs">
+                      <td
+                        colSpan={6}
+                        className="py-8 text-center text-xs"
+                        style={{ color: 'var(--muted)', borderTop: '1px solid var(--border)' }}
+                      >
                         {isAr
                           ? 'لا توجد حقول مخصصة مضافة لهذا المنتج بعد.'
                           : 'No custom fields added yet. Click "+ Add Field" above.'}
@@ -4235,6 +4193,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                       <tr
                         key={field.id}
                         className="transition-colors hover:bg-slate-50/60 dark:hover:bg-slate-900/30"
+                        style={{ borderTop: '1px solid var(--border)' }}
                       >
                         {/* Field Name + already-saved option preview */}
                         <td className="py-3 px-4">
@@ -4390,17 +4349,29 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
               </table>
             </div>
 
-            {/* Bottom Info Box: Conditional Rules (100% Matches Reference Screenshot) */}
-            <div className="p-4 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <div className="mt-0.5 w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            {/* Bottom Info Box: Conditional Rules */}
+            <div
+              className="p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              style={{
+                background: 'color-mix(in srgb, var(--accent) 8%, var(--surface))',
+                borderColor: 'color-mix(in srgb, var(--accent) 28%, var(--border))',
+              }}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className="w-7 h-7 rounded-full flex items-center justify-center shrink-0"
+                  style={{
+                    background: 'color-mix(in srgb, var(--accent) 16%, var(--surface))',
+                    color: 'var(--accent)',
+                  }}
+                >
                   <Info className="w-4 h-4 stroke-[2.2]" />
                 </div>
-                <div>
-                  <h4 className="text-xs font-bold text-blue-950 dark:text-blue-200 leading-tight">
+                <div className="min-w-0">
+                  <h4 className="text-xs font-bold leading-tight" style={{ color: 'var(--text)' }}>
                     {isAr ? 'القواعد الشرطية' : 'Conditional Rules'}
                   </h4>
-                  <p className="text-[11px] text-blue-800/80 dark:text-blue-300/80 mt-0.5">
+                  <p className="text-[11px] mt-0.5" style={{ color: 'var(--muted)' }}>
                     {isAr
                       ? 'يمكنك إظهار أو إخفاء حقول العملاء بناءً على الخيارات المحددة.'
                       : 'You can show or hide customers fields based on selected options.'}
@@ -4438,7 +4409,12 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsRuleModalOpen(true)}
-                className="self-start sm:self-center px-3.5 py-1.5 rounded-xl border border-blue-400/60 text-blue-700 dark:text-blue-300 bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-blue-900/40 text-xs font-bold transition-colors shadow-2xs cursor-pointer shrink-0"
+                className="self-stretch sm:self-center px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors shadow-sm cursor-pointer shrink-0"
+                style={{
+                  borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))',
+                  color: 'var(--accent)',
+                  background: 'var(--surface)',
+                }}
               >
                 {isAr ? 'تعديل القاعدة' : 'Configure Rule'}
               </button>
@@ -4446,13 +4422,13 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
           </div>
         )}
 
-        {/* ROW 5: Category & Tags (col-span-6) + SEO Settings (col-span-6) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* ROW 5: Category & Tags + SEO — equal height, no overlap */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           {/* CARD 8: CATEGORY & TAGS */}
           {sectionVisibility.category_tags && (
             <div
               id="pe-sec-category"
-              className="lg:col-span-6 bg-[var(--surface)] p-5 sm:p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4 product-create-section"
+              className="lg:col-span-6 min-w-0 flex flex-col space-y-4 product-create-section"
               style={{ animationDelay: '300ms' }}
             >
               {/* Header */}
@@ -4561,7 +4537,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
           {sectionVisibility.seo && (
             <div
               id="pe-sec-seo"
-              className="lg:col-span-6 bg-[var(--surface)] p-5 sm:p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4 product-create-section"
+              className="lg:col-span-6 min-w-0 flex flex-col space-y-4 product-create-section"
               style={{ animationDelay: '340ms' }}
             >
               {/* Header */}
@@ -4633,16 +4609,26 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                 <label className="text-xs font-bold block mb-1" style={{ color: 'var(--text)' }}>
                   {isAr ? 'رابط المنتج' : 'URL Slug'}
                 </label>
-                <div className="flex items-center rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
-                  <span className="px-2.5 py-2 text-[11px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-500 shrink-0 border-e border-slate-200 dark:border-slate-700">
+                <div
+                  className="u-pe-slug-combo flex items-stretch rounded-xl overflow-hidden"
+                  style={{ border: '1px solid var(--border)', background: 'var(--input-bg)' }}
+                >
+                  <span
+                    className="px-2.5 flex items-center text-[11px] font-mono text-slate-500 shrink-0 border-e"
+                    style={{
+                      background: 'color-mix(in srgb, var(--surface) 88%, #e2e8f0)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--muted)',
+                    }}
+                  >
                     {storeSlug || 'giftshop'}-sa.com/products/
                   </span>
                   <input
                     type="text"
                     value={urlSlug}
                     onChange={(e) => setUrlSlug(e.target.value.toLowerCase().replace(/[^a-z0-9_-]+/g, ''))}
-                    className="w-full px-2.5 py-2 text-xs font-mono focus:outline-none"
-                    style={{ background: 'var(--input-bg)', color: 'var(--input-fg)' }}
+                    className="u-pe-slug-input w-full min-w-0 px-2.5 text-xs font-mono focus:outline-none"
+                    style={{ background: 'transparent', color: 'var(--input-fg)', border: 'none', boxShadow: 'none' }}
                   />
                 </div>
               </div>

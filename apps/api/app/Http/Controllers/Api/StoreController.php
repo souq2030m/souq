@@ -14,6 +14,7 @@ use App\Support\HostingerCloud;
 use App\Support\Plans;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -96,7 +97,18 @@ class StoreController extends Controller
             : true;
         unset($data['seed_starter_catalog']);
 
-        $data['id'] = $data['id'] ?? 'store-'.Str::lower(Str::random(8));
+        // Lifetime: prefer store-{slug} so subdomain/{slug}.mieraf + ?store={slug} match session.
+        $slug = Str::lower(trim((string) ($data['slug'] ?? '')));
+        if ($slug === '') {
+            $slug = Str::slug((string) $data['name']) ?: 'store';
+            $data['slug'] = $slug;
+        }
+        if (empty($data['id'])) {
+            $candidate = 'store-'.$slug;
+            $data['id'] = Store::query()->where('id', $candidate)->exists()
+                ? 'store-'.Str::lower(Str::random(8))
+                : $candidate;
+        }
         $data['status'] = $data['status'] ?? 'pending';
         // docs/38 — new merchants default Premium 500 (Pro features + full common themes)
         $data['plan'] = $data['plan'] ?? 'premium';
@@ -105,6 +117,10 @@ class StoreController extends Controller
         $data = HostingerCloud::applyHostingDefaults($data, (string) $data['id']);
         $data['master_granted_pro'] = (bool) ($data['master_granted_pro'] ?? false);
         $data['accent_color'] = $data['accent_color'] ?? '#0f766e';
+        // Login email Active by default (Master can deactivate later).
+        if (Schema::hasColumn('stores', 'login_email_active') && ! array_key_exists('login_email_active', $data)) {
+            $data['login_email_active'] = true;
+        }
 
         $probe = new Store($data);
         if (! empty($data['domain']) && ! Plans::hasFeature($probe, 'custom_domain')) {

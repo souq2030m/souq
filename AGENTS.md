@@ -74,6 +74,7 @@ Full stack: `docs/02-tech-stack-no-vps.md`
 | Holst tokens admin chrome | `global-modal-holst-tokens.mdc` · `design-pixel-golden.mdc` |
 | Coffee storefront look locked | `coffee-frontend-ui-lock.mdc` |
 | Common themes · 100/300/500 SAR · marketplace | `souq-common-theme-subscription-lock.mdc` · `docs/36` |
+| Default themes · buy/pay unlock · data keep on switch | `default-themes-buy-unlock-data-keep.mdc` · `docs/36` |
 | **Souq default section-by-section + NEXT path** | `souq-default-section-top2-global-lifetime.mdc` · **`docs/47`** · `docs/46` |
 | Page builder / theme steps | `page-builder-theme-customizer.mdc` · `docs/31` |
 | Store login email = Master only | `store-login-email-master.mdc` |

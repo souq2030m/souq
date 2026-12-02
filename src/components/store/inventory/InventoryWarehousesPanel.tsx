@@ -411,11 +411,11 @@ export const InventoryWarehousesPanel: React.FC<{
               </select>
             </label>
           </div>
-          <div className="flex justify-end gap-2 mt-4">
-            <button type="button" onClick={() => setFormOpen(false)} className="px-4 py-2 text-xs font-bold rounded-xl border border-[color:var(--border)] cursor-pointer">
+          <div className="flex flex-row flex-wrap justify-end gap-2 mt-4 shrink-0">
+            <button type="button" onClick={() => setFormOpen(false)} className="px-4 py-2 text-xs font-bold rounded-xl border border-[color:var(--border)] cursor-pointer shrink-0 whitespace-nowrap">
               {isAr ? 'إلغاء' : 'Cancel'}
             </button>
-            <button type="button" disabled={saving} onClick={() => void saveForm()} className="unity-btn-primary px-4 py-2 text-xs font-bold rounded-xl cursor-pointer" aria-busy={saving}>
+            <button type="button" disabled={saving} onClick={() => void saveForm()} className="unity-btn-primary px-4 py-2 text-xs font-bold rounded-xl cursor-pointer shrink-0 whitespace-nowrap" aria-busy={saving}>
               {saving ? (isAr ? 'جاري الحفظ…' : 'Saving…') : isAr ? 'حفظ' : 'Save'}
             </button>
           </div>
@@ -491,20 +491,20 @@ export const InventoryWarehousesPanel: React.FC<{
         </select>
       </div>
 
-      <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+      <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] overflow-hidden" data-inventory-table="1">
+        <div className="w-full overflow-x-hidden">
+          <table className="w-full max-w-full text-xs table-fixed">
             <thead className="border-b border-[color:var(--border)] text-[color:var(--muted)] font-bold uppercase">
               <tr>
-                <th className="py-3 px-4 text-start">{isAr ? 'المستودع' : 'Warehouse'}</th>
-                <th className="py-3 px-4 text-start">{isAr ? 'الرمز' : 'Code'}</th>
-                <th className="py-3 px-4 text-start">{isAr ? 'الموقع' : 'Location'}</th>
-                <th className="py-3 px-4 text-start">{isAr ? 'المدير' : 'Manager'}</th>
-                <th className="py-3 px-4 text-center">{isAr ? 'المنتجات' : 'Products'}</th>
-                <th className="py-3 px-4 text-center">{isAr ? 'الكمية' : 'Stock Qty'}</th>
-                <th className="py-3 px-4 text-center">{isAr ? 'السعة' : 'Capacity'}</th>
-                <th className="py-3 px-4 text-start">{isAr ? 'الحالة' : 'Status'}</th>
-                <th className="py-3 px-4 text-end">{isAr ? 'إجراءات' : 'Actions'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'المستودع' : 'Warehouse'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'الرمز' : 'Code'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'الموقع' : 'Location'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'المدير' : 'Manager'}</th>
+                <th className="u-inv-th text-center">{isAr ? 'المنتجات' : 'Products'}</th>
+                <th className="u-inv-th text-center">{isAr ? 'الكمية' : 'Stock Qty'}</th>
+                <th className="u-inv-th text-center">{isAr ? 'السعة' : 'Capacity'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'الحالة' : 'Status'}</th>
+                <th className="u-inv-th text-center">{isAr ? 'إجراء' : 'Action'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[color:var(--border)]">
@@ -523,27 +523,35 @@ export const InventoryWarehousesPanel: React.FC<{
               ) : (
                 rows.map((row) => (
                   <tr key={row.id}>
-                    <td className="py-3 px-4 font-bold text-[color:var(--text)]">{locName(row, isAr)}</td>
-                    <td className="py-3 px-4 font-mono text-[color:var(--muted)]">{row.code || '—'}</td>
-                    <td className="py-3 px-4">{[row.city, row.country].filter(Boolean).join(', ') || '—'}</td>
-                    <td className="py-3 px-4">{row.manager_name || '—'}</td>
-                    <td className="py-3 px-4 text-center">{row.products_count ?? 0}</td>
-                    <td className="py-3 px-4 text-center">{row.stock_quantity ?? 0}</td>
-                    <td className="py-3 px-4 text-center">{row.storage_capacity ?? 0}</td>
-                    <td className="py-3 px-4">{statusLabel(String(row.status), isAr)}</td>
-                    <td className="py-3 px-4 text-end">
-                      <div className="inline-flex gap-1">
-                        <button type="button" className="w-7 h-7 rounded-lg border border-[color:var(--border)] flex items-center justify-center cursor-pointer" onClick={() => setDetailId(row.id)} title={isAr ? 'التفاصيل' : 'View Details'}>
-                          <Eye className="w-3.5 h-3.5" />
+                    <td className="u-inv-td align-middle font-bold text-[color:var(--text)]">
+                      <span dir="auto" className="u-inv-wrap">{locName(row, isAr)}</span>
+                    </td>
+                    <td className="u-inv-td align-middle font-mono text-[color:var(--muted)]">
+                      <span className="block truncate whitespace-nowrap">{row.code || '—'}</span>
+                    </td>
+                    <td className="u-inv-td align-middle">
+                      <span className="u-inv-wrap">{[row.city, row.country].filter(Boolean).join(', ') || '—'}</span>
+                    </td>
+                    <td className="u-inv-td align-middle">
+                      <span className="u-inv-wrap">{row.manager_name || '—'}</span>
+                    </td>
+                    <td className="u-inv-td align-middle text-center">{row.products_count ?? 0}</td>
+                    <td className="u-inv-td align-middle text-center">{row.stock_quantity ?? 0}</td>
+                    <td className="u-inv-td align-middle text-center">{row.storage_capacity ?? 0}</td>
+                    <td className="u-inv-td align-middle whitespace-nowrap">{statusLabel(String(row.status), isAr)}</td>
+                    <td className="u-inv-td align-middle text-center">
+                      <div className="inline-flex items-center justify-center gap-0.5 flex-nowrap">
+                        <button type="button" className="w-6 h-6 rounded-md border border-[color:var(--border)] inline-flex items-center justify-center cursor-pointer shrink-0" onClick={() => setDetailId(row.id)} title={isAr ? 'التفاصيل' : 'View Details'}>
+                          <Eye className="w-3 h-3" />
                         </button>
-                        <button type="button" className="w-7 h-7 rounded-lg border border-[color:var(--border)] flex items-center justify-center cursor-pointer" onClick={() => openEdit(row)} title={isAr ? 'تعديل' : 'Edit'}>
-                          <Pencil className="w-3.5 h-3.5" />
+                        <button type="button" className="w-6 h-6 rounded-md border border-[color:var(--border)] inline-flex items-center justify-center cursor-pointer shrink-0" onClick={() => openEdit(row)} title={isAr ? 'تعديل' : 'Edit'}>
+                          <Pencil className="w-3 h-3" />
                         </button>
-                        <button type="button" className="w-7 h-7 rounded-lg border border-[color:var(--border)] flex items-center justify-center cursor-pointer" onClick={() => setDetailId(row.id)} title={isAr ? 'إدارة المخزون' : 'Manage Inventory'}>
-                          <Package className="w-3.5 h-3.5" />
+                        <button type="button" className="w-6 h-6 rounded-md border border-[color:var(--border)] inline-flex items-center justify-center cursor-pointer shrink-0" onClick={() => setDetailId(row.id)} title={isAr ? 'إدارة المخزون' : 'Manage Inventory'}>
+                          <Package className="w-3 h-3" />
                         </button>
-                        <button type="button" className="w-7 h-7 rounded-lg border border-[color:var(--border)] flex items-center justify-center cursor-pointer text-rose-600" onClick={() => void doArchive(row)} title={isAr ? 'أرشفة' : 'Archive'}>
-                          <Archive className="w-3.5 h-3.5" />
+                        <button type="button" className="w-6 h-6 rounded-md border border-[color:var(--border)] inline-flex items-center justify-center cursor-pointer shrink-0 text-rose-600" onClick={() => void doArchive(row)} title={isAr ? 'أرشفة' : 'Archive'}>
+                          <Archive className="w-3 h-3" />
                         </button>
                       </div>
                     </td>
@@ -592,11 +600,11 @@ export const InventoryWarehousesPanel: React.FC<{
             </select>
           </label>
         </div>
-        <div className="flex justify-end gap-2 mt-4">
-          <button type="button" onClick={() => setFormOpen(false)} className="px-4 py-2 text-xs font-bold rounded-xl border border-[color:var(--border)] cursor-pointer">
+        <div className="flex flex-row flex-wrap justify-end gap-2 mt-4 shrink-0">
+          <button type="button" onClick={() => setFormOpen(false)} className="px-4 py-2 text-xs font-bold rounded-xl border border-[color:var(--border)] cursor-pointer shrink-0 whitespace-nowrap">
             {isAr ? 'إلغاء' : 'Cancel'}
           </button>
-          <button type="button" disabled={saving} onClick={() => void saveForm()} className="unity-btn-primary px-4 py-2 text-xs font-bold rounded-xl cursor-pointer" aria-busy={saving}>
+          <button type="button" disabled={saving} onClick={() => void saveForm()} className="unity-btn-primary px-4 py-2 text-xs font-bold rounded-xl cursor-pointer shrink-0 whitespace-nowrap" aria-busy={saving}>
             {saving ? (isAr ? 'جاري الحفظ…' : 'Saving…') : isAr ? 'حفظ' : 'Save'}
           </button>
         </div>

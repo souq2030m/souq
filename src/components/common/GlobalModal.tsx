@@ -99,7 +99,7 @@ export function GlobalModal({
       data-theme={themeAttr}
     >
       <div
-        className={`relative w-full flex justify-center my-auto max-h-[min(96dvh,100%)] unity-modal-panel ${contentClassName}`}
+        className="relative w-full flex justify-center my-auto max-h-[min(96dvh,100%)] unity-modal-panel"
         onClick={(e) => e.stopPropagation()}
         role={role}
         aria-modal={role === 'dialog' || role === 'alertdialog' ? true : undefined}
@@ -107,8 +107,22 @@ export function GlobalModal({
         aria-labelledby={ariaLabel ? undefined : titleId}
         data-global-modal="panel"
       >
-        {!ariaLabel && <span id={titleId} className="sr-only" />}
-        {children}
+        {/*
+          When contentClassName is set, wrap children in ONE flex-col card so forms
+          (title + fields + actions) never lay out as a horizontal flex row.
+          Without contentClassName, keep prior pattern (single child centered by panel).
+        */}
+        {contentClassName ? (
+          <div className={`flex flex-col min-w-0 max-h-[inherit] overflow-y-auto ${contentClassName}`}>
+            {!ariaLabel && <span id={titleId} className="sr-only" />}
+            {children}
+          </div>
+        ) : (
+          <>
+            {!ariaLabel && <span id={titleId} className="sr-only" />}
+            {children}
+          </>
+        )}
       </div>
     </div>,
     document.body,

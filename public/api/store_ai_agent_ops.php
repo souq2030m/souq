@@ -60,8 +60,20 @@ function souq_whatsapp_autoreply_dispatch(PDO $pdo, string $uri, string $method,
                     $from = $msg['from'] ?? '';
                     $text = $msg['text']['body'] ?? '';
                     if ($from !== '' && $text !== '') {
-                        // Find store matching phone_number_id or default to flowers/first store
-                        $matchedStoreId = $storeId !== '' ? $storeId : 'store-flowers';
+                        // Resolve store by WhatsApp phone_number_id only — never invent a tenant.
+                        $matchedStoreId = $storeId;
+                        if ($matchedStoreId === '' && $phoneId !== '') {
+                            try {
+                                $stPhone = $pdo->prepare("SELECT store_id FROM store_whatsapp_configs WHERE phone_number_id = ? LIMIT 1");
+                                $stPhone->execute([(string)$phoneId]);
+                                $matchedStoreId = (string)($stPhone->fetchColumn() ?: '');
+                            } catch (Throwable) {
+                                $matchedStoreId = '';
+                            }
+                        }
+                        if ($matchedStoreId === '') {
+                            continue;
+                        }
                         souq_wa_process_inbound_autoreply($pdo, $matchedStoreId, (string)$from, (string)$text);
                     }
                 }
@@ -860,8 +872,9 @@ function souq_gemini_smart_reply(string $storeName, string $incomingMessage): st
         return "أهلاً بك في {$storeName}! نسعد بخدمتك ومساعدتك في اختيار أفضل المنتجات.";
     }
 
-    $model = function_exists('souq_gemini_resolve_text_model') ? souq_gemini_resolve_text_model() : 'gemini-3.8-flash';
-    $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent";
+    $models = function_exists('souq_gemini_text_model_candidates')
+        ? souq_gemini_text_model_candidates()
+        : ['gemini-flash-latest', 'gemini-3.8-flash'];
 
     $prompt = "You are a courteous WhatsApp e-commerce customer assistant for '{$storeName}' in Saudi Arabia.
 A customer sent: '{$incomingMessage}'.
@@ -881,13 +894,16 @@ Write a short, professional, friendly reply in polite Arabic (1 to 2 sentences m
     ];
 
     if (function_exists('souq_gemini_curl_json')) {
-        $res = souq_gemini_curl_json($url, $payload, 15, $apiKey);
-        if ($res['status'] >= 200 && $res['status'] < 300 && is_string($res['raw'])) {
-            $parsed = json_decode($res['raw'], true);
-            $candidateText = $parsed['candidates'][0]['content']['parts'][0]['text'] ?? '';
-            $candidateText = trim($candidateText);
-            if ($candidateText !== '') {
-                return $candidateText;
+        foreach ($models as $model) {
+            $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode((string)$model) . ':generateContent';
+            $res = souq_gemini_curl_json($url, $payload, 15, $apiKey);
+            if ($res['status'] >= 200 && $res['status'] < 300 && is_string($res['raw'])) {
+                $parsed = json_decode($res['raw'], true);
+                $candidateText = $parsed['candidates'][0]['content']['parts'][0]['text'] ?? '';
+                $candidateText = trim($candidateText);
+                if ($candidateText !== '') {
+                    return $candidateText;
+                }
             }
         }
     }
@@ -902,8 +918,9 @@ function souq_gemini_json_prompt(string $prompt): array
         return [];
     }
 
-    $model = function_exists('souq_gemini_resolve_text_model') ? souq_gemini_resolve_text_model() : 'gemini-3.8-flash';
-    $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent";
+    $models = function_exists('souq_gemini_text_model_candidates')
+        ? souq_gemini_text_model_candidates()
+        : ['gemini-flash-latest', 'gemini-3.8-flash'];
 
     $payload = [
         'contents' => [
@@ -921,13 +938,16 @@ function souq_gemini_json_prompt(string $prompt): array
     ];
 
     if (function_exists('souq_gemini_curl_json')) {
-        $res = souq_gemini_curl_json($url, $payload, 20, $apiKey);
-        if ($res['status'] >= 200 && $res['status'] < 300 && is_string($res['raw'])) {
-            $parsed = json_decode($res['raw'], true);
-            $rawJson = $parsed['candidates'][0]['content']['parts'][0]['text'] ?? '';
-            $decoded = json_decode(trim($rawJson), true);
-            if (is_array($decoded)) {
-                return $decoded;
+        foreach ($models as $model) {
+            $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode((string)$model) . ':generateContent';
+            $res = souq_gemini_curl_json($url, $payload, 20, $apiKey);
+            if ($res['status'] >= 200 && $res['status'] < 300 && is_string($res['raw'])) {
+                $parsed = json_decode($res['raw'], true);
+                $rawJson = $parsed['candidates'][0]['content']['parts'][0]['text'] ?? '';
+                $decoded = json_decode(trim($rawJson), true);
+                if (is_array($decoded)) {
+                    return $decoded;
+                }
             }
         }
     }

@@ -11,16 +11,21 @@ alwaysApply: true
 
 1. **Zero fake / dummy / mock** on live path — no invent KPIs, Instant Connected, `INITIAL_*` hydrate, fake fees, fake paid.
 2. **Zero known bugs** in the touched slice — fix pehle, deploy baad.
-3. **Zero console errors** on touched surfaces (storefront checkout, admin shipping/payments, login) — probe or note if browser not available; never ship known red console.
-4. **API real** — health MySQL · `store_id` isolation · shipping calculate / payments methods return real DB (or genuine empty).
-5. **Shipping zones → checkout** — if zones exist for city, `matched_zone` + fee must show (see `shipping-payment-checkout-zone-lock.mdc`).
-6. **Smoke** — at least health + affected APIs; for shipping/pay run `node scripts/smoke-shipping-zone-calculate.mjs` when that slice touched.
-7. **Build** — `vite build` / gate when UI changed (OOM = report, don’t claim done).
+3. **Zero console errors** on touched surfaces (storefront checkout, admin shipping/payments, login, **Master**) — probe or note if browser not available; never ship known red console.
+4. **Zero module MIME failures** — `vite-chunk-resolve.php?f=*.js` must return `Content-Type: application/javascript` (not `text/html`). Probe at least one Master lazy chunk before deploy.
+5. **Master Control Center APIs** (when Master touched) — `store-plans`, `global-settings`, `merchants`, `payments` → 200 + JSON (empty OK). No open 404/500 on those paths.
+6. **API real** — health MySQL · `store_id` isolation · shipping calculate / payments methods return real DB (or genuine empty).
+7. **Shipping zones → checkout** — if zones exist for city, `matched_zone` + fee must show (see `shipping-payment-checkout-zone-lock.mdc`).
+8. **Smoke** — at least health + affected APIs; for shipping/pay run `node scripts/smoke-shipping-zone-calculate.mjs` when that slice touched.
+9. **Build** — `vite build` / gate when UI changed (OOM = report, don’t claim done).
+
+**Owner (2026-12-02):** Jab tak console / API / MIME errors **full fix** na hon — **deploy mat chalao**.
 
 ## Banned
 
 - “Code looks fine” → deploy
 - Deploy with open fake/dummy or console errors
+- Deploy while `vite-chunk-resolve` returns HTML / Master APIs still 404/500
 - Claiming **all steps testing done** jab UI deploy / browser console abhi pending ho
 
 ## Status line

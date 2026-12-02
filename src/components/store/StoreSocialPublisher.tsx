@@ -23,8 +23,6 @@ import {
   Type,
   ArrowLeft,
   Music,
-  SlidersHorizontal,
-  ChevronDown,
   Sparkles,
   Activity,
   Eye,
@@ -44,6 +42,7 @@ import {
   getInitialAccountsForStore,
   isLiveSocialPlatform,
   scheduleSocialPost,
+  startSocialOAuth,
   testSocialAccount,
   upsertSocialAccount,
   autoSyncStoreSocialMedia,
@@ -89,21 +88,27 @@ const FacebookIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' 
   </svg>
 );
 
+/** High-contrast TikTok mark — readable on light cards AND dark selected CTAs. */
 const TikTokIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none">
-    <rect width="24" height="24" rx="6" fill="#010101" />
+  <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
+    <rect width="24" height="24" rx="6" fill="#FFFFFF" />
+    <rect x="0.75" y="0.75" width="22.5" height="22.5" rx="5.25" stroke="#111111" strokeWidth="1.5" />
+    {/* Cyan / magenta ghost notes for brand, solid black note on top for contrast */}
     <path
-      d="M16.6 8.2c-.9-.6-1.5-1.5-1.7-2.6h-2.5v10.3a2.7 2.7 0 11-2.7-2.7c.3 0 .6 0 .9.1V10.6a5.4 5.4 0 00-.9-.1 5.3 5.3 0 105.3 5.3V9.8a7.8 7.8 0 004.3 1.3V8.6a5.5 5.5 0 01-2.7-.4z"
+      d="M15.85 7.35c-.72-.48-1.2-1.2-1.36-2.08h-2v8.24a2.16 2.16 0 11-2.16-2.16c.24 0 .48.03.72.08V9.35a4.24 4.24 0 00-.72-.08 4.24 4.24 0 104.24 4.24V8.7a6.24 6.24 0 003.44 1.04V7.66a4.4 4.4 0 01-2.16-.31z"
       fill="#25F4EE"
+      opacity="0.95"
+      transform="translate(0.55 0.45)"
     />
     <path
-      d="M16.9 8.5c-.9-.6-1.5-1.5-1.7-2.6h-2.5v10.3a2.7 2.7 0 11-2.7-2.7c.3 0 .6 0 .9.1V10.9a5.4 5.4 0 00-.9-.1 5.3 5.3 0 105.3 5.3V10.1a7.8 7.8 0 004.3 1.3V8.9a5.5 5.5 0 01-2.7-.4z"
+      d="M15.85 7.35c-.72-.48-1.2-1.2-1.36-2.08h-2v8.24a2.16 2.16 0 11-2.16-2.16c.24 0 .48.03.72.08V9.35a4.24 4.24 0 00-.72-.08 4.24 4.24 0 104.24 4.24V8.7a6.24 6.24 0 003.44 1.04V7.66a4.4 4.4 0 01-2.16-.31z"
       fill="#FE2C55"
-      style={{ mixBlendMode: 'screen' }}
+      opacity="0.9"
+      transform="translate(-0.55 -0.35)"
     />
     <path
-      d="M16.7 8.3c-.9-.6-1.5-1.5-1.7-2.6h-2.5v10.3a2.7 2.7 0 11-2.7-2.7c.3 0 .6 0 .9.1V10.7a5.4 5.4 0 00-.9-.1 5.3 5.3 0 105.3 5.3V9.9a7.8 7.8 0 004.3 1.3V8.7a5.5 5.5 0 01-2.7-.4z"
-      fill="#FFFFFF"
+      d="M15.85 7.35c-.72-.48-1.2-1.2-1.36-2.08h-2v8.24a2.16 2.16 0 11-2.16-2.16c.24 0 .48.03.72.08V9.35a4.24 4.24 0 00-.72-.08 4.24 4.24 0 104.24 4.24V8.7a6.24 6.24 0 003.44 1.04V7.66a4.4 4.4 0 01-2.16-.31z"
+      fill="#111111"
     />
   </svg>
 );
@@ -203,8 +208,6 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
   const [token, setToken] = useState('');
   const [pageId, setPageId] = useState('');
   const [igUserId, setIgUserId] = useState('');
-  const [showDevMode, setShowDevMode] = useState(false);
-
   // Composer State
   const [composePlatform, setComposePlatform] = useState<SocialPlatform>('instagram');
   const [composeMediaType, setComposeMediaType] = useState<'image' | 'video' | 'text'>('image');
@@ -248,6 +251,99 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
     void load();
   }, [load]);
 
+  // OAuth return (TikTok / Meta) — also closes popup via opener
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const tt = params.get('tiktok_oauth');
+      const meta = params.get('meta_oauth');
+      if (!tt && !meta) return;
+
+      const platformParam = (params.get('meta_platform') || (tt ? 'tiktok' : 'facebook')) as SocialPlatform;
+      const status = tt || meta || '';
+      const err = params.get('tiktok_error') || params.get('meta_error');
+      const msg = params.get('tiktok_msg') || params.get('meta_msg');
+      ['tiktok_oauth', 'tiktok_error', 'tiktok_msg', 'meta_oauth', 'meta_error', 'meta_msg', 'meta_platform'].forEach((k) =>
+        params.delete(k),
+      );
+      const next = `${window.location.pathname}?${params.toString()}`.replace(/\?$/, '');
+      window.history.replaceState({}, '', next);
+
+      if (window.opener && !window.opener.closed) {
+        try {
+          window.opener.postMessage(
+            { type: 'souq_social_oauth', status, platform: platformParam, error: err, message: msg },
+            window.location.origin,
+          );
+        } catch {
+          /* ignore */
+        }
+        window.close();
+        return;
+      }
+
+      if (status === 'connected') {
+        toast(
+          isAr
+            ? `تم ربط ${platformLabel(platformParam, true)} بنجاح`
+            : `${platformLabel(platformParam, false)} connected successfully`,
+          'success',
+        );
+        void load();
+        setActiveTab('accounts');
+        return;
+      }
+      setApiAlert({
+        title: isAr ? `فشل ربط ${platformLabel(platformParam, true)}` : `${platformLabel(platformParam, false)} Connect Failed`,
+        message: msg
+          ? decodeURIComponent(msg)
+          : err
+            ? decodeURIComponent(err)
+            : isAr
+              ? 'تعذر إكمال التفويض. تحقق من إعدادات التطبيق ثم أعد المحاولة.'
+              : 'Could not finish authorization. Check app credentials and try again.',
+        platform: platformParam,
+        showConnectCta: true,
+      });
+    } catch {
+      // ignore URL parse issues
+    }
+  }, [isAr, load, toast]);
+
+  useEffect(() => {
+    const onMsg = (ev: MessageEvent) => {
+      if (ev.origin !== window.location.origin) return;
+      const data = ev.data as { type?: string; status?: string; platform?: SocialPlatform; message?: string; error?: string } | null;
+      if (!data || data.type !== 'souq_social_oauth') return;
+      if (data.status === 'connected') {
+        toast(
+          isAr
+            ? `تم ربط ${platformLabel(data.platform || 'instagram', true)} بنجاح`
+            : `${platformLabel(data.platform || 'instagram', false)} connected successfully`,
+          'success',
+        );
+        setIsConnectModalOpen(false);
+        void load();
+        setActiveTab('accounts');
+        return;
+      }
+      setApiAlert({
+        title: isAr ? 'فشل الربط' : 'Connect Failed',
+        message: data.message
+          ? decodeURIComponent(data.message)
+          : data.error
+            ? decodeURIComponent(data.error)
+            : isAr
+              ? 'تعذر إكمال التفويض'
+              : 'Authorization failed',
+        platform: data.platform,
+        showConnectCta: true,
+      });
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, [isAr, load, toast]);
+
   // Seed composer preview once from catalog — never re-trigger account/posts fetch
   useEffect(() => {
     if (composeImage) return;
@@ -262,8 +358,53 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
     setAccountName('');
     setPageId('');
     setIgUserId('');
-    setShowDevMode(false);
     setIsConnectModalOpen(true);
+  };
+
+  const handleSocialOAuthConnect = async (platform: SocialPlatform = formPlatform) => {
+    setBusy(true);
+    try {
+      const returnUrl = `${window.location.origin}/admin?store=${encodeURIComponent(activeStore.id)}&tab=social&oauth_popup=1`;
+      const { auth_url } = await startSocialOAuth(activeStore.id, platform, returnUrl);
+      const popup = window.open(
+        auth_url,
+        'souq_social_oauth',
+        'popup=yes,width=620,height=740,menubar=no,toolbar=no,status=no,noopener=no',
+      );
+      if (!popup) {
+        // Popup blocked → same-tab fallback
+        window.location.assign(auth_url);
+        return;
+      }
+      setIsConnectModalOpen(false);
+      toast(
+        isAr ? 'اكتمل التفويض في النافذة الجديدة…' : 'Finish authorization in the new window…',
+        'info',
+      );
+      const started = Date.now();
+      const timer = window.setInterval(() => {
+        if (popup.closed || Date.now() - started > 10 * 60 * 1000) {
+          window.clearInterval(timer);
+          setBusy(false);
+          void load();
+        }
+      }, 900);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : isAr
+            ? `تعذر بدء تفويض ${platformLabel(platform, true)}`
+            : `Could not start ${platformLabel(platform, false)} OAuth`;
+      setApiAlert({
+        title: isAr ? `${platformLabel(platform, true)} غير جاهز` : `${platformLabel(platform, false)} OAuth Not Ready`,
+        message: msg,
+        platform,
+        showConnectCta: false,
+      });
+      toast(msg, 'error');
+      setBusy(false);
+    }
   };
 
   const handleConnectAccount = async () => {
@@ -316,7 +457,6 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
       setAccountName('');
       setPageId('');
       setIgUserId('');
-      setShowDevMode(false);
       toast(
         isAr
           ? `تم ربط حساب ${platformLabel(formPlatform, true)} بنجاح بعد التحقق المباشر`
@@ -2407,7 +2547,7 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
         </div>
       )}
 
-      {/* Connect Account Modal — real API token + live Graph/API test only */}
+      {/* Connect Account Modal — TikTok = one-click OAuth; Meta/Snap = manual live verify */}
       {isConnectModalOpen && (
         <GlobalModal
           isOpen
@@ -2417,23 +2557,23 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
           zIndexClassName="z-[80]"
         >
           <div
-            className="u-social-connect-modal w-full max-w-md rounded-[1.35rem] border shadow-2xl p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            className="u-social-connect-modal w-full max-w-md rounded-[1.35rem] border shadow-2xl p-4 sm:p-5 space-y-3 overflow-hidden"
             style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
           >
-            <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: 'var(--border)' }}>
-              <h3 className="text-base font-black flex items-center gap-2">
+            <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: 'var(--border)' }}>
+              <h3 className="text-sm sm:text-base font-black flex items-center gap-2 min-w-0">
                 <span
-                  className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                  className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
                   style={{ background: 'color-mix(in srgb, var(--accent) 14%, var(--surface))' }}
                 >
-                  <Plug className="w-5 h-5" style={{ color: 'var(--accent)' }} />
+                  <Plug className="w-4 h-4" style={{ color: 'var(--accent)' }} />
                 </span>
-                <span>{isAr ? 'ربط قناة تواصل اجتماعي' : 'Connect Social Channel'}</span>
+                <span className="truncate">{isAr ? 'ربط قناة تواصل اجتماعي' : 'Connect Social Channel'}</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setIsConnectModalOpen(false)}
-                className="p-2 rounded-xl border cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center"
+                className="p-2 rounded-xl border cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center shrink-0"
                 style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
                 aria-label={isAr ? 'إغلاق' : 'Close'}
               >
@@ -2441,12 +2581,12 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
               </button>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-3">
               <div>
-                <label className="text-sm font-bold block mb-2" style={{ color: 'var(--text)' }}>
+                <label className="text-xs font-bold block mb-1.5" style={{ color: 'var(--text)' }}>
                   {isAr ? 'اختر المنصة:' : 'Select platform:'}
                 </label>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-2">
                   {(['instagram', 'facebook', 'tiktok', 'snapchat'] as const).map((p) => {
                     const selected = formPlatform === p;
                     return (
@@ -2454,15 +2594,12 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                         key={p}
                         type="button"
                         onClick={() => setFormPlatform(p)}
-                        className="py-3 px-3 rounded-2xl text-sm font-black border flex items-center justify-center gap-2 cursor-pointer transition-all min-h-[48px]"
+                        className={`u-social-platform-pick py-2.5 px-2.5 rounded-2xl text-xs sm:text-sm font-black border flex items-center justify-center gap-2 cursor-pointer transition-all min-h-[44px] ${
+                          selected ? 'is-selected' : ''
+                        }`}
                         style={
                           selected
-                            ? {
-                                background: 'var(--portal-cta)',
-                                borderColor: 'transparent',
-                                color: '#fff',
-                                boxShadow: '0 4px 14px color-mix(in srgb, var(--portal-cta) 35%, transparent)',
-                              }
+                            ? undefined
                             : {
                                 borderColor: 'var(--border)',
                                 background: 'var(--surface)',
@@ -2471,169 +2608,130 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                         }
                         aria-pressed={selected}
                       >
-                        {renderPlatformLogo(p, 'w-5 h-5')}
+                        <span className="u-social-brand-mark shrink-0 rounded-md overflow-hidden shadow-sm ring-1 ring-black/15 bg-white p-0.5">
+                          {renderPlatformLogo(p, 'w-5 h-5')}
+                        </span>
                         <span>{platformLabel(p, isAr)}</span>
-                        {selected ? (
-                          <span className="w-2.5 h-2.5 rounded-full bg-white/90 shrink-0" aria-hidden />
-                        ) : null}
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              <div
-                className="p-3.5 rounded-2xl border text-xs sm:text-sm leading-relaxed font-semibold"
-                style={{
-                  borderColor: 'var(--border)',
-                  background: 'color-mix(in srgb, var(--muted) 8%, var(--surface))',
-                  color: 'var(--text)',
-                }}
-              >
-                {isAr
-                  ? 'الربط الفوري الوهمي معطّل. الصق رمز الوصول الحقيقي من المنصة ثم نفّذ التحقق المباشر لهذا المتجر فقط.'
-                  : 'Fake Instant Connect is disabled. Paste a real platform access token, then run live verification for this store only.'}
-              </div>
-
-              <div className="space-y-3 rounded-2xl border p-4 text-sm" style={{ borderColor: 'var(--border)' }}>
-                <div>
-                  <label className="text-xs font-bold block mb-1.5" style={{ color: 'var(--text)' }}>
-                    {isAr ? 'اسم العرض / المعرّف (اختياري)' : 'Display name / handle (optional)'}
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <input
-                      type="text"
-                      value={accountName}
-                      onChange={(e) => setAccountName(e.target.value)}
-                      placeholder={isAr ? 'اسم الحساب' : 'Account name'}
-                      className="w-full px-3.5 py-3 rounded-xl border text-sm focus:outline-none focus:border-[var(--accent)] min-h-[44px]"
-                      style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
-                    />
-                    <input
-                      type="text"
-                      value={accountHandle}
-                      onChange={(e) => setAccountHandle(e.target.value)}
-                      placeholder={formPlatform === 'facebook' ? (isAr ? 'اسم الصفحة' : 'Page name') : '@handle'}
-                      className="w-full px-3.5 py-3 rounded-xl border text-sm font-mono focus:outline-none focus:border-[var(--accent)] min-h-[44px]"
-                      style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
-                    />
+                            {(() => {
+                const acc = accounts.find((a) => a.platform === formPlatform);
+                const pName = platformLabel(formPlatform, isAr);
+                const titleEn =
+                  formPlatform === 'tiktok'
+                    ? 'TikTok Account Integration'
+                    : formPlatform === 'instagram'
+                      ? 'Instagram Account Integration'
+                      : formPlatform === 'facebook'
+                        ? 'Facebook Page Integration'
+                        : 'Snapchat Account Integration';
+                const titleAr =
+                  formPlatform === 'tiktok'
+                    ? 'تكامل حساب تيك توك'
+                    : formPlatform === 'instagram'
+                      ? 'تكامل حساب إنستغرام'
+                      : formPlatform === 'facebook'
+                        ? 'تكامل صفحة فيسبوك'
+                        : 'تكامل حساب سناب شات';
+                return (
+                  <div className="space-y-3 rounded-2xl border p-3.5" style={{ borderColor: 'var(--border)' }}>
+                    <div className="flex items-center gap-3">
+                      <span className="u-social-brand-mark rounded-xl overflow-hidden ring-1 ring-black/10 bg-white shrink-0 p-0.5">
+                        {renderPlatformLogo(formPlatform, 'w-10 h-10')}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-black" style={{ color: 'var(--text)' }}>
+                          {isAr ? titleAr : titleEn}
+                        </p>
+                        <p className="text-[11px] font-semibold leading-snug mt-0.5" style={{ color: 'var(--muted)' }}>
+                          {isAr
+                            ? 'نقرة واحدة → تفويض رسمي في نافذة جديدة. بدون لصق رمز وصول.'
+                            : 'One click → official OAuth in a new window. No paste tokens.'}
+                        </p>
+                      </div>
+                    </div>
+                    {acc?.is_connected ? (
+                      <div
+                        className="rounded-xl border p-2.5 text-xs space-y-1"
+                        style={{
+                          borderColor: 'color-mix(in srgb, #10b981 40%, var(--border))',
+                          background: 'color-mix(in srgb, #10b981 8%, var(--surface))',
+                        }}
+                      >
+                        <div className="flex items-center gap-2 font-black text-emerald-700">
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>{isAr ? 'متصل ✓' : 'Connected ✓'}</span>
+                        </div>
+                        <div className="flex items-center gap-2 min-w-0">
+                          {acc.avatar_url ? (
+                            <img src={acc.avatar_url} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+                          ) : null}
+                          <div className="min-w-0">
+                            <div className="font-bold truncate" style={{ color: 'var(--text)' }}>{acc.account_name || pName}</div>
+                            <div className="font-mono truncate" style={{ color: 'var(--muted)' }}>{acc.handle || '—'}</div>
+                          </div>
+                        </div>
+                        {(acc.platform_user_id || acc.page_id || acc.ig_user_id) ? (
+                          <div style={{ color: 'var(--muted)' }}>ID: <span className="font-mono">{acc.platform_user_id || acc.ig_user_id || acc.page_id}</span></div>
+                        ) : null}
+                        {acc.last_tested_at ? (
+                          <div style={{ color: 'var(--muted)' }}>{isAr ? 'آخر تحقق: ' : 'Last verified: '}{new Date(acc.last_tested_at).toLocaleString()}</div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleSocialOAuthConnect(formPlatform)}
+                      className="unity-btn-primary w-full py-3 rounded-2xl text-sm font-black flex items-center justify-center gap-2 cursor-pointer hover:brightness-110 min-h-[46px] disabled:opacity-60"
+                    >
+                      <span className="u-social-brand-mark rounded-md bg-white p-0.5">{renderPlatformLogo(formPlatform, 'w-5 h-5')}</span>
+                      <span>
+                        {busy
+                          ? (isAr ? 'جارٍ فتح نافذة التفويض…' : 'Opening auth window…')
+                          : acc?.is_connected
+                            ? (isAr ? `إعادة ربط ${pName}` : `Reconnect ${pName}`)
+                            : (isAr ? `ربط حساب ${pName}` : `Connect ${pName} Account`)}
+                      </span>
+                    </button>
+                    {acc?.is_connected ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          void (async () => {
+                            setBusy(true);
+                            try {
+                              await disconnectSocialAccount(activeStore.id, formPlatform);
+                              toast(isAr ? `تم قطع اتصال ${pName}` : `${pName} disconnected`, 'success');
+                              setIsConnectModalOpen(false);
+                              await load();
+                            } catch (e) {
+                              toast(e instanceof Error ? e.message : 'Disconnect failed', 'error');
+                            } finally {
+                              setBusy(false);
+                            }
+                          })();
+                        }}
+                        className="w-full py-2.5 rounded-2xl text-xs font-black border flex items-center justify-center gap-2 cursor-pointer min-h-[40px]"
+                        style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                      >
+                        <Unplug className="w-4 h-4" />
+                        <span>{isAr ? 'قطع الاتصال' : 'Disconnect Account'}</span>
+                      </button>
+                    ) : null}
                   </div>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold block mb-1.5" style={{ color: 'var(--text)' }}>
-                    {formPlatform === 'tiktok'
-                      ? (isAr ? 'رمز وصول تيك توك' : 'TikTok access token')
-                      : formPlatform === 'snapchat'
-                        ? (isAr ? 'رمز وصول سناب شات' : 'Snapchat access token')
-                        : (isAr ? 'رمز وصول ميتا' : 'Meta access token')}
-                  </label>
-                  <input
-                    type="password"
-                    name="social_manual_token_prevent_autofill"
-                    autoComplete="new-password"
-                    value={token}
-                    onChange={(e) => setToken(e.target.value)}
-                    placeholder={
-                      formPlatform === 'tiktok'
-                        ? 'act.xxxx…'
-                        : formPlatform === 'snapchat'
-                          ? 'Bearer…'
-                          : 'EAAG…'
-                    }
-                    className="w-full px-3.5 py-3 rounded-xl border text-sm font-mono focus:outline-none focus:border-[var(--accent)] min-h-[44px]"
-                    style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
-                  />
-                </div>
-
-                {formPlatform === 'instagram' && (
-                  <div>
-                    <label className="text-xs font-bold block mb-1.5" style={{ color: 'var(--text)' }}>
-                      {isAr ? 'معرّف حساب إنستغرام التجاري' : 'Instagram Business Account ID'}
-                    </label>
-                    <input
-                      type="text"
-                      value={igUserId}
-                      onChange={(e) => setIgUserId(e.target.value)}
-                      placeholder="17841…"
-                      className="w-full px-3.5 py-3 rounded-xl border text-sm font-mono focus:outline-none focus:border-[var(--accent)] min-h-[44px]"
-                      style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
-                    />
-                  </div>
-                )}
-
-                {formPlatform === 'facebook' && (
-                  <div>
-                    <label className="text-xs font-bold block mb-1.5" style={{ color: 'var(--text)' }}>
-                      {isAr ? 'معرّف صفحة فيسبوك' : 'Facebook Page ID'}
-                    </label>
-                    <input
-                      type="text"
-                      value={pageId}
-                      onChange={(e) => setPageId(e.target.value)}
-                      placeholder="10234…"
-                      className="w-full px-3.5 py-3 rounded-xl border text-sm font-mono focus:outline-none focus:border-[var(--accent)] min-h-[44px]"
-                      style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
-                    />
-                  </div>
-                )}
-
-                {formPlatform === 'snapchat' && (
-                  <div>
-                    <label className="text-xs font-bold block mb-1.5" style={{ color: 'var(--text)' }}>
-                      {isAr ? 'معرّف حساب إعلانات سناب شات' : 'Snapchat Ad Account ID'}
-                    </label>
-                    <input
-                      type="text"
-                      value={pageId}
-                      onChange={(e) => setPageId(e.target.value)}
-                      placeholder="ad-account-uuid…"
-                      className="w-full px-3.5 py-3 rounded-xl border text-sm font-mono focus:outline-none focus:border-[var(--accent)] min-h-[44px]"
-                      style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
-                    />
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleConnectAccount()}
-                  className="unity-btn-primary w-full py-3.5 rounded-2xl text-sm font-black flex items-center justify-center gap-2 cursor-pointer hover:brightness-110 min-h-[48px] disabled:opacity-60"
-                >
-                  <ShieldCheck className="w-5 h-5" />
-                  <span>
-                    {busy
-                      ? (isAr ? 'جارٍ التحقق المباشر…' : 'Verifying live…')
-                      : (isAr ? 'ربط والتحقق المباشر' : 'Connect & Live Verify')}
-                  </span>
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowDevMode(!showDevMode)}
-                className="text-xs flex items-center gap-1.5 cursor-pointer font-bold"
-                style={{ color: 'var(--muted)' }}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>
-                  {showDevMode
-                    ? (isAr ? 'إخفاء ملاحظات المطور' : 'Hide developer notes')
-                    : (isAr ? 'ملاحظات المطور' : 'Developer notes')}
-                </span>
-                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showDevMode ? 'rotate-180' : ''}`} />
-              </button>
-              {showDevMode && (
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
-                  {isAr
-                    ? 'بعد الحفظ يختبر الخادم الرمز عبر واجهة المنصة. الفشل يبقي الحالة: غير متصل. لا تُخزَّن رموز وهمية محلياً كـ متصل.'
-                    : 'After save the server tests the token against the platform API. Failure keeps status Not Connected. Fake tokens are never stored as Connected locally.'}
-                </p>
-              )}
+                );
+              })()}
             </div>
           </div>
         </GlobalModal>
       )}
+
 
       {/* Real API Popup Alert — notifies immediately when a real account is not connected or API verification fails */}
       {apiAlert && (

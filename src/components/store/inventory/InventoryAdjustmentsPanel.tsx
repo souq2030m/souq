@@ -388,23 +388,23 @@ export const InventoryAdjustmentsPanel: React.FC<{ storeId: string }> = ({ store
         </select>
       </div>
 
-      <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+      <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] overflow-hidden" data-inventory-table="1">
+        <div className="w-full overflow-x-hidden">
+          <table className="w-full max-w-full text-xs table-fixed">
             <thead className="border-b border-[color:var(--border)] text-[color:var(--muted)] font-bold uppercase">
               <tr>
-                <th className="py-3 px-3 text-start">{isAr ? 'رقم التعديل' : 'Adjustment ID'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'المنتج' : 'Product'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'رمز المنتج' : 'SKU'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'المستودع' : 'Warehouse'}</th>
-                <th className="py-3 px-3 text-center">{isAr ? 'السابق' : 'Previous'}</th>
-                <th className="py-3 px-3 text-center">{isAr ? 'التعديل' : 'Amount'}</th>
-                <th className="py-3 px-3 text-center">{isAr ? 'الجديد' : 'New Qty'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'السبب' : 'Reason'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'بواسطة' : 'Performed By'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'التاريخ' : 'Date'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'الحالة' : 'Status'}</th>
-                <th className="py-3 px-3 text-end">{isAr ? 'إجراء' : 'Actions'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'المعرف' : 'ID'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'المنتج' : 'Product'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'الرمز' : 'SKU'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'المستودع' : 'Warehouse'}</th>
+                <th className="u-inv-th text-center">{isAr ? 'السابق' : 'Prev'}</th>
+                <th className="u-inv-th text-center">{isAr ? 'التعديل' : 'Amt'}</th>
+                <th className="u-inv-th text-center">{isAr ? 'الجديد' : 'New'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'السبب' : 'Reason'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'بواسطة' : 'By'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'التاريخ' : 'Date'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'الحالة' : 'Status'}</th>
+                <th className="u-inv-th text-center">{isAr ? 'إجراء' : 'Action'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[color:var(--border)]">
@@ -421,21 +421,37 @@ export const InventoryAdjustmentsPanel: React.FC<{ storeId: string }> = ({ store
               ) : (
                 paged.map((r) => (
                   <tr key={r.id}>
-                    <td className="py-3 px-3 font-mono text-[10px]">{r.id}</td>
-                    <td className="py-3 px-3 font-bold">{r.product_name || '—'}</td>
-                    <td className="py-3 px-3 font-mono text-[color:var(--muted)]">{r.product_sku || '—'}</td>
-                    <td className="py-3 px-3">{r.warehouse_name || '—'}</td>
-                    <td className="py-3 px-3 text-center">{r.previous_qty}</td>
-                    <td className="py-3 px-3 text-center font-black">{r.adjustment_amount > 0 ? `+${r.adjustment_amount}` : r.adjustment_amount}</td>
-                    <td className="py-3 px-3 text-center">{r.new_qty}</td>
-                    <td className="py-3 px-3 max-w-[140px] truncate">{r.reason || typeLabel(String(r.adjustment_type), isAr)}</td>
-                    <td className="py-3 px-3">{r.performed_by || '—'}</td>
-                    <td className="py-3 px-3 whitespace-nowrap">{r.created_at || '—'}</td>
-                    <td className="py-3 px-3">{statusLabel(String(r.status), isAr)}</td>
-                    <td className="py-3 px-3 text-end">
-                      <button type="button" onClick={() => setDetail(r)} className="w-7 h-7 rounded-lg border border-[color:var(--border)] inline-flex items-center justify-center cursor-pointer" title={isAr ? 'التفاصيل' : 'View Details'}>
-                        <Eye className="w-3.5 h-3.5" />
-                      </button>
+                    <td className="u-inv-td align-middle font-mono" title={r.id}>
+                      <span className="u-inv-wrap">{r.id}</span>
+                    </td>
+                    <td className="u-inv-td align-middle font-bold">
+                      <span dir="auto" className="u-inv-wrap">{r.product_name || '—'}</span>
+                    </td>
+                    <td className="u-inv-td align-middle font-mono text-[color:var(--muted)]" title={r.product_sku || undefined}>
+                      <span className="block truncate whitespace-nowrap">{r.product_sku || '—'}</span>
+                    </td>
+                    <td className="u-inv-td align-middle">
+                      <span className="u-inv-wrap">{r.warehouse_name || '—'}</span>
+                    </td>
+                    <td className="u-inv-td align-middle text-center">{r.previous_qty}</td>
+                    <td className="u-inv-td align-middle text-center font-black">{r.adjustment_amount > 0 ? `+${r.adjustment_amount}` : r.adjustment_amount}</td>
+                    <td className="u-inv-td align-middle text-center">{r.new_qty}</td>
+                    <td className="u-inv-td align-middle" title={r.reason || typeLabel(String(r.adjustment_type), isAr)}>
+                      <span className="u-inv-wrap">{r.reason || typeLabel(String(r.adjustment_type), isAr)}</span>
+                    </td>
+                    <td className="u-inv-td align-middle">
+                      <span className="u-inv-wrap">{r.performed_by || '—'}</span>
+                    </td>
+                    <td className="u-inv-td align-middle">
+                      <span className="u-inv-wrap">{r.created_at || '—'}</span>
+                    </td>
+                    <td className="u-inv-td align-middle whitespace-nowrap">{statusLabel(String(r.status), isAr)}</td>
+                    <td className="u-inv-td align-middle text-center">
+                      <div className="flex items-center justify-center">
+                        <button type="button" onClick={() => setDetail(r)} className="w-6 h-6 rounded-md border border-[color:var(--border)] inline-flex items-center justify-center cursor-pointer" title={isAr ? 'التفاصيل' : 'View Details'}>
+                          <Eye className="w-3 h-3" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))

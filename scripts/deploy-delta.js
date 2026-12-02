@@ -820,20 +820,39 @@ function bundleApiIntoDist() {
     fs.copyFileSync(assetsSpaBundle, path.join(distAssets, 'spa-bundle.php'));
   }
   const viteChunkResolve = path.join(rootDir, 'public', 'assets', 'vite-chunk-resolve.php');
+  const viteChunkResolveC05 = path.join(rootDir, 'public', 'assets', 'vite-chunk-resolve-c05.php');
   if (fs.existsSync(viteChunkResolve)) {
     fs.mkdirSync(distAssets, { recursive: true });
     fs.copyFileSync(viteChunkResolve, path.join(distAssets, 'vite-chunk-resolve.php'));
+  }
+  if (fs.existsSync(viteChunkResolveC05)) {
+    fs.mkdirSync(distAssets, { recursive: true });
+    fs.copyFileSync(viteChunkResolveC05, path.join(distAssets, 'vite-chunk-resolve-c05.php'));
   }
 
   // LIFETIME: bake vendor-* → vite-chunk-resolve into index.html (hCDN skips missing-file rewrites).
   const indexHtmlPath2 = path.join(distDir, 'index.html');
   if (fs.existsSync(indexHtmlPath2)) {
-    const rawHtml = fs.readFileSync(indexHtmlPath2, 'utf8');
+    let rawHtml = fs.readFileSync(indexHtmlPath2, 'utf8');
+    // Master Admin must not eager-load Clerk Dev keys — strip vendor-clerk modulepreload/scripts.
+    // Storefront still loads Clerk via dynamic import when needed.
+    const beforeClerkStrip = rawHtml;
+    rawHtml = rawHtml.replace(
+      /<link[^>]+href=["'][^"']*vendor-clerk[^"']*["'][^>]*>\s*/gi,
+      '',
+    );
+    rawHtml = rawHtml.replace(
+      /<script[^>]+src=["'][^"']*vendor-clerk[^"']*["'][^>]*>\s*<\/script>\s*/gi,
+      '',
+    );
+    if (rawHtml !== beforeClerkStrip) {
+      console.log('  index.html: stripped vendor-clerk eager preload (Master Admin zero Clerk)');
+    }
     const patchedHtml = rawHtml.replace(
       /\b(href|src)=(["'])\/assets\/(vendor-[A-Za-z0-9._-]+\.js)(?:\?[^"']*)?\2/gi,
-      (_m, attr, q, file) => `${attr}=${q}/assets/vite-chunk-resolve.php?f=${file}${q}`,
+      (_m, attr, q, file) => `${attr}=${q}/assets/vite-chunk-resolve.php?souq=c05&f=${file}${q}`,
     );
-    if (patchedHtml !== rawHtml) {
+    if (patchedHtml !== beforeClerkStrip) {
       fs.writeFileSync(indexHtmlPath2, patchedHtml);
       console.log('  index.html: vendor-* → vite-chunk-resolve.php (lifetime CDN-safe)');
     }

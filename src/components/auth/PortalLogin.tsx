@@ -21,6 +21,7 @@ import {
   resolveStoreIdFromLoginParam,
 } from '../../auth/api';
 import { hydrateStoreLoginEmailAccess } from '../../auth/storeEmailAccess';
+import { resolveTenantSlugFromHostname } from '../../auth/storeTenantSlug';
 import { isApiEnabled, apiFetch } from '../../api/client';
 import {
   getRateLimitStatus,
@@ -58,25 +59,13 @@ function resolveLoginStoreParam(hint?: string | null): string {
   if (fromUrl) return fromUrl;
   const fromHint = String(hint || '').toLowerCase().trim();
   if (fromHint) return fromHint;
-  const host = window.location.hostname.toLowerCase().replace(/^www\./, '');
-  if (host.includes('souq-default')) {
-    return 'souq-default';
-  }
-  if (host.includes('giftshop') || host.includes('makkah') || host.includes('flowers')) {
-    return 'flowers';
-  }
-  if (host.includes('mieraf') || host.includes('hibrew') || host.includes('coffee')) {
-    return 'coffee';
-  }
-  if (host.includes('bleco') || host.includes('tanjeed') || host.includes('alsaeedi')) {
-    return 'car';
-  }
-  return '';
+  // Lifetime: subdomain / dedicated host first — never host.includes('mieraf') → coffee
+  return resolveTenantSlugFromHostname(window.location.hostname);
 }
 
 /**
- * Admin / Master login — Laravel (local) or Hostinger gateway OTP + SMTP.
- * Clerk email OTP is not used here (free Hostinger/Resend/Brevo SMTP path).
+ * Admin / Master login — Hostinger gateway email OTP + SMTP only.
+ * Master Admin never uses Clerk (no password Clerk, no pk_ Dev keys on /master*).
  */
 export const PortalLogin: React.FC<PortalLoginProps> = ({
   portal,
@@ -117,6 +106,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
   const isBleco = resolvedStoreId === 'store-bleco';
   const isFlowers = resolvedStoreId === 'store-1';
   const isSouqDefault = resolvedStoreId === 'store-souq-default';
+  const isAhadStore = resolvedStoreId === 'store-ahadstore';
 
   const [loginSideImageUrl, setLoginSideImageUrl] = useState(DEFAULT_LOGIN_SIDE_IMAGE);
   const [identifier, setIdentifier] = useState('');
@@ -175,8 +165,9 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     if (isFlowers) return 'p4pakistan098@gmail.com';
     if (isBleco) return 'admin@bleco.sa';
     if (isSouqDefault) return 'default@souq.mieraf-ksa.com';
+    if (isAhadStore) return 'ahadstore@mieraf-ksa.com';
     return '';
-  }, [isMaster, isCoffee, isFlowers, isBleco, isSouqDefault]);
+  }, [isMaster, isCoffee, isFlowers, isBleco, isSouqDefault, isAhadStore]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-portal', portal);
@@ -390,7 +381,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     setBusy(true);
     setSecurityWarning(null);
     try {
-      const res = await requestOtp(portal, email, 'login');
+      const res = await requestOtp(portal, email, 'login', resolvedStoreId);
       const hint = String(res.dev_code || '').trim();
       setDevOtpHint(hint || null);
       setOtpStep('otp');
@@ -435,7 +426,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     setBusy(true);
     try {
       gateEmailForPortal(email);
-      const session = await loginWithEmailOtp(portal, email, code);
+      const session = await loginWithEmailOtp(portal, email, code, resolvedStoreId);
       if (gen !== verifyGenRef.current) return;
       resetRateLimit(email);
       try {

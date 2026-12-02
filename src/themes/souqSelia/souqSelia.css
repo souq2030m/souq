@@ -1,0 +1,203 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --theme-primary: #593342;
+    --theme-bg: #faf7f4;
+    --theme-bg-secondary: #f3ece5;
+    --theme-text: #24181d;
+    --theme-text-muted: #66575d;
+    --theme-header-bg: #ffffff;
+    --theme-header-text: #24181d;
+    --theme-promo: #8c4a32;
+    --theme-border: rgba(36, 24, 29, 0.09);
+    --theme-font-display: 'Cormorant Garamond', 'Amiri', serif;
+    --theme-font-body: 'Plus Jakarta Sans', 'Cairo', sans-serif;
+    --theme-font-mono: 'JetBrains Mono', monospace;
+    --theme-radius: 8px;
+  }
+
+  .dark {
+    --theme-primary: #c08a9b;
+    --theme-bg: #121012;
+    --theme-bg-secondary: #1c181b;
+    --theme-text: #f7f3ee;
+    --theme-text-muted: #b2a8ac;
+    --theme-header-bg: #171417;
+    --theme-header-text: #f7f3ee;
+    --theme-border: rgba(247, 243, 238, 0.11);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--theme-font-body);
+    background-color: var(--theme-bg);
+    color: var(--theme-text);
+  }
+
+  /* Optical compensation in dark mode */
+  .dark body {
+    letter-spacing: 0.01em;
+  }
+
+  /* Visible keyboard focus ring for WCAG AA accessibility */
+  :focus-visible {
+    outline: 2px solid var(--theme-primary);
+    outline-offset: 2px;
+  }
+}
+
+.font-theme-display {
+  font-family: var(--theme-font-display);
+}
+
+.font-theme-body {
+  font-family: var(--theme-font-body);
+}
+
+.font-theme-mono {
+  font-family: var(--theme-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth marquee animation (compositor-only transform) */
+@keyframes selia-marquee-ltr {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes selia-marquee-rtl {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(50%, 0, 0);
+  }
+}
+
+.animate-marquee-ltr {
+  animation: selia-marquee-ltr var(--marquee-duration, 24s) linear infinite;
+}
+
+.animate-marquee-rtl {
+  animation: selia-marquee-rtl var(--marquee-duration, 24s) linear infinite;
+}
+
+.pause-on-hover:hover .animate-marquee-ltr,
+.pause-on-hover:hover .animate-marquee-rtl {
+  animation-play-state: paused;
+}
+
+/* Store Content Protection (PDF §1.2) */
+.protect-text {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.protect-images img {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+/* Hide native browser scrollbars cleanly on luxury carousels & filter rails */
+@utility no-scrollbar {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+  &::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+
+/* Smooth luxury GPU shimmer skeleton synced to Global Brand Theme */
+@keyframes selia-shimmer-sweep {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+.selia-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--theme-bg-secondary);
+}
+
+.selia-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.42) 50%,
+    transparent 100%
+  );
+  transform: translate3d(-100%, 0, 0);
+  animation: selia-shimmer-sweep 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  pointer-events: none;
+}
+
+.dark .selia-shimmer::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.09) 50%,
+    transparent 100%
+  );
+}
+
+/*
+ * Lifetime scroll lock (Owner): NEVER content-visibility:auto on Selia.
+ * Auto + wrong intrinsic size = blank/blank gaps + jump while scrolling
+ * (desktop + tablet + mobile). Keep light style contain only.
+ */
+.perf-section {
+  contain: style;
+  content-visibility: visible;
+  contain-intrinsic-size: none;
+}
+
+/* Prevent broken/white flash while images decode */
+img {
+  background-color: var(--theme-bg-secondary);
+}
+
+/* Reduced motion compliance */
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee-ltr,
+  .animate-marquee-rtl,
+  .selia-shimmer::after {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

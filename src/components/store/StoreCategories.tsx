@@ -27,6 +27,13 @@ import { COFFEE_CATEGORIES_SEED } from '../../data/coffeeStoreData';
 import { handleImageError, FALLBACK_PRODUCT_IMAGE } from '../../utils/imageFallback';
 import { toUserFriendlyError } from '../../utils/userFriendlyError';
 import { hasArabicScript, pickLocaleName } from '../../utils/localeLabel';
+import {
+  CUSTOM_FIELD_TYPES,
+  customFieldNeedsOptions,
+  getCustomFieldTypeLabel,
+  normalizeCustomFieldType,
+  type CustomFieldType,
+} from '../../utils/customFieldTypes';
 
 type FormState = {
   name: string;
@@ -580,7 +587,7 @@ export const StoreCategories: React.FC = () => {
     id?: string;
     nameEn: string;
     nameAr: string;
-    fieldType: CategoryFieldType;
+    fieldType: CustomFieldType;
     optionsText: string;
     sort: string;
     active: boolean;
@@ -792,7 +799,7 @@ export const StoreCategories: React.FC = () => {
                 id: d.id,
                 nameEn: enPolluted ? '' : rawEn,
                 nameAr: rawAr || (enPolluted ? rawEn : ''),
-                fieldType: d.fieldType,
+                fieldType: normalizeCustomFieldType(d.fieldType),
                 optionsText: (d.options ?? []).join(', '),
                 sort: String(d.sort),
                 active: d.active,
@@ -961,13 +968,14 @@ export const StoreCategories: React.FC = () => {
           const fdEn = fd.nameEn.trim();
           const fdAr = fd.nameAr.trim();
           if (!(isAr ? fdAr : fdEn)) continue;
+          const fieldType = normalizeCustomFieldType(fd.fieldType);
           const body = {
             category_id: targetCategoryId,
             // API requires name_en — never copy Arabic script into the English slot.
             name_en: fdEn || 'Field',
             name_ar: fdAr || null,
-            field_type: fd.fieldType,
-            options: fd.optionsText
+            field_type: fieldType as CategoryFieldType,
+            options: customFieldNeedsOptions(fieldType) && fd.optionsText
               ? fd.optionsText.split(',').map((s) => s.trim()).filter(Boolean)
               : null,
             sort: parseInt(fd.sort, 10) || 0,
@@ -1344,11 +1352,11 @@ export const StoreCategories: React.FC = () => {
         <GlobalModal
           onClose={() => setShowModal(false)}
           dir={isAr ? 'rtl' : 'ltr'}
-          aria-label={editingId ? (isAr ? 'تعديل التصنيف' : 'Edit Category') : (isAr ? 'إضافة تصنيف جديد' : 'Add Category')}
+          aria-label={editingId ? (isAr ? 'تعديل التصنيف' : 'Edit Category') : (isAr ? 'إضافة تصنيف جديد' : 'Add New Category')}
         >
           <div
-            className="rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden max-h-[90vh] flex flex-col border"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            className="rounded-2xl max-w-lg w-full overflow-hidden max-h-[90vh] flex flex-col border"
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)', boxShadow: 'none' }}
           >
             <div
               className="unity-modal-header px-5 py-4 text-white flex items-center justify-between shrink-0"
@@ -1359,7 +1367,7 @@ export const StoreCategories: React.FC = () => {
                 <h3 className="font-bold text-base">
                   {editingId
                     ? (isAr ? 'تعديل التصنيف' : 'Edit Category')
-                    : (isAr ? 'إضافة تصنيف جديد' : 'Add Category')}
+                    : (isAr ? 'إضافة تصنيف جديد' : 'Add New Category')}
                 </h3>
               </div>
               <button
@@ -1395,8 +1403,9 @@ export const StoreCategories: React.FC = () => {
                   <input
                     value={form.slug}
                     onChange={(e) => setField('slug', e.target.value)}
-                    placeholder="auto-generated"
+                    placeholder={isAr ? 'يُنشأ تلقائياً' : 'Auto-generated'}
                     className={`${fieldClass} font-mono`}
+                    dir="ltr"
                   />
                 </div>
                 <div>
@@ -1412,26 +1421,26 @@ export const StoreCategories: React.FC = () => {
               </div>
               <div>
                 <label className="unity-modal-label block font-semibold mb-1">
-                  {isAr ? 'التصنيف' : 'Parent (for subcategory)'}
+                  {isAr ? 'التصنيف الأب (اختياري)' : 'Parent category (optional)'}
                 </label>
                 <PortalSelect
                   value={form.parentId}
                   onChange={(v) => setField('parentId', v)}
                   preferBelow
                   className={fieldClass}
-                  placeholder={isAr ? '— تصنيف رئيسي —' : '— Root category —'}
+                  placeholder={isAr ? 'غير تابعة لأي تصنيف' : 'Not belonging to any category'}
                   options={[
-                    { value: '', label: isAr ? '— تصنيف رئيسي —' : '— Root category —' },
+                    { value: '', label: isAr ? 'غير تابعة لأي تصنيف' : 'Not belonging to any category' },
                     ...parentOptionsForForm.map((r) => ({
                       value: r.id,
                       label: `${'— '.repeat(r.depth)}${r.label}`,
                     })),
                   ]}
                 />
-                <p className="unity-modal-hint mt-1 text-[10px]">
+                <p className="unity-modal-hint mt-1 text-[10px]" style={{ color: 'var(--muted)' }}>
                   {isAr
-                    ? 'اتركه فارغاً لتصنيف رئيسي، أو اختر أباً لإنشاء تصنيف فرعي (متعدد المستويات).'
-                    : 'Leave empty for a root category, or pick a parent to create a nested subcategory.'}
+                    ? 'فارغ = تصنيف رئيسي. اختر أباً لإنشاء تصنيف فرعي.'
+                    : 'Empty = root category. Pick a parent to create a subcategory.'}
                 </p>
               </div>
               <MediaUploadField
@@ -1473,7 +1482,7 @@ export const StoreCategories: React.FC = () => {
               <div className="pt-4 space-y-3" style={{ borderTop: '1px solid var(--border)' }}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-sm" style={{ color: 'var(--text)' }}>
-                    {isAr ? 'حقول مخصصة لهذا التصنيف' : 'Custom fields for this category'}
+                    {isAr ? 'الحقول المخصصة لهذا التصنيف' : 'Custom fields for this category'}
                   </span>
                   <button
                     type="button"
@@ -1483,86 +1492,125 @@ export const StoreCategories: React.FC = () => {
                         {
                           nameEn: '',
                           nameAr: '',
-                          fieldType: 'text',
+                          fieldType: 'Short Text',
                           optionsText: '',
                           sort: String((prev.length + 1) * 10),
                           active: true,
                         },
                       ])
                     }
-                    className="text-xs font-semibold hover:underline"
-                    style={{ color: 'var(--accent)' }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer"
+                    style={{
+                      borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))',
+                      color: 'var(--accent)',
+                      background: 'var(--surface)',
+                    }}
                   >
-                    {isAr ? '+ حقل' : '+ Add field'}
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{isAr ? 'إضافة حقل' : 'Add Field'}</span>
                   </button>
                 </div>
                 {fieldDrafts.length === 0 ? (
                   <p className="text-xs" style={{ color: 'var(--muted)' }}>
-                    {isAr ? 'لا حقول مخصصة — أضف حقولاً لمنتجات هذا التصنيف.' : 'No custom fields yet.'}
+                    {isAr
+                      ? 'لا توجد حقول مخصصة بعد. اضغط «إضافة حقل» أعلاه.'
+                      : 'No custom fields added yet. Click “Add Field” above.'}
                   </p>
                 ) : (
-                  fieldDrafts.map((fd, idx) => (
-                    <div
-                      key={fd.id ?? `draft-${idx}`}
-                      className="p-3 rounded-xl space-y-2 border"
-                      style={{ borderColor: 'var(--border)' }}
-                    >
-                      <input
-                        dir={isAr ? 'rtl' : 'ltr'}
-                        value={isAr ? fd.nameAr : fd.nameEn}
-                        onChange={(e) =>
-                          setFieldDrafts((prev) =>
-                            prev.map((x, i) =>
-                              i === idx
-                                ? { ...x, ...(isAr ? { nameAr: e.target.value } : { nameEn: e.target.value }) }
-                                : x,
-                            ),
-                          )
-                        }
-                        placeholder={isAr ? 'الاسم' : 'Name'}
-                        className="w-full px-2 py-1.5 text-xs rounded-lg border border-[var(--border)] bg-[var(--input-bg)] text-[var(--input-fg)]"
-                      />
-                      <div className="flex flex-wrap gap-2 items-center">
-                        <select
-                          value={fd.fieldType}
+                  fieldDrafts.map((fd, idx) => {
+                    const typeValue = normalizeCustomFieldType(fd.fieldType);
+                    const needsOptions = customFieldNeedsOptions(typeValue);
+                    return (
+                      <div
+                        key={fd.id ?? `draft-${idx}`}
+                        className="p-3 rounded-xl space-y-2 border"
+                        style={{ borderColor: 'var(--border)', boxShadow: 'none' }}
+                      >
+                        <input
+                          dir={isAr ? 'rtl' : 'ltr'}
+                          value={isAr ? fd.nameAr : fd.nameEn}
                           onChange={(e) =>
                             setFieldDrafts((prev) =>
                               prev.map((x, i) =>
-                                i === idx ? { ...x, fieldType: e.target.value as CategoryFieldType } : x,
+                                i === idx
+                                  ? { ...x, ...(isAr ? { nameAr: e.target.value } : { nameEn: e.target.value }) }
+                                  : x,
                               ),
                             )
                           }
-                          className="px-2 py-1.5 text-xs rounded-lg border border-[var(--border)] bg-[var(--input-bg)] text-[var(--input-fg)]"
-                        >
-                          <option value="text">{isAr ? 'نص' : 'Text'}</option>
-                          <option value="number">{isAr ? 'رقم' : 'Number'}</option>
-                          <option value="select">{isAr ? 'قائمة' : 'Select'}</option>
-                          <option value="boolean">{isAr ? 'نعم/لا' : 'Yes/No'}</option>
-                          <option value="url">{isAr ? 'رابط' : 'URL'}</option>
-                        </select>
-                        {fd.fieldType === 'select' ? (
-                          <input
-                            value={fd.optionsText}
-                            onChange={(e) =>
+                          placeholder={isAr ? 'اسم الحقل' : 'Field Name'}
+                          className="w-full px-2.5 py-2 text-xs rounded-xl border focus:outline-none"
+                          style={{
+                            borderColor: 'var(--border)',
+                            background: 'var(--input-bg)',
+                            color: 'var(--input-fg)',
+                            boxShadow: 'none',
+                          }}
+                        />
+                        <div className="flex flex-wrap gap-2 items-center">
+                          <select
+                            value={typeValue}
+                            onChange={(e) => {
+                              const next = normalizeCustomFieldType(e.target.value);
                               setFieldDrafts((prev) =>
-                                prev.map((x, i) => (i === idx ? { ...x, optionsText: e.target.value } : x)),
-                              )
-                            }
-                            placeholder={isAr ? 'خيارات مفصولة بفاصلة' : 'Options, comma-separated'}
-                            className="flex-1 min-w-[120px] px-2 py-1.5 text-xs rounded-lg border border-[var(--border)] bg-[var(--input-bg)] text-[var(--input-fg)]"
-                          />
-                        ) : null}
-                        <button
-                          type="button"
-                          onClick={() => setFieldDrafts((prev) => prev.filter((_, i) => i !== idx))}
-                          className="text-xs font-semibold"
-                          style={{ color: 'var(--muted)' }}
-                        >
-                          {isAr ? 'حذف' : 'Remove'}
-                        </button>
+                                prev.map((x, i) =>
+                                  i === idx
+                                    ? {
+                                        ...x,
+                                        fieldType: next,
+                                        optionsText: customFieldNeedsOptions(next) ? x.optionsText : '',
+                                      }
+                                    : x,
+                                ),
+                              );
+                            }}
+                            className="min-w-[11rem] flex-1 px-2.5 py-2 text-xs rounded-xl border focus:outline-none cursor-pointer"
+                            style={{
+                              borderColor: 'var(--border)',
+                              background: 'var(--input-bg)',
+                              color: 'var(--input-fg)',
+                              boxShadow: 'none',
+                            }}
+                            aria-label={isAr ? 'نوع الحقل' : 'Field Type'}
+                          >
+                            {CUSTOM_FIELD_TYPES.map((type) => (
+                              <option key={type} value={type}>
+                                {getCustomFieldTypeLabel(type, isAr)}
+                              </option>
+                            ))}
+                          </select>
+                          {needsOptions ? (
+                            <input
+                              value={fd.optionsText}
+                              onChange={(e) =>
+                                setFieldDrafts((prev) =>
+                                  prev.map((x, i) => (i === idx ? { ...x, optionsText: e.target.value } : x)),
+                                )
+                              }
+                              placeholder={
+                                isAr ? 'خيارات مفصولة بفاصلة' : 'Options, comma-separated'
+                              }
+                              className="flex-1 min-w-[140px] px-2.5 py-2 text-xs rounded-xl border focus:outline-none"
+                              style={{
+                                borderColor: 'var(--border)',
+                                background: 'var(--input-bg)',
+                                color: 'var(--input-fg)',
+                                boxShadow: 'none',
+                              }}
+                            />
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => setFieldDrafts((prev) => prev.filter((_, i) => i !== idx))}
+                            className="text-xs font-semibold px-2 py-1.5 cursor-pointer"
+                            style={{ color: 'var(--muted)' }}
+                          >
+                            {isAr ? 'حذف' : 'Remove'}
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
 

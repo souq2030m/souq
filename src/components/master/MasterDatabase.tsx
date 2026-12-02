@@ -12,7 +12,7 @@ import {
   DEFAULT_HOSTINGER_CONFIG,
   HostingerDbConfig,
 } from '../../utils/hostingerMysql';
-import { ModernSegmentedTabs } from '../common/ModernSegmentedTabs';
+import { MasterHubTabs } from './MasterHubTabs';
 import {
   Database,
   Server,
@@ -240,18 +240,51 @@ export const MasterDatabase: React.FC = () => {
         </div>
       )}
 
-      {/* Main Navigation Subtabs — modern segmented toggles */}
-      <ModernSegmentedTabs
-        accent="teal"
-        aria-label="Database sections"
-        value={activeTab}
+      <MasterHubTabs
+        aria-label={isAr ? 'أقسام قاعدة البيانات' : 'Database sections'}
+        activeId={activeTab}
         onChange={(id) => setActiveTab(id as typeof activeTab)}
         items={[
-          { id: 'overview', label: 'Hostinger DB Config', icon: Server },
-          { id: 'schema', label: 'Hostinger Schema (SQL)', icon: Code2 },
-          { id: 'seed', label: 'Real Saudi Seed Data (SQL)', icon: Download },
-          { id: 'inspector', label: 'Live MySQL Table Browser', icon: Table },
-          { id: 'env', label: 'Hostinger .env Config', icon: Terminal },
+          {
+            id: 'overview',
+            icon: Server,
+            labelEn: 'Hostinger DB Config',
+            labelAr: 'إعدادات قاعدة هوستنجر',
+            descEn: 'Connection parameters and live health.',
+            descAr: 'معلمات الاتصال والحالة الحية.',
+          },
+          {
+            id: 'schema',
+            icon: Code2,
+            labelEn: 'Hostinger Schema (SQL)',
+            labelAr: 'مخطط هوستنجر (SQL)',
+            descEn: 'Generate and export schema SQL.',
+            descAr: 'توليد وتصدير مخطط SQL.',
+          },
+          {
+            id: 'seed',
+            icon: Download,
+            labelEn: 'Real Saudi Seed Data',
+            labelAr: 'بيانات سعودية حقيقية',
+            descEn: 'Seed SQL for Saudi demo catalogs.',
+            descAr: 'بذور SQL لكتالوجات سعودية.',
+          },
+          {
+            id: 'inspector',
+            icon: Table,
+            labelEn: 'Live MySQL Table Browser',
+            labelAr: 'مستعرض جداول MySQL',
+            descEn: 'Browse live Hostinger tables.',
+            descAr: 'تصفح جداول هوستنجر الحية.',
+          },
+          {
+            id: 'env',
+            icon: Terminal,
+            labelEn: 'Hostinger .env Config',
+            labelAr: 'إعدادات ملف البيئة',
+            descEn: 'Env template for Hostinger PHP.',
+            descAr: 'قالب البيئة لـ Hostinger PHP.',
+          },
         ]}
       />
 

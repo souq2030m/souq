@@ -32,7 +32,7 @@ export const PortalSelect: React.FC<PortalSelectProps> = ({
   options,
   disabled,
   required,
-  className = 'w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--input-bg)] text-[var(--input-fg)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]',
+  className = 'u-portal-select-trigger w-full px-3 py-2 rounded-xl border text-xs font-medium focus:outline-none',
   placeholder,
   preferBelow = true,
   estimatedHeight,
@@ -89,7 +89,7 @@ export const PortalSelect: React.FC<PortalSelectProps> = ({
       >
         <span
           className="truncate flex items-center gap-2"
-          style={{ color: selected ? 'var(--input-fg)' : 'var(--muted)' }}
+          style={{ color: selected ? 'var(--input-fg, #0f172a)' : 'var(--muted, #64748b)' }}
         >
           {selected?.icon}
           {selected?.label || placeholder || '—'}
@@ -108,10 +108,18 @@ export const PortalSelect: React.FC<PortalSelectProps> = ({
         align={align}
         estimatedHeight={resolvedEstimate}
         preferBelow={preferBelow}
-        className="rounded-xl shadow-xl p-1 text-xs"
-        style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}
+        className="u-portal-select-menu rounded-xl p-1 text-xs"
+        style={{
+          background: 'var(--surface, #ffffff)',
+          border: '1px solid var(--border, #e2e8f0)',
+          color: 'var(--input-fg, #0f172a)',
+          boxShadow: '0 8px 24px rgba(15, 23, 42, 0.08)',
+          // Portaled under dark wallpaper — never inherit page chrome white ink
+          ['--text' as string]: 'var(--input-fg, #0f172a)',
+          ['--muted' as string]: '#64748b',
+        }}
       >
-        <ul role="listbox" className="u-dropdown-list divide-y divide-[var(--border)]">
+        <ul role="listbox" className="u-dropdown-list">
           {options.map((o) => {
             const isSelected = o.value === value;
             return (
@@ -124,12 +132,14 @@ export const PortalSelect: React.FC<PortalSelectProps> = ({
                     onChange(o.value);
                     close();
                   }}
-                  className={`w-full px-2.5 py-2 flex items-center justify-between gap-2 text-start hover:opacity-90 ${
-                    isSelected ? 'font-semibold' : ''
+                  className={`u-portal-select-option w-full px-2.5 py-2.5 flex items-center justify-between gap-2 text-start rounded-lg transition-colors cursor-pointer ${
+                    isSelected ? 'is-selected font-semibold' : ''
                   }`}
                   style={{
-                    color: 'var(--text)',
-                    background: isSelected ? 'var(--hover-bg, color-mix(in srgb, var(--accent) 12%, transparent))' : 'transparent',
+                    color: 'var(--input-fg, #0f172a)',
+                    background: isSelected
+                      ? 'color-mix(in srgb, var(--accent) 14%, transparent)'
+                      : 'transparent',
                   }}
                 >
                   <span className="truncate flex items-center gap-2">

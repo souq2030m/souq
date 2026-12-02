@@ -12,11 +12,10 @@
   RewriteCond %{REQUEST_METHOD} OPTIONS
   RewriteRule ^ - [R=204,L]
 
-  # LIFETIME: ALL Vite hashed JS always via PHP (hCDN skips !-f rewrites)
-  RewriteRule ^(vendor-[A-Za-z0-9._-]+\.js)$ /assets/vite-chunk-resolve.php?f=$1 [L,QSA,NC]
-  RewriteRule ^([A-Za-z0-9][A-Za-z0-9._-]*-[A-Za-z0-9_-]{6,}\.js)$ /assets/vite-chunk-resolve.php?f=$1 [L,QSA,NC]
+  # LIFETIME: hashed JS → docroot chunk-c05.php ( /assets/*.php cannot read sibling .js )
+  RewriteRule ^(vendor-[A-Za-z0-9._-]+\.js)$ /chunk-c05.php?souq=c06&f=$1 [L,QSA,NC]
+  RewriteRule ^([A-Za-z0-9][A-Za-z0-9._-]*-[A-Za-z0-9_-]{6,}\.js)$ /chunk-c05.php?souq=c06&f=$1 [L,QSA,NC]
 
-  # Other missing JS names
   RewriteCond %{REQUEST_FILENAME} !-f
-  RewriteRule ^([A-Za-z0-9][A-Za-z0-9._-]*\.js)$ /assets/vite-chunk-resolve.php?f=$1 [L,QSA,NC]
+  RewriteRule ^([A-Za-z0-9][A-Za-z0-9._-]*\.js)$ /chunk-c05.php?souq=c06&f=$1 [L,QSA,NC]
 </IfModule>

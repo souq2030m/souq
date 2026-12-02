@@ -13,6 +13,7 @@ use App\Models\ThemePage;
 use App\Services\Theme\ThemeEntitlementService;
 use App\Support\DefaultTheme;
 use App\Support\ThemeCache;
+use App\Support\ThemeMediaCarryOver;
 use App\Support\ThemePageSeo;
 use App\Support\ThemeSettingsGuard;
 use App\Support\ThemeVisitorGate;
@@ -167,10 +168,13 @@ class StoreThemeController extends Controller
 
         // Theme switch = settings archive only. Never delete products/orders/customers/categories.
         // Preserve current settings for oldThemeId before switching
+        $carrySource = [];
+        $isThemeSwitch = $oldThemeId && $newThemeId && (string) $newThemeId !== (string) $oldThemeId;
         if ($oldThemeId && ! empty($existing)) {
             $currentRoot = $existing;
             unset($currentRoot['by_theme'], $currentRoot['draft'], $currentRoot['builder']);
             if (! empty($currentRoot)) {
+                $carrySource = $currentRoot;
                 $existing['by_theme'][$oldThemeId] = array_merge(
                     $existing['by_theme'][$oldThemeId] ?? [],
                     $currentRoot
@@ -213,12 +217,38 @@ class StoreThemeController extends Controller
                     });
             }
             $storeTheme->settings = $existing;
-        } elseif ($newThemeId !== $oldThemeId && isset($existing['by_theme'][$newThemeId])) {
+        } elseif ($isThemeSwitch && isset($existing['by_theme'][$newThemeId])) {
             // Theme switch: safely restore previously customized settings for the new theme
             $restored = $existing['by_theme'][$newThemeId];
-            $storeTheme->settings = array_merge($existing, $restored);
+            $storeTheme->settings = array_merge($existing, is_array($restored) ? $restored : []);
         } else {
             $storeTheme->settings = $existing;
+        }
+
+        // ALL merchants: on theme switch, carry banner/hero/category media into empty slots
+        // + hydrate featured categories from this store's MySQL categories.image_url.
+        if ($isThemeSwitch) {
+            $switched = is_array($storeTheme->settings) ? $storeTheme->settings : [];
+            $byTheme = is_array($switched['by_theme'] ?? null) ? $switched['by_theme'] : [];
+            $draftKeep = is_array($switched['draft'] ?? null) ? $switched['draft'] : [];
+            $builderKeep = $switched['builder'] ?? null;
+            $root = $switched;
+            unset($root['by_theme'], $root['draft'], $root['builder']);
+            $root = ThemeMediaCarryOver::apply($root, $carrySource, $id);
+            $root['by_theme'] = $byTheme;
+            $root['draft'] = $draftKeep;
+            if ($builderKeep !== null) {
+                $root['builder'] = $builderKeep;
+            }
+            // Keep a copy under by_theme[new] so next restore still has media
+            $archiveRoot = $root;
+            unset($archiveRoot['by_theme'], $archiveRoot['draft'], $archiveRoot['builder']);
+            $root['by_theme'][$newThemeId] = array_merge(
+                is_array($root['by_theme'][$newThemeId] ?? null) ? $root['by_theme'][$newThemeId] : [],
+                $archiveRoot
+            );
+            $storeTheme->settings = $root;
+            Cache::forget(ThemeCache::themeKey($id));
         }
 
         $storeTheme->theme_id = $newThemeId;

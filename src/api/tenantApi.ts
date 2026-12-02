@@ -1,4 +1,4 @@
-import { apiFetch, liveApiBaseForStore } from './client';
+import { apiFetch, invalidateApiGetCache, liveApiBaseForStore } from './client';
 import { readAuthSession } from '../auth/session';
 import {
   mapCoupon,
@@ -193,6 +193,8 @@ export async function redeemOnboardingInviteApi(
     phone?: string;
     city?: string;
     seed_starter_catalog?: boolean;
+    accept_terms?: boolean;
+    accept_privacy?: boolean;
   },
 ): Promise<InviteRedeemResult> {
   return apiFetch<InviteRedeemResult>(
@@ -202,6 +204,8 @@ export async function redeemOnboardingInviteApi(
       skipAuth: true,
       body: {
         store_id: storeId,
+        accept_terms: Boolean(provision?.accept_terms),
+        accept_privacy: Boolean(provision?.accept_privacy),
         ...(provision || {}),
       },
     },
@@ -2061,12 +2065,44 @@ export async function updateOrderCodStatus(
   cod_status: string,
   cod_notes?: string,
 ): Promise<Order> {
-  const res = await apiFetch<{ order: ApiOrderRow }>(`/orders/${id}/cod-status`, {
-    method: 'POST',
-    storeId,
-    body: { cod_status, cod_notes },
-  });
-  return mapOrder(res.order);
+  try {
+    const res = await apiFetch<{ order?: ApiOrderRow; data?: ApiOrderRow }>(
+      `/orders/${encodeURIComponent(id)}/cod-status`,
+      {
+        method: 'POST',
+        storeId,
+        body: { cod_status, cod_notes },
+      },
+    );
+    const row = res.order || res.data;
+    if (!row) throw new Error('COD status update returned empty order');
+    return mapOrder(row);
+  } catch (err) {
+    // Fallback: Hostinger dual-path may 404 POST /cod-status — PATCH /orders/{id} still works.
+    const status = typeof (err as { status?: unknown })?.status === 'number'
+      ? Number((err as { status: number }).status)
+      : 0;
+    const msg = err instanceof Error ? err.message : String(err);
+    const missing = status === 404 || /not found|endpoint not found/i.test(msg);
+    if (!missing) throw err;
+    const patched = await apiFetch<{ data?: ApiOrderRow; order?: ApiOrderRow }>(
+      `/orders/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        storeId,
+        body: {
+          cod_status,
+          cod_notes,
+          ...(cod_status === 'collected_by_courier' || cod_status === 'remitted_to_bank'
+            ? { payment_status: 'paid' }
+            : {}),
+        },
+      },
+    );
+    const row = patched.order || patched.data;
+    if (!row) throw new Error('COD status update failed');
+    return mapOrder(row);
+  }
 }
 
 export async function fetchCodSummary(
@@ -2794,7 +2830,7 @@ function mapCategoryField(row: Record<string, unknown>): CategoryFieldDefinition
     categoryId: row.category_id ? String(row.category_id) : null,
     nameEn: String(row.name_en ?? ''),
     nameAr: row.name_ar ? String(row.name_ar) : null,
-    fieldType: (row.field_type as CategoryFieldDefinition['fieldType']) || 'text',
+    fieldType: (String(row.field_type || 'Short Text') as CategoryFieldDefinition['fieldType']),
     options,
     sort: Number(row.sort ?? 0),
     active: row.active === undefined ? true : Boolean(row.active),
@@ -4084,20 +4120,39 @@ export type DashboardHomeAnalytics = {
   visitors_count: number;
   visitors_count_all_time?: number;
   visits_growth: number | null;
+  /** Calendar days in selected range (month = 1…N). Field name kept for API compat. */
   visits_by_weekday: Array<{
     dayEn: string;
     dayAr: string;
     percentage: number;
     highlighted?: boolean;
+    date?: string;
   }>;
   /** Real page_view attribution only — empty when no storefront events */
   traffic_sources?: DashboardHomeTrafficSource[];
   /** Real customer DOB age buckets — empty until birthdays exist for this store */
   visitors_by_age?: Array<{ label: string; percentage: number }>;
+  /** product_id → units sold in selected range (from order_items; lean lists omit items) */
+  sales_by_product?: Record<string, number>;
+  /** Enriched top sellers (name/image) — includes archived catalog IDs */
+  sales_by_product_rows?: Array<{
+    product_id: string;
+    units: number;
+    name?: string;
+    image_url?: string | null;
+  }>;
 };
 
-export async function fetchDashboardHomeAnalytics(storeId: string): Promise<DashboardHomeAnalytics> {
-  return apiFetch<DashboardHomeAnalytics>('/analytics/dashboard-home', {
+export async function fetchDashboardHomeAnalytics(
+  storeId: string,
+  params?: { range?: string; from?: string; to?: string },
+): Promise<DashboardHomeAnalytics> {
+  const query = new URLSearchParams();
+  if (params?.range) query.set('range', params.range);
+  if (params?.from) query.set('from', params.from);
+  if (params?.to) query.set('to', params.to);
+  const qStr = query.toString();
+  return apiFetch<DashboardHomeAnalytics>(`/analytics/dashboard-home${qStr ? `?${qStr}` : ''}`, {
     storeId,
     timeoutMs: 12_000,
   });
@@ -4424,6 +4479,8 @@ export async function updateThemeSettingsApi(
     // Hostinger MySQL merge + cache bust can exceed default 25s write timeout
     timeoutMs: 90_000,
   });
+  // Lifetime: drop GET coalesce so next storefront/admin read sees new theme_id immediately.
+  invalidateApiGetCache(storeId);
   return res.data;
 }
 
@@ -4783,7 +4840,26 @@ export async function resolveDomainApi(
   const pathHint = String(path || '').trim();
   if (pathHint) params.set('path', pathHint.startsWith('/') ? pathHint : `/${pathHint}`);
   try {
-    return await apiFetch<DomainResolutionResult>(`/storefront/resolve-domain?${params.toString()}`);
+    // Laravel returns snake_case — map so storeId / activeThemeId hydrate (MySQL theme wins).
+    const raw = await apiFetch<Record<string, unknown>>(`/storefront/resolve-domain?${params.toString()}`);
+    const storeObj =
+      raw.store && typeof raw.store === 'object' ? (raw.store as Record<string, unknown>) : undefined;
+    const storeId = String(raw.storeId || raw.store_id || storeObj?.id || '').trim();
+    const activeThemeId = String(
+      raw.activeThemeId || raw.active_theme_id || '',
+    ).trim();
+    return {
+      resolved: Boolean(raw.resolved),
+      storeId: storeId || undefined,
+      storeSlug: String(raw.storeSlug || raw.store_slug || storeObj?.slug || '') || undefined,
+      storeName: String(raw.storeName || raw.store_name || storeObj?.name || '') || undefined,
+      domain: String(raw.domain || domain),
+      domainType: (raw.domainType || raw.domain_type) as DomainResolutionResult['domainType'],
+      activeThemeId: activeThemeId || undefined,
+      sslStatus: (raw.sslStatus || raw.ssl_status) as DomainResolutionResult['sslStatus'],
+      store: storeObj as DomainResolutionResult['store'],
+      message: typeof raw.message === 'string' ? raw.message : undefined,
+    };
   } catch (err: any) {
     return {
       resolved: false,

@@ -395,6 +395,18 @@ final class ProvisionNewStoreService
             'meta_description' => 'تصنيف الجديد — منصة سوق',
             'is_active' => true,
         ]);
+        $catBestsellers = Category::withoutGlobalScope('store')->create([
+            'id' => 'cat-'.Str::lower(Str::random(8)),
+            'store_id' => $store->id,
+            'name' => 'Bestsellers',
+            'name_ar' => 'الأكثر مبيعاً',
+            'slug' => 'bestsellers',
+            'image_url' => '/images/souq-placeholder-category.svg',
+            'sort_order' => 5,
+            'meta_title' => 'الأكثر مبيعاً | '.$store->name,
+            'meta_description' => 'تصنيف الأكثر مبيعاً — منصة سوق',
+            'is_active' => true,
+        ]);
 
         $defs = [
             [
@@ -463,6 +475,72 @@ final class ProvisionNewStoreService
                 'category_ar' => 'جديد',
                 'featured' => false,
             ],
+            [
+                'name' => 'Starter Bundle Pack',
+                'name_ar' => 'باقة بداية',
+                'slug' => 'starter-bundle',
+                'sku' => 'SOUQ-START-07',
+                'price' => 129,
+                'category_id' => $catBestsellers->id,
+                'category' => 'Bestsellers',
+                'category_ar' => 'الأكثر مبيعاً',
+                'featured' => true,
+            ],
+            [
+                'name' => 'Starter Home Pick',
+                'name_ar' => 'اختيار المنزل — بداية',
+                'slug' => 'starter-home-pick',
+                'sku' => 'SOUQ-START-08',
+                'price' => 69,
+                'category_id' => $catGeneral->id,
+                'category' => 'General',
+                'category_ar' => 'عام',
+                'featured' => false,
+            ],
+            [
+                'name' => 'Starter Seasonal',
+                'name_ar' => 'موسمي — بداية',
+                'slug' => 'starter-seasonal',
+                'sku' => 'SOUQ-START-09',
+                'price' => 109,
+                'category_id' => $catOffers->id,
+                'category' => 'Offers',
+                'category_ar' => 'عروض',
+                'featured' => false,
+            ],
+            [
+                'name' => 'Starter Classic',
+                'name_ar' => 'كلاسيك — بداية',
+                'slug' => 'starter-classic',
+                'sku' => 'SOUQ-START-10',
+                'price' => 119,
+                'category_id' => $catFeatured->id,
+                'category' => 'Featured',
+                'category_ar' => 'مميز',
+                'featured' => false,
+            ],
+            [
+                'name' => 'Starter Essentials',
+                'name_ar' => 'أساسيات — بداية',
+                'slug' => 'starter-essentials',
+                'sku' => 'SOUQ-START-11',
+                'price' => 49,
+                'category_id' => $catNew->id,
+                'category' => 'New',
+                'category_ar' => 'جديد',
+                'featured' => false,
+            ],
+            [
+                'name' => 'Starter Premium Pick',
+                'name_ar' => 'اختيار مميز — بداية',
+                'slug' => 'starter-premium',
+                'sku' => 'SOUQ-START-12',
+                'price' => 179,
+                'category_id' => $catBestsellers->id,
+                'category' => 'Bestsellers',
+                'category_ar' => 'الأكثر مبيعاً',
+                'featured' => true,
+            ],
         ];
 
         $created = 0;
@@ -505,7 +583,7 @@ final class ProvisionNewStoreService
             $store->fill(['products_count' => $created])->save();
         }
 
-        return [4, $created];
+        return [5, $created];
     }
 
     /**

@@ -805,6 +805,192 @@ function souq_help_chat_escalate(PDO $pdo, array $session, string $reason = '', 
 
 function souq_help_chatbot_dispatch(PDO $pdo, string $uri, string $method, string $storeId, array $input): bool
 {
+    // Storefront customer AI concierge (Selia) — locale-isolated, merchant catalog context
+    if ($uri === '/support-chat' && $method === 'POST') {
+        $sid = trim((string) ($input['store_id'] ?? $storeId ?? ''));
+        if ($sid === '') {
+            http_response_code(422);
+            echo json_encode([
+                'error' => 'store_id is required.',
+                'message' => 'store_id is required.',
+                'message_ar' => 'معرّف المتجر مطلوب.',
+            ], JSON_UNESCAPED_UNICODE);
+            return true;
+        }
+
+        $message = trim((string) ($input['message'] ?? ''));
+        if ($message === '') {
+            http_response_code(422);
+            echo json_encode([
+                'error' => 'message is required.',
+                'message' => 'message is required.',
+                'message_ar' => 'الرسالة مطلوبة.',
+            ], JSON_UNESCAPED_UNICODE);
+            return true;
+        }
+
+        $ctx = is_array($input['storeContext'] ?? null) ? $input['storeContext'] : [];
+        $locale = strtolower(trim((string) ($ctx['locale'] ?? $input['locale'] ?? 'en')));
+        $wantAr = str_starts_with($locale, 'ar');
+        $storeNameEn = trim((string) ($ctx['storeNameEn'] ?? ''));
+        $storeNameAr = trim((string) ($ctx['storeNameAr'] ?? ''));
+        $storeName = $wantAr
+            ? ($storeNameAr !== '' ? $storeNameAr : ($storeNameEn !== '' ? $storeNameEn : $sid))
+            : ($storeNameEn !== '' ? $storeNameEn : ($storeNameAr !== '' ? $storeNameAr : $sid));
+        $tagline = $wantAr
+            ? trim((string) ($ctx['taglineAr'] ?? $ctx['taglineEn'] ?? ''))
+            : trim((string) ($ctx['taglineEn'] ?? $ctx['taglineAr'] ?? ''));
+        $catalogSummary = trim((string) ($ctx['catalogSummary'] ?? ''));
+        $ordersSummary = trim((string) ($ctx['ordersSummary'] ?? ''));
+        $whatsapp = preg_replace('/[^0-9+]/', '', (string) ($ctx['whatsappNumber'] ?? '')) ?: '';
+        $currency = trim((string) ($ctx['currency'] ?? 'SAR')) ?: 'SAR';
+
+        $history = [];
+        if (is_array($input['history'] ?? null)) {
+            foreach (array_slice($input['history'], -8) as $h) {
+                if (!is_array($h)) {
+                    continue;
+                }
+                $role = (($h['role'] ?? '') === 'assistant') ? 'model' : 'user';
+                $text = trim((string) ($h['text'] ?? $h['body'] ?? ''));
+                if ($text === '') {
+                    continue;
+                }
+                $history[] = ['role' => $role, 'parts' => [['text' => $text]]];
+            }
+        }
+
+        if (!function_exists('souq_gemini_api_key')) {
+            http_response_code(503);
+            echo json_encode([
+                'error' => 'AI provider helpers missing.',
+                'message' => 'AI provider helpers missing.',
+                'message_ar' => 'مساعد الذكاء الاصطناعي غير متاح.',
+            ], JSON_UNESCAPED_UNICODE);
+            return true;
+        }
+        $apiKey = souq_gemini_api_key();
+        if ($apiKey === '' || $apiKey === 'MY_GEMINI_API_KEY') {
+            http_response_code(503);
+            echo json_encode([
+                'error' => 'AI is not connected.',
+                'message' => 'AI is not connected. Contact the store on WhatsApp.',
+                'message_ar' => 'الذكاء الاصطناعي غير متصل. تواصل مع المتجر عبر واتساب.',
+            ], JSON_UNESCAPED_UNICODE);
+            return true;
+        }
+
+        $system = $wantAr
+            ? "أنت مساعد عملاء لمتجر سعودي إلكتروني اسمه «{$storeName}» (store_id={$sid}).\n"
+              . "أجب بالعربية الفصحى فقط — لا تخلط الإنجليزية في الرد.\n"
+              . "ساعد فقط بما يخص هذا المتجر: المنتجات، الطلبات، الشحن، الدفع، السياسات.\n"
+              . "لا تخترع أسعار أو خصومات أو حالات اتصال وهمية. إن نقصت المعلومة قل ذلك بوضوح.\n"
+              . "العملة: {$currency}."
+            : "You are the customer support assistant for the Saudi e-commerce store «{$storeName}» (store_id={$sid}).\n"
+              . "Reply in English only — do not mix Arabic into the reply.\n"
+              . "Help only about THIS store: products, orders, shipping, payments, policies.\n"
+              . "Never invent prices, discounts, or fake Connected integrations. If unknown, say so clearly.\n"
+              . "Currency: {$currency}.";
+        if ($tagline !== '') {
+            $system .= $wantAr ? "\nشعار المتجر: {$tagline}" : "\nStore tagline: {$tagline}";
+        }
+        if ($whatsapp !== '') {
+            $system .= $wantAr
+                ? "\nواتساب المتجر للتواصل البشري: {$whatsapp}"
+                : "\nStore WhatsApp for human handoff: {$whatsapp}";
+        }
+        if ($catalogSummary !== '') {
+            $system .= ($wantAr ? "\n\nملخص كتالوج المتجر:\n" : "\n\nStore catalog summary:\n") . mb_substr($catalogSummary, 0, 6000);
+        }
+        if ($ordersSummary !== '') {
+            $system .= ($wantAr ? "\n\nطلبات العميل الظاهرة (إن وُجدت):\n" : "\n\nCustomer-visible orders (if any):\n") . mb_substr($ordersSummary, 0, 2500);
+        }
+
+        $contents = [];
+        $contents[] = [
+            'role' => 'user',
+            'parts' => [['text' => "SYSTEM INSTRUCTIONS:\n" . $system]],
+        ];
+        $contents[] = [
+            'role' => 'model',
+            'parts' => [['text' => $wantAr
+                ? 'حسناً، سأساعد زبون هذا المتجر وفق التعليمات وبالعربية فقط.'
+                : 'Understood. I will help this store’s customer in English only.']],
+        ];
+        foreach ($history as $h) {
+            $contents[] = $h;
+        }
+        $contents[] = ['role' => 'user', 'parts' => [['text' => $message]]];
+
+        $lastFail = 'AI reply failed.';
+        $replyText = '';
+        $models = function_exists('souq_gemini_text_model_candidates')
+            ? souq_gemini_text_model_candidates()
+            : ['gemini-2.0-flash', 'gemini-1.5-flash'];
+        foreach ($models as $model) {
+            $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode((string) $model) . ':generateContent';
+            if (!function_exists('souq_gemini_curl_json_retry')) {
+                break;
+            }
+            $genCfg = function_exists('souq_gemini_text_generation_config')
+                ? souq_gemini_text_generation_config((string) $model, [
+                    'temperature' => 0.35,
+                    'maxOutputTokens' => 900,
+                ])
+                : ['temperature' => 0.35, 'maxOutputTokens' => 900];
+            $res = souq_gemini_curl_json_retry($url, [
+                'contents' => $contents,
+                'generationConfig' => $genCfg,
+            ], 35, $apiKey);
+            if ($res['raw'] === false || $res['status'] < 200 || $res['status'] >= 300) {
+                $msg = $res['err'] !== '' ? $res['err'] : 'AI reply failed.';
+                $decoded = json_decode((string) $res['raw'], true);
+                if (is_array($decoded) && !empty($decoded['error']['message'])) {
+                    $msg = (string) $decoded['error']['message'];
+                }
+                $lastFail = mb_substr($msg, 0, 280);
+                continue;
+            }
+            $json = json_decode((string) $res['raw'], true);
+            $text = '';
+            foreach (($json['candidates'][0]['content']['parts'] ?? []) as $part) {
+                if (!empty($part['text'])) {
+                    $text .= (string) $part['text'];
+                }
+            }
+            $text = trim($text);
+            if ($text === '') {
+                $lastFail = 'AI returned empty text.';
+                continue;
+            }
+            $replyText = mb_substr($text, 0, 4000);
+            break;
+        }
+
+        if ($replyText === '') {
+            http_response_code(503);
+            echo json_encode([
+                'error' => $lastFail,
+                'message' => $lastFail,
+                'message_ar' => 'تعذر الحصول على رد من المساعد الذكي.',
+            ], JSON_UNESCAPED_UNICODE);
+            return true;
+        }
+
+        $suggestions = $wantAr
+            ? ['تتبع الطلب', 'خيارات الشحن', 'طرق الدفع']
+            : ['Track my order', 'Shipping options', 'Payment methods'];
+
+        echo json_encode([
+            'ok' => true,
+            'reply' => $replyText,
+            'suggestedActions' => $suggestions,
+            'locale' => $wantAr ? 'ar' : 'en',
+            'store_id' => $sid,
+        ], JSON_UNESCAPED_UNICODE);
+        return true;
+    }
+
     if (!str_starts_with($uri, '/help-chat') && !str_starts_with($uri, '/master/help-chat')) {
         return false;
     }

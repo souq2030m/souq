@@ -362,12 +362,13 @@
           // On giftshop-sa.com, self-heal any stale coffee preference unless explicitly requested
           var isGiftshopDomain = h.indexOf('giftshop-sa.com') !== -1 || h.indexOf('hadaya') !== -1;
           var isSouqDefault = s === 'souq-default' || s === 'store-souq-default' || h.indexOf('souq-default') !== -1;
-          var isCoffeeHost = (h === 'mieraf-ksa.com' || h === 'www.mieraf-ksa.com' || h === 'coffee.mieraf-ksa.com') && !isSouqDefault;
+          var isAhadStore = s === 'ahadstore' || s === 'store-ahadstore' || h.indexOf('ahadstore') !== -1;
+          var isCoffeeHost = (h === 'mieraf-ksa.com' || h === 'www.mieraf-ksa.com' || h === 'coffee.mieraf-ksa.com') && !isSouqDefault && !isAhadStore;
           var isCarHost = h.indexOf('tanjeedmakkah.com') !== -1;
-          var isExplicitCoffee = isCoffeeHost || ((s === 'coffee' || s === 'store-coffee' || s === 'roasters' || p.startsWith('/coffee')) && !isSouqDefault);
+          var isExplicitCoffee = isCoffeeHost || ((s === 'coffee' || s === 'store-coffee' || s === 'roasters' || p.startsWith('/coffee')) && !isSouqDefault && !isAhadStore);
           var isExplicitCar = isCarHost || s === 'bleco' || s === 'store-bleco' || s === 'cars' || s === 'car' || s === 'alsaeedi' || p.startsWith('/car') || p.startsWith('/bleco');
 
-          if (isGiftshopDomain && !isExplicitCoffee && !isExplicitCar && !isSouqDefault) {
+          if (isGiftshopDomain && !isExplicitCoffee && !isExplicitCar && !isSouqDefault && !isAhadStore) {
             try {
               var cached = localStorage.getItem('unityteck_active_store_id');
               if (cached === 'store-coffee' || cached === 'store-bleco') {
@@ -381,13 +382,21 @@
               localStorage.setItem('unityteck_active_store_id', 'store-souq-default');
             } catch (e) {}
           }
+          if (isAhadStore) {
+            try {
+              localStorage.setItem('unityteck_active_store_id', 'store-ahadstore');
+            } catch (e) {}
+          }
 
-          if (!isExplicitCoffee && !isExplicitCar && !isGiftshopDomain && !isSouqDefault) return;
+          if (!isExplicitCoffee && !isExplicitCar && !isGiftshopDomain && !isSouqDefault && !isAhadStore) return;
 
           var title = isAr ? 'هدايا مكة | متجر الزهور الطبيعية وباقات الورد وتوصيل فنادق الحرم المكي' : 'Hadaya Mecca | Luxury Fresh Flowers, Gifts and Haram Hotel Delivery';
           var desc = isAr ? 'متجر باقات الورد الطبيعي الفاخر، شوكولاتة باتشي وبستاني، وتنسيق هدايا مع خدمة التوصيل السريع إلى جميع فنادق وأبراج مكة المكرمة' : 'Fresh flowers, gifts, and delivery to Makkah hotel districts.';
 
-          if (isSouqDefault) {
+          if (isAhadStore) {
+            title = isAr ? 'متجر أحد | منصة سوق' : 'Ahad Store | Souq Platform';
+            desc = isAr ? 'متجر أحد على منصة سوق للتجارة الإلكترونية في المملكة العربية السعودية.' : 'Ahad Store on Souq multi-store e-commerce platform in Saudi Arabia.';
+          } else if (isSouqDefault) {
             title = isAr ? 'متجر سوق الافتراضي | المتجر النموذجي لمنصة سوق' : 'Souq Default Store | Standard Storefront for Souq Platform';
             desc = isAr ? 'المتجر الافتراضي النموذجي لمنصة سوق للتجارة الإلكترونية في المملكة العربية السعودية. منتجات مختارة وتجربة تسوق متكاملة.' : 'The standard default storefront for Souq multi-store e-commerce platform in Saudi Arabia.';
           } else if (isExplicitCoffee) {

@@ -335,21 +335,21 @@ export const InventoryTransfersPanel: React.FC<{ storeId: string }> = ({ storeId
         <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="px-3 py-2 text-xs rounded-xl border border-[color:var(--border)]" aria-label={isAr ? 'إلى تاريخ' : 'To date'} />
       </div>
 
-      <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+      <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] overflow-hidden" data-inventory-table="1">
+        <div className="w-full overflow-x-hidden">
+          <table className="w-full max-w-full text-xs table-fixed">
             <thead className="border-b border-[color:var(--border)] text-[color:var(--muted)] font-bold uppercase">
               <tr>
-                <th className="py-3 px-3 text-start">{isAr ? 'رقم الطلب' : 'Transfer Request ID'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'المصدر' : 'Source Warehouse'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'الوجهة' : 'Destination Warehouse'}</th>
-                <th className="py-3 px-3 text-center">{isAr ? 'المنتجات' : 'Products'}</th>
-                <th className="py-3 px-3 text-center">{isAr ? 'الكمية' : 'Total Qty'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'بواسطة' : 'Requested By'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'التاريخ' : 'Transfer Date'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'الوصول المتوقع' : 'Expected Arrival'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'الحالة' : 'Status'}</th>
-                <th className="py-3 px-3 text-end">{isAr ? 'إجراءات' : 'Actions'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'رقم الطلب' : 'ID'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'المصدر' : 'Source'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'الوجهة' : 'Destination'}</th>
+                <th className="u-inv-th text-center">{isAr ? 'المنتجات' : 'Products'}</th>
+                <th className="u-inv-th text-center">{isAr ? 'الكمية' : 'Qty'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'بواسطة' : 'By'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'التاريخ' : 'Date'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'الوصول' : 'ETA'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'الحالة' : 'Status'}</th>
+                <th className="u-inv-th text-center">{isAr ? 'إجراء' : 'Action'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[color:var(--border)]">
@@ -368,24 +368,38 @@ export const InventoryTransfersPanel: React.FC<{ storeId: string }> = ({ storeId
               ) : (
                 paged.map((r) => (
                   <tr key={r.id}>
-                    <td className="py-3 px-3 font-mono text-[10px]">{r.id}</td>
-                    <td className="py-3 px-3 font-bold">{r.source_warehouse_name || '—'}</td>
-                    <td className="py-3 px-3 font-bold">{r.dest_warehouse_name || '—'}</td>
-                    <td className="py-3 px-3 text-center">{r.products_count}</td>
-                    <td className="py-3 px-3 text-center font-black">{r.total_quantity}</td>
-                    <td className="py-3 px-3">{r.requested_by || '—'}</td>
-                    <td className="py-3 px-3 whitespace-nowrap">{r.transfer_date || r.created_at || '—'}</td>
-                    <td className="py-3 px-3">{r.expected_arrival || '—'}</td>
-                    <td className="py-3 px-3">{statusLabel(String(r.status), isAr)}</td>
-                    <td className="py-3 px-3 text-end">
-                      <button
-                        type="button"
-                        onClick={() => setDetail(r)}
-                        className="w-7 h-7 rounded-lg border border-[color:var(--border)] inline-flex items-center justify-center cursor-pointer"
-                        title={isAr ? 'التفاصيل' : 'View Details'}
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                      </button>
+                    <td className="u-inv-td align-middle font-mono" title={r.id}>
+                      <span className="u-inv-wrap">{r.id}</span>
+                    </td>
+                    <td className="u-inv-td align-middle font-bold">
+                      <span className="u-inv-wrap">{r.source_warehouse_name || '—'}</span>
+                    </td>
+                    <td className="u-inv-td align-middle font-bold">
+                      <span className="u-inv-wrap">{r.dest_warehouse_name || '—'}</span>
+                    </td>
+                    <td className="u-inv-td align-middle text-center">{r.products_count}</td>
+                    <td className="u-inv-td align-middle text-center font-black">{r.total_quantity}</td>
+                    <td className="u-inv-td align-middle">
+                      <span className="u-inv-wrap">{r.requested_by || '—'}</span>
+                    </td>
+                    <td className="u-inv-td align-middle">
+                      <span className="u-inv-wrap">{r.transfer_date || r.created_at || '—'}</span>
+                    </td>
+                    <td className="u-inv-td align-middle">
+                      <span className="u-inv-wrap">{r.expected_arrival || '—'}</span>
+                    </td>
+                    <td className="u-inv-td align-middle whitespace-nowrap">{statusLabel(String(r.status), isAr)}</td>
+                    <td className="u-inv-td align-middle text-center">
+                      <div className="flex items-center justify-center">
+                        <button
+                          type="button"
+                          onClick={() => setDetail(r)}
+                          className="w-6 h-6 rounded-md border border-[color:var(--border)] inline-flex items-center justify-center cursor-pointer"
+                          title={isAr ? 'التفاصيل' : 'View Details'}
+                        >
+                          <Eye className="w-3 h-3" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))

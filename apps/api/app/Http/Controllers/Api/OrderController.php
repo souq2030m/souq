@@ -121,6 +121,7 @@ class OrderController extends Controller
         if ($request->boolean('all')) {
             // Hard cap — never dump unbounded nested graphs to the SPA.
             $rows = $query->limit(500)->get();
+            $this->attachEstimatedOrderCosts($rows, $storeId);
 
             return response()->json([
                 'data' => $rows,
@@ -138,6 +139,7 @@ class OrderController extends Controller
         }
 
         $paginator = $query->paginate($perPage, ['*'], 'page', $page);
+        $this->attachEstimatedOrderCosts(collect($paginator->items()), $storeId);
 
         return response()->json([
             'data' => $paginator->items(),
@@ -153,6 +155,56 @@ class OrderController extends Controller
         ]);
     }
 
+    /**
+     * Lean order lists omit nested items — still expose real estimated cost
+     * (Σ qty × products.cost_price) for Sales vs Estimated Profit. Zero-mock:
+     * only set `cost` when at least one line has a non-null cost_price.
+     *
+     * @param  \Illuminate\Support\Collection<int, \App\Models\Order>|iterable<int, \App\Models\Order>  $orders
+     */
+    private function attachEstimatedOrderCosts(iterable $orders, string $storeId): void
+    {
+        $list = collect($orders)->filter(fn ($o) => $o && ! empty($o->id))->values();
+        if ($list->isEmpty()) {
+            return;
+        }
+        if (! Schema::hasTable('order_items') || ! Schema::hasTable('products')) {
+            return;
+        }
+        if (! Schema::hasColumn('products', 'cost_price')) {
+            return;
+        }
+
+        $ids = $list->pluck('id')->unique()->values()->all();
+        if ($ids === []) {
+            return;
+        }
+
+        $rows = DB::table('order_items as oi')
+            ->leftJoin('products as p', function ($join) {
+                $join->on('p.id', '=', 'oi.product_id')
+                    ->on('p.store_id', '=', 'oi.store_id');
+            })
+            ->where('oi.store_id', $storeId)
+            ->whereIn('oi.order_id', $ids)
+            ->groupBy('oi.order_id')
+            ->selectRaw(
+                'oi.order_id as order_id, '.
+                'SUM(CASE WHEN p.cost_price IS NOT NULL THEN oi.quantity * p.cost_price ELSE 0 END) as cost_total, '.
+                'SUM(CASE WHEN p.cost_price IS NOT NULL THEN 1 ELSE 0 END) as lines_with_cost'
+            )
+            ->get()
+            ->keyBy('order_id');
+
+        foreach ($list as $order) {
+            $row = $rows->get($order->id);
+            if (! $row || (int) ($row->lines_with_cost ?? 0) <= 0) {
+                continue;
+            }
+            $order->setAttribute('cost', round((float) ($row->cost_total ?? 0), 2));
+        }
+    }
+
     public function show(Request $request, string $id): JsonResponse
     {
         $storeId = $this->requireStoreId($request);
@@ -166,6 +218,8 @@ class OrderController extends Controller
             ->with(['items', 'customer'])
             ->where('id', $id)
             ->firstOrFail();
+
+        $this->attachEstimatedOrderCosts([$order], $storeId);
 
         return response()->json(['data' => $order]);
     }
@@ -1176,7 +1230,34 @@ class OrderController extends Controller
             }
             if (isset($data['tracking_number'])) $order->tracking_number = $data['tracking_number'];
             if (isset($data['courier_code'])) $order->courier_code = $data['courier_code'];
-            if (isset($data['payment_status'])) $order->payment_status = $data['payment_status'];
+            if (isset($data['payment_status'])) {
+                $order->payment_status = $data['payment_status'];
+            } elseif (array_key_exists('status', $data)) {
+                // Online methods left "pending" after merchant marks completed/delivered
+                // → align payment so Orders Paid filter matches KPI done list (COD stays pending).
+                $nsPay = strtolower((string) $newStatus);
+                if (in_array($nsPay, ['completed', 'delivered'], true)) {
+                    $curPay = strtolower(trim((string) ($order->payment_status ?? '')));
+                    $method = strtolower(trim((string) ($order->payment_method ?? '')));
+                    $isCod = $method !== '' && (
+                        str_contains($method, 'cod')
+                        || str_contains($method, 'cash')
+                        || str_contains($method, 'الدفع عند الاستلام')
+                    );
+                    $pendingPay = in_array($curPay, ['', 'pending', 'unpaid', 'awaiting_payment', 'pending payment'], true);
+                    if (! $isCod && $pendingPay) {
+                        $order->payment_status = 'paid';
+                        if (Schema::hasColumn('orders', 'amount_paid')
+                            && (float) ($order->amount_paid ?? 0) <= 0
+                            && (float) ($order->total_amount ?? 0) > 0) {
+                            $order->amount_paid = (float) $order->total_amount;
+                        }
+                        if (Schema::hasColumn('orders', 'remaining_balance')) {
+                            $order->remaining_balance = 0;
+                        }
+                    }
+                }
+            }
             if (isset($data['payment_method'])) $order->payment_method = $data['payment_method'];
             if (array_key_exists('payment_transaction_id', $data)) {
                 $order->payment_transaction_id = $data['payment_transaction_id'];

@@ -41,6 +41,7 @@ import { CURRENCIES, type DisplayCurrency } from '../../i18n/prefs';
 import { MasterControlCenter } from './MasterControlCenter';
 import { MasterKpiGrid, MasterLuxePanel } from './MasterUiKit';
 import { OverviewStatCard } from '../common/OverviewStatCard';
+import { MasterHubTabs } from './MasterHubTabs';
 
 type OpsLink = {
   id: string;
@@ -366,32 +367,50 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
   const tabs = [
     {
       id: 'controls' as const,
-      label: isAr ? 'التحكم بالصفحات والعناصر' : 'Central Controls & Toggles',
+      labelEn: 'Central Controls & Toggles',
+      labelAr: 'التحكم بالصفحات والعناصر',
+      descEn: 'Page visibility and feature switches.',
+      descAr: 'إظهار الصفحات ومفاتيح الميزات.',
       icon: SlidersHorizontal,
     },
     {
       id: 'platform' as const,
-      label: isAr ? 'هوية المنصة' : 'Platform Identity',
+      labelEn: 'Platform Identity',
+      labelAr: 'هوية المنصة',
+      descEn: 'Brand name, logo, and platform copy.',
+      descAr: 'اسم العلامة والشعار ونصوص المنصة.',
       icon: Settings,
     },
     {
       id: 'localization' as const,
-      label: isAr ? 'اللغة والعملة' : 'Language & Currency',
+      labelEn: 'Language & Currency',
+      labelAr: 'اللغة والعملة',
+      descEn: 'Default locale and display currency.',
+      descAr: 'اللغة الافتراضية وعملة العرض.',
       icon: Coins,
     },
     {
       id: 'appearance' as const,
-      label: isAr ? 'الألوان والخطوط' : 'Theme & Fonts',
+      labelEn: 'Theme & Fonts',
+      labelAr: 'الألوان والخطوط',
+      descEn: 'Global Holst colors and typography.',
+      descAr: 'ألوان Holst العامة والخطوط.',
       icon: Palette,
     },
     {
       id: 'social' as const,
-      label: isAr ? 'الدعم وواتساب' : 'Support & WhatsApp',
+      labelEn: 'Support & WhatsApp',
+      labelAr: 'الدعم وواتساب',
+      descEn: 'Support channels and WhatsApp links.',
+      descAr: 'قنوات الدعم وروابط واتساب.',
       icon: MessageSquare,
     },
     {
       id: 'database' as const,
-      label: isAr ? 'قاعدة البيانات والمتاجر' : 'Database & Partitions',
+      labelEn: 'Database & Partitions',
+      labelAr: 'قاعدة البيانات والمتاجر',
+      descEn: 'MySQL sync and store partitions.',
+      descAr: 'مزامنة MySQL وتقسيمات المتاجر.',
       icon: Database,
     },
   ];
@@ -429,26 +448,13 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
         </div>
       </div>
 
-      {/* ── Tabs Navigation ── */}
-      <div className="u-settings-tabs custom-scroll" role="tablist">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
-              className={`u-settings-tab${active ? ' is-active' : ''}`}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Big hub tabs — merchant Reports card style */}
+      <MasterHubTabs
+        aria-label={isAr ? 'أقسام إعدادات الماستر' : 'Master settings sections'}
+        activeId={activeTab}
+        onChange={(id) => setActiveTab(id as MasterSettingsTab)}
+        items={tabs}
+      />
 
       <MasterKpiGrid cols={6}>
         <OverviewStatCard

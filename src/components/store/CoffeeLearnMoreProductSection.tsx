@@ -39,13 +39,22 @@ function assetUrl(selected: unknown): string {
   );
 }
 
-const cardCls = 'rounded-2xl border p-4 sm:p-5 space-y-4';
+const cardCls = 'u-pe-learn-more-card rounded-2xl border p-4 sm:p-5 space-y-4';
 const inputCls =
   'w-full px-3 py-2 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_35%,transparent)]';
 const inputStyle: React.CSSProperties = {
-  borderColor: 'var(--border)',
-  background: 'var(--surface)',
-  color: 'var(--text)',
+  border: '1px solid var(--input-border, var(--border, #cbd5e1))',
+  background: 'var(--input-bg, var(--surface))',
+  color: 'var(--input-fg, var(--text))',
+};
+const emptyBoxStyle: React.CSSProperties = {
+  border: '1px dashed var(--input-border, var(--border, #cbd5e1))',
+  background: 'var(--input-bg, #ffffff)',
+  color: 'var(--muted)',
+};
+const nestCardStyle: React.CSSProperties = {
+  border: '1px solid var(--input-border, var(--border, #cbd5e1))',
+  background: 'var(--input-bg, var(--surface))',
 };
 
 /**
@@ -166,7 +175,7 @@ export const CoffeeLearnMoreProductSection: React.FC<Props> = ({
       id="pe-sec-learn-more"
       className={`${cardCls} product-create-section shadow-xs`}
       style={{
-        borderColor: 'var(--border)',
+        border: '1px solid var(--input-border, var(--border, #cbd5e1))',
         background: 'var(--surface)',
         color: 'var(--text)',
         animationDelay: '250ms',
@@ -207,7 +216,10 @@ export const CoffeeLearnMoreProductSection: React.FC<Props> = ({
       </div>
 
       {/* Feature sections = Learn More → Features */}
-      <section className="space-y-3">
+      <section
+        className="u-pe-learn-more-block space-y-3 rounded-xl border p-3 sm:p-4"
+        style={nestCardStyle}
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="min-w-0">
             <h4 className="text-sm font-bold" style={{ color: 'var(--text)' }}>
@@ -232,8 +244,8 @@ export const CoffeeLearnMoreProductSection: React.FC<Props> = ({
 
         {sections.length === 0 ? (
           <p
-            className="text-xs text-center py-6 rounded-xl border border-dashed"
-            style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
+            className="u-pe-learn-more-empty text-xs text-center py-6 rounded-xl border border-dashed"
+            style={emptyBoxStyle}
             data-learn-more-empty
           >
             {isAr
@@ -250,7 +262,7 @@ export const CoffeeLearnMoreProductSection: React.FC<Props> = ({
                 <li
                   key={sec.id}
                   className="rounded-xl border overflow-hidden"
-                  style={{ borderColor: 'var(--border)' }}
+                  style={nestCardStyle}
                   data-learn-more-section={sec.id}
                 >
                   <div
@@ -301,7 +313,7 @@ export const CoffeeLearnMoreProductSection: React.FC<Props> = ({
                   </div>
 
                   {open ? (
-                    <div className="p-3 space-y-3 border-t" style={{ borderColor: 'var(--border)' }}>
+                    <div className="p-3 space-y-3 border-t" style={{ borderColor: 'var(--input-border, var(--border, #cbd5e1))' }}>
                       {/* One title + one text — auto EN/AR via bilingual rule (no dual boxes). */}
                       <label className="block space-y-1">
                         <span className="text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
@@ -344,7 +356,7 @@ export const CoffeeLearnMoreProductSection: React.FC<Props> = ({
 
                       <div
                         className="rounded-xl border p-3 space-y-3"
-                        style={{ borderColor: 'var(--border)' }}
+                        style={nestCardStyle}
                         data-learn-more-image-block
                       >
                         <span className="text-[11px] font-bold" style={{ color: 'var(--text)' }}>
@@ -353,7 +365,7 @@ export const CoffeeLearnMoreProductSection: React.FC<Props> = ({
                         <div className="flex flex-wrap items-center gap-3">
                           <div
                             className="w-28 h-20 rounded-xl overflow-hidden border bg-slate-100 dark:bg-slate-900 shrink-0"
-                            style={{ borderColor: 'var(--border)' }}
+                            style={{ border: '1px solid var(--input-border, var(--border, #cbd5e1))' }}
                           >
                             {sec.imageUrl ? (
                               <img
@@ -393,7 +405,11 @@ export const CoffeeLearnMoreProductSection: React.FC<Props> = ({
                             <button
                               type="button"
                               className="px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer"
-                              style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                              style={{
+                                border: '1px solid var(--input-border, var(--border, #cbd5e1))',
+                                color: 'var(--text)',
+                                background: 'var(--input-bg, #ffffff)',
+                              }}
                               onClick={() => setMediaTargetId(sec.id)}
                               data-learn-more-library
                             >
@@ -426,7 +442,10 @@ export const CoffeeLearnMoreProductSection: React.FC<Props> = ({
       </section>
 
       {/* Tech specs = Learn More → Tech Specs */}
-      <section className="space-y-3">
+      <section
+        className="u-pe-learn-more-block space-y-3 rounded-xl border p-3 sm:p-4"
+        style={nestCardStyle}
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="min-w-0">
             <h4 className="text-sm font-bold" style={{ color: 'var(--text)' }}>
@@ -442,7 +461,11 @@ export const CoffeeLearnMoreProductSection: React.FC<Props> = ({
             type="button"
             onClick={addSpec}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer shrink-0"
-            style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+            style={{
+              border: '1px solid var(--input-border, var(--border, #cbd5e1))',
+              color: 'var(--text)',
+              background: 'var(--input-bg, #ffffff)',
+            }}
             data-learn-more-add-spec
           >
             <Plus className="w-3.5 h-3.5" />
@@ -451,7 +474,11 @@ export const CoffeeLearnMoreProductSection: React.FC<Props> = ({
         </div>
 
         {specs.length === 0 ? (
-          <p className="text-xs" style={{ color: 'var(--muted)' }}>
+          <p
+            className="u-pe-learn-more-empty text-xs text-center py-6 rounded-xl border border-dashed"
+            style={emptyBoxStyle}
+            data-learn-more-empty-specs
+          >
             {isAr ? 'لا توجد سجلات' : 'No records found'}
           </p>
         ) : (

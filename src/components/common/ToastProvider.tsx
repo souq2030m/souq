@@ -39,8 +39,16 @@ type ConfirmReasonOpts = ConfirmOpts & {
   reasonRequired?: boolean;
 };
 
+/** Legacy shadcn-style toast payload — never render raw object (React #31). */
+type ToastObjectPayload = {
+  title?: string;
+  description?: string;
+  variant?: string;
+  message?: string;
+};
+
 type ToastApi = {
-  toast: (message: string, kind?: ToastKind) => void;
+  toast: (message: string | ToastObjectPayload, kind?: ToastKind) => void;
   confirm: (opts: ConfirmOpts) => Promise<boolean>;
   /** Confirm dialog with required/optional reason textarea. Returns reason or null if cancelled. */
   confirmWithReason: (opts: ConfirmReasonOpts) => Promise<string | null>;
@@ -74,14 +82,31 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const toast = useCallback(
-    (message: string, kind: ToastKind = 'info') => {
+    (message: string | ToastObjectPayload, kind: ToastKind = 'info') => {
       const id = nextId++;
+      let text = '';
+      let resolvedKind: ToastKind = kind;
+      if (message && typeof message === 'object') {
+        text = [message.title, message.description, message.message]
+          .filter((part) => typeof part === 'string' && part.trim())
+          .join(' — ');
+        if (!text) text = 'Done';
+        if (message.variant === 'destructive' || message.variant === 'error') {
+          resolvedKind = 'error';
+        } else if (message.variant === 'warning') {
+          resolvedKind = 'warning';
+        } else if (!kind || kind === 'info') {
+          resolvedKind = 'success';
+        }
+      } else {
+        text = String(message ?? '');
+      }
       // Errors from API / catch blocks may be technical — always sanitize for UI.
       const safeMessage =
-        kind === 'error' || kind === 'warning'
-          ? toUserFriendlyError(message)
-          : message;
-      setItems((prev) => [...prev.slice(-2), { id, kind, message: safeMessage }]);
+        resolvedKind === 'error' || resolvedKind === 'warning'
+          ? toUserFriendlyError(text)
+          : text;
+      setItems((prev) => [...prev.slice(-2), { id, kind: resolvedKind, message: safeMessage }]);
       window.setTimeout(() => dismiss(id), 3500);
     },
     [dismiss],

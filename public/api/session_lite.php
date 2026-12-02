@@ -947,67 +947,160 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
         } catch (Throwable) {
             $isMysql = false;
         }
-        // Cap scan window — full-table page_view scans were hanging dashboard on Hostinger.
-        $since30 = $isMysql
-            ? 'created_at >= (NOW() - INTERVAL 30 DAY)'
-            : "created_at >= datetime('now', '-30 days')";
-        $since7 = $isMysql
-            ? 'created_at >= (NOW() - INTERVAL 7 DAY)'
-            : "created_at >= datetime('now', '-7 days')";
+        $range = strtolower(trim((string)($_GET['range'] ?? 'month')));
+        $fromRaw = trim((string)($_GET['from'] ?? ''));
+        $toRaw = trim((string)($_GET['to'] ?? ''));
+        $rangeBind = []; // extra PDO binds after store_id for custom from/to
+        // Align with Store Overview date pills (+ custom date-time)
+        if ($range === 'custom' && $fromRaw !== '' && $toRaw !== '') {
+            try {
+                $fromDt = new DateTimeImmutable($fromRaw);
+                $toDt = new DateTimeImmutable($toRaw);
+                if ($fromDt > $toDt) {
+                    [$fromDt, $toDt] = [$toDt, $fromDt];
+                }
+                $visitSince = 'created_at BETWEEN ? AND ?';
+                $weekdaySince = $visitSince;
+                $srcSince = $visitSince;
+                $rangeBind = [$fromDt->format('Y-m-d H:i:s'), $toDt->format('Y-m-d H:i:s')];
+            } catch (Throwable) {
+                $range = 'month';
+            }
+        }
+        if ($range !== 'custom' || $rangeBind === []) {
+            if ($range === 'today') {
+                $visitSince = $isMysql ? 'DATE(created_at) = CURDATE()' : "date(created_at) = date('now')";
+                $weekdaySince = $visitSince;
+                $srcSince = $visitSince;
+            } elseif ($range === 'yesterday') {
+                $visitSince = $isMysql
+                    ? 'DATE(created_at) = DATE_SUB(CURDATE(), INTERVAL 1 DAY)'
+                    : "date(created_at) = date('now', '-1 day')";
+                $weekdaySince = $visitSince;
+                $srcSince = $visitSince;
+            } elseif ($range === 'week' || $range === '7d') {
+                $visitSince = $isMysql
+                    ? 'created_at >= (NOW() - INTERVAL 7 DAY)'
+                    : "created_at >= datetime('now', '-7 days')";
+                $weekdaySince = $visitSince;
+                $srcSince = $visitSince;
+            } elseif ($range === 'all' || $range === 'all_time') {
+                // Cap all-time scan — avoid Hostinger hang on huge analytics_events tables
+                $visitSince = $isMysql
+                    ? 'created_at >= (NOW() - INTERVAL 365 DAY)'
+                    : "created_at >= datetime('now', '-365 days')";
+                $weekdaySince = $isMysql
+                    ? 'created_at >= (NOW() - INTERVAL 90 DAY)'
+                    : "created_at >= datetime('now', '-90 days')";
+                $srcSince = $visitSince;
+            } else {
+                // month = calendar month (matches Monthly Summary default)
+                $visitSince = $isMysql
+                    ? 'created_at >= DATE_FORMAT(NOW(), \'%Y-%m-01\')'
+                    : "created_at >= date('now', 'start of month')";
+                $weekdaySince = $visitSince;
+                $srcSince = $visitSince;
+            }
+            $rangeBind = [];
+        }
         try {
             $st = $pdo->prepare(
                 "SELECT COUNT(DISTINCT CASE WHEN session_key IS NOT NULL AND session_key != '' THEN session_key END) AS sessions,
                         SUM(CASE WHEN session_key IS NULL OR session_key = '' THEN 1 ELSE 0 END) AS orphans
                  FROM analytics_events
-                 WHERE store_id = ? AND event_name = 'page_view' AND {$since30}"
+                 WHERE store_id = ? AND event_name = 'page_view' AND {$visitSince}"
             );
-            $st->execute([$storeId]);
+            $st->execute(array_merge([$storeId], $rangeBind));
             $row = $st->fetch() ?: [];
             $visitors = (int)($row['sessions'] ?? 0) + (int)($row['orphans'] ?? 0);
         } catch (Throwable) {
             $visitors = 0;
         }
 
-        $weekday = [
-            ['dayEn' => 'Sat', 'dayAr' => 'السبت', 'percentage' => 0],
-            ['dayEn' => 'Sun', 'dayAr' => 'الأحد', 'percentage' => 0],
-            ['dayEn' => 'Mon', 'dayAr' => 'الاثنين', 'percentage' => 0],
-            ['dayEn' => 'Tue', 'dayAr' => 'الثلاثاء', 'percentage' => 0],
-            ['dayEn' => 'Wed', 'dayAr' => 'الأربعاء', 'percentage' => 0],
-            ['dayEn' => 'Thu', 'dayAr' => 'الخميس', 'percentage' => 0],
-            ['dayEn' => 'Fri', 'dayAr' => 'الجمعة', 'percentage' => 0],
-        ];
+        // Visits-by-day = calendar days in selected range (prefer full month, not weekday aggregate)
+        $weekday = [];
         try {
-            // MySQL DAYOFWEEK: 1=Sun..7=Sat → map to 0=Sun..6=Sat like SQLite strftime('%w')
-            $dowExpr = $isMysql
-                ? '(DAYOFWEEK(created_at) - 1)'
-                : "CAST(strftime('%w', created_at) AS INTEGER)";
+            $dayExpr = $isMysql
+                ? 'DATE(created_at)'
+                : "date(created_at)";
             $q = $pdo->prepare(
-                "SELECT {$dowExpr} AS dow, COUNT(*) AS c
+                "SELECT {$dayExpr} AS d, COUNT(*) AS c
                  FROM analytics_events
-                 WHERE store_id = ? AND event_name = 'page_view' AND {$since7}
-                 GROUP BY dow"
+                 WHERE store_id = ? AND event_name = 'page_view' AND {$weekdaySince}
+                 GROUP BY d
+                 ORDER BY d ASC"
             );
-            $q->execute([$storeId]);
-            $counts = [];
+            $q->execute(array_merge([$storeId], $rangeBind));
+            $byDate = [];
             $total = 0;
             while ($r = $q->fetch()) {
-                $dow = (int)$r['dow']; // 0=Sun .. 6=Sat
+                $d = substr((string)($r['d'] ?? ''), 0, 10);
+                if ($d === '') {
+                    continue;
+                }
                 $c = (int)$r['c'];
-                $counts[$dow] = $c;
+                $byDate[$d] = $c;
                 $total += $c;
             }
-            // Map to Sat-first UI order
-            $order = [6, 0, 1, 2, 3, 4, 5];
-            foreach ($order as $i => $dow) {
-                $c = (int)($counts[$dow] ?? 0);
-                $weekday[$i]['percentage'] = $total > 0 ? (int)round(($c / $total) * 100) : 0;
-                if ($c > 0 && $c === max($counts ?: [0])) {
-                    $weekday[$i]['highlighted'] = true;
+
+            // Build contiguous day axis for the selected range (month = full calendar month)
+            $axis = [];
+            $tzNow = new DateTimeImmutable('now');
+            if ($range === 'custom' && count($rangeBind) === 2) {
+                try {
+                    $axisFrom = (new DateTimeImmutable($rangeBind[0]))->setTime(0, 0, 0);
+                    $axisTo = (new DateTimeImmutable($rangeBind[1]))->setTime(0, 0, 0);
+                    if ($axisFrom > $axisTo) {
+                        [$axisFrom, $axisTo] = [$axisTo, $axisFrom];
+                    }
+                    // Cap axis length (Hostinger-safe)
+                    $days = (int)$axisFrom->diff($axisTo)->days;
+                    if ($days > 62) {
+                        $axisFrom = $axisTo->modify('-62 days');
+                    }
+                    $cursor = $axisFrom;
+                    while ($cursor <= $axisTo) {
+                        $axis[] = $cursor->format('Y-m-d');
+                        $cursor = $cursor->modify('+1 day');
+                    }
+                } catch (Throwable) {
+                    $axis = [];
+                }
+            } elseif ($range === 'today') {
+                $axis[] = $tzNow->format('Y-m-d');
+            } elseif ($range === 'yesterday') {
+                $axis[] = $tzNow->modify('-1 day')->format('Y-m-d');
+            } elseif ($range === 'week' || $range === '7d') {
+                for ($i = 6; $i >= 0; $i--) {
+                    $axis[] = $tzNow->modify("-{$i} day")->format('Y-m-d');
+                }
+            } elseif ($range === 'all' || $range === 'all_time') {
+                for ($i = 29; $i >= 0; $i--) {
+                    $axis[] = $tzNow->modify("-{$i} day")->format('Y-m-d');
+                }
+            } else {
+                // month (default): every day 1..last of current month
+                $start = $tzNow->modify('first day of this month')->setTime(0, 0, 0);
+                $daysInMonth = (int)$start->format('t');
+                for ($i = 0; $i < $daysInMonth; $i++) {
+                    $axis[] = $start->modify("+{$i} day")->format('Y-m-d');
                 }
             }
+
+            $maxCount = $byDate ? max($byDate) : 0;
+            foreach ($axis as $d) {
+                $c = (int)($byDate[$d] ?? 0);
+                $dayNum = (string)(int)substr($d, 8, 2);
+                $weekday[] = [
+                    'dayEn' => $dayNum,
+                    'dayAr' => $dayNum,
+                    'date' => $d,
+                    'percentage' => $total > 0 ? (int)round(($c / $total) * 100) : 0,
+                    'highlighted' => $maxCount > 0 && $c === $maxCount && $c > 0,
+                ];
+            }
         } catch (Throwable) {
-            // leave zeros
+            $weekday = [];
         }
 
         try {
@@ -1017,12 +1110,12 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
                         COUNT(DISTINCT CASE WHEN session_key IS NOT NULL AND session_key != '' THEN session_key END) AS sessions,
                         SUM(CASE WHEN session_key IS NULL OR session_key = '' THEN 1 ELSE 0 END) AS orphans
                  FROM analytics_events
-                 WHERE store_id = ? AND event_name = 'page_view' AND {$since30}
+                 WHERE store_id = ? AND event_name = 'page_view' AND {$srcSince}
                  GROUP BY src
                  ORDER BY sessions DESC
                  LIMIT 12"
             );
-            $srcQ->execute([$storeId]);
+            $srcQ->execute(array_merge([$storeId], $rangeBind));
             $srcRows = [];
             $srcTotal = 0;
             while ($r = $srcQ->fetch()) {
@@ -1058,14 +1151,41 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
                 if ($pct <= 0) {
                     continue;
                 }
-                $isDirect = strtolower($r['src']) === 'direct';
+                $srcKey = strtolower(trim((string)$r['src']));
+                $meta = [
+                    'name' => (string)$r['src'],
+                    'name_ar' => (string)$r['src'],
+                    'color' => '#64748b',
+                    'icon_type' => 'other',
+                ];
+                if ($srcKey === 'direct' || $srcKey === '') {
+                    $meta = ['name' => 'Direct', 'name_ar' => 'مباشر', 'color' => '#48cae4', 'icon_type' => 'direct'];
+                } elseif (str_contains($srcKey, 'google ads') || $srcKey === 'googleads' || $srcKey === 'cpc') {
+                    $meta = ['name' => 'Google Ads', 'name_ar' => 'إعلانات جوجل', 'color' => '#7b2cbf', 'icon_type' => 'google'];
+                } elseif (str_contains($srcKey, 'organic')) {
+                    $meta = ['name' => 'Organic Search', 'name_ar' => 'بحث عضوي', 'color' => '#80ed99', 'icon_type' => 'google'];
+                } elseif (str_contains($srcKey, 'whatsapp')) {
+                    $meta = ['name' => 'WhatsApp', 'name_ar' => 'واتساب', 'color' => '#80ed99', 'icon_type' => 'whatsapp'];
+                } elseif (str_contains($srcKey, 'instagram')) {
+                    $meta = ['name' => 'Instagram', 'name_ar' => 'إنستغرام', 'color' => '#9d4edd', 'icon_type' => 'instagram'];
+                } elseif (str_contains($srcKey, 'tiktok')) {
+                    $meta = ['name' => 'TikTok', 'name_ar' => 'تيك توك', 'color' => '#0077b6', 'icon_type' => 'tiktok'];
+                } elseif (str_contains($srcKey, 'snapchat')) {
+                    $meta = ['name' => 'Snapchat', 'name_ar' => 'سناب شات', 'color' => '#a0c4ff', 'icon_type' => 'snapchat'];
+                } elseif (str_contains($srcKey, 'facebook')) {
+                    $meta = ['name' => 'Facebook', 'name_ar' => 'فيسبوك', 'color' => '#90e0ef', 'icon_type' => 'facebook'];
+                } elseif (str_contains($srcKey, 'email') || str_contains($srcKey, 'mail')) {
+                    $meta = ['name' => 'Email', 'name_ar' => 'البريد الإلكتروني', 'color' => '#9d4edd', 'icon_type' => 'email'];
+                } elseif (str_contains($srcKey, 'youtube')) {
+                    $meta = ['name' => 'YouTube', 'name_ar' => 'يوتيوب', 'color' => '#0077b6', 'icon_type' => 'youtube'];
+                }
                 $trafficSources[] = [
-                    'id' => 'src_' . preg_replace('/[^a-z0-9]+/i', '_', strtolower($r['src'])),
-                    'name' => $r['src'],
-                    'name_ar' => $isDirect ? 'مباشر' : $r['src'],
+                    'id' => 'src_' . preg_replace('/[^a-z0-9]+/i', '_', $srcKey !== '' ? $srcKey : 'direct'),
+                    'name' => $meta['name'],
+                    'name_ar' => $meta['name_ar'],
                     'percentage' => $pct,
-                    'color' => $isDirect ? '#0d9488' : '#64748b',
-                    'icon_type' => $isDirect ? 'direct' : 'other',
+                    'color' => $meta['color'],
+                    'icon_type' => $meta['icon_type'],
                     'visits' => $r['visits'],
                 ];
             }
@@ -1076,9 +1196,105 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             $trafficSources = [];
         }
 
-        $visitorsByAge = function_exists('souq_visitors_by_age')
-            ? souq_visitors_by_age($pdo, $storeId)
-            : [];
+        // Top Products — real units from order_items (lean order lists omit nested items)
+        $salesByProduct = [];
+        $salesByProductRows = [];
+        try {
+            $orderDateCol = (function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'orders', 'order_date'))
+                ? 'o.order_date'
+                : 'o.created_at';
+            $hasOiName = function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'order_items', 'product_name');
+            $hasOiImage = function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'order_items', 'image_url');
+            $salesSelect = 'oi.product_id AS product_id, SUM(oi.quantity) AS units';
+            if ($hasOiName) {
+                $salesSelect .= ', MAX(oi.product_name) AS product_name';
+            }
+            if ($hasOiImage) {
+                $salesSelect .= ', MAX(oi.image_url) AS image_url';
+            }
+            $salesSql = "SELECT {$salesSelect}
+                 FROM order_items oi
+                 INNER JOIN orders o ON o.id = oi.order_id AND o.store_id = oi.store_id
+                 WHERE oi.store_id = ? AND oi.product_id IS NOT NULL AND oi.product_id != ''
+                   AND o.status != 'cancelled'";
+            $salesParams = [$storeId];
+            if ($range === 'custom' && count($rangeBind) === 2) {
+                $salesSql .= " AND {$orderDateCol} BETWEEN ? AND ?";
+                $salesParams[] = $rangeBind[0];
+                $salesParams[] = $rangeBind[1];
+            } elseif ($range === 'today') {
+                $salesSql .= $isMysql
+                    ? " AND DATE({$orderDateCol}) = CURDATE()"
+                    : " AND date({$orderDateCol}) = date('now')";
+            } elseif ($range === 'yesterday') {
+                $salesSql .= $isMysql
+                    ? " AND DATE({$orderDateCol}) = DATE_SUB(CURDATE(), INTERVAL 1 DAY)"
+                    : " AND date({$orderDateCol}) = date('now', '-1 day')";
+            } elseif ($range === 'week' || $range === '7d') {
+                $salesSql .= $isMysql
+                    ? " AND {$orderDateCol} >= (NOW() - INTERVAL 7 DAY)"
+                    : " AND {$orderDateCol} >= datetime('now', '-7 days')";
+            } elseif ($range === 'all' || $range === 'all_time') {
+                // no extra date filter
+            } else {
+                // month
+                $salesSql .= $isMysql
+                    ? " AND {$orderDateCol} >= DATE_FORMAT(NOW(), '%Y-%m-01')"
+                    : " AND {$orderDateCol} >= date('now', 'start of month')";
+            }
+            $salesSql .= ' GROUP BY oi.product_id ORDER BY units DESC LIMIT 50';
+            $salesSt = $pdo->prepare($salesSql);
+            $salesSt->execute($salesParams);
+            $salesRowsRaw = [];
+            while ($sr = $salesSt->fetch(PDO::FETCH_ASSOC)) {
+                $pid = (string)($sr['product_id'] ?? '');
+                $units = (int)($sr['units'] ?? 0);
+                if ($pid !== '' && $units > 0) {
+                    $salesByProduct[$pid] = $units;
+                    $salesRowsRaw[] = $sr;
+                }
+            }
+            // Catalog fill for archived / renamed products
+            $catalogById = [];
+            if ($salesRowsRaw !== []) {
+                try {
+                    $pids = array_values(array_unique(array_map(static fn($r) => (string)$r['product_id'], $salesRowsRaw)));
+                    $ph = implode(',', array_fill(0, count($pids), '?'));
+                    $cst = $pdo->prepare("SELECT id, name, image_url FROM products WHERE store_id = ? AND id IN ({$ph})");
+                    $cst->execute(array_merge([$storeId], $pids));
+                    while ($cr = $cst->fetch(PDO::FETCH_ASSOC)) {
+                        $catalogById[(string)$cr['id']] = $cr;
+                    }
+                } catch (Throwable) {
+                    $catalogById = [];
+                }
+            }
+            foreach ($salesRowsRaw as $sr) {
+                $pid = (string)$sr['product_id'];
+                $units = (int)$sr['units'];
+                $cat = $catalogById[$pid] ?? null;
+                $name = trim((string)($sr['product_name'] ?? ''));
+                if ($name === '' && $cat) {
+                    $name = trim((string)($cat['name'] ?? ''));
+                }
+                if ($name === '') {
+                    $name = $pid;
+                }
+                $image = trim((string)($sr['image_url'] ?? ''));
+                if ($image === '' && $cat) {
+                    $image = trim((string)($cat['image_url'] ?? ''));
+                }
+                $salesByProductRows[] = [
+                    'product_id' => $pid,
+                    'units' => $units,
+                    'name' => $name,
+                    'image_url' => $image !== '' ? $image : null,
+                ];
+            }
+        } catch (Throwable) {
+            $salesByProduct = [];
+            $salesByProductRows = [];
+        }
 
         echo json_encode([
             'store_id' => $storeId,
@@ -1086,7 +1302,9 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             'visits_growth' => null,
             'visits_by_weekday' => $weekday,
             'traffic_sources' => $trafficSources,
-            'visitors_by_age' => $visitorsByAge,
+            'sales_by_product' => $salesByProduct,
+            'sales_by_product_rows' => $salesByProductRows,
+            'range' => $range,
         ]);
         return true;
     }

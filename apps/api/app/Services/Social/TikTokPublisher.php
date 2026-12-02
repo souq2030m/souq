@@ -17,6 +17,24 @@ final class TikTokPublisher
     private const OPEN_API_BASE = 'https://open.tiktokapis.com/v2';
     private const BUSINESS_API_BASE = 'https://business-api.tiktok.com/open_api/v1.3';
 
+    private function resolveToken(SocialAccount $account): string
+    {
+        $raw = trim((string) $account->access_token);
+        if ($raw === '') {
+            return '';
+        }
+        // OAuth path encrypts with Laravel Crypt (payload starts with eyJpdiI6)
+        if (str_starts_with($raw, 'eyJpdiI6')) {
+            try {
+                return \Illuminate\Support\Facades\Crypt::decryptString($raw);
+            } catch (\Throwable $e) {
+                return $raw;
+            }
+        }
+
+        return $raw;
+    }
+
     /**
      * Live connection test for TikTok account.
      * Checks both TikTok Open API and TikTok Business API with the provided token.
@@ -25,7 +43,7 @@ final class TikTokPublisher
      */
     public function testAccount(SocialAccount $account): array
     {
-        $token = trim((string) $account->access_token);
+        $token = $this->resolveToken($account);
         if ($token === '') {
             return ['ok' => false, 'error' => 'TikTok Access Token is required.'];
         }
@@ -137,7 +155,7 @@ final class TikTokPublisher
             return ['ok' => false, 'error' => 'TikTok account is not connected for this store.'];
         }
 
-        $token = trim((string) $account->access_token);
+        $token = $this->resolveToken($account);
         $videoUrl = trim((string) ($post->image_url ?? ''));
         $title = trim((string) ($post->caption ?? ''));
 

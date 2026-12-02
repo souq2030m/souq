@@ -1,0 +1,88 @@
+---
+description: Default themes for new merchants · buy/pay unlock · theme switch keeps all data · dynamic dashboard
+alwaysApply: true
+---
+
+# Default Themes · Buy / Unlock · Data Keep (LIFETIME)
+
+**Owner order:** Google AI Studio se banaye hue **default themes** = naye merchants ka install pack. Extra themes = **pay → unlock → install**. Theme badalne se **data/content kabhi wipe nahi**.
+
+**Related (do not weaken):** `souq-common-theme-subscription-lock.mdc` · `docs/36` · `docs/37` · `docs/38` · `ProvisionNewStoreService` · `StoreThemeController` · zero-mock · `store_id` isolation
+
+## 1) Default themes (new merchants)
+
+| Law | Detail |
+|-----|--------|
+| **After install / provision** | Naya merchant → **sirf** plan-included **default / common Souq themes** milte hain (`theme-souq-common-*` / Owner-delivered pack) |
+| **Source pack** | Owner Google AI Studio / designs folder se deta hai → agent inspect → registry + Customize + Page Builder + storefront wire — **rebuild from scratch banned** jab pack already milay |
+| **Showcase / living template** | `store-souq-default` pe polish pehle; `ProvisionNewStoreService` + defaults → same theme pack / builder blocks |
+| **Not flagship default** | Unknown / new tenant → **no** Flora / coffee / Bleco fallback. Flagship look sirf unke `store_id` pe (jab tak Owner migrate na bole) |
+| **Products** | Theme = layout/chrome. Catalog = **usi store** ka MySQL/`store_id` API — empty = empty. Demo apply (e.g. Flowers) = **us store ke real products** theme ke andar; cross-tenant seed **banned** |
+
+## 2) Buy theme (WordPress-style marketplace)
+
+| Step | Truth |
+|------|--------|
+| 1 | Merchant Themes marketplace mein price dekhe (SAR) — greyed / Locked jab entitlement na ho |
+| 2 | **Payment success** (real gateway / Master grant) → `store_theme_entitlements` (ya equivalent) row **usi `store_id`** |
+| 3 | Unlock ke baad **Install / Activate** allowed |
+| 4 | Activate = `theme_id` (+ `settings.by_theme` archive/restore) — **instant** storefront after publish/cache bust |
+| 5 | UI hide ≠ security — server enforce plan + purchase |
+
+**Ban:** Instant Connected / free unlock bina payment ya Master grant · fake “installed” · Store A entitlement Store B pe
+
+## 3) Theme convert = LOOK only · DATA FOREVER KEEP
+
+Theme switch / buy / install ke baad **yeh sab WAHI rehte hain** (never wipe / never reseed from another store):
+
+- Products · categories · variants · media library paths for that `store_id`
+- Orders · customers · invoices · shipping zones/methods · payment gateway rows
+- Coupons · loyalty · SEO rows · pages content tied to commerce · WhatsApp/SMS credentials
+
+**Sirf badalta hai:** active `theme_id`, theme settings JSON / builder layout for that theme, chrome sections look.
+
+**Media carry (ALL merchants):** Theme switch pe purane theme ke **banner / hero / slider / logo** URLs naye theme ke **empty** slots mein aate hain; **category images** MySQL `categories.image_url` se hydrate (`ThemeMediaCarryOver` · `theme-switch-media-carry-lock.mdc`). Products ki tarah asaan — Flowers-only nahi.
+
+Dashboard (Master + Store) se sab **FULL dynamic** + `store_id` isolated — zero mock / zero `INITIAL_*` as live truth.
+
+## 4) Owner delivery gate (agent code se PEHLE)
+
+Jab Owner bole “default themes laga do / Flowers pe change” — **pehle** yeh pack mangna; bina pack ke invent layout **banned**:
+
+1. Theme folders (AI Studio export / `designs/…` / zip) — har theme alag naam + preview image  
+2. Theme IDs / display names (EN + AR) + which are **free/default** vs **paid SKU + SAR price**  
+3. Kis store pe pehle apply: `store-souq-default` (default) aur/ya Owner-named store (`store-1` Flowers, etc.) — **explicit**  
+4. Settings map (یا `docs/37` align): colors, fonts, top bar, navbar, slider, products sections…  
+5. Confirm: data keep + dynamic dashboard (this rule)
+
+## 5) Google AI Studio pack · `DEFULTTHMES` (Owner path)
+
+**Source folder (local):** `D:\sueman\unityteck-_-multi-store-e-commerce-saas\DEFULTTHMES`  
+(Selia Theme Studio export — full `src/` · **not** only `dist/`)
+
+### Wire into Souq (absolute)
+
+| Law | Detail |
+|-----|--------|
+| **API / DB** | Standalone Node + SQLite (`data/selia-commerce.db`) + mock `DEFAULT_CATALOG` = **dev only**. Live = **Hostinger Laravel + MySQL** already in monorepo (`apps/api`, `store_id`). No second commerce server on Hostinger for tenants |
+| **Dynamic surfaces** | Products · categories · cart · checkout · shipping calculate/zones · payments (connected only) · orders · customers · invoices — **dashboard + storefront same APIs**, empty = empty |
+| **Secrets** | Never commit `MYSQL_*` / Moyasar / Tabby / SMSA keys from AI Studio `.env` into git; use existing Hostinger / Laravel env |
+
+### Merchant Customize vs Customer (Owner)
+
+| Who | UI |
+|-----|-----|
+| **Merchant** (store login / merchant session) | Top-bar **Customize** allowed · runtime edit · **Save** · **Publish** → theme settings for that `store_id` only |
+| **Customer / guest** | Customize button · StudioBar · Page Builder chrome · design switchers · “Exit Customer View” → **HIDDEN forever** |
+| **Inside default theme pack** | AI Studio **always-on** Page Builder / full Studio workspace on public storefront = **hide**; merchant-only entry (topbar) OK. Platform `/admin` Themes + Page Builder remain source of truth for deep edits — do not invent a second admin shell |
+
+### Ban
+
+- Shipping/pay/orders from AI Studio mock / SQLite as production truth  
+- Customer seeing StudioBar / customizer drawer / section edit handles  
+- Cross-tenant theme or catalog decorate  
+
+## 6) Status
+
+Theme marketplace / provision / switch / `DEFULTTHMES` wire → end **Ho gaya** / **Baqi** + confirm: default-on-provision · pay-then-unlock · **no catalog wipe** · merchant-only customize · Laravel MySQL dynamic.
+---

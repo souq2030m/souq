@@ -22,7 +22,9 @@ import {
 import {
   getStoreLoginEmailOverride,
   isStoreLoginEmailActive,
+  listStoreLoginEmailOverrides,
 } from './storeEmailAccess';
+import { storeIdFromAdminSlug as resolveStoreIdFromLoginParam } from './storeTenantSlug';
 
 export type LoginResult = AuthSession;
 
@@ -128,6 +130,15 @@ export const DEMO_CREDENTIALS = {
       'store-souq-default',
     ],
   },
+  ahadstore: {
+    email:
+      (typeof import.meta !== 'undefined' && import.meta.env?.VITE_AHADSTORE_ADMIN_EMAIL) ||
+      'ahadstore@mieraf-ksa.com',
+    password: 'AhadStore@2026!Secure',
+    name: 'Ahad Store',
+    storeId: 'store-ahadstore',
+    aliases: ['ahadstore@mieraf-ksa.com', 'ahadstore', 'store-ahadstore', 'ahad'],
+  },
 } as const;
 
 type DemoClient = {
@@ -187,46 +198,8 @@ export function toClerkTestEmail(email: string): string {
   return `${normalized.slice(0, at)}+clerk_test@${normalized.slice(at + 1)}`;
 }
 
-/**
- * Resolve URL ?store= / ?demo= param → canonical store id.
- * Empty / unknown → null (generic merchant portal).
- */
-export function resolveStoreIdFromLoginParam(param: string | null | undefined): string | null {
-  const p = String(param || '')
-    .toLowerCase()
-    .trim();
-  if (!p) return null;
-  if (p === 'coffee' || p === 'store-coffee' || p === 'specialtycoffee' || p === 'roasters') {
-    return 'store-coffee';
-  }
-  if (
-    p === 'bleco' ||
-    p === 'store-bleco' ||
-    p === 'car' ||
-    p === 'cars' ||
-    p === 'tanjeed' ||
-    p === 'alsaeedi' ||
-    p === 'blacko'
-  ) {
-    return 'store-bleco';
-  }
-  if (
-    p === 'store-1' ||
-    p === 'makkah' ||
-    p === 'giftshop' ||
-    p === 'flowers' ||
-    p === 'gifts' ||
-    p === 'hadaya' ||
-    p === 'ward'
-  ) {
-    return 'store-1';
-  }
-  if (p === 'souq-default' || p === 'store-souq-default') {
-    return 'store-souq-default';
-  }
-  if (p.startsWith('store-')) return p;
-  return null;
-}
+/** Resolve ?store= / ?demo= → store_id (new merchants → store-{slug}). */
+export { resolveStoreIdFromLoginParam };
 
 /** Seeded + locally registered merchants (one entry per store). */
 export function listRegisteredMerchants(): RegisteredMerchant[] {
@@ -269,6 +242,15 @@ export function listRegisteredMerchants(): RegisteredMerchant[] {
         ...(DEMO_CREDENTIALS.souqDefault.aliases as readonly string[]),
       ]),
     },
+    {
+      storeId: DEMO_CREDENTIALS.ahadstore.storeId,
+      storeName: 'Ahad Store',
+      email: DEMO_CREDENTIALS.ahadstore.email.toLowerCase(),
+      emails: emailLikeIdentifiers([
+        DEMO_CREDENTIALS.ahadstore.email,
+        ...(DEMO_CREDENTIALS.ahadstore.aliases as readonly string[]),
+      ]),
+    },
   ];
 
   const registered = readDemoClients().map((c) => ({
@@ -291,6 +273,29 @@ export function listRegisteredMerchants(): RegisteredMerchant[] {
       storeName: m.storeName || prev.storeName,
       email: prev.email,
       emails: [...new Set([...prev.emails, ...m.emails])],
+    });
+  }
+
+  // Live MySQL hydrate: any store_id with login email override (new tenants) must be login-able
+  for (const [storeId, email] of Object.entries(listStoreLoginEmailOverrides())) {
+    const normalized = String(email || '')
+      .trim()
+      .toLowerCase();
+    if (!storeId || !normalized.includes('@')) continue;
+    const prev = byStore.get(storeId);
+    if (!prev) {
+      byStore.set(storeId, {
+        storeId,
+        storeName: storeId,
+        email: normalized,
+        emails: [normalized],
+      });
+      continue;
+    }
+    byStore.set(storeId, {
+      ...prev,
+      email: normalized,
+      emails: [...new Set([normalized, ...prev.emails])],
     });
   }
 
@@ -840,8 +845,9 @@ function mockLogin(
 }
 
 /**
- * Password login is permanently closed. Master / store admin must use email OTP (Clerk).
- * Kept as a hard guard so old callers cannot mint a session without OTP.
+ * Password login is permanently closed.
+ * Master Admin = Hostinger SMTP email OTP only (never Clerk).
+ * Store merchant admin = same Hostinger OTP path (never Clerk password).
  */
 export async function loginPortal(
   _portal: AuthPortal,
@@ -1149,15 +1155,23 @@ export async function requestOtp(
   portal: AuthPortal,
   email: string,
   purpose: 'login' | 'reset',
+  storeId?: string | null,
 ): Promise<OtpRequestResult> {
   if (!isApiEnabled()) {
     return mockRequestOtp(portal, email, purpose);
   }
   try {
+    const scopedStoreId = storeId ? String(storeId).trim() : '';
     const res = await apiFetch<OtpRequestResult>('/auth/otp/request', {
       method: 'POST',
-      body: { email: email.trim(), portal, purpose },
+      body: {
+        email: email.trim(),
+        portal,
+        purpose,
+        ...(scopedStoreId ? { store_id: scopedStoreId } : {}),
+      },
       skipAuth: true,
+      ...(scopedStoreId ? { storeId: scopedStoreId } : {}),
       // Hostinger MySQL + mailer path — local can need >25s default write timeout
       timeoutMs: 60_000,
     });
@@ -1191,6 +1205,47 @@ export async function requestOtp(
       expires_in: OTP_TTL_SECONDS,
     };
   } catch {
+    // Giftshop same-origin /api can 500 — one hard retry on central MySQL before local mock.
+    if (portal === 'store') {
+      try {
+        const { CENTRAL_LIVE_API } = await import('../api/client');
+        const scopedStoreId = storeId ? String(storeId).trim() : '';
+        const res = await apiFetch<OtpRequestResult>('/auth/otp/request', {
+          method: 'POST',
+          body: {
+            email: email.trim(),
+            portal,
+            purpose,
+            ...(scopedStoreId ? { store_id: scopedStoreId } : {}),
+          },
+          skipAuth: true,
+          baseUrl: CENTRAL_LIVE_API,
+          ...(scopedStoreId ? { storeId: scopedStoreId } : {}),
+          timeoutMs: 60_000,
+          giftshopRetried: true,
+        });
+        const delivery = (res.delivery || '').toLowerCase();
+        if (purpose === 'login' && delivery !== 'email' && res.dev_code) {
+          try {
+            const normalized = email.trim().toLowerCase();
+            const raw = sessionStorage.getItem(MOCK_OTP_KEY);
+            const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+            map[`${portal}:${purpose}:${normalized}`] = String(res.dev_code);
+            sessionStorage.setItem(MOCK_OTP_KEY, JSON.stringify(map));
+          } catch {
+            /* ignore */
+          }
+          return {
+            ...res,
+            expires_in: OTP_TTL_SECONDS,
+            message: 'SMTP not sending real mail — use the on-screen OTP code.',
+          };
+        }
+        return { ...res, expires_in: OTP_TTL_SECONDS };
+      } catch {
+        /* fall through to mock only when central also unreachable */
+      }
+    }
     return mockRequestOtp(portal, email, purpose);
   }
 }
@@ -1423,6 +1478,8 @@ export async function exchangeClerkForSanctum(
   clerkToken?: string | null,
   options?: ExchangeClerkOptions,
 ): Promise<AuthSession | null> {
+  // Master Admin never uses Clerk — Hostinger SMTP OTP + Sanctum only.
+  if (portal === 'master') return null;
   if (!isApiEnabled()) return null;
 
   const token = (clerkToken || '').trim();
@@ -1543,9 +1600,11 @@ export async function loginWithEmailOtp(
   portal: AuthPortal,
   email: string,
   code: string,
+  storeId?: string | null,
 ): Promise<LoginResult> {
   const cleanEmail = email.trim();
   const cleanCode = code.trim();
+  const scopedStoreId = storeId ? String(storeId).trim() : '';
 
   const secCheck = validateAuthInput(cleanEmail, cleanCode);
   if (!secCheck.isSecure) {
@@ -1581,8 +1640,15 @@ export async function loginWithEmailOtp(
     const data = await Promise.race([
       apiFetch<LoginResponse & { ok?: boolean; verified?: boolean }>('/auth/otp/verify', {
         method: 'POST',
-        body: { email: cleanEmail, portal, purpose: 'login', code: cleanCode },
+        body: {
+          email: cleanEmail,
+          portal,
+          purpose: 'login',
+          code: cleanCode,
+          ...(scopedStoreId ? { store_id: scopedStoreId } : {}),
+        },
         skipAuth: true,
+        ...(scopedStoreId ? { storeId: scopedStoreId } : {}),
         timeoutMs: OTP_VERIFY_TIMEOUT_MS,
       }),
       new Promise<never>((_, reject) => {
@@ -1640,9 +1706,13 @@ export async function logoutPortal(): Promise<void> {
     ]);
   }
 
-  // Clear Clerk browser session — otherwise next OTP hits "already signed in".
-  // Do not await forever; do not use redirectUrl (SPA navigates itself).
+  // Storefront customer Clerk only — Master Admin never mounts Clerk.
   try {
+    const onMaster =
+      typeof window !== 'undefined' &&
+      (window.location.pathname.toLowerCase().startsWith('/master') ||
+        String(token || '').includes('master'));
+    if (onMaster) return;
     const clerkApi =
       typeof window !== 'undefined'
         ? (

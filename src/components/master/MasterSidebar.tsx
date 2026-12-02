@@ -21,7 +21,6 @@ import {
   ShieldCheck,
   Bell,
   BookOpen,
-  Bot,
   Sparkles,
   Search,
   ChevronDown,
@@ -36,10 +35,16 @@ interface MasterSidebarProps {
   onMobileClose?: () => void;
 }
 
+type MasterSubItem = { id: string; labelEn: string; labelAr: string };
+
 /**
  * M2 — Master Sidebar (docs/21).
  * Brand · PNG-order nav · Holst active · Saudi footer (shared).
  * Desktop: collapse rail · Mobile: off-canvas drawer.
+ *
+ * Contrast lock: never use Tailwind slate/purple text utilities inside the dark
+ * aside — light-theme remaps (`text-slate-400` → `--muted` = portal-900) make
+ * submenu labels invisible on Holst navy.
  */
 export const MasterSidebar: React.FC<MasterSidebarProps> = ({
   currentTab,
@@ -53,10 +58,8 @@ export const MasterSidebar: React.FC<MasterSidebarProps> = ({
   const navTitle = (id: string) => labelForNav(locale, MASTER_NAV_KEYS, id);
   const { canTab } = usePermissions();
   const [collapsed, setCollapsed] = useState(false);
-  const [aiExpanded, setAiExpanded] = useState(true);
-  const [seoExpanded, setSeoExpanded] = useState(true);
 
-  const seoSubMenu = useMemo(
+  const seoSubMenu = useMemo<MasterSubItem[]>(
     () => [
       { id: 'seo-overview', labelEn: 'SEO Overview', labelAr: 'نظرة عامة على السيو' },
       { id: 'seo-advisor', labelEn: 'AI SEO Advisor', labelAr: 'المستشار الذكي للسيو' },
@@ -64,46 +67,61 @@ export const MasterSidebar: React.FC<MasterSidebarProps> = ({
       { id: 'seo-api-settings', labelEn: 'SEO API Settings', labelAr: 'إعدادات واجهات السيو' },
       { id: 'merchant-seo', labelEn: 'Merchant SEO Management', labelAr: 'إدارة سيو التجار' },
       { id: 'product-seo', labelEn: 'Product SEO Management', labelAr: 'إدارة سيو المنتجات' },
-      { id: 'aeo-management', labelEn: 'AEO Management', labelAr: 'إدارة إجابات الذكاء (AEO)' },
-      { id: 'geo-management', labelEn: 'GEO Management', labelAr: 'محركات التوليد (GEO)' },
+      { id: 'aeo-management', labelEn: 'AEO Management', labelAr: 'إدارة إجابات الذكاء' },
+      { id: 'geo-management', labelEn: 'GEO Management', labelAr: 'محركات التوليد' },
       { id: 'technical-seo', labelEn: 'Technical SEO', labelAr: 'السيو التقني والزحف' },
       { id: 'speed-optimization', labelEn: 'Speed Optimization', labelAr: 'تسريع المتجر والأداء' },
       { id: 'backlink-management', labelEn: 'Backlink Management', labelAr: 'الروابط الخلفية والسمعة' },
       { id: 'keyword-research', labelEn: 'Keyword Research', labelAr: 'بحث الكلمات المفتاحية' },
       { id: 'competitor-analysis', labelEn: 'Competitor Analysis', labelAr: 'تحليل المنافسين' },
-      { id: 'schema-management', labelEn: 'Schema Management', labelAr: 'البيانات المنظمة Schema' },
+      { id: 'schema-management', labelEn: 'Schema Management', labelAr: 'البيانات المنظمة' },
       { id: 'sitemap-indexing', labelEn: 'Sitemap & Indexing', labelAr: 'خرائط الموقع والأرشفة' },
       { id: 'seo-reports', labelEn: 'SEO Reports', labelAr: 'تقارير السيو الشاملة' },
       { id: 'seo-automation', labelEn: 'SEO Automation', labelAr: 'أتمتة السيو والجدولة' },
       { id: 'seo-logs', labelEn: 'SEO Logs', labelAr: 'سجلات عمليات السيو' },
       { id: 'seo-global-settings', labelEn: 'SEO Global Settings', labelAr: 'إعدادات السيو العامة' },
     ],
-    []
+    [],
   );
 
-  const isSeoActive = useMemo(() => {
-    return currentTab === 'seo' || seoSubMenu.some((sub) => sub.id === currentTab);
-  }, [currentTab, seoSubMenu]);
-
-  const aiSubMenu = useMemo(
+  const aiSubMenu = useMemo<MasterSubItem[]>(
     () => [
       { id: 'ai-providers', labelEn: 'AI Providers', labelAr: 'مزودو الذكاء الاصطناعي' },
-      { id: 'gemini-settings', labelEn: 'Gemini API Settings', labelAr: 'إعدادات Gemini API' },
+      { id: 'gemini-settings', labelEn: 'Gemini API Settings', labelAr: 'إعدادات واجهة جيميني' },
       { id: 'ai-studio', labelEn: 'AI Image Studio', labelAr: 'استوديو الصور بالذكاء الاصطناعي' },
       { id: 'ai-usage', labelEn: 'AI Usage & Credits', labelAr: 'الاستخدام والرصيد' },
       { id: 'merchant-ai-limits', labelEn: 'Merchant AI Limits', labelAr: 'حدود التجار' },
       { id: 'ai-history', labelEn: 'AI Generation History', labelAr: 'سجل التوليد' },
     ],
-    []
+    [],
   );
 
-  const isAiActive = useMemo(() => {
-    return (
+  const isSeoActive = useMemo(
+    () => currentTab === 'seo' || seoSubMenu.some((sub) => sub.id === currentTab),
+    [currentTab, seoSubMenu],
+  );
+
+  const isAiActive = useMemo(
+    () =>
       currentTab === 'ai-management' ||
       currentTab === 'openai-ai' ||
-      aiSubMenu.some((sub) => sub.id === currentTab)
-    );
-  }, [currentTab, aiSubMenu]);
+      aiSubMenu.some((sub) => sub.id === currentTab),
+    [currentTab, aiSubMenu],
+  );
+
+  /** Accordion: only the section for the active tab stays open (avoids empty-looking tall gaps). */
+  const [aiExpanded, setAiExpanded] = useState(isAiActive);
+  const [seoExpanded, setSeoExpanded] = useState(isSeoActive);
+
+  useEffect(() => {
+    if (isAiActive) {
+      setAiExpanded(true);
+      setSeoExpanded(false);
+    } else if (isSeoActive) {
+      setSeoExpanded(true);
+      setAiExpanded(false);
+    }
+  }, [isAiActive, isSeoActive]);
 
   const selectTab = (tab: string) => {
     onSelectTab(tab);
@@ -115,7 +133,7 @@ export const MasterSidebar: React.FC<MasterSidebarProps> = ({
   }, [mobileOpen]);
 
   const navItems = useMemo(() => {
-    /** SOUQ PLUS Phase 1 — 11 primary sections only (ops via Platform Settings). */
+    /** SOUQ PLUS Phase 1 — primary Master sections (ops via Platform Settings). */
     const phase1 = [
       { id: 'dashboard', icon: LayoutDashboard, showChevron: false },
       { id: 'control-center', icon: SlidersHorizontal, showChevron: false },
@@ -135,6 +153,36 @@ export const MasterSidebar: React.FC<MasterSidebarProps> = ({
     ];
     return phase1.filter((item) => canTab(item.id, 'master'));
   }, [stores.length, canTab]);
+
+  const renderSubNav = (
+    items: MasterSubItem[],
+    tone: 'ai' | 'seo',
+  ) => (
+    <div
+      className={`master-subnav master-subnav--${tone} ps-3 pe-1 py-1 space-y-0.5 ms-4 my-0.5`}
+      role="group"
+      aria-label={tone === 'ai' ? navTitle('ai-management') : navTitle('seo')}
+    >
+      {items.map((sub) => {
+        const isSubActive = currentTab === sub.id;
+        return (
+          <button
+            key={sub.id}
+            type="button"
+            onClick={() => selectTab(sub.id)}
+            className={`master-subnav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors text-start cursor-pointer ${
+              isSubActive ? 'master-subnav-item--active' : ''
+            }`}
+            aria-current={isSubActive ? 'page' : undefined}
+          >
+            <span className="truncate" lang={locale}>
+              {isAr ? sub.labelAr : sub.labelEn}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
 
   return (
     <>
@@ -208,8 +256,8 @@ export const MasterSidebar: React.FC<MasterSidebarProps> = ({
         >
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isAiSection = (item as any).isAiSection;
-            const isSeoSection = (item as any).isSeoSection;
+            const isAiSection = Boolean((item as { isAiSection?: boolean }).isAiSection);
+            const isSeoSection = Boolean((item as { isSeoSection?: boolean }).isSeoSection);
             const isActive = isAiSection ? isAiActive : isSeoSection ? isSeoActive : currentTab === item.id;
 
             return (
@@ -221,29 +269,34 @@ export const MasterSidebar: React.FC<MasterSidebarProps> = ({
                       if (collapsed) {
                         setCollapsed(false);
                         setAiExpanded(true);
+                        setSeoExpanded(false);
                         selectTab('gemini-settings');
+                      } else if (aiExpanded) {
+                        setAiExpanded(false);
                       } else {
-                        setAiExpanded((v) => !v);
-                        if (!isAiActive) {
-                          selectTab('gemini-settings');
-                        }
+                        setAiExpanded(true);
+                        setSeoExpanded(false);
+                        if (!isAiActive) selectTab('gemini-settings');
                       }
                     } else if (isSeoSection) {
                       if (collapsed) {
                         setCollapsed(false);
                         setSeoExpanded(true);
+                        setAiExpanded(false);
                         selectTab('seo-overview');
+                      } else if (seoExpanded) {
+                        setSeoExpanded(false);
                       } else {
-                        setSeoExpanded((v) => !v);
-                        if (!isSeoActive) {
-                          selectTab('seo-overview');
-                        }
+                        setSeoExpanded(true);
+                        setAiExpanded(false);
+                        if (!isSeoActive) selectTab('seo-overview');
                       }
                     } else {
                       selectTab(item.id);
                     }
                   }}
                   aria-current={isActive ? 'page' : undefined}
+                  aria-expanded={isAiSection ? aiExpanded : isSeoSection ? seoExpanded : undefined}
                   title={collapsed ? navTitle(item.id) : undefined}
                   className={`w-full flex items-center gap-2.5 transition-all cursor-pointer ${
                     collapsed ? 'justify-center px-0' : 'justify-between'
@@ -261,7 +314,9 @@ export const MasterSidebar: React.FC<MasterSidebarProps> = ({
                       strokeWidth={isActive ? 2.25 : 2}
                     />
                     {!collapsed && (
-                      <span className="truncate" lang={locale}>{navTitle(item.id)}</span>
+                      <span className="truncate" lang={locale}>
+                        {navTitle(item.id)}
+                      </span>
                     )}
                   </div>
                   {!collapsed && item.count !== undefined ? (
@@ -278,7 +333,7 @@ export const MasterSidebar: React.FC<MasterSidebarProps> = ({
                     </span>
                   ) : !collapsed && (isAiSection || isSeoSection) ? (
                     <ChevronDown
-                      className={`w-3.5 h-3.5 shrink-0 opacity-60 transition-transform duration-200 ${
+                      className={`w-3.5 h-3.5 shrink-0 opacity-70 transition-transform duration-200 ${
                         (isAiSection ? aiExpanded : seoExpanded) ? '' : '-rotate-90 rtl:rotate-90'
                       }`}
                       aria-hidden
@@ -291,49 +346,8 @@ export const MasterSidebar: React.FC<MasterSidebarProps> = ({
                   ) : null}
                 </button>
 
-                {isAiSection && aiExpanded && !collapsed && (
-                  <div className="ps-4 pe-1 py-1 space-y-0.5 border-s-2 border-purple-500/40 ms-5 my-0.5 animate-in fade-in duration-150">
-                    {aiSubMenu.map((sub) => {
-                      const isSubActive = currentTab === sub.id;
-                      return (
-                        <button
-                          key={sub.id}
-                          type="button"
-                          onClick={() => selectTab(sub.id)}
-                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all text-start cursor-pointer ${
-                            isSubActive
-                              ? 'bg-purple-600/25 text-purple-200 font-bold border border-purple-500/40 shadow-sm'
-                              : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/40'
-                          }`}
-                        >
-                          <span className="truncate">{isAr ? sub.labelAr : sub.labelEn}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {isSeoSection && seoExpanded && !collapsed && (
-                  <div className="ps-4 pe-1 py-1 space-y-0.5 border-s-2 border-amber-500/40 ms-5 my-0.5 max-h-80 overflow-y-auto animate-in fade-in duration-150">
-                    {seoSubMenu.map((sub) => {
-                      const isSubActive = currentTab === sub.id;
-                      return (
-                        <button
-                          key={sub.id}
-                          type="button"
-                          onClick={() => selectTab(sub.id)}
-                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all text-start cursor-pointer ${
-                            isSubActive
-                              ? 'bg-amber-600/25 text-amber-200 font-bold border border-amber-500/40 shadow-sm'
-                              : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/40'
-                          }`}
-                        >
-                          <span className="truncate">{isAr ? sub.labelAr : sub.labelEn}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                {isAiSection && aiExpanded && !collapsed ? renderSubNav(aiSubMenu, 'ai') : null}
+                {isSeoSection && seoExpanded && !collapsed ? renderSubNav(seoSubMenu, 'seo') : null}
               </React.Fragment>
             );
           })}

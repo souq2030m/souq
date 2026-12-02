@@ -33,12 +33,39 @@ import {
   AlertTriangle,
   Check,
   MessageCircle,
+  RefreshCw,
+  ChevronDown,
+  ChevronUp,
+  Calendar,
+  Send,
+  FileText,
+  ShoppingBag,
+  ChevronRight,
+  Wallet,
+  Settings2,
+  FilePlus,
+  Trash2,
+  Clock3,
+  CircleDollarSign,
+  ClipboardCheck,
+  PackageCheck,
+  Ban,
+  Undo2,
+  FileQuestion,
 } from 'lucide-react';
 import { handleImageError, FALLBACK_PRODUCT_IMAGE, resolveProductThumbnail } from '../../../utils/imageFallback';
 import {
   getCustomerDisplayName,
   getLocalizedAddress,
 } from '../../../utils/storeLocalization';
+import {
+  localizePaymentMethod,
+  localizePaymentStatus,
+  localizeSalesChannel,
+  localizeOrderStatus,
+} from '../../../utils/domainLabels';
+import { isOrderPaymentPaid } from '../../../utils/orderStatuses';
+import { ORDER_STATUS_CATALOG, catalogLabel } from '../../../utils/orderCatalogOptions';
 
 function digitsOnlyPhone(phone?: string | null): string {
   return String(phone || '').replace(/[^0-9]/g, '');
@@ -63,6 +90,49 @@ function localizeInstallmentStatus(status: string, isAr: boolean): string {
   }
   if (key === 'partial') return commerceTerm('partialPayment', isAr);
   return status || '—';
+}
+
+/** Semantic paint for payment status labels (amber / green / red). */
+function paymentStatusClass(order: Order): string {
+  if (isOrderPaymentPaid(order)) return 'text-emerald-600';
+  const raw = String(order.paymentStatus || '').toLowerCase();
+  if (/fail|failed|declined|error/.test(raw)) return 'text-rose-600';
+  return 'text-amber-600';
+}
+
+function statusCatalogIcon(value: string) {
+  switch (value) {
+    case 'draft':
+      return FilePlus;
+    case 'deleted':
+      return Trash2;
+    case 'pending':
+      return Clock3;
+    case 'partially_paid':
+      return CircleDollarSign;
+    case 'pending_review':
+      return ClipboardCheck;
+    case 'processing':
+      return Settings2;
+    case 'completed':
+      return CheckCircle;
+    case 'out_for_delivery':
+      return Truck;
+    case 'delivered':
+      return PackageCheck;
+    case 'shipped':
+      return Package;
+    case 'cancelled':
+      return Ban;
+    case 'returned':
+      return Undo2;
+    case 'return_in_progress':
+      return RotateCcw;
+    case 'rfq':
+      return FileQuestion;
+    default:
+      return Package;
+  }
 }
 
 function splitEqualAmounts(total: number, count: number): number[] {
@@ -96,7 +166,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
 }) => {
   const { locale } = usePrefs();
   const isAr = locale === 'ar';
-  const { updateOrderStatus, updateOrder, updateOrderCodStatus, activeStore } = useTenant();
+  const { updateOrderStatus, updateOrder, updateOrderCodStatus, activeStore, currentProducts } = useTenant();
   const { toast } = useToast();
 
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
@@ -113,6 +183,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
   const [recordingInstallmentId, setRecordingInstallmentId] = useState<string | null>(null);
   const [waSending, setWaSending] = useState(false);
   const [bankAccount, setBankAccount] = useState<StoreBankAccountRow | null>(null);
+  const [showFullStatusPicker, setShowFullStatusPicker] = useState(true);
 
   const lifecycleSteps: { key: OrderStatus; labelAr: string; labelEn: string }[] = [
     { key: 'pending', labelAr: 'بانتظار الدفع', labelEn: 'Pending Payment' },
@@ -122,7 +193,11 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
     { key: 'delivered', labelAr: 'تم التوصيل', labelEn: 'Delivered' },
   ];
 
-  const reloadInstallments = async (storeId: string, orderId: string) => {
+  const reloadInstallments = async (
+    storeId: string,
+    orderId: string,
+    opts?: { requirePlan?: boolean },
+  ) => {
     setInstallmentsLoading(true);
     setInstallmentsError(null);
     try {
@@ -130,9 +205,19 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
       setInstallments(Array.isArray(rows) ? rows : []);
     } catch (err: any) {
       setInstallments([]);
-      setInstallmentsError(
-        err?.message || (isAr ? 'تعذر تحميل الأقساط' : 'Failed to load installments'),
-      );
+      const msg = String(err?.message || '');
+      const status = typeof err?.status === 'number' ? err.status : 0;
+      // Dual-path Hostinger may 404 installments — full-pay orders: silent empty (no red API dump).
+      const missing = status === 404 || /not found|endpoint/i.test(msg);
+      if (opts?.requirePlan && !missing) {
+        setInstallmentsError(msg || (isAr ? 'تعذر تحميل الأقساط' : 'Failed to load installments'));
+      } else if (opts?.requirePlan && missing) {
+        setInstallmentsError(
+          isAr ? 'سجل الأقساط غير متصل حالياً' : 'Installments API not available yet',
+        );
+      } else {
+        setInstallmentsError(null);
+      }
     } finally {
       setInstallmentsLoading(false);
     }
@@ -144,7 +229,14 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
     }
     setCourierName(order.shippingCompany || '');
     setTrackingNumber(order.trackingNumber || '');
-    void reloadInstallments(activeStore.id, order.id);
+    // Only hit installments API when plan is installment — avoids red 404 on Visa/full-pay orders
+    if (order.paymentPlan === 'installment') {
+      void reloadInstallments(activeStore.id, order.id, { requirePlan: true });
+    } else {
+      setInstallments([]);
+      setInstallmentsError(null);
+      setInstallmentsLoading(false);
+    }
 
     const bankId = order.bankAccountId;
     if (!bankId) {
@@ -179,19 +271,45 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
   })();
 
   const handleStepTransition = async (newStatus: OrderStatus) => {
+    if (!activeStore?.id || isUpdatingStatus) return;
     setIsUpdatingStatus(true);
     try {
       updateOrderStatus(order.id, newStatus, activeStore.id);
+      const label =
+        catalogLabel(
+          ORDER_STATUS_CATALOG.find((o) => o.value === newStatus) || {
+            value: newStatus,
+            labelEn: newStatus,
+            labelAr: newStatus,
+          },
+          isAr,
+        ) || newStatus;
       toast(
-        isAr
-          ? `تم تحديث حالة الطلب إلى "${lifecycleSteps.find((s) => s.key === newStatus)?.labelAr || newStatus}" بنجاح`
-          : `Order status updated to ${newStatus}`,
-        'success'
+        isAr ? `تم تحديث حالة الطلب إلى «${label}»` : `Order status updated to “${label}”`,
+        'success',
       );
     } catch (err: any) {
       toast(err?.message || (isAr ? 'فشل تحديث الحالة' : 'Failed to update status'), 'error');
     } finally {
       setIsUpdatingStatus(false);
+    }
+  };
+
+  const handleMarkPaymentPaid = async () => {
+    if (!activeStore?.id) return;
+    try {
+      await updateOrder(
+        order.id,
+        {
+          paymentStatus: 'Paid',
+          amountPaid: typeof order.total === 'number' ? order.total : order.amountPaid,
+          remainingBalance: 0,
+        } as Partial<Order>,
+        activeStore.id,
+      );
+      toast(isAr ? 'تم تسجيل الدفع كمدفوع' : 'Payment marked as Paid', 'success');
+    } catch (err: any) {
+      toast(err?.message || (isAr ? 'فشل تحديث الدفع' : 'Failed to update payment'), 'error');
     }
   };
 
@@ -232,6 +350,16 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
   const isInstallmentPlan = order.paymentPlan === 'installment';
   const canGenerateInstallments =
     isInstallmentPlan && installments.length === 0 && hasRealOrderTotal && Boolean(activeStore?.id);
+  // Paid in DB but amount_paid still 0 on lean/stale row → show total (never invent unpaid as paid)
+  const displayAmountPaid = (() => {
+    if (typeof order.amountPaid === 'number' && Number.isFinite(order.amountPaid) && order.amountPaid > 0) {
+      return order.amountPaid;
+    }
+    if (isOrderPaymentPaid(order) && typeof order.total === 'number' && order.total > 0) {
+      return order.total;
+    }
+    return order.amountPaid;
+  })();
 
   const handleGenerateInstallments = async () => {
     if (!activeStore?.id || !canGenerateInstallments || generatingInstallments) return;
@@ -411,232 +539,656 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
     order.remainingBalance != null ||
     Boolean(order.bankAccountId);
 
+  const orderItems = Array.isArray(order.items) ? order.items : [];
+
+  // Cost / Estimated Profit — real product.cost_price only (never invent margin %).
+  const productCostById = (() => {
+    const map = new Map<string, number>();
+    (currentProducts || []).forEach((p) => {
+      if (!p?.id) return;
+      if (typeof p.costPrice === 'number' && Number.isFinite(p.costPrice)) {
+        map.set(String(p.id), Number(p.costPrice));
+      }
+    });
+    return map;
+  })();
+  const lineCostFor = (item: (typeof orderItems)[number]): number | null => {
+    const pid = item.productId || item.id;
+    if (!pid) return null;
+    const unit = productCostById.get(String(pid));
+    if (typeof unit !== 'number') return null;
+    return unit * (Number(item.quantity) || 0);
+  };
+  const itemsCostSum = (() => {
+    let sum = 0;
+    let matched = 0;
+    for (let i = 0; i < orderItems.length; i++) {
+      const c = lineCostFor(orderItems[i]);
+      if (c === null) continue;
+      sum += c;
+      matched += 1;
+    }
+    return matched > 0 ? sum : null;
+  })();
+  const orderCost = (() => {
+    const raw = order.cost as unknown;
+    if (raw !== null && raw !== undefined && raw !== '') {
+      const n = typeof raw === 'number' ? raw : Number(raw);
+      if (Number.isFinite(n)) return n;
+    }
+    return itemsCostSum;
+  })();
+  const estimatedProfit =
+    orderCost !== null && typeof order.total === 'number' && Number.isFinite(order.total)
+      ? Math.round((Number(order.total) - orderCost) * 100) / 100
+      : null;
+  const canMarkShipped =
+    order.status !== 'cancelled' &&
+    order.status !== 'returned' &&
+    order.status !== 'delivered' &&
+    order.status !== 'completed';
+  const showMarkPaid = !isOrderPaymentPaid(order) && !isCod;
+  const showCodCollect =
+    isCod &&
+    (order.codStatus === 'not_cod' || !order.codStatus || order.codStatus === 'pending_collection');
+  const showCodRemit = isCod && order.codStatus === 'collected_by_courier';
+  const paymentTone = paymentStatusClass(order);
+
   return (
     <GlobalModal
       isOpen={isOpen}
       onClose={onClose}
       dir={isAr ? 'rtl' : 'ltr'}
+      closeOnBackdrop
       aria-label={isAr ? `تفاصيل الطلب #${order.orderNumber}` : `Order Details #${order.orderNumber}`}
     >
       <div
-        className="w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[min(92vh,92dvh)]"
-        style={{ background: 'var(--surface, #fff)', color: 'var(--text)' }}
+        className="u-order-details-modal w-full max-w-5xl rounded-[1.35rem] border shadow-2xl flex flex-col max-h-[min(92vh,92dvh)]"
+        style={{
+          background: 'var(--surface, #fff)',
+          color: 'var(--text, #0f172a)',
+          borderColor: 'var(--border, #e2e8f0)',
+          fontFamily: 'var(--font-ui, inherit)',
+        }}
+        data-order-details-modal="true"
       >
-        {/* Top Header */}
-        <div
-          className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0"
-          style={{ background: 'var(--surface, #fff)' }}
+        {/* Fixed Header — design layout, Holst tokens */}
+        <header
+          className="u-odm-header px-4 sm:px-6 py-4 border-b shrink-0 relative z-30"
+          style={{ borderColor: 'var(--border)', background: 'var(--surface, #fff)' }}
         >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center font-bold">
-              <Package className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-black text-slate-900 dark:text-white">
-                  {isAr ? 'تفاصيل الطلب' : 'Order Details'} #{order.orderNumber}
-                </h3>
-                <span className="text-[11px] font-mono text-slate-400">· {order.date}</span>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0 flex-1">
+              <div
+                className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border"
+                style={{
+                  background: 'color-mix(in srgb, var(--accent, #0d9488) 12%, transparent)',
+                  color: 'var(--accent, #0d9488)',
+                  borderColor: 'color-mix(in srgb, var(--accent, #0d9488) 22%, transparent)',
+                }}
+              >
+                <ShoppingBag className="w-5 h-5" />
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {getCustomerDisplayName(order.customerName, locale)} · {order.customerPhone}
-              </p>
+              <div className="min-w-0 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <h3 className="text-base sm:text-lg font-black tracking-tight" style={{ color: 'var(--text)' }}>
+                    {isAr ? 'تفاصيل الطلب' : 'Order Details'} #{order.orderNumber}
+                  </h3>
+                  <span
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border"
+                    style={{
+                      color: 'var(--accent, #0d9488)',
+                      background: 'color-mix(in srgb, var(--accent, #0d9488) 12%, transparent)',
+                      borderColor: 'color-mix(in srgb, var(--accent, #0d9488) 28%, transparent)',
+                    }}
+                  >
+                    {isAr ? 'نشط' : 'Active'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--muted)' }}>
+                  <span className="inline-flex items-center gap-1 font-semibold">
+                    <Calendar className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                    <span className="font-mono">{order.date || '—'}</span>
+                  </span>
+                  <span className="font-bold" style={{ color: 'var(--text)' }}>
+                    {getCustomerDisplayName(order.customerName, locale)}
+                  </span>
+                  {order.customerPhone ? (
+                    <span className="font-mono" dir="ltr">
+                      {order.customerPhone}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
             </div>
-          </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                const number = (trackingNumber || order.trackingNumber || '').trim();
-                if (!number) {
-                  toast(isAr ? 'أضف رقم التتبع قبل طباعة البوليصة' : 'Add a tracking number before printing the label', 'error');
-                  return;
-                }
-                setShowShippingLabel(true);
-              }}
-              className="px-3 py-1.5 rounded-xl border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 text-sky-800 dark:text-sky-300 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-              title={isAr ? 'طباعة بوليصة الشحن' : 'Print shipping label'}
-            >
-              <Truck className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{isAr ? 'بوليصة الشحن' : 'Shipping label'}</span>
-            </button>
+            <div className="u-odm-header-actions flex items-center gap-2 shrink-0 flex-wrap relative z-40">
+              {onPrintInvoice ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onPrintInvoice(order);
+                  }}
+                  className="u-odm-btn relative z-40 min-h-10 px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
+                  style={{
+                    borderColor: 'var(--border)',
+                    background: 'var(--surface, #fff)',
+                    color: 'var(--text)',
+                  }}
+                >
+                  <Printer className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                  <span className="hidden sm:inline">{isAr ? 'طباعة الفاتورة' : 'Print Invoice'}</span>
+                </button>
+              ) : null}
 
-            {onPrintInvoice && (
               <button
                 type="button"
-                onClick={() => onPrintInvoice(order)}
-                className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 text-slate-700 dark:text-slate-300 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const number = (trackingNumber || order.trackingNumber || '').trim();
+                  if (!number) {
+                    toast(
+                      isAr
+                        ? 'أضف رقم التتبع قبل طباعة البوليصة'
+                        : 'Add a tracking number before printing the label',
+                      'error',
+                    );
+                    return;
+                  }
+                  setShowShippingLabel(true);
+                }}
+                className="u-odm-btn relative z-40 min-h-10 px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
+                style={{
+                  borderColor: 'var(--border)',
+                  background: 'var(--surface, #fff)',
+                  color: 'var(--text)',
+                }}
+                title={isAr ? 'طباعة بوليصة الشحن' : 'Print shipping label'}
               >
-                <Printer className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{isAr ? 'طباعة الفاتورة' : 'Print Invoice'}</span>
+                <Truck className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                <span className="hidden sm:inline">{isAr ? 'بوليصة الشحن' : 'Shipping Label'}</span>
               </button>
-            )}
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-9 h-9 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClose();
+                }}
+                className="u-odm-btn relative z-40 w-10 h-10 rounded-xl border inline-flex items-center justify-center transition-colors cursor-pointer shadow-sm"
+                style={{
+                  borderColor: 'var(--border)',
+                  background: 'var(--surface, #fff)',
+                  color: 'var(--muted)',
+                }}
+                aria-label={isAr ? 'إغلاق' : 'Close'}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
-        </div>
+        </header>
 
-        {/* Modal Scrollable Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto overflow-x-hidden space-y-4 sm:space-y-6 text-sm flex-1 min-h-0">
-          {/* 1. Lifecycle Progression Pipeline Stepper */}
+        {/* Scrollable body only */}
+        <div className="u-odm-body p-4 sm:p-5 overflow-y-auto overflow-x-hidden overscroll-contain space-y-4 sm:space-y-5 text-sm flex-1 min-h-0 relative z-10">
+          {/* 1. Connected fulfillment pipeline (design layout) */}
           {order.status !== 'cancelled' && order.status !== 'returned' ? (
-            <div
-              className="p-3 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-700/60 relative z-0"
-              style={{ background: 'color-mix(in srgb, var(--surface) 92%, var(--muted) 8%)' }}
+            <section
+              className="u-odm-card p-4 sm:p-5 rounded-2xl border"
+              style={{ borderColor: 'var(--border)', background: 'var(--surface, #fff)' }}
             >
-              <div className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-3 flex items-center justify-between gap-2">
-                <span className="min-w-0">{isAr ? 'مراحل الطلب ومسار التجهيز' : 'Order Fulfillment Progression Pipeline'}</span>
-                <span className="text-[11px] font-black text-teal-600 dark:text-teal-400 uppercase shrink-0">
-                  {order.status}
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold" style={{ color: 'var(--muted)' }}>
+                  {isAr ? 'مراحل الطلب ومسار التجهيز' : 'Order Fulfillment Progression Pipeline'}
+                </span>
+                <span
+                  className="text-[11px] font-black shrink-0 inline-flex items-center gap-1.5"
+                  style={{ color: 'var(--portal-cta, var(--accent))' }}
+                >
+                  <Settings2 className={`w-3.5 h-3.5 ${isUpdatingStatus ? 'animate-spin' : ''}`} />
+                  {localizeOrderStatus(order.status, locale)}
+                  {currentStepIndex >= 0 && currentStepIndex < lifecycleSteps.length - 1 ? '…' : ''}
                 </span>
               </div>
 
-              <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+              <div className="flex items-start justify-between gap-1 sm:gap-2 overflow-x-auto pb-1">
                 {lifecycleSteps.map((step, idx) => {
-                  const isDone = currentStepIndex >= idx;
+                  const isDone = currentStepIndex > idx;
                   const isCurrent = currentStepIndex === idx;
-
+                  const StepIcon =
+                    step.key === 'processing'
+                      ? Settings2
+                      : step.key === 'shipped' || step.key === 'out_for_delivery'
+                        ? Truck
+                        : step.key === 'delivered'
+                          ? PackageCheck
+                          : CheckCircle;
                   return (
-                    <div
-                      key={step.key}
-                      onClick={() => handleStepTransition(step.key)}
-                      className={`p-1.5 sm:p-2.5 rounded-xl text-center cursor-pointer transition-colors border ${
-                        isCurrent
-                          ? 'bg-teal-600 text-white border-teal-600 shadow-sm'
-                          : isDone
-                          ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
-                          : 'bg-white dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 hover:border-slate-400'
-                      }`}
-                    >
-                      <div className="flex items-center justify-center mb-1">
-                        {isDone && !isCurrent ? (
-                          <CheckCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        ) : (
-                          <span className="w-4 h-4 rounded-full border border-current text-[10px] font-bold flex items-center justify-center">
-                            {idx + 1}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] font-bold truncate leading-tight">
-                        {isAr ? step.labelAr : step.labelEn}
-                      </div>
-                    </div>
+                    <React.Fragment key={step.key}>
+                      <button
+                        type="button"
+                        disabled={isUpdatingStatus}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleStepTransition(step.key);
+                        }}
+                        className="u-odm-btn flex flex-col items-center gap-2 min-w-[4.5rem] sm:min-w-[5.5rem] relative z-10 disabled:opacity-60"
+                      >
+                        <span
+                          className="w-10 h-10 rounded-full inline-flex items-center justify-center border-2 shadow-sm transition-all"
+                          style={
+                            isCurrent
+                              ? {
+                                  background: 'var(--portal-cta, #0f172a)',
+                                  borderColor: 'var(--portal-cta, #0f172a)',
+                                  color: '#fff',
+                                  boxShadow: '0 0 0 4px color-mix(in srgb, var(--portal-cta, #0f172a) 22%, transparent)',
+                                }
+                              : isDone
+                                ? {
+                                    background: 'color-mix(in srgb, var(--accent, #0d9488) 14%, #fff)',
+                                    borderColor: 'var(--accent, #0d9488)',
+                                    color: 'var(--accent, #0d9488)',
+                                  }
+                                : {
+                                    background: 'var(--surface, #fff)',
+                                    borderColor: 'var(--border)',
+                                    color: 'var(--muted)',
+                                  }
+                          }
+                        >
+                          {isDone && !isCurrent ? (
+                            <CheckCircle className="w-4 h-4" />
+                          ) : (
+                            <StepIcon className="w-4 h-4" />
+                          )}
+                        </span>
+                        <span
+                          className="text-[10px] sm:text-[11px] font-bold text-center leading-tight max-w-[5.5rem]"
+                          style={{ color: isCurrent ? 'var(--text)' : 'var(--muted)' }}
+                        >
+                          {isAr ? step.labelAr : step.labelEn}
+                        </span>
+                      </button>
+                      {idx < lifecycleSteps.length - 1 ? (
+                        <div
+                          className="flex-1 h-0.5 mt-5 min-w-[0.75rem] rounded-full"
+                          style={{
+                            background:
+                              currentStepIndex > idx
+                                ? 'var(--accent, #0d9488)'
+                                : 'var(--border, #e2e8f0)',
+                          }}
+                          aria-hidden
+                        />
+                      ) : null}
+                    </React.Fragment>
                   );
                 })}
               </div>
-            </div>
+            </section>
           ) : (
-            <div
-              className={`p-4 rounded-2xl border flex items-center justify-between ${
+            <section
+              className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
                 order.status === 'returned'
-                  ? 'bg-purple-50 dark:bg-purple-950/30 border-purple-300 dark:border-purple-800 text-purple-900 dark:text-purple-200'
-                  : 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200'
+                  ? 'bg-purple-50 border-purple-200 text-purple-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-900'
               }`}
             >
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <AlertTriangle className="w-5 h-5 shrink-0" />
-                <div>
+                <div className="min-w-0">
                   <h4 className="text-xs font-black">
                     {order.status === 'returned'
                       ? isAr
                         ? 'تم إرجاع هذا الطلب واسترداد قيمته'
                         : 'Order Returned & Refunded'
                       : isAr
-                      ? 'هذا الطلب ملغي'
-                      : 'This Order is Cancelled'}
+                        ? 'هذا الطلب ملغي'
+                        : 'This Order is Cancelled'}
                   </h4>
                   <p className="text-[11px] opacity-80 mt-0.5">
                     {order.returnReason || order.cancelReason
                       ? `"${order.returnReason || order.cancelReason}"`
                       : isAr
-                      ? 'تمت التسوية وإعادة كميات المنتجات إلى المخزون تلقائياً.'
-                      : 'Settled and inventory quantities restored to store catalog.'}
+                        ? 'تمت التسوية وإعادة كميات المنتجات إلى المخزون تلقائياً.'
+                        : 'Settled and inventory quantities restored to store catalog.'}
                   </p>
                 </div>
               </div>
-
               <button
                 type="button"
-                onClick={() => handleStepTransition('processing')}
-                className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-50"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleStepTransition('processing');
+                }}
+                className="u-odm-btn px-3 py-2 rounded-xl border text-xs font-bold relative z-10"
+                style={{ background: 'var(--surface)', color: 'var(--text)', borderColor: 'var(--border)' }}
               >
                 {isAr ? 'إعادة تنشيط الطلب' : 'Reactivate Order'}
               </button>
-            </div>
+            </section>
           )}
 
-          {/* 2. Quick Action Toolbar — solid surface so it never bleeds through pipeline */}
-          <div
-            className="flex items-center justify-between flex-wrap gap-2.5 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 relative z-0"
-            style={{ background: 'var(--surface, #fff)' }}
-          >
-            <div className="flex items-center gap-2 flex-wrap">
-              {/* Mark Processing */}
-              {order.status === 'pending' && (
-                <button
-                  type="button"
-                  onClick={() => handleStepTransition('processing')}
-                  className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-all shadow-xs"
+          {/* 3 info cards — design layout */}
+          <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {[
+              {
+                key: 'pay',
+                label: isAr ? 'حالة الدفع' : 'Payment Status',
+                value: localizePaymentStatus(
+                  order.paymentStatus || (isOrderPaymentPaid(order) ? 'Paid' : 'Pending'),
+                  locale,
+                ),
+                valueClass: paymentTone,
+                Icon: Wallet,
+                accent: 'var(--accent, #0d9488)',
+              },
+              {
+                key: 'method',
+                label: isAr ? 'طريقة الدفع' : 'Payment Method',
+                value: order.paymentMethod
+                  ? localizePaymentMethod(order.paymentMethod, locale)
+                  : isAr
+                    ? 'غير محدد'
+                    : 'Not set',
+                valueClass: '',
+                Icon: CreditCard,
+                accent: 'var(--portal-cta, #0f172a)',
+              },
+              {
+                key: 'source',
+                label: isAr ? 'مصدر الطلب' : 'Order Source',
+                value: order.source
+                  ? localizeSalesChannel(order.source, locale)
+                  : isAr
+                    ? 'غير محدد'
+                    : 'Not set',
+                valueClass: '',
+                Icon: ShoppingBag,
+                accent: 'var(--accent, #0d9488)',
+              },
+            ].map((card) => (
+              <div
+                key={card.key}
+                className="u-odm-card rounded-2xl border bg-white px-3.5 py-3 flex items-center gap-3 shadow-sm"
+                style={{
+                  borderColor: 'var(--border)',
+                  borderInlineStartWidth: 4,
+                  borderInlineStartColor: card.accent,
+                }}
+              >
+                <span
+                  className="w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0"
+                  style={{
+                    background: `color-mix(in srgb, ${card.accent} 12%, transparent)`,
+                    color: card.accent,
+                  }}
                 >
-                  {isAr ? 'بدء التجهيز' : 'Start Processing'}
-                </button>
-              )}
+                  <card.Icon className="w-4 h-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[10px] font-bold uppercase tracking-wide" style={{ color: 'var(--muted)' }}>
+                    {card.label}
+                  </div>
+                  <div className={`text-sm font-black truncate ${card.valueClass}`} style={!card.valueClass ? { color: 'var(--text)' } : undefined}>
+                    {card.value}
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 shrink-0 opacity-40 rtl:rotate-180" style={{ color: 'var(--muted)' }} />
+              </div>
+            ))}
+          </section>
 
-              {/* Mark Shipped */}
-              {(order.status === 'pending' || order.status === 'processing') && (
-                <button
-                  type="button"
-                  onClick={() => setIsEditingTracking(true)}
-                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5"
-                >
-                  <Truck className="w-3.5 h-3.5" />
-                  <span>{isAr ? 'شحن الطلب وإضافة التتبع' : 'Mark Shipped'}</span>
-                </button>
-              )}
-
-              {/* Mark Delivered */}
-              {order.status === 'shipped' && (
-                <button
-                  type="button"
-                  onClick={() => handleStepTransition('delivered')}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5"
-                >
-                  <CheckCircle className="w-3.5 h-3.5" />
-                  <span>{isAr ? 'تأكيد التوصيل' : 'Mark Delivered'}</span>
-                </button>
-              )}
-
-              {/* Return / Refund button */}
-              {order.status !== 'returned' && order.status !== 'cancelled' && (
-                <button
-                  type="button"
-                  onClick={() => setShowReturnsModal(true)}
-                  className="px-3.5 py-2 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold transition-all flex items-center gap-1.5"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{isAr ? 'طلب إرجاع واسترداد' : 'Return / Refund'}</span>
-                </button>
-              )}
-            </div>
-
-            {onEditOrder && (
+          {/* Order actions — design row, Holst CTA */}
+          <section className="u-odm-actions flex flex-wrap items-center gap-2 relative z-20">
+            {canMarkShipped ? (
               <button
                 type="button"
-                onClick={() => onEditOrder(order)}
-                className="px-3 py-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsEditingTracking(true);
+                }}
+                className="u-odm-btn unity-btn-primary min-h-11 px-4 py-2.5 rounded-xl text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm relative z-20"
+                style={{ background: 'var(--portal-cta, #0f172a)' }}
               >
-                <Edit className="w-3.5 h-3.5" />
-                <span>{isAr ? 'تعديل البيانات' : 'Edit Order'}</span>
+                <Truck className="w-3.5 h-3.5 shrink-0" />
+                <span>{isAr ? 'شحن الطلب' : 'Mark Shipped'}</span>
+              </button>
+            ) : null}
+
+            {(order.status === 'shipped' || order.status === 'out_for_delivery') && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleStepTransition('delivered');
+                }}
+                className="u-odm-btn min-h-11 px-4 py-2.5 rounded-xl text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm relative z-20"
+                style={{ background: 'var(--accent, #0d9488)' }}
+              >
+                <CheckCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{isAr ? 'تأكيد التوصيل' : 'Mark Delivered'}</span>
               </button>
             )}
-          </div>
+
+            {showMarkPaid ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleMarkPaymentPaid();
+                }}
+                className="u-odm-btn min-h-11 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm relative z-20"
+              >
+                <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                <span>{isAr ? 'تأكيد الدفع' : 'Mark Paid'}</span>
+              </button>
+            ) : null}
+
+            {showCodCollect ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleCodStatusUpdate('collected_by_courier');
+                }}
+                className="u-odm-btn min-h-11 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm relative z-20"
+              >
+                <Banknote className="w-3.5 h-3.5 shrink-0" />
+                <span>{isAr ? 'تأكيد الاستلام' : 'Mark Collected'}</span>
+              </button>
+            ) : null}
+
+            {showCodRemit ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleCodStatusUpdate('remitted_to_bank');
+                }}
+                className="u-odm-btn min-h-11 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm relative z-20"
+              >
+                <Banknote className="w-3.5 h-3.5 shrink-0" />
+                <span>{isAr ? 'تأكيد الإيداع' : 'Mark Remitted'}</span>
+              </button>
+            ) : null}
+
+            {order.status !== 'returned' && order.status !== 'cancelled' ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowReturnsModal(true);
+                }}
+                className="u-odm-btn min-h-11 px-4 py-2.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors relative z-20"
+                style={{
+                  borderColor: 'var(--border)',
+                  background: 'var(--surface, #fff)',
+                  color: 'var(--text)',
+                }}
+              >
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                <span>{isAr ? 'إرجاع / استرداد' : 'Return / Refund'}</span>
+              </button>
+            ) : null}
+
+            {onEditOrder ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEditOrder(order);
+                }}
+                className="u-odm-btn min-h-11 px-4 py-2.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors relative z-20"
+                style={{
+                  borderColor: 'var(--border)',
+                  background: 'var(--surface, #fff)',
+                  color: 'var(--text)',
+                }}
+              >
+                <Edit className="w-3.5 h-3.5 shrink-0" />
+                <span>{isAr ? 'تعديل الطلب' : 'Edit Order'}</span>
+              </button>
+            ) : null}
+          </section>
+
+          {/* Update Order Status — 2-col radios + current-status panel */}
+          <section
+            className="u-odm-card rounded-2xl border overflow-hidden relative z-10"
+            style={{ borderColor: 'var(--border)', background: 'var(--surface, #fff)' }}
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowFullStatusPicker((v) => !v);
+              }}
+              className="u-odm-btn w-full flex items-center justify-between gap-2 px-4 py-3.5 text-start transition-colors relative z-10"
+              style={{ borderBottom: showFullStatusPicker ? '1px solid var(--border)' : undefined }}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <RefreshCw className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+                    {isAr ? 'تحديث حالة الطلب' : 'Update Order Status'}
+                  </div>
+                  <div className="text-xs font-black truncate" style={{ color: 'var(--text)' }}>
+                    {localizeOrderStatus(order.status, locale)}
+                  </div>
+                </div>
+              </div>
+              {showFullStatusPicker ? (
+                <ChevronUp className="w-4 h-4 shrink-0" style={{ color: 'var(--muted)' }} />
+              ) : (
+                <ChevronDown className="w-4 h-4 shrink-0" style={{ color: 'var(--muted)' }} />
+              )}
+            </button>
+            {showFullStatusPicker ? (
+              <div className="p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-[1fr_220px] gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {ORDER_STATUS_CATALOG.map((opt) => {
+                    const selected = String(order.status || '') === opt.value;
+                    const Icon = statusCatalogIcon(opt.value);
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        disabled={isUpdatingStatus || selected}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleStepTransition(opt.value as OrderStatus);
+                        }}
+                        className="u-odm-btn w-full text-start px-3 py-2.5 rounded-xl flex items-center gap-2.5 text-xs font-semibold transition-colors disabled:opacity-80 relative z-10 border"
+                        style={
+                          selected
+                            ? {
+                                borderColor: 'var(--portal-cta, var(--accent))',
+                                background: 'color-mix(in srgb, var(--portal-cta, var(--accent)) 10%, transparent)',
+                                color: 'var(--text)',
+                                boxShadow: '0 0 0 1px color-mix(in srgb, var(--portal-cta, var(--accent)) 35%, transparent)',
+                              }
+                            : {
+                                borderColor: 'transparent',
+                                color: 'var(--text)',
+                              }
+                        }
+                      >
+                        <span
+                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0"
+                          style={{
+                            background: selected
+                              ? 'color-mix(in srgb, var(--portal-cta, var(--accent)) 16%, transparent)'
+                              : 'color-mix(in srgb, var(--muted) 12%, transparent)',
+                            color: selected ? 'var(--portal-cta, var(--accent))' : 'var(--muted)',
+                          }}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                        </span>
+                        <span
+                          className={`w-2.5 h-2.5 rounded-full shrink-0 border ${
+                            selected ? '' : 'bg-transparent'
+                          }`}
+                          style={
+                            selected
+                              ? {
+                                  background: 'var(--portal-cta, var(--accent))',
+                                  borderColor: 'var(--portal-cta, var(--accent))',
+                                }
+                              : { borderColor: 'var(--border)' }
+                          }
+                        />
+                        <span className="truncate flex-1">{catalogLabel(opt, isAr)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  className="rounded-2xl border p-4 flex flex-col items-center justify-center text-center gap-2 min-h-[180px]"
+                  style={{
+                    borderColor: 'var(--border)',
+                    background: 'color-mix(in srgb, var(--accent, #0d9488) 6%, var(--surface, #fff))',
+                  }}
+                >
+                  <div
+                    className="w-16 h-16 rounded-2xl inline-flex items-center justify-center"
+                    style={{
+                      background: 'color-mix(in srgb, var(--portal-cta, var(--accent)) 14%, transparent)',
+                      color: 'var(--portal-cta, var(--accent))',
+                    }}
+                  >
+                    <Package className="w-8 h-8" />
+                  </div>
+                  <div className="text-sm font-black" style={{ color: 'var(--text)' }}>
+                    {isAr
+                      ? `الطلب حالياً: ${localizeOrderStatus(order.status, locale)}`
+                      : `Order is Currently ${localizeOrderStatus(order.status, locale)}`}
+                  </div>
+                  <p className="text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
+                    {isAr
+                      ? 'يرجى الانتظار أثناء تجهيز هذا الطلب.'
+                      : 'Please wait while we fulfill this order.'}
+                  </p>
+                  <div className="flex items-center gap-1.5 pt-1">
+                    {lifecycleSteps.map((s, i) => (
+                      <span
+                        key={s.key}
+                        className="w-1.5 h-1.5 rounded-full"
+                        style={{
+                          background:
+                            i === Math.max(0, currentStepIndex)
+                              ? 'var(--portal-cta, var(--accent))'
+                              : 'var(--border)',
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </section>
 
           {/* 3. Courier & Tracking Inline Editor */}
           {isEditingTracking && (
@@ -721,19 +1273,25 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap pt-1">
+              <div className="flex items-center gap-2 flex-wrap pt-1 relative z-10">
                 <button
                   type="button"
-                  onClick={() => handleCodStatusUpdate('collected_by_courier')}
-                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold transition-all"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleCodStatusUpdate('collected_by_courier');
+                  }}
+                  className="u-odm-btn px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-all relative z-10"
                 >
                   {isAr ? 'تم استلام الكاش من شركة الشحن' : 'Mark Collected by Courier'}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => handleCodStatusUpdate('remitted_to_bank')}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-all"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleCodStatusUpdate('remitted_to_bank');
+                  }}
+                  className="u-odm-btn px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-all relative z-10"
                 >
                   {isAr ? 'تم الإيداع بالحساب البنكي' : 'Mark Remitted to Bank'}
                 </button>
@@ -748,142 +1306,243 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
             </div>
           )}
 
-          {/* 5. Products Table */}
-          <div className="space-y-2">
-            <h4 className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Package className="w-3.5 h-3.5 text-teal-600" />
-              <span>{isAr ? 'المنتجات المطلوبة' : 'Ordered Items'}</span>
-              <span className="text-slate-400 text-[11px]">({order.items?.length || 1})</span>
-            </h4>
+          {/* Ordered Items */}
+          <section className="u-odm-card rounded-2xl border border-slate-200 bg-white overflow-hidden">
+            <div className="px-3 sm:px-4 py-3 border-b border-slate-100 flex items-center gap-1.5">
+              <Package className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+              <h4 className="text-xs font-black text-slate-900">
+                {isAr ? 'المنتجات المطلوبة' : 'Ordered Items'}
+              </h4>
+              <span className="text-slate-400 text-[11px] font-bold">({orderItems.length})</span>
+            </div>
 
-            <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-              <table className="w-full text-xs text-start">
-                <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-500">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-start min-w-[620px]">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
                   <tr>
                     <th className="py-2.5 px-3 font-bold text-start">{isAr ? 'المنتج' : 'Product'}</th>
+                    <th className="py-2.5 px-3 font-bold text-start">{isAr ? 'رمز المنتج' : 'SKU'}</th>
                     <th className="py-2.5 px-3 font-bold text-center">{isAr ? 'الكمية' : 'Qty'}</th>
                     <th className="py-2.5 px-3 font-bold text-end">{isAr ? 'سعر الوحدة' : 'Unit Price'}</th>
+                    <th className="py-2.5 px-3 font-bold text-end">{commerceTerm('costPrice', isAr)}</th>
                     <th className="py-2.5 px-3 font-bold text-end">{isAr ? 'الإجمالي' : 'Total'}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                  {(order.items && order.items.length > 0 ? order.items : [
-                    {
-                      id: 'it-default',
-                      name: isAr ? 'باقة منتجات المتجر' : 'Store Catalog Package',
-                      sku: 'SKU-001',
-                      price: order.total,
-                      quantity: 1,
-                      total: order.total,
-                    }
-                  ]).map((item, idx) => (
-                    <tr key={item.id || idx}>
-                      <td className="py-3 px-3">
-                        <div className="flex items-center gap-2.5">
-                          <img
-                            src={resolveProductThumbnail(item)}
-                            onError={(e) => handleImageError(e, FALLBACK_PRODUCT_IMAGE)}
-                            alt={item.name}
-                            className="w-10 h-10 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
-                          />
-                          <div>
-                            <div className="font-bold text-slate-900 dark:text-white truncate max-w-[240px]">
-                              {item.name}
-                            </div>
-                            <div className="text-[10px] text-slate-400 font-mono">
-                              {item.sku || 'SKU-STD'}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 text-center font-bold tabular-nums">
-                        {item.quantity || 1}
-                      </td>
-                      <td className="py-3 px-3 text-end font-bold tabular-nums">
-                        {item.price} {currencyLabel}
-                      </td>
-                      <td className="py-3 px-3 text-end font-black tabular-nums text-slate-900 dark:text-white">
-                        {item.total || ((item.price || 0) * (item.quantity || 1))} {currencyLabel}
+                <tbody className="divide-y divide-slate-100">
+                  {orderItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 px-3 text-center text-slate-500 font-semibold">
+                        {isAr ? 'لا توجد سجلات' : 'No records found'}
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    orderItems.map((item, idx) => {
+                      const pid = item.productId || item.id;
+                      const unitCost =
+                        pid && productCostById.has(String(pid))
+                          ? productCostById.get(String(pid))
+                          : null;
+                      const lineCost = lineCostFor(item);
+                      return (
+                      <tr key={item.id || idx} className="hover:bg-slate-50/80">
+                        <td className="py-3 px-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <img
+                              src={resolveProductThumbnail(item)}
+                              onError={(e) => handleImageError(e, FALLBACK_PRODUCT_IMAGE)}
+                              alt={item.name || ''}
+                              className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0 bg-slate-50"
+                            />
+                            <div className="min-w-0">
+                              <div className="font-bold text-slate-900 truncate max-w-[220px]">
+                                {item.name || '—'}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 font-mono text-[11px] text-slate-500">
+                          {item.sku || '—'}
+                        </td>
+                        <td className="py-3 px-3 text-center font-bold tabular-nums">
+                          {item.quantity || 1}
+                        </td>
+                        <td className="py-3 px-3 text-end font-bold tabular-nums whitespace-nowrap">
+                          {item.price} {currencyLabel}
+                        </td>
+                        <td className="py-3 px-3 text-end font-bold tabular-nums whitespace-nowrap text-slate-600">
+                          {unitCost != null
+                            ? `${unitCost} ${currencyLabel}`
+                            : '—'}
+                          {lineCost != null && (item.quantity || 1) > 1 ? (
+                            <div className="text-[10px] font-semibold text-slate-400">
+                              = {lineCost} {currencyLabel}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className="py-3 px-3 text-end font-black tabular-nums text-slate-900 whitespace-nowrap">
+                          {item.total ?? (Number(item.price) || 0) * (item.quantity || 1)} {currencyLabel}
+                        </td>
+                      </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
+            </div>
 
-              <div className="p-3 bg-slate-50/50 dark:bg-slate-800/30 border-t border-slate-200 dark:border-slate-800 flex justify-end">
-                <div className="text-end space-y-1 text-xs">
-                  <div className="text-slate-500">
-                    {isAr ? 'الإجمالي النهائي:' : 'Grand Total:'}{' '}
-                    <strong className="text-slate-900 dark:text-white text-sm font-black tabular-nums">
-                      {order.total} {currencyLabel}
-                    </strong>
-                  </div>
-                </div>
+            <div className="p-3 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-6">
+              <div className="text-xs text-slate-600 font-semibold flex items-center justify-between sm:justify-end gap-2">
+                <span>{commerceTerm('costPrice', isAr)}:</span>
+                <strong className="text-slate-800 tabular-nums">
+                  {orderCost != null ? `${orderCost} ${currencyLabel}` : '—'}
+                </strong>
+              </div>
+              <div className="text-xs text-slate-600 font-semibold flex items-center justify-between sm:justify-end gap-2">
+                <span>{commerceTerm('estimatedProfit', isAr)}:</span>
+                <strong
+                  className={`tabular-nums ${
+                    estimatedProfit != null && estimatedProfit >= 0 ? 'text-emerald-700' : 'text-slate-800'
+                  }`}
+                >
+                  {estimatedProfit != null ? `${estimatedProfit} ${currencyLabel}` : '—'}
+                </strong>
+              </div>
+              <div className="text-xs text-slate-600 font-semibold flex items-center justify-between sm:justify-end gap-2">
+                <span>{isAr ? 'الإجمالي النهائي:' : 'Grand Total:'}</span>
+                <strong className="text-slate-900 text-sm font-black tabular-nums">
+                  {order.total != null ? `${order.total} ${currencyLabel}` : '—'}
+                </strong>
               </div>
             </div>
-          </div>
+          </section>
 
-          {/* Payment Summary — only real fields from order */}
-          {hasPaymentSummary && (
-            <div className="p-4 rounded-2xl bg-teal-50/40 dark:bg-teal-950/20 border border-teal-100 dark:border-teal-900/50 space-y-2">
-              <h4 className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                <CreditCard className="w-3.5 h-3.5 text-teal-600" />
-                <span>{commerceTerm('paymentSummary', isAr)}</span>
-              </h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-xs">
-                {order.subtotal != null && (
+          {/* Payment Summary */}
+          {(hasPaymentSummary || order.paymentMethod || order.paymentStatus || order.source) && (
+            <section className="u-odm-card rounded-2xl border border-amber-100 bg-amber-50/40 overflow-hidden">
+              <div className="px-3 sm:px-4 py-3 border-b border-amber-100/80 flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                  <CreditCard className="w-3.5 h-3.5 text-teal-600" />
+                  <span>{commerceTerm('paymentSummary', isAr)}</span>
+                </h4>
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black border border-slate-200 bg-white ${paymentTone}`}
+                >
+                  {isOrderPaymentPaid(order) ? <CheckCircle className="w-3 h-3" /> : null}
+                  {localizePaymentStatus(
+                    order.paymentStatus || (isOrderPaymentPaid(order) ? 'Paid' : 'Pending'),
+                    locale,
+                  )}
+                </span>
+              </div>
+
+              <div className="p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-3 text-xs">
+                <div className="space-y-2">
                   <div className="flex justify-between gap-3">
+                    <span className="text-slate-500 font-semibold">{isAr ? 'حالة الدفع' : 'Payment Status'}</span>
+                    <span className={`font-black ${paymentTone}`}>
+                      {localizePaymentStatus(
+                        order.paymentStatus || (isOrderPaymentPaid(order) ? 'Paid' : 'Pending'),
+                        locale,
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-slate-500 font-semibold">{isAr ? 'طريقة الدفع' : 'Payment Method'}</span>
+                    <span className="font-bold text-end text-slate-900">
+                      {order.paymentMethod
+                        ? localizePaymentMethod(order.paymentMethod, locale)
+                        : isAr
+                          ? 'غير محدد'
+                          : 'Not set'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex justify-between gap-3">
+                    <span className="text-slate-500 font-semibold">
+                      {isAr ? 'رسوم الشحن' : 'Shipping Charges'}
+                    </span>
+                    <span className="font-bold tabular-nums text-slate-900">
+                      {order.shippingFee != null ? `${order.shippingFee} ${currencyLabel}` : `0 ${currencyLabel}`}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-slate-500 font-semibold">{commerceTerm('amountPaid', isAr)}</span>
+                    <span className="font-bold tabular-nums text-emerald-600">
+                      {displayAmountPaid != null ? `${displayAmountPaid} ${currencyLabel}` : `0 ${currencyLabel}`}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex justify-between gap-3">
+                    <span className="text-slate-500 font-semibold">{isAr ? 'مصدر الطلب' : 'Order Source'}</span>
+                    <span className="font-bold text-end text-slate-900">
+                      {order.source
+                        ? localizeSalesChannel(order.source, locale)
+                        : isAr
+                          ? 'غير محدد'
+                          : 'Not set'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-slate-500 font-semibold">{isAr ? 'الإجمالي النهائي' : 'Grand Total'}</span>
+                    <span className="font-black tabular-nums text-slate-900 text-sm">
+                      {order.total != null ? `${order.total} ${currencyLabel}` : '—'}
+                    </span>
+                  </div>
+                </div>
+
+                {order.subtotal != null && (
+                  <div className="flex justify-between gap-3 sm:col-span-3 border-t border-amber-100/80 pt-2">
                     <span className="text-slate-500">{commerceTerm('subtotal', isAr)}</span>
                     <span className="font-bold tabular-nums">{order.subtotal} {currencyLabel}</span>
                   </div>
                 )}
                 {order.discountAmount != null && (
-                  <div className="flex justify-between gap-3">
+                  <div className="flex justify-between gap-3 sm:col-span-3">
                     <span className="text-slate-500">{commerceTerm('discount', isAr)}</span>
                     <span className="font-bold tabular-nums">{order.discountAmount} {currencyLabel}</span>
                   </div>
                 )}
-                {order.shippingFee != null && (
-                  <div className="flex justify-between gap-3">
-                    <span className="text-slate-500">{commerceTerm('shipping', isAr)}</span>
-                    <span className="font-bold tabular-nums">{order.shippingFee} {currencyLabel}</span>
-                  </div>
-                )}
                 {order.tax != null && (
-                  <div className="flex justify-between gap-3">
+                  <div className="flex justify-between gap-3 sm:col-span-3">
                     <span className="text-slate-500">{commerceTerm('taxVat', isAr)}</span>
                     <span className="font-bold tabular-nums">{order.tax} {currencyLabel}</span>
                   </div>
                 )}
-                {order.total != null && (
-                  <div className="flex justify-between gap-3">
-                    <span className="text-slate-500">{commerceTerm('total', isAr)}</span>
-                    <span className="font-black tabular-nums text-teal-700 dark:text-teal-300">
-                      {order.total} {currencyLabel}
-                    </span>
-                  </div>
-                )}
-                {order.amountPaid != null && (
-                  <div className="flex justify-between gap-3">
-                    <span className="text-slate-500">{commerceTerm('amountPaid', isAr)}</span>
-                    <span className="font-bold tabular-nums">{order.amountPaid} {currencyLabel}</span>
-                  </div>
-                )}
+                <div className="flex justify-between gap-3 sm:col-span-3">
+                  <span className="text-slate-500">{commerceTerm('costPrice', isAr)}</span>
+                  <span className="font-bold tabular-nums text-slate-800">
+                    {orderCost != null ? `${orderCost} ${currencyLabel}` : '—'}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-3 sm:col-span-3">
+                  <span className="text-slate-500">{commerceTerm('estimatedProfit', isAr)}</span>
+                  <span
+                    className={`font-bold tabular-nums ${
+                      estimatedProfit != null && estimatedProfit >= 0 ? 'text-emerald-600' : 'text-slate-800'
+                    }`}
+                  >
+                    {estimatedProfit != null ? `${estimatedProfit} ${currencyLabel}` : '—'}
+                  </span>
+                </div>
                 {order.remainingBalance != null && (
-                  <div className="flex justify-between gap-3">
+                  <div className="flex justify-between gap-3 sm:col-span-3">
                     <span className="text-slate-500">{commerceTerm('remainingBalance', isAr)}</span>
-                    <span className="font-bold tabular-nums text-amber-700 dark:text-amber-300">
+                    <span className="font-bold tabular-nums text-amber-600">
                       {order.remainingBalance} {currencyLabel}
                     </span>
                   </div>
                 )}
                 {(order.bankAccountId || bankAccount) && (
-                  <div className="sm:col-span-2 rounded-xl border border-teal-200/70 dark:border-teal-900/40 bg-teal-50/40 dark:bg-teal-950/20 p-3 space-y-1.5">
-                    <p className="text-[11px] font-black text-teal-800 dark:text-teal-200">
+                  <div className="sm:col-span-3 rounded-xl border border-teal-200/70 bg-white/80 p-3 space-y-1.5">
+                    <p className="text-[11px] font-black text-teal-800">
                       {isAr ? 'تفاصيل التحويل البنكي' : 'Bank transfer details'}
                     </p>
                     {bankAccount ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-700 dark:text-slate-300">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-700">
                         <span className="font-semibold">{isAr ? 'البنك' : 'Bank'}</span>
                         <span className="font-bold sm:text-end break-words">
                           {(isAr && bankAccount.bank_name_ar) || bankAccount.bank_name}
@@ -913,7 +1572,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                   </div>
                 )}
                 {order.paymentPlan && (
-                  <div className="flex justify-between gap-3 sm:col-span-2">
+                  <div className="flex justify-between gap-3 sm:col-span-3">
                     <span className="text-slate-500">{isAr ? 'خطة الدفع' : 'Payment Plan'}</span>
                     <span className="font-bold">
                       {order.paymentPlan === 'full'
@@ -927,11 +1586,11 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                   </div>
                 )}
               </div>
-            </div>
+            </section>
           )}
 
           {/* Installment Schedule — real API only */}
-          {(isInstallmentPlan || installments.length > 0 || installmentsLoading || installmentsError) && (
+          {(isInstallmentPlan || installments.length > 0 || (isInstallmentPlan && installmentsLoading) || (isInstallmentPlan && installmentsError)) && (
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <h4 className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
@@ -1057,48 +1716,60 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
             </div>
           )}
 
-          {/* WhatsApp actions — Cloud send with honest status (never fake "sent") */}
+          {/* WhatsApp actions — real API / chat open only (never fake sent) */}
           {customerPhoneDigits ? (
-            <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/40 space-y-2">
-              <h4 className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
-                <span>{isAr ? 'إجراءات واتساب' : 'WhatsApp Actions'}</span>
-              </h4>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={waSending}
-                  onClick={() => void openWaAction('order')}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[11px] font-bold transition-all"
-                >
-                  {isAr ? 'إرسال الطلب' : 'Send Order'}
-                </button>
-                <button
-                  type="button"
-                  disabled={waSending}
-                  onClick={() => void openWaAction('invoice')}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[11px] font-bold transition-all"
-                >
-                  {commerceTerm('sendInvoice', isAr)}
-                </button>
-                <button
-                  type="button"
-                  disabled={waSending}
-                  onClick={() => void openWaAction('payment')}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[11px] font-bold transition-all"
-                >
-                  {isAr ? 'إرسال تفاصيل الدفع' : 'Send Payment Details'}
-                </button>
-                <button
-                  type="button"
-                  disabled={waSending}
-                  onClick={() => void openWaAction('status')}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[11px] font-bold transition-all"
-                >
-                  {isAr ? 'إرسال الحالة' : 'Send Status'}
-                </button>
+            <section className="u-odm-card rounded-2xl border border-emerald-100 bg-emerald-50/50 overflow-hidden">
+              <div className="px-3 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h4 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                    <MessageCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>{isAr ? 'إجراءات واتساب' : 'WhatsApp Actions'}</span>
+                  </h4>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {isAr
+                      ? 'إرسال رسائل للعميل عبر واتساب'
+                      : 'Send messages to customer via WhatsApp'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 relative z-10">
+                  {(
+                    [
+                      { kind: 'order' as const, Icon: Send, label: isAr ? 'إرسال الطلب' : 'Send Order' },
+                      {
+                        kind: 'invoice' as const,
+                        Icon: FileText,
+                        label: commerceTerm('sendInvoice', isAr),
+                      },
+                      {
+                        kind: 'payment' as const,
+                        Icon: CreditCard,
+                        label: isAr ? 'إرسال تفاصيل الدفع' : 'Send Payment Details',
+                      },
+                      {
+                        kind: 'status' as const,
+                        Icon: CheckCircle,
+                        label: isAr ? 'إرسال الحالة' : 'Send Status',
+                      },
+                    ] as const
+                  ).map((btn) => (
+                    <button
+                      key={btn.kind}
+                      type="button"
+                      disabled={waSending}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void openWaAction(btn.kind);
+                      }}
+                      className="u-odm-btn min-h-9 px-3 py-2 rounded-xl disabled:opacity-60 text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm relative z-10"
+                      style={{ background: 'var(--portal-cta, #0f172a)' }}
+                    >
+                      <btn.Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{btn.label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            </section>
           ) : null}
 
           {/* 6. Customer & Delivery Address Card */}
@@ -1156,23 +1827,40 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
           </div>
         </div>
 
-        {/* Modal Footer */}
-        <div
-          className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0"
-          style={{ background: 'var(--surface, #fff)' }}
+        {/* Fixed Footer */}
+        <footer
+          className="u-odm-footer px-4 sm:px-6 py-3.5 border-t flex items-center justify-between gap-3 shrink-0 relative z-30"
+          style={{ borderColor: 'var(--border)', background: 'var(--surface, #fff)' }}
         >
-          <div className="text-xs text-slate-500">
-            {isAr ? 'معرف الطلب:' : 'Order ID:'} <span className="font-mono text-slate-700 dark:text-slate-300">{order.id}</span>
+          <div className="text-xs min-w-0 truncate" style={{ color: 'var(--muted)' }}>
+            <span
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border"
+              style={{
+                background: 'color-mix(in srgb, var(--muted) 8%, var(--surface, #fff))',
+                borderColor: 'var(--border)',
+              }}
+            >
+              <FileText className="w-3 h-3" style={{ color: 'var(--accent)' }} />
+              {isAr ? 'معرف الطلب:' : 'Order ID:'}{' '}
+              <span className="font-mono font-bold" style={{ color: 'var(--text)' }}>
+                {order.id}
+              </span>
+            </span>
           </div>
 
           <button
             type="button"
-            onClick={onClose}
-            className="px-5 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold hover:opacity-90 transition-opacity"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+            className="u-odm-btn unity-btn-primary min-h-10 px-5 py-2 rounded-xl text-white text-xs font-bold transition-colors inline-flex items-center gap-1.5 shadow-sm relative z-30"
+            style={{ background: 'var(--portal-cta, #0f172a)' }}
           >
-            {isAr ? 'إغلاق النافذة' : 'Close'}
+            <X className="w-3.5 h-3.5" />
+            <span>{isAr ? 'إغلاق' : 'Close'}</span>
           </button>
-        </div>
+        </footer>
       </div>
 
       {/* Returns / Refund Manager Modal */}

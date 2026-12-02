@@ -27,6 +27,7 @@ use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\DesignTemplatesController;
 use App\Http\Controllers\Api\SocialController;
+use App\Http\Controllers\Api\TikTokOAuthController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ProductGroupController;
 use App\Http\Controllers\Api\ProductVariationController;
@@ -132,6 +133,8 @@ Route::middleware(['auth:sanctum', 'store.id'])->group(function () {
     Route::get('/social/posts', [SocialController::class, 'posts']);
     Route::post('/social/posts', [SocialController::class, 'schedule']);
     Route::post('/social/posts/{id}/cancel', [SocialController::class, 'cancel']);
+    Route::get('/social/tiktok/oauth/status', [TikTokOAuthController::class, 'configStatus']);
+    Route::post('/social/tiktok/oauth/start', [TikTokOAuthController::class, 'start']);
     });
     Route::get('/subscriptions/current', [SubscriptionController::class, 'current']);
     Route::get('/subscriptions', [SubscriptionController::class, 'index']);
@@ -693,6 +696,9 @@ Route::post('/webhooks/couriers/{provider}', [WebhooksController::class, 'courie
 // Public Meta WhatsApp Cloud API Inbound Webhooks (Verification & Delivery Events)
 Route::get('/whatsapp/webhook', [WhatsAppController::class, 'verifyWebhook']);
 Route::post('/whatsapp/webhook', [WhatsAppController::class, 'handleWebhook']);
+
+// Public TikTok Login Kit OAuth callback (exchanges code server-side, then redirects to admin SPA)
+Route::get('/tiktok/callback', [TikTokOAuthController::class, 'callback']);
 
 // Public Dynamic Shipping Calculation for Storefront Checkout
 Route::post('/storefront/shipping/calculate', [ShippingController::class, 'calculate']);

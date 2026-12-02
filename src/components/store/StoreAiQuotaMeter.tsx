@@ -66,10 +66,17 @@ export const StoreAiQuotaMeter: React.FC<{
     const imgMonthUsed = Number(gq.images_used ?? 0);
     const imgMonthRem = Math.max(0, imgMonthLimit - imgMonthUsed);
 
-    const textDaily = Number(text?.daily_token_limit ?? 0);
-    const textUsed = Number((text as { tokens_used_today?: number } | undefined)?.tokens_used_today ?? 0);
-    const textMonthly = Number(text?.monthly_token_limit ?? 0);
     const messagesLimit = Number(gq.messages_limit ?? 0);
+    const messagesUsed = Number(gq.messages_used ?? 0);
+    const messagesRemaining = Number(
+      gq.messages_remaining ?? Math.max(0, messagesLimit - messagesUsed),
+    );
+    const textDaily = messagesLimit > 0 ? messagesLimit : Number(text?.daily_token_limit ?? 0);
+    const textUsed =
+      messagesLimit > 0
+        ? messagesUsed
+        : Number((text as { tokens_used_today?: number } | undefined)?.tokens_used_today ?? 0);
+    const textMonthly = Number(text?.monthly_token_limit ?? 0);
     const videosLimit = Number(gq.videos_limit ?? 0);
     const videosUsed = Number(gq.videos_used ?? 0);
     const autoDaily = Number(auto?.daily_question_quota ?? 0);
@@ -104,15 +111,19 @@ export const StoreAiQuotaMeter: React.FC<{
         labelAr: 'رسائل الدردشة وتحسين الظهور',
         used: textUsed,
         limit: textDaily,
-        remaining: effectivelyUnlockedText ? Math.max(0, textDaily - textUsed) : 0,
+        remaining: effectivelyUnlockedText
+          ? messagesLimit > 0
+            ? messagesRemaining
+            : Math.max(0, textDaily - textUsed)
+          : 0,
         locked: !effectivelyUnlockedText,
         subEn: messagesLimit
-          ? `Plan ${messagesLimit} msgs/mo · token cap ${textMonthly.toLocaleString()}`
+          ? `Real wallet ${messagesUsed}/${messagesLimit} msgs/mo · left ${messagesRemaining}`
           : textMonthly
             ? `Monthly token cap ${textMonthly.toLocaleString()}`
             : 'Waiting for quota data',
         subAr: messagesLimit
-          ? `الخطة ${messagesLimit} رسالة/شهر · حد الرموز ${textMonthly.toLocaleString()}`
+          ? `المحفظة الحقيقية ${messagesUsed}/${messagesLimit} رسالة/شهر · متبقي ${messagesRemaining}`
           : textMonthly
             ? `الحد الشهري للرموز ${textMonthly.toLocaleString()}`
             : 'بانتظار بيانات السعة',

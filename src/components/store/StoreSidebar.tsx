@@ -102,7 +102,13 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
   mobileOpen = false,
   onMobileClose,
 }) => {
-  const { activeStore, switchToMaster, canAccessMaster } = useTenant();
+  const { activeStore, switchToMaster, canAccessMaster, storeActiveTheme } = useTenant();
+  const hideSeliaDashboardBuilder =
+    activeStore?.id === 'store-ahadstore' ||
+    activeStore?.id === 'store-souq-default' ||
+    String(storeActiveTheme?.[activeStore?.id || ''] || '')
+      .toLowerCase()
+      .includes('selia');
   const { t, locale } = usePrefs();
   const isAr = locale === 'ar';
   /** Locale-locked nav title — never mix EN into AR chrome (or vice versa). */
@@ -1184,6 +1190,8 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                         </button>
                       );
                     })}
+                  {/* Selia themes (ALL merchants): Customize/Page Builder = storefront StudioBar only */}
+                  {!hideSeliaDashboardBuilder && (
                   <div className="pt-1 mt-0.5 border-t border-white/10 space-y-0.5">
                     <p className="px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-slate-400">
                       {isAr ? 'صفحات المنشئ' : 'Builder Pages'}
@@ -1233,6 +1241,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                       </button>
                     ))}
                   </div>
+                  )}
                 </div>
               )}
 

@@ -3,6 +3,7 @@ import { useAdminInnerLayer } from '../../hooks/useAdminInnerLayer';
 import { useTenant } from '../../context/TenantContext';
 import type { Order, OrderStatus } from '../../types';
 import { usePrefs } from '../../i18n/PrefsContext';
+import { commerceTerm } from '../../i18n/commerceTerms';
 import { AdminPageShell } from '../common/AdminPageHeader';
 import { FloatingPopover } from '../common/FloatingPopover';
 import { displayOrderNumber } from '../../utils/orderNumber';
@@ -87,6 +88,11 @@ import {
   ORDER_STATUS_CATALOG,
   catalogLabel,
 } from '../../utils/orderCatalogOptions';
+import {
+  isOrderDoneStatus,
+  orderMatchesPaymentStatusFilter,
+  orderMatchesStatusFilter,
+} from '../../utils/orderStatuses';
 
 const RetailInvoiceModal = lazy(() =>
   import('../common/RetailInvoiceModal').then((m) => ({ default: m.RetailInvoiceModal })),
@@ -377,6 +383,59 @@ export const StoreOrders: React.FC = () => {
     return map;
   }, [currentProducts]);
 
+  const productCostById = useMemo(() => {
+    const map = new Map<string, number>();
+    (currentProducts || []).forEach((p) => {
+      if (!p?.id) return;
+      if (typeof p.costPrice === 'number' && Number.isFinite(p.costPrice)) {
+        map.set(String(p.id), Number(p.costPrice));
+      }
+    });
+    return map;
+  }, [currentProducts]);
+
+  const resolveOrderCost = useCallback(
+    (o: Order): number | null => {
+      // API lean list attaches estimated `cost` (incl. archived catalog lines).
+      const raw = o.cost as unknown;
+      if (raw !== null && raw !== undefined && raw !== '') {
+        const n = typeof raw === 'number' ? raw : Number(raw);
+        if (Number.isFinite(n)) return n;
+      }
+      const items = o.items;
+      if (!Array.isArray(items) || items.length === 0) return null;
+      let sum = 0;
+      let matched = 0;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i] as {
+          productId?: string;
+          id?: string;
+          quantity?: number;
+          costPrice?: number | null;
+          cost_price?: number | null;
+        };
+        const pid = it.productId || it.id;
+        const qty = Number(it.quantity) || 0;
+        const lineRaw = it.costPrice ?? it.cost_price;
+        if (lineRaw !== null && lineRaw !== undefined && lineRaw !== '') {
+          const unit = typeof lineRaw === 'number' ? lineRaw : Number(lineRaw);
+          if (Number.isFinite(unit)) {
+            sum += unit * qty;
+            matched += 1;
+            continue;
+          }
+        }
+        if (!pid) continue;
+        const unit = productCostById.get(String(pid));
+        if (typeof unit !== 'number') continue;
+        sum += unit * qty;
+        matched += 1;
+      }
+      return matched > 0 ? Math.round(sum * 100) / 100 : null;
+    },
+    [productCostById],
+  );
+
   const resolveItemImage = (it?: { image?: string; id?: string; sku?: string; name?: string } | null) => {
     if (!it) return null;
     if (it.image) return it.image;
@@ -567,9 +626,7 @@ export const StoreOrders: React.FC = () => {
     const inProgressFromList = activeOrders.filter(
       (o) => o.status === 'processing' || o.status === 'shipped' || o.status === 'out_for_delivery'
     ).length;
-    const deliveredFromList = activeOrders.filter(
-      (o) => o.status === 'completed' || o.status === 'delivered',
-    ).length;
+    const deliveredFromList = activeOrders.filter((o) => isOrderDoneStatus(o.status)).length;
 
     const pendingFromSummary =
       Number(byStatus.pending || 0) +
@@ -595,10 +652,7 @@ export const StoreOrders: React.FC = () => {
       activeOrders,
       (o) => o.status === 'processing' || o.status === 'shipped' || o.status === 'out_for_delivery',
     );
-    const deliveredGrowth = orderStatusGrowth(
-      activeOrders,
-      (o) => o.status === 'completed' || o.status === 'delivered',
-    );
+    const deliveredGrowth = orderStatusGrowth(activeOrders, (o) => isOrderDoneStatus(o.status));
 
     let oldestPendingLabel: string | null = null;
     if (pendingOrders.length > 0) {
@@ -716,27 +770,8 @@ export const StoreOrders: React.FC = () => {
         return false;
       })();
 
-      // Payment Status filter — real order.payment_status / paymentStatus only (no invent)
-      const matchesPaymentStatus = (() => {
-        if (orderFilters.paymentStatus === 'all') return true;
-        const ps = (o.paymentStatus || '').toLowerCase().replace(/_/g, ' ');
-        const target = orderFilters.paymentStatus.toLowerCase().replace(/_/g, ' ');
-        if (ps === target) return true;
-        if (target === 'paid') return (ps === 'paid' || ps.includes('paid')) && !ps.includes('partial') && !ps.includes('unpaid');
-        if (target === 'pending payment' || target === 'pending') {
-          return ps.includes('pending') || ps === 'awaiting' || o.status === 'pending';
-        }
-        if (target === 'payment failed' || target === 'failed') return ps.includes('fail');
-        if (target === 'refunded') return ps.includes('refund') && !ps.includes('partial');
-        if (target === 'partially refunded') return ps.includes('partial') && ps.includes('refund');
-        if (target === 'partially paid') {
-          return (ps.includes('partial') && !ps.includes('refund')) || o.status === 'partially_paid';
-        }
-        if (target === 'unpaid') {
-          return ps === 'unpaid' || ps === '' || (!ps.includes('paid') && !ps.includes('refund') && !ps.includes('fail') && (ps.includes('pending') || !o.paymentStatus));
-        }
-        return false;
-      })();
+      // Payment Status — Paid aliases + amount_paid (real fields only)
+      const matchesPaymentStatus = orderMatchesPaymentStatusFilter(o, orderFilters.paymentStatus);
 
       // Shipping Status filter
       const matchesShippingStatus = (() => {
@@ -748,7 +783,7 @@ export const StoreOrders: React.FC = () => {
         if (target === 'ready to ship') return ss.includes('ready') || o.status === 'processing';
         if (target === 'handed to carrier') return ss.includes('carrier') || ss.includes('dispatched');
         if (target === 'in transit') return ss.includes('transit') || o.status === 'shipped';
-        if (target === 'delivered') return ss.includes('delivered') || o.status === 'delivered' || o.status === 'completed';
+        if (target === 'delivered') return ss.includes('delivered') || isOrderDoneStatus(o.status);
         if (target === 'delivery failed') return ss.includes('fail');
         if (target === 'delayed') return ss.includes('delay');
         return false;
@@ -805,12 +840,8 @@ export const StoreOrders: React.FC = () => {
         return false;
       }
 
-      if (activeTab === 'all' || activeTab === 'archived') return true;
-      const status = String(o.status || '').toLowerCase();
-      if (activeTab === 'pending') return status === 'pending' || status === 'awaiting_payment';
-      if (activeTab === 'delivered') return status === 'delivered';
-      if (activeTab === 'completed') return status === 'completed';
-      return status === activeTab;
+      // Order Status tab / filter — completed ↔ delivered = same KPI Delivered bucket
+      return orderMatchesStatusFilter(o.status, activeTab);
     });
   }, [activeOrders, archivedOrders, search, selectedPaymentMethod, selectedSource, selectedShippingCompany, orderFilters, activeTab]);
 
@@ -2612,11 +2643,22 @@ export const StoreOrders: React.FC = () => {
         </div>
       </div>
 
-      {/* ── 4 KPI CARDS DEDICATED GRID (Mockup 04 - 100% UNIFORM NO 3+1 WRAPPING) ── */}
-      {/* ── 4 KPI CARDS DEDICATED GRID (Matching Image 1) ── */}
+      {/* ── 4 KPI CARDS — click applies matching Order Status filter (same bucket as count) ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 min-w-0">
         {/* Card 1: Total Orders */}
-        <div className="bg-emerald-50/70 dark:bg-emerald-950/20 hover:bg-emerald-50/90 dark:hover:bg-emerald-950/30 p-3 sm:p-4 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/40 flex items-center gap-2.5 sm:gap-3.5 shadow-xs transition-all min-w-0">
+        <button
+          type="button"
+          onClick={() => {
+            applyOrderFilters({
+              ...orderFilters,
+              status: 'all',
+              paymentStatus: 'all',
+              shippingStatus: 'all',
+            });
+            setShowMoreFilters(true);
+          }}
+          className="text-start bg-emerald-50/70 dark:bg-emerald-950/20 hover:bg-emerald-50/90 dark:hover:bg-emerald-950/30 p-3 sm:p-4 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/40 flex items-center gap-2.5 sm:gap-3.5 shadow-xs transition-all min-w-0 cursor-pointer"
+        >
           <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0 shadow-2xs">
             <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
@@ -2629,10 +2671,22 @@ export const StoreOrders: React.FC = () => {
             </div>
             {renderKpiTrend(kpi.totalGrowth)}
           </div>
-        </div>
+        </button>
 
-        {/* Card 2: Pending Payment */}
-        <div className="bg-amber-50/70 dark:bg-amber-950/20 hover:bg-amber-50/90 dark:hover:bg-amber-950/30 p-3 sm:p-4 rounded-2xl border border-amber-200/80 dark:border-amber-900/40 flex items-center gap-2.5 sm:gap-3.5 shadow-xs transition-all min-w-0">
+        {/* Card 2: Pending Payment (order status pending / untouched) */}
+        <button
+          type="button"
+          onClick={() => {
+            applyOrderFilters({
+              ...orderFilters,
+              status: 'pending',
+              paymentStatus: 'all',
+              shippingStatus: 'all',
+            });
+            setShowMoreFilters(true);
+          }}
+          className="text-start bg-amber-50/70 dark:bg-amber-950/20 hover:bg-amber-50/90 dark:hover:bg-amber-950/30 p-3 sm:p-4 rounded-2xl border border-amber-200/80 dark:border-amber-900/40 flex items-center gap-2.5 sm:gap-3.5 shadow-xs transition-all min-w-0 cursor-pointer"
+        >
           <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 flex items-center justify-center shrink-0 shadow-2xs">
             <Clock className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
@@ -2652,10 +2706,22 @@ export const StoreOrders: React.FC = () => {
               renderKpiTrend(kpi.pendingGrowth)
             )}
           </div>
-        </div>
+        </button>
 
         {/* Card 3: In Progress */}
-        <div className="bg-sky-50/70 dark:bg-sky-950/20 hover:bg-sky-50/90 dark:hover:bg-sky-950/30 p-3 sm:p-4 rounded-2xl border border-sky-200/80 dark:border-sky-900/40 flex items-center gap-2.5 sm:gap-3.5 shadow-xs transition-all min-w-0">
+        <button
+          type="button"
+          onClick={() => {
+            applyOrderFilters({
+              ...orderFilters,
+              status: 'in_progress',
+              paymentStatus: 'all',
+              shippingStatus: 'all',
+            });
+            setShowMoreFilters(true);
+          }}
+          className="text-start bg-sky-50/70 dark:bg-sky-950/20 hover:bg-sky-50/90 dark:hover:bg-sky-950/30 p-3 sm:p-4 rounded-2xl border border-sky-200/80 dark:border-sky-900/40 flex items-center gap-2.5 sm:gap-3.5 shadow-xs transition-all min-w-0 cursor-pointer"
+        >
           <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0 shadow-2xs">
             <Truck className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
@@ -2668,10 +2734,22 @@ export const StoreOrders: React.FC = () => {
             </div>
             {renderKpiTrend(kpi.inProgressGrowth)}
           </div>
-        </div>
+        </button>
 
-        {/* Card 4: Delivered */}
-        <div className="bg-teal-50/70 dark:bg-teal-950/20 hover:bg-teal-50/90 dark:hover:bg-teal-950/30 p-3 sm:p-4 rounded-2xl border border-teal-200/80 dark:border-teal-900/40 flex items-center gap-2.5 sm:gap-3.5 shadow-xs transition-all min-w-0">
+        {/* Card 4: Delivered — status filter completed|delivered (not Payment Paid) */}
+        <button
+          type="button"
+          onClick={() => {
+            applyOrderFilters({
+              ...orderFilters,
+              status: 'delivered',
+              paymentStatus: 'all',
+              shippingStatus: 'all',
+            });
+            setShowMoreFilters(true);
+          }}
+          className="text-start bg-teal-50/70 dark:bg-teal-950/20 hover:bg-teal-50/90 dark:hover:bg-teal-950/30 p-3 sm:p-4 rounded-2xl border border-teal-200/80 dark:border-teal-900/40 flex items-center gap-2.5 sm:gap-3.5 shadow-xs transition-all min-w-0 cursor-pointer"
+        >
           <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-teal-100 dark:bg-teal-900/50 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0 shadow-2xs">
             <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
@@ -2684,7 +2762,7 @@ export const StoreOrders: React.FC = () => {
             </div>
             {renderKpiTrend(kpi.deliveredGrowth)}
           </div>
-        </div>
+        </button>
       </div>
 
       {/* ── SEARCH, ORDER TOOLS & INLINE FILTERS (Matching Image 1 & Image 3) ── */}
@@ -2919,7 +2997,7 @@ export const StoreOrders: React.FC = () => {
 
         {/* ── ORDERS TABLE (Mockup 04) — overflow-x only; action menu uses fixed portal (no overlap) ── */}
         <div className="overflow-x-auto overflow-y-visible pt-1 w-full relative z-0">
-          <table className="w-full min-w-[960px] text-start text-sm border-collapse u-data-table">
+          <table className="w-full min-w-[1050px] text-start text-sm border-collapse u-data-table">
             <thead>
               <tr>
                 <th className="w-8 text-start">
@@ -2942,6 +3020,9 @@ export const StoreOrders: React.FC = () => {
                 <th className="text-start font-extrabold min-w-[85px]">
                   {isAr ? 'المبلغ الإجمالي' : 'Total Amount'}
                 </th>
+                <th className="text-start font-extrabold min-w-[90px]">
+                  {commerceTerm('costPrice', isAr)}
+                </th>
                 <th className="text-start font-extrabold min-w-[105px]">
                   {isAr ? 'طريقة الدفع' : 'Payment Method'}
                 </th>
@@ -2962,11 +3043,11 @@ export const StoreOrders: React.FC = () => {
             <tbody>
               {ordersListBusy && pagedOrders.length === 0 ? (
                 Array.from({ length: 6 }).map((_, rIdx) => (
-                  <SkeletonTableRow key={`orders-skeleton-${rIdx}`} columns={10} />
+                  <SkeletonTableRow key={`orders-skeleton-${rIdx}`} columns={11} />
                 ))
               ) : pagedOrders.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-16 text-center">
+                  <td colSpan={11} className="py-16 text-center">
                     <div className="max-w-sm mx-auto space-y-3">
                       <div className="w-14 h-14 rounded-2xl bg-teal-50 dark:bg-teal-950/40 text-teal-600 mx-auto flex items-center justify-center shadow-xs">
                         <ShoppingBag className="w-7 h-7 stroke-[1.5]" />
@@ -3068,6 +3149,17 @@ export const StoreOrders: React.FC = () => {
                         style={{ color: 'var(--text)' }}
                       >
                         {money(ord.total)}
+                      </td>
+
+                      {/* Cost Price */}
+                      <td
+                        className="whitespace-nowrap font-bold text-sm min-w-[90px] text-start tabular-nums"
+                        style={{ color: 'var(--muted)' }}
+                      >
+                        {(() => {
+                          const c = resolveOrderCost(ord);
+                          return c != null ? money(c) : '—';
+                        })()}
                       </td>
 
                       {/* Payment Method */}
@@ -3404,6 +3496,11 @@ export const StoreOrders: React.FC = () => {
             isOpen={showCodLedgerModal}
             onClose={() => setShowCodLedgerModal(false)}
             orders={activeOrders}
+            onViewOrder={(ord) => {
+              setShowCodLedgerModal(false);
+              setDetailsModalOrder(ord);
+              setShowDetailsModal(true);
+            }}
           />
         )}
 

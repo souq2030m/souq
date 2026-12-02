@@ -21,16 +21,12 @@ import {
   type DashboardHomeAnalytics,
 } from '../../api/tenantApi';
 import type { DayVisitPoint } from './dashboard/VisitsByDayChart';
-import type { AgePoint } from './dashboard/VisitorsByAgeChart';
 import { DASHBOARD_CHART_COLORS } from './dashboard/chartPalette';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { SkeletonChart, SkeletonCard, SkeletonTable } from '../common/skeleton';
 
 const CreateStoreOrderModal = lazyWithRetry(() =>
   import('./CreateStoreOrderModal').then((m) => ({ default: m.CreateStoreOrderModal })),
-);
-const VisitorsByAgeChart = lazyWithRetry(() =>
-  import('./dashboard/VisitorsByAgeChart').then((m) => ({ default: m.VisitorsByAgeChart })),
 );
 const VisitsByDayChart = lazyWithRetry(() =>
   import('./dashboard/VisitsByDayChart').then((m) => ({ default: m.VisitsByDayChart })),
@@ -68,6 +64,8 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
   const { toast } = useToast();
 
   const [dateRange, setDateRange] = useState<DateRangeKey>('month');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
   const [isCreateOrderModalOpen, setIsCreateOrderModalOpen] = useState(false);
   const [homeAnalytics, setHomeAnalytics] = useState<DashboardHomeAnalytics | null>(null);
   const [storefrontActivities, setStorefrontActivities] = useState<CustomerActivityRow[]>([]);
@@ -101,9 +99,15 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
     }
     let cancelled = false;
     // Let sidebar + KPI shell paint first; analytics are non-blocking widgets.
+    // Re-fetch when top date filter changes so Visits / Visits-by-Day match Sales/Orders.
     const run = () => {
       if (cancelled) return;
-      void fetchDashboardHomeAnalytics(storeId)
+      void fetchDashboardHomeAnalytics(storeId, {
+        range: dateRange,
+        ...(dateRange === 'custom' && customFrom && customTo
+          ? { from: customFrom, to: customTo }
+          : {}),
+      })
         .then((data) => {
           if (!cancelled) startTransition(() => setHomeAnalytics(data));
         })
@@ -128,21 +132,12 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
       }
       if (timeoutId) window.clearTimeout(timeoutId);
     };
-  }, [activeStore?.id]);
+  }, [activeStore?.id, dateRange, customFrom, customTo]);
 
-  // Month and Year string for Monthly Summary Card
-  const currentMonthYear = useMemo(() => {
-    const now = new Date();
-    return now.toLocaleDateString(isAr ? 'ar-SA' : 'en-US', {
-      month: 'long',
-      year: 'numeric',
-    });
-  }, [isAr]);
-
-  // Dynamic analytics orders filtered by dateRange
+  // Dynamic analytics orders filtered by dateRange (top bar date pills)
   const analyticsOrders = useMemo(() => {
-    return filterOrdersByRange(currentOrders, dateRange);
-  }, [currentOrders, dateRange]);
+    return filterOrdersByRange(currentOrders, dateRange, customFrom, customTo);
+  }, [currentOrders, dateRange, customFrom, customTo]);
 
   const liveRevenue = useMemo(() => {
     return analyticsOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
@@ -158,14 +153,93 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
     return 0;
   }, [homeAnalytics?.visitors_count]);
 
-  // Profit stays 0 until real cost data exists — never invent a margin %.
+  // Product cost map — Estimated Profit = sales − Σ(qty × cost_price). Never invent margin %.
+  const productCostById = useMemo(() => {
+    const map = new Map<string, number>();
+    (currentProducts || []).forEach((p) => {
+      if (!p?.id) return;
+      if (typeof p.costPrice === 'number' && Number.isFinite(p.costPrice)) {
+        map.set(String(p.id), Number(p.costPrice));
+      }
+    });
+    return map;
+  }, [currentProducts]);
+
+  const resolveOrderCost = useCallback(
+    (o: (typeof analyticsOrders)[number]): number | null => {
+      const raw = o.cost as unknown;
+      if (raw !== null && raw !== undefined && raw !== '') {
+        const n = typeof raw === 'number' ? raw : Number(raw);
+        if (Number.isFinite(n)) return n;
+      }
+      const items = o.items;
+      if (!Array.isArray(items) || items.length === 0) return null;
+      let cost = 0;
+      let matched = 0;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i] as {
+          productId?: string;
+          id?: string;
+          quantity?: number;
+          costPrice?: number | null;
+          cost_price?: number | null;
+        };
+        const pid = it.productId || it.id;
+        const qty = Number(it.quantity) || 0;
+        const lineRaw = it.costPrice ?? it.cost_price;
+        if (lineRaw !== null && lineRaw !== undefined && lineRaw !== '') {
+          const unit = typeof lineRaw === 'number' ? lineRaw : Number(lineRaw);
+          if (Number.isFinite(unit)) {
+            cost += unit * qty;
+            matched += 1;
+            continue;
+          }
+        }
+        if (!pid) continue;
+        const cp = productCostById.get(String(pid));
+        if (typeof cp !== 'number') continue;
+        cost += cp * qty;
+        matched += 1;
+      }
+      return matched > 0 ? cost : null;
+    },
+    [productCostById],
+  );
+
+  // Profit = sales − cost for non-cancelled orders that have real cost_price / API cost.
+  // Paid / partially paid preferred when payment_status is present; never invent margin.
   const estimatedProfit = useMemo(() => {
-    const withCost = analyticsOrders.filter((o) => typeof (o as { cost?: number }).cost === 'number');
-    if (!withCost.length) return 0;
-    return Math.round(
-      withCost.reduce((s, o) => s + ((Number(o.total) || 0) - (Number((o as { cost?: number }).cost) || 0)), 0),
-    );
-  }, [analyticsOrders]);
+    const isCancelled = (o: (typeof analyticsOrders)[number]) => {
+      const st = String(o.status || '').toLowerCase();
+      return st === 'cancelled' || st === 'canceled' || st === 'refunded' || st === 'returned';
+    };
+    const payRank = (o: (typeof analyticsOrders)[number]) => {
+      const p = String(o.paymentStatus || '').toLowerCase();
+      if (p === 'paid' || p === 'completed' || p === 'success' || p === 'captured') return 2;
+      if (p.includes('partial')) return 1;
+      return 0;
+    };
+    let sum = 0;
+    let any = false;
+    let paidSum = 0;
+    let paidAny = false;
+    for (let i = 0; i < analyticsOrders.length; i++) {
+      const o = analyticsOrders[i];
+      if (isCancelled(o)) continue;
+      const cost = resolveOrderCost(o);
+      if (cost === null) continue;
+      const profit = (Number(o.total) || 0) - cost;
+      sum += profit;
+      any = true;
+      if (payRank(o) > 0) {
+        paidSum += profit;
+        paidAny = true;
+      }
+    }
+    // When at least one paid/partial order has cost, KPI follows those (Owner: payment done).
+    if (paidAny) return Math.round(paidSum);
+    return any ? Math.round(sum) : 0;
+  }, [analyticsOrders, resolveOrderCost]);
 
   // Daily points for Sales vs Estimated Profit chart calculated from real orders
   const salesProfitPoints = useMemo<DailySalesProfitPoint[]>(() => {
@@ -175,9 +249,9 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
         const d = o.date ? o.date.slice(0, 10) : 'Recent';
         const prev = map.get(d) || { sales: 0, profit: 0, hasCost: false };
         const total = Number(o.total) || 0;
-        const cost = (o as { cost?: number }).cost;
+        const cost = resolveOrderCost(o);
         prev.sales += total;
-        if (typeof cost === 'number') {
+        if (cost !== null) {
           prev.profit += total - cost;
           prev.hasCost = true;
         }
@@ -195,7 +269,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
       return pts.length > 14 ? pts.slice(pts.length - 14) : pts;
     }
     return [];
-  }, [analyticsOrders]);
+  }, [analyticsOrders, resolveOrderCost]);
 
   const currentMonthDateRangeStr = useMemo(() => {
     const now = new Date();
@@ -215,68 +289,28 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
     if (dateRange === 'today') return isAr ? 'اليوم' : 'Today';
     if (dateRange === 'yesterday') return isAr ? 'أمس' : 'Yesterday';
     if (dateRange === 'week') return isAr ? 'آخر 7 أيام' : 'Last 7 Days';
-    if (dateRange === 'all') return isAr ? 'كل الأوقات (مخصص)' : 'All Time (Custom)';
+    if (dateRange === 'all') return isAr ? 'كل الأوقات' : 'All Time';
+    if (dateRange === 'custom' && customFrom && customTo) {
+      const fmt = (raw: string) => {
+        const d = new Date(raw.length === 16 ? `${raw}:00` : raw);
+        if (Number.isNaN(d.getTime())) return raw;
+        return d.toLocaleString(isAr ? 'ar-SA' : 'en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+      };
+      return `${fmt(customFrom)} – ${fmt(customTo)}`;
+    }
+    if (dateRange === 'custom') return isAr ? 'تاريخ ووقت مخصص' : 'Custom Date & Time';
     return currentMonthDateRangeStr;
-  }, [dateRange, isAr, currentMonthDateRangeStr]);
+  }, [dateRange, isAr, currentMonthDateRangeStr, customFrom, customTo]);
 
   const visitsByDayPoints = useMemo<DayVisitPoint[]>(() => {
     return homeAnalytics?.visits_by_weekday?.length ? homeAnalytics.visits_by_weekday : [];
   }, [homeAnalytics?.visits_by_weekday]);
-
-  /** Real customer DOB → age buckets (zero-mock; empty until birthdays exist). */
-  const visitorsByAgePoints = useMemo<AgePoint[]>(() => {
-    const fromApi = homeAnalytics?.visitors_by_age;
-    if (Array.isArray(fromApi) && fromApi.length > 0) {
-      return fromApi
-        .map((p) => ({
-          label: String(p.label || ''),
-          percentage: Math.max(0, Math.round(Number(p.percentage) || 0)),
-        }))
-        .filter((p) => p.label && p.percentage > 0);
-    }
-    const buckets: Array<{ label: string; min: number; max: number }> = [
-      { label: '<18', min: 0, max: 17 },
-      { label: '18-24', min: 18, max: 24 },
-      { label: '25-34', min: 25, max: 34 },
-      { label: '35-44', min: 35, max: 44 },
-      { label: '45-54', min: 45, max: 54 },
-      { label: '55+', min: 55, max: 200 },
-    ];
-    const counts = buckets.map(() => 0);
-    let withDob = 0;
-    const now = new Date();
-    for (const c of currentCustomers || []) {
-      const raw = (c as { dob?: string }).dob;
-      if (!raw) continue;
-      const born = new Date(raw);
-      if (Number.isNaN(born.getTime())) continue;
-      let age = now.getFullYear() - born.getFullYear();
-      const md = now.getMonth() - born.getMonth();
-      if (md < 0 || (md === 0 && now.getDate() < born.getDate())) age -= 1;
-      if (age < 0 || age > 120) continue;
-      withDob += 1;
-      const idx = buckets.findIndex((b) => age >= b.min && age <= b.max);
-      if (idx >= 0) counts[idx] += 1;
-    }
-    if (withDob === 0) return [];
-    // Largest-remainder percentages so buckets sum to 100
-    const floors = counts.map((n) => {
-      const exact = (n / withDob) * 100;
-      return { floor: Math.floor(exact), frac: exact - Math.floor(exact), n };
-    });
-    let remaining = 100 - floors.reduce((s, f) => s + f.floor, 0);
-    floors
-      .map((f, i) => ({ i, frac: f.frac }))
-      .sort((a, b) => b.frac - a.frac)
-      .forEach(({ i }) => {
-        if (remaining <= 0) return;
-        floors[i].floor += 1;
-        remaining -= 1;
-      });
-    return buckets
-      .map((b, i) => ({ label: b.label, percentage: floors[i].floor }))
-      .filter((p) => p.percentage > 0);
-  }, [currentCustomers, homeAnalytics?.visitors_by_age]);
 
   const visitsGrowth = useMemo(() => {
     if (!homeAnalytics || homeAnalytics.visits_growth === undefined) return null;
@@ -295,14 +329,15 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
       .filter((r) => (Number(r.visits) || 0) > 0)
       .map((r, i) => {
         const icon = String(r.icon_type || 'other').toLowerCase();
+        const apiColor = typeof r.color === 'string' ? r.color.trim() : '';
         return {
           id: r.id || `src_${r.name}`,
           name: r.name || 'Direct',
           nameAr: r.name_ar || r.name || 'مباشر',
           visits: Math.max(0, Number(r.visits) || 0),
           percentage: Math.max(0, Number(r.percentage) || 0),
-          // Unify donut with Visits by Day purple/cyan palette
-          color: DASHBOARD_CHART_COLORS[i % DASHBOARD_CHART_COLORS.length],
+          // Prefer API channel color (rainbow pack); index fallback only
+          color: apiColor || DASHBOARD_CHART_COLORS[i % DASHBOARD_CHART_COLORS.length],
           iconType: (allowed.has(icon) ? icon : 'other') as import('./dashboard/TrafficSourcesCard').TrafficChannel['iconType'],
         };
       });
@@ -335,20 +370,29 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
       .map(({ visits: _visits, ...ch }) => ch);
   }, [homeAnalytics?.traffic_sources]);
 
-  // Live product sales qty — range-scoped only (never scan entire lifetime cart on every paint)
+  // Live product sales qty — prefer API sales_by_product (lean orders omit items)
   const salesByProductId = useMemo(() => {
+    const fromApi = homeAnalytics?.sales_by_product;
+    if (fromApi && typeof fromApi === 'object' && Object.keys(fromApi).length > 0) {
+      const map: Record<string, number> = {};
+      Object.entries(fromApi).forEach(([id, units]) => {
+        const n = Number(units);
+        if (id && Number.isFinite(n) && n > 0) map[String(id)] = n;
+      });
+      if (Object.keys(map).length > 0) return map;
+    }
     const map: Record<string, number> = {};
     const source = analyticsOrders.length > 0 ? analyticsOrders : (currentOrders || []).slice(0, 80);
     for (let i = 0; i < source.length; i++) {
       const items = source[i].items || [];
       for (let j = 0; j < items.length; j++) {
-        const id = items[j].id;
+        const id = items[j].productId || items[j].id;
         if (!id) continue;
-        map[id] = (map[id] || 0) + (Number(items[j].quantity) || 0);
+        map[String(id)] = (map[String(id)] || 0) + (Number(items[j].quantity) || 0);
       }
     }
     return map;
-  }, [analyticsOrders, currentOrders]);
+  }, [homeAnalytics?.sales_by_product, analyticsOrders, currentOrders]);
 
   const activityOrders = useMemo(
     () => (currentOrders || []).slice(0, 40),
@@ -406,6 +450,13 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
         selectedRangeLabel={selectedRangeLabel}
         activeRangeKey={dateRange}
         onSelectRange={(k) => setDateRange(k as DateRangeKey)}
+        customFrom={customFrom}
+        customTo={customTo}
+        onCustomRangeChange={(from, to) => {
+          setCustomFrom(from);
+          setCustomTo(to);
+          setDateRange('custom');
+        }}
       />
 
       {/* ── Main grid — equal-height stretch (no Notifications card on Home) ── */}
@@ -422,7 +473,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
             </div>
             <div className="min-w-0 h-full flex">
               <MonthlySummaryCard
-                monthName={currentMonthYear}
+                monthName={selectedRangeLabel}
                 salesValue={liveRevenue}
                 visitsValue={visitorsCount}
                 profitValue={estimatedProfit}
@@ -436,19 +487,12 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
             </div>
           </div>
 
-          {/* Row 2: Visitors by Age + Visits by Day (deferred) */}
+          {/* Row 2: Visits by Day — full width (Visitors by Age removed per Owner) */}
           {showBelowFold && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 xl:gap-5 items-stretch min-w-0 flex-1">
-              <div className="min-w-0 h-full flex">
-                <Suspense fallback={<SkeletonChart type="bar" height="220px" hasHeader={true} hasLegend={false} />}>
-                  <VisitorsByAgeChart data={visitorsByAgePoints} />
-                </Suspense>
-              </div>
-              <div className="min-w-0 h-full flex">
-                <Suspense fallback={<SkeletonChart type="area" height="220px" hasHeader={true} hasLegend={false} />}>
-                  <VisitsByDayChart data={visitsByDayPoints} />
-                </Suspense>
-              </div>
+            <div className="min-w-0 flex-1 h-full flex">
+              <Suspense fallback={<SkeletonChart type="area" height="260px" hasHeader={true} hasLegend={false} />}>
+                <VisitsByDayChart data={visitsByDayPoints} />
+              </Suspense>
             </div>
           )}
 
@@ -461,8 +505,19 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
             customers={currentCustomers}
             products={currentProducts}
             storefrontActivities={storefrontActivities}
-            onViewAll={() => goTab('abandoned-carts')}
-            onNavigateOrder={() => goTab('orders')}
+            onViewAll={() => goTab('notifications')}
+            onNavigateOrder={(_id, type) => {
+              // Abandoned / cart signals → Abandoned Carts (follow-up messaging)
+              if (type === 'abandoned' || type === 'cart' || type === 'checkout') {
+                goTab('abandoned-carts');
+                return;
+              }
+              if (type === 'register') {
+                goTab('customers');
+                return;
+              }
+              goTab('orders');
+            }}
           />
         </div>
       </div>
@@ -475,6 +530,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
               <TopProductsCard
                 products={currentProducts}
                 salesByProductId={salesByProductId}
+                salesByProductRows={homeAnalytics?.sales_by_product_rows}
                 onViewAll={() => goTab('products')}
                 onSelectProduct={() => goTab('products')}
               />

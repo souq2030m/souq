@@ -1,0 +1,43 @@
+# Theme Store · Merchant Customize (LIFETIME · ALL merchants)
+
+**Owner order:** Customize tab / StudioBar + Theme Store polish = **har merchant** (new · old · upcoming). Flowers-only / ahad-only gate **banned**. Jo fix ho → baad mein dubara mat todo.
+
+## Customize (Selia / default pack)
+
+| Law | Detail |
+|-----|--------|
+| **Who** | Merchant store-portal session for **that** `store_id` only |
+| **Where** | Live storefront **StudioBar** + dashboard Themes **Customize Theme** CTA (opens storefront) |
+| **When** | Active theme is Selia (`theme-souq-selia-default` / id includes `selia`) — **any** store |
+| **Gate** | `App.tsx` storefront: `merchantOwnsThisStore` **and** Selia active (from URL / `storeActiveTheme`) — **not** only `store-ahadstore` / `store-souq-default` |
+| **Customers** | Never see Customize / StudioBar / Page Builder chrome |
+| **Settings parity** | Categories count/size/shape · Products row-3 Rolling 3D · mobile headings normal · 2-up carousel · har future Customize/look fix → **Ahad + Flowers + new + old** same UI (per-`store_id` MySQL) |
+
+## Theme Store (dashboard · App Store tab)
+
+| Law | Detail |
+|-----|--------|
+| **Cards** | Modern Holst layout · **zero overlap** · fixed preview frame · `line-clamp` title/blurb · compact AR·EN · max 3 style chips · footer Install never truncated |
+| **Thumbnails** | Real `/theme-mockups/*.webp` via `resolveThemeMarketplaceThumbnail` — no generic bag placeholder as primary |
+| **Retired** | `filterWorkingMarketplaceThemes` — drop `theme-souq-global-foundation` / incomplete zero-rated shells from catalog |
+| **Scope** | Same catalog rules for flowers · coffee · bleco · souq-default · new tenants |
+
+## Code
+
+- `src/App.tsx` — `storefrontIsAdmin` Selia gate (all merchants)
+- `src/auth/themeMarketplace.ts` — retire list · thumbnail resolve · working filter
+- `src/components/common/ThemeStoreGrid.tsx` — card layout
+- `src/components/store/StoreAppStore.tsx` — apply filter
+- `src/components/store/StoreThemes.tsx` — Customize CTA when Selia hides dashboard builder
+
+## Ban
+
+- Customize only for ahadstore / souq-default
+- Showing retired foundation / broken themes in Theme Store
+- Overlapping badges / Install cut off / placeholder bag as only preview
+- Customer elevation to merchant studio
+- Reverting this gate “while fixing something else”
+
+## Status
+
+Touch Theme Store / Customize / marketplace → end **Ho gaya** / **Baqi** + confirm ALL merchants + no overlap + retired themes hidden.

@@ -1914,6 +1914,7 @@ export const MasterGeneralView: React.FC<MasterGeneralViewProps> = ({
               borderColor: 'color-mix(in srgb, var(--portal-400) 35%, transparent)',
             }}
             data-card="create-store-settings"
+            data-on-dark="true"
           >
             <div className="relative z-10">
               <span

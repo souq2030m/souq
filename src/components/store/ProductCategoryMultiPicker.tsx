@@ -180,7 +180,10 @@ export const ProductCategoryMultiPicker: React.FC<Props> = ({
   return (
     <div className={`relative ${className}`} dir={isAr ? 'rtl' : 'ltr'}>
       {!compact && selectedClean.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl border min-h-[42px] mb-2" style={{ borderColor: 'var(--border)' }}>
+        <div
+          className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl border min-h-[42px] mb-2"
+          style={{ border: '1px solid var(--input-border, var(--border, #cbd5e1))', background: 'var(--input-bg, #ffffff)' }}
+        >
           {selectedClean.map((cat) => (
             <span key={cat} className="px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200 text-xs font-semibold flex items-center gap-1">
               <span>{getProductDisplayCategory(cat, locale)}</span>
@@ -194,13 +197,25 @@ export const ProductCategoryMultiPicker: React.FC<Props> = ({
         </div>
       ) : null}
 
-      <div className="flex items-stretch gap-1.5 w-full min-w-0">
+      {/* Compact (table inline edit) = ONE horizontal row only — EN LTR / AR RTL via dir */}
+      <div
+        className={`flex w-full min-w-0 gap-1.5 ${
+          compact ? 'flex-nowrap items-center' : 'items-stretch'
+        }`}
+      >
         <button
           ref={anchorRef}
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="flex-1 min-w-0 flex items-center justify-between gap-1.5 px-2 py-1.5 text-xs font-medium rounded-lg border bg-white dark:bg-slate-900 focus:outline-none cursor-pointer"
-          style={{ borderColor: 'var(--border)', color: 'var(--text)', minHeight: compact ? '2rem' : undefined }}
+          className={`u-pe-cat-trigger min-w-0 flex-1 flex items-center justify-between gap-1 px-2 text-xs font-medium rounded-xl border focus:outline-none cursor-pointer ${
+            compact ? 'h-8 py-0' : 'min-h-[2.5rem] py-1.5'
+          }`}
+          style={{
+            border: '1px solid var(--input-border, var(--border, #cbd5e1))',
+            background: 'var(--input-bg, #ffffff)',
+            color: 'var(--input-fg, var(--text))',
+            boxShadow: 'none',
+          }}
           aria-expanded={open}
           aria-haspopup="listbox"
         >
@@ -213,7 +228,7 @@ export const ProductCategoryMultiPicker: React.FC<Props> = ({
             onClick={openAddNew}
             className={
               compact
-                ? 'inline-flex items-center justify-center w-8 h-8 rounded-lg shrink-0 cursor-pointer text-white'
+                ? 'inline-flex items-center justify-center h-8 w-8 rounded-lg shrink-0 cursor-pointer text-white'
                 : 'inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold unity-btn-primary text-white shrink-0 cursor-pointer'
             }
             style={
@@ -221,9 +236,8 @@ export const ProductCategoryMultiPicker: React.FC<Props> = ({
                 ? {
                     background: 'var(--portal-cta, #0f172a)',
                     color: '#ffffff',
-                    minHeight: '2rem',
-                    minWidth: '2rem',
                     padding: 0,
+                    boxShadow: 'none',
                   }
                 : undefined
             }
@@ -235,17 +249,6 @@ export const ProductCategoryMultiPicker: React.FC<Props> = ({
           </button>
         ) : null}
       </div>
-
-      {compact && selectedClean.length > 1 ? (
-        <div className="mt-1 flex flex-wrap gap-0.5 max-w-full">
-          {selectedClean.slice(0, 3).map((cat) => (
-            <span key={cat} className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-200 truncate max-w-full" title={getProductDisplayCategory(cat, locale)}>
-              {getProductDisplayCategory(cat, locale)}
-            </span>
-          ))}
-          {selectedClean.length > 3 ? <span className="px-1.5 py-0.5 rounded text-[10px] font-bold text-slate-500">+{selectedClean.length - 3}</span> : null}
-        </div>
-      ) : null}
 
       <FloatingPopover
         open={open}

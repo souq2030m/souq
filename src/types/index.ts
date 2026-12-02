@@ -442,7 +442,33 @@ export interface StoreCategory {
   isActive: boolean;
 }
 
-export type CategoryFieldType = 'text' | 'number' | 'select' | 'boolean' | 'url';
+/** Same catalog as product custom fields (+ legacy category keys still readable). */
+export type CategoryFieldType =
+  | 'Short Text'
+  | 'Long Text'
+  | 'Number'
+  | 'Single Choice'
+  | 'Single Choice Image'
+  | 'Single Choice Color'
+  | 'Multiple Choice'
+  | 'Multiple Choice Image'
+  | 'Multiple Choice Color'
+  | 'Image Upload'
+  | 'File Upload'
+  | 'Date'
+  | 'Time'
+  | 'Date and Time'
+  | 'Location'
+  | 'Color Selector'
+  | 'Size Selector'
+  | 'Divider'
+  | 'Content'
+  /** Legacy category field keys (normalized on read/save). */
+  | 'text'
+  | 'number'
+  | 'select'
+  | 'boolean'
+  | 'url';
 
 export interface CategoryFieldDefinition {
   id: string;
@@ -593,6 +619,11 @@ export interface Order {
   shippingFee?: number;
   tax?: number;
   total: number;
+  /**
+   * Estimated merchandise cost for this order (Σ qty × product.cost_price).
+   * Set by API on lean lists; used for Sales vs Estimated Profit (never invent margin %).
+   */
+  cost?: number | null;
   source: OrderSource;
   sourceDetails?: string;
   deliveryLocation: string;

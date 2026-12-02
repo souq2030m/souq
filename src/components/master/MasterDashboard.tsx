@@ -1138,6 +1138,7 @@ export const MasterDashboard: React.FC<MasterDashboardProps> = React.memo(({ onO
           {/* ── 1. Create New Store Card with Storefront 3D Art ── */}
           <div
             className="rounded-2xl p-5 text-white relative overflow-hidden shadow-md"
+            data-on-dark="true"
             style={{
               background: 'linear-gradient(145deg, #02383e 0%, #065b63 50%, #0a7c85 100%)',
               border: '1px solid rgba(255, 255, 255, 0.12)',

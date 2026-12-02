@@ -8,14 +8,21 @@ import { renewLifetimeToken } from '../auth/renewSession';
 import { getAuthToken } from '../auth/session';
 import { friendlyHttpError, toUserFriendlyError } from '../utils/userFriendlyError';
 
+/** Central Hostinger MySQL API — ALL tenants (flowers + coffee + bleco + new 20/40/100). */
+export const CENTRAL_LIVE_API = 'https://mieraf-ksa.com/api';
+
 export function getApiBase(): string {
   // LIFETIME: tenant subdomains ({slug}.mieraf-ksa.com) must NEVER use relative /api.
   // Their docroot /api can fall to SQLite → "Store not found" / empty catalog (souq-default).
-  // Check host BEFORE VITE_API_URL so a baked `/api` env cannot poison live subdomains.
+  // Giftshop dedicated host /api currently empty-500 — OTP/login/theme must use central MySQL.
+  // Check host BEFORE VITE_API_URL so a baked `/api` env cannot poison live hosts.
   if (typeof window !== 'undefined') {
     const h = window.location.hostname.toLowerCase();
     if (/\.mieraf-ksa\.com$/.test(h) && h !== 'www.mieraf-ksa.com' && h !== 'mieraf-ksa.com') {
-      return 'https://mieraf-ksa.com/api';
+      return CENTRAL_LIVE_API;
+    }
+    if (/giftshop-sa\.com$/i.test(h)) {
+      return CENTRAL_LIVE_API;
     }
   }
   const url = import.meta.env.VITE_API_URL as string | undefined;
@@ -76,21 +83,13 @@ export type ApiFetchOptions = {
   baseUrl?: string;
   /** GET optional module — return null on 404 instead of throwing (empty store / route lag). */
   allowNotFound?: boolean;
+  /** Internal: already retried giftshop 500 → central. */
+  giftshopRetried?: boolean;
 };
 
-/** Live Hostinger API for a store when local artisan cannot reach MySQL. */
-export function liveApiBaseForStore(storeId?: string): string {
-  const id = String(storeId || '').toLowerCase();
-  if (
-    id === 'store-1' ||
-    id.includes('flower') ||
-    id.includes('gift') ||
-    id.includes('hadaya') ||
-    id.includes('makkah')
-  ) {
-    return 'https://giftshop-sa.com/api';
-  }
-  return 'https://mieraf-ksa.com/api';
+/** Live Hostinger API for any store_id (shared DB; giftshop /api gateway was empty-500). */
+export function liveApiBaseForStore(_storeId?: string): string {
+  return CENTRAL_LIVE_API;
 }
 
 /**
@@ -100,35 +99,32 @@ export function liveApiBaseForStore(storeId?: string): string {
  */
 export function resolveApiBaseForStore(storeId?: string, override?: string): string {
   if (override) return override.replace(/\/$/, '');
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname.toLowerCase();
+    const onGiftshop = /giftshop-sa\.com$/i.test(host);
+    const onMierafApex = host === 'mieraf-ksa.com' || host === 'www.mieraf-ksa.com';
+    const onMierafSubdomain = /\.mieraf-ksa\.com$/i.test(host) && !onMierafApex;
+    // OTP/login often omit storeId — still must not hit dead giftshop same-origin /api.
+    if (onGiftshop || onMierafSubdomain) return CENTRAL_LIVE_API;
+  }
+
   const base = getApiBase();
   if (!storeId) return base;
   const live = liveApiBaseForStore(storeId);
   if (typeof window === 'undefined') return base;
 
   const host = window.location.hostname.toLowerCase();
-  const wantsMieraf = /mieraf-ksa\.com/i.test(live);
-  const wantsGiftshop = /giftshop-sa\.com/i.test(live);
-  const onGiftshop = /giftshop-sa\.com$/i.test(host);
   const onMierafApex = host === 'mieraf-ksa.com' || host === 'www.mieraf-ksa.com';
-  // Tenant subdomains share *.mieraf-ksa.com but their /api is NOT central MySQL.
-  const onMierafSubdomain = /\.mieraf-ksa\.com$/i.test(host) && !onMierafApex;
+
   // Only relative/local — never treat https://mieraf-ksa.com/api as "relative"
-  // (endsWith('/api') wrongly matched absolute central URL and broke subdomain routing).
   const relativeOrLocal =
     base === '/api' ||
     base === 'api' ||
     /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/api$/i.test(base);
 
-  // LIFETIME: {slug}.mieraf-ksa.com → always apex MySQL API (never subdomain /api SQLite).
-  if (onMierafSubdomain && wantsMieraf) return live;
-
-  // Route to the Hostinger API that owns this store_id.
-  // Bleco/coffee live on mieraf MySQL — tanjeedmakkah.com /api is not that DB (often down).
-  // Flowers live on giftshop — never read them from central by mistake.
   if (relativeOrLocal) {
-    if (import.meta.env.DEV && wantsMieraf) return live;
-    if (wantsMieraf && !onMierafApex && !onMierafSubdomain) return live;
-    if (wantsGiftshop && !onGiftshop) return live;
+    if (import.meta.env.DEV) return live;
+    if (!onMierafApex) return live;
   }
   return base;
 }
@@ -212,7 +208,10 @@ export async function apiFetch<T>(
     headers['Content-Type'] = 'application/json';
   }
 
-  if (portal === 'master') {
+  // Master Admin APIs always send X-Portal (Gemini/SEO/Control Center). Missing → 403.
+  const resolvedPortal =
+    portal ?? (path.startsWith('/master/') || path.startsWith('/platform/') ? 'master' : undefined);
+  if (resolvedPortal === 'master') {
     headers['X-Portal'] = 'master';
   } else if (storeId) {
     headers['X-Store-Id'] = storeId;
@@ -278,19 +277,26 @@ export async function apiFetch<T>(
   }
 
   let requestUrl = joinUrl(resolveApiBaseForStore(storeId, options.baseUrl), path);
-  // LIFETIME hard guard: never call {slug}.mieraf-ksa.com/api (SQLite / Store not found).
+  // LIFETIME hard guard: never call {slug}.mieraf / giftshop dead /api (SQLite / empty-500).
   if (typeof window !== 'undefined') {
     const h = window.location.hostname.toLowerCase();
     const onTenantSub =
       /\.mieraf-ksa\.com$/.test(h) && h !== 'mieraf-ksa.com' && h !== 'www.mieraf-ksa.com';
-    if (onTenantSub) {
+    const onGiftshop = /giftshop-sa\.com$/i.test(h);
+    if (onTenantSub || onGiftshop) {
       const apex = liveApiBaseForStore(storeId);
       if (requestUrl.startsWith('/api/') || requestUrl === '/api') {
         requestUrl = joinUrl(apex, requestUrl.replace(/^\/api/, '') || '/');
       } else {
         try {
           const u = new URL(requestUrl, window.location.origin);
-          if (u.hostname !== 'mieraf-ksa.com' && u.hostname.endsWith('.mieraf-ksa.com') && u.pathname.startsWith('/api')) {
+          const badGiftshopApi =
+            onGiftshop && /giftshop-sa\.com$/i.test(u.hostname) && u.pathname.startsWith('/api');
+          const badTenantApi =
+            u.hostname !== 'mieraf-ksa.com' &&
+            u.hostname.endsWith('.mieraf-ksa.com') &&
+            u.pathname.startsWith('/api');
+          if (badGiftshopApi || badTenantApi) {
             requestUrl = joinUrl(apex, u.pathname.replace(/^\/api/, '') + u.search);
           }
         } catch {
@@ -351,6 +357,19 @@ export async function apiFetch<T>(
     if (!res.ok) {
       if (res.status === 404 && options.allowNotFound && isGet) {
         return null as T;
+      }
+      const onGiftshopHost =
+        typeof window !== 'undefined' && /giftshop-sa\.com$/i.test(window.location.hostname);
+      if (
+        (res.status >= 500 || text === '') &&
+        !options.giftshopRetried &&
+        (/giftshop-sa\.com/i.test(requestUrl) || onGiftshopHost)
+      ) {
+        return apiFetch<T>(path, {
+          ...options,
+          baseUrl: CENTRAL_LIVE_API,
+          giftshopRetried: true,
+        });
       }
       if (res.status === 401 && !authRetried && !skipAuth && token?.includes('|')) {
         const renewed = await renewLifetimeToken();

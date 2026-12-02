@@ -629,10 +629,10 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = ({ onNavigateTab 
       />
 
       {/* ======================================================== */}
-      {/* LUXURY EXECUTIVE NAVIGATION BUTTONS RAIL */}
+      {/* AI TOOL NAV — big equal cards (2×4), full labels, no truncate */}
       {/* ======================================================== */}
       <div className="w-full">
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 sm:gap-3.5">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
           {navButtons.map((btn) => {
             const active = activeTab === btn.id;
             return (
@@ -640,7 +640,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = ({ onNavigateTab 
                 key={btn.id}
                 type="button"
                 onClick={() => setActiveTab(btn.id)}
-                className={`w-full min-h-[68px] sm:min-h-[74px] p-2.5 sm:p-3 rounded-2xl sm:rounded-3xl border transition-all duration-200 cursor-pointer flex flex-col items-center justify-between relative select-none ${
+                className={`w-full min-h-[108px] sm:min-h-[118px] p-3.5 sm:p-4 rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col items-center justify-center gap-2.5 relative select-none text-center ${
                   active
                     ? 'shadow-md font-black'
                     : 'hover:opacity-95 font-bold hover:shadow-sm'
@@ -651,24 +651,22 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = ({ onNavigateTab 
                   color: active ? '#ffffff' : 'var(--text)',
                 }}
               >
-                <div className="flex items-center justify-center gap-2 w-full px-1 min-w-0">
-                  <div
-                    className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0"
-                    style={{
-                      background: active ? 'rgba(255,255,255,0.2)' : 'color-mix(in srgb, var(--accent) 12%, var(--surface))',
-                      color: active ? '#fff' : 'var(--accent)',
-                    }}
-                  >
-                    <btn.Icon className="w-3.5 h-3.5" />
-                  </div>
-                  <span className="text-xs tracking-tight truncate flex-1 min-w-0 max-w-full text-center">
-                    {isAr ? btn.labelAr : btn.labelEn}
-                  </span>
+                <div
+                  className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center shrink-0"
+                  style={{
+                    background: active ? 'rgba(255,255,255,0.2)' : 'color-mix(in srgb, var(--accent) 12%, var(--surface))',
+                    color: active ? '#fff' : 'var(--accent)',
+                  }}
+                >
+                  <btn.Icon className="w-5 h-5 sm:w-[22px] sm:h-[22px]" />
                 </div>
+                <span className="text-[13px] sm:text-sm leading-snug tracking-tight whitespace-normal break-words px-0.5 w-full">
+                  {isAr ? btn.labelAr : btn.labelEn}
+                </span>
 
                 {btn.badge ? (
                   <span
-                    className={`text-[9px] px-2 py-0.5 rounded-full font-black uppercase tracking-wider ${
+                    className={`text-[10px] sm:text-[11px] px-2.5 py-1 rounded-full font-black uppercase tracking-wider ${
                       active
                         ? 'bg-white text-emerald-700 shadow-sm'
                         : 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
@@ -678,13 +676,14 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = ({ onNavigateTab 
                   </span>
                 ) : (
                   <span
-                    className={`text-[9px] px-2 py-0.5 rounded-full font-semibold ${
+                    className={`text-[10px] sm:text-[11px] px-2.5 py-1 rounded-full font-semibold ${
                       active
                         ? 'bg-white/20 text-white'
-                        : 'text-muted-foreground'
+                        : ''
                     }`}
+                    style={!active ? { color: 'var(--muted)' } : undefined}
                   >
-                    {active ? (isAr ? 'الصفحة النشطة' : 'Active View') : (isAr ? 'فتح' : 'Open')}
+                    {active ? (isAr ? 'الصفحة النشطة' : 'Active') : (isAr ? 'فتح' : 'Open')}
                   </span>
                 )}
               </button>
@@ -1976,6 +1975,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = ({ onNavigateTab 
         module={payModule}
         packages={suite?.payment_packages || []}
         bankDetails={suite?.bank_transfer_details}
+        onlinePayment={suite?.online_payment ?? null}
         trial={suite?.trial ?? null}
         onPaymentSuccess={() => {
           void loadAll();

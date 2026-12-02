@@ -272,8 +272,10 @@ export async function executeBulkMerchantAction(data: {
 // ── Store Plans Management ──────────────────────────────────────────────
 
 export async function fetchStorePlans(): Promise<any[]> {
-  const res = await apiFetch<any>('/master/store-plans', { portal: 'master' });
-  return res.data;
+  // Prefer control-center path (Hostinger twin); short /master/store-plans is aliased server-side
+  const res = await apiFetch<any>('/master/control-center/store-plans', { portal: 'master' });
+  const rows = res?.data ?? res;
+  return Array.isArray(rows) ? rows : [];
 }
 
 export async function updateStorePlan(
@@ -289,7 +291,7 @@ export async function updateStorePlan(
     reason: string;
   }
 ): Promise<void> {
-  await apiFetch(`/master/store-plans/${id}`, {
+  await apiFetch(`/master/control-center/store-plans/${id}`, {
     method: 'PATCH',
     body: data,
     portal: 'master',
@@ -303,7 +305,7 @@ export async function assignStorePlan(data: {
   duration_days?: number;
   reason: string;
 }): Promise<any> {
-  const res = await apiFetch<any>('/master/store-plans/assign', {
+  const res = await apiFetch<any>('/master/control-center/store-plans/assign', {
     method: 'POST',
     body: data,
     portal: 'master',
@@ -314,8 +316,9 @@ export async function assignStorePlan(data: {
 // ── AI Subscriptions (6 Offers) ─────────────────────────────────────────
 
 export async function fetchAiPlans(): Promise<AiPlanItem[]> {
-  const res = await apiFetch<any>('/master/ai-plans', { portal: 'master' });
-  return res.data;
+  const res = await apiFetch<any>('/master/control-center/ai-plans', { portal: 'master' });
+  const rows = res?.data ?? res;
+  return Array.isArray(rows) ? rows : [];
 }
 
 export async function updateAiPlan(
@@ -361,8 +364,9 @@ export async function toggleAiSubscriptionStatus(
 // ── AI Feature Registry ─────────────────────────────────────────────────
 
 export async function fetchAiFeaturesRegistry(): Promise<AiFeatureItem[]> {
-  const res = await apiFetch<any>('/master/ai-features', { portal: 'master' });
-  return res.data;
+  const res = await apiFetch<any>('/master/control-center/ai-features', { portal: 'master' });
+  const rows = res?.data ?? res;
+  return Array.isArray(rows) ? rows : [];
 }
 
 export async function updateGlobalAiFeature(
@@ -426,8 +430,9 @@ export async function resetStoreFeatureOverrides(storeId: string, reason?: strin
 // ── Credit Management & Wallets ─────────────────────────────────────────
 
 export async function fetchCreditWallets(): Promise<any[]> {
-  const res = await apiFetch<any>('/master/credits/wallets', { portal: 'master' });
-  return res.data;
+  const res = await apiFetch<any>('/master/control-center/credits', { portal: 'master' });
+  const rows = res?.data?.wallets ?? res?.data ?? res;
+  return Array.isArray(rows) ? rows : [];
 }
 
 export async function fetchCreditTransactions(params?: {
@@ -484,8 +489,9 @@ export async function fetchPaymentRequests(params?: {
   if (params?.store_id) q.set('store_id', params.store_id);
   if (params?.page) q.set('page', String(params.page));
 
-  const res = await apiFetch<any>(`/master/payments?${q.toString()}`, { portal: 'master' });
-  return { data: res.data, pagination: res.pagination };
+  const res = await apiFetch<any>(`/master/control-center/payments?${q.toString()}`, { portal: 'master' });
+  const rows = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+  return { data: rows, pagination: res?.pagination ?? null };
 }
 
 export async function approvePaymentRequest(
@@ -515,8 +521,9 @@ export async function rejectPaymentRequest(
 // ── Page Visibility Management ──────────────────────────────────────────
 
 export async function fetchPagesRegistry(): Promise<DashboardPageItem[]> {
-  const res = await apiFetch<any>('/master/pages', { portal: 'master' });
-  return res.data;
+  const res = await apiFetch<any>('/master/control-center/pages', { portal: 'master' });
+  const rows = res?.data ?? res;
+  return Array.isArray(rows) ? rows : [];
 }
 
 export async function toggleGlobalPage(
@@ -556,8 +563,9 @@ export async function resetStorePageOverrides(storeId: string, reason?: string):
 // ── UI Components Management ────────────────────────────────────────────
 
 export async function fetchComponentsRegistry(): Promise<UiComponentItem[]> {
-  const res = await apiFetch<any>('/master/components', { portal: 'master' });
-  return res.data;
+  const res = await apiFetch<any>('/master/control-center/components', { portal: 'master' });
+  const rows = res?.data ?? res;
+  return Array.isArray(rows) ? rows : [];
 }
 
 export async function toggleGlobalComponent(
@@ -614,7 +622,7 @@ export async function fetchCentralAuditLogs(params?: {
   if (params?.action) q.set('action', params.action);
   if (params?.page) q.set('page', String(params.page));
 
-  const res = await apiFetch<any>(`/master/audit-logs?${q.toString()}`, { portal: 'master' });
+  const res = await apiFetch<any>(`/master/control-center/audit-logs?${q.toString()}`, { portal: 'master' });
   return { data: res.data, pagination: res.pagination };
 }
 

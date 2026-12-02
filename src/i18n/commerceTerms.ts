@@ -49,6 +49,8 @@ export const COMMERCE_TERMS = {
   installmentPayment: { en: 'Installment Payment', ar: 'الدفع بالتقسيط' },
   remainingBalance: { en: 'Remaining Balance', ar: 'المبلغ المتبقي' },
   amountPaid: { en: 'Amount Paid', ar: 'المبلغ المدفوع' },
+  costPrice: { en: 'Cost Price', ar: 'سعر التكلفة' },
+  estimatedProfit: { en: 'Estimated Profit', ar: 'الأرباح التقديرية' },
   invoice: { en: 'Invoice', ar: 'الفاتورة' },
   sendInvoice: { en: 'Send Invoice', ar: 'إرسال الفاتورة' },
   bankAccount: { en: 'Bank Account', ar: 'الحساب البنكي' },

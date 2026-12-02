@@ -105,12 +105,14 @@ DirectoryIndex storefront-shell.php index.html
 
   # Force SPA for auth/admin routes EVEN if a physical /admin folder exists on Hostinger.
   # Without this, /admin → directory → bounce to storefront homepage.
-  RewriteRule ^admin/?$ /storefront-shell.php [L,QSA]
-  RewriteRule ^admin/(.*)$ /storefront-shell.php [L,QSA]
-  RewriteRule ^master/?$ /storefront-shell.php [L,QSA]
-  RewriteRule ^master/(.*)$ /storefront-shell.php [L,QSA]
-  RewriteRule ^store/?$ /storefront-shell.php [L,QSA]
-  RewriteRule ^store/(.*)$ /storefront-shell.php [L,QSA]
+  # TEMP c06: Master/Admin/Store → static index.html (chunk-c05 boot).
+  # Requires index.html NOT rewritten to storefront-shell (see rule near bottom).
+  RewriteRule ^admin/?$ /index.html [L,QSA]
+  RewriteRule ^admin/(.*)$ /index.html [L,QSA]
+  RewriteRule ^master/?$ /index.html [L,QSA]
+  RewriteRule ^master/(.*)$ /index.html [L,QSA]
+  RewriteRule ^store/?$ /index.html [L,QSA]
+  RewriteRule ^store/(.*)$ /index.html [L,QSA]
   # Short onboarding share links → SPA
   RewriteRule ^join/?$ /storefront-shell.php [L,QSA]
   RewriteRule ^join/(.*)$ /storefront-shell.php [L,QSA]
@@ -144,12 +146,13 @@ DirectoryIndex storefront-shell.php index.html
   # Apache RewriteCond !-f can run — so !-f-only rules never save the SPA.
   # PHP: exact → {prefix}-latest.js → newest {prefix}-*.js → stale refresh.
   # Nested imports are rewritten inside vite-chunk-resolve.php / spa-bundle.php.
-  RewriteRule ^assets/(vendor-[A-Za-z0-9._-]+\.js)$ /assets/vite-chunk-resolve.php?f=$1 [L,QSA]
-  RewriteRule ^assets/([A-Za-z0-9][A-Za-z0-9._-]*-[A-Za-z0-9_-]{6,}\.js)$ /assets/vite-chunk-resolve.php?f=$1 [L,QSA]
+  # souq=c06 via existing docroot chunk-c05.php (Hostinger blocks brand-new PHP names)
+  RewriteRule ^assets/(vendor-[A-Za-z0-9._-]+\.js)$ /chunk-c05.php?souq=c06&f=$1 [L,QSA]
+  RewriteRule ^assets/([A-Za-z0-9][A-Za-z0-9._-]*-[A-Za-z0-9_-]{6,}\.js)$ /chunk-c05.php?souq=c06&f=$1 [L,QSA]
 
   # Non-hashed / odd JS names still missing → resolver (prefix / refresh).
   RewriteCond %{REQUEST_FILENAME} !-f
-  RewriteRule ^assets/([A-Za-z0-9][A-Za-z0-9._-]*\.js)$ /assets/vite-chunk-resolve.php?f=$1 [L,QSA]
+  RewriteRule ^assets/([A-Za-z0-9][A-Za-z0-9._-]*\.js)$ /chunk-c05.php?souq=c06&f=$1 [L,QSA]
 
   # Missing stale index bundle fallback script if not caught above
   RewriteCond %{REQUEST_URI} ^/assets/index-[A-Za-z0-9_-]+\.js$ [NC]
@@ -161,7 +164,8 @@ DirectoryIndex storefront-shell.php index.html
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteRule ^ - [R=404,L]
 
-  RewriteRule ^index\.html$ /storefront-shell.php [L]
+  # Serve index.html as static file (chunk-c05 links). Public `/` still uses DirectoryIndex shell.
+  RewriteRule ^index\.html$ - [L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteCond %{REQUEST_FILENAME} !-l

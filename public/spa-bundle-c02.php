@@ -11,7 +11,7 @@
  */
 declare(strict_types=1);
 
-header('X-Souq-Spa-Ver: c02-chunk-resolve-rewrite');
+header('X-Souq-Spa-Ver: c03-chunk-resolve-rewrite');
 if (isset($_GET['__bust']) && function_exists('opcache_invalidate')) {
     @opcache_invalidate(__FILE__, true);
 }
@@ -21,13 +21,13 @@ $root = str_ends_with(str_replace('\\', '/', $here), '/assets')
     ? dirname($here)
     : $here;
 $assetsDir = $root . '/assets';
+$rewriteVer = 'c03';
 
 /**
  * Rewrite Vite hashed chunk URLs to the PHP resolver (CDN-safe).
- * Covers mapDeps "assets/Foo-hash.js" and import("./Foo-hash.js").
+ * Always absolute /assets/... (ERR_NAME_NOT_RESOLVED guard).
  */
 $souqRewriteViteChunkUrls = static function (string $js): string {
-    // import("./Foo-AbCdEf.js") / from"./Foo-AbCdEf.js"
     $js = preg_replace_callback(
         '#((?:import\s*\(|from)\s*)(["\'])\./([A-Za-z0-9][A-Za-z0-9._-]*-[A-Za-z0-9_-]{6,}\.js)\2#',
         static function (array $m): string {
@@ -36,7 +36,6 @@ $souqRewriteViteChunkUrls = static function (string $js): string {
         $js
     ) ?? $js;
 
-    // "assets/Foo-AbCdEf.js" / "/assets/Foo-AbCdEf.js" in mapDeps / preload
     $js = preg_replace_callback(
         '#(["\'])(?:\./|/)?assets/([A-Za-z0-9][A-Za-z0-9._-]*-[A-Za-z0-9_-]{6,}\.js)\1#',
         static function (array $m): string {
@@ -44,6 +43,26 @@ $souqRewriteViteChunkUrls = static function (string $js): string {
         },
         $js
     ) ?? $js;
+
+    $js = str_replace(
+        [
+            '"assets/vite-chunk-resolve.php?f=',
+            "'assets/vite-chunk-resolve.php?f=",
+            '"./assets/vite-chunk-resolve.php?f=',
+            "'./assets/vite-chunk-resolve.php?f=",
+            '"vite-chunk-resolve.php?f=',
+            "'vite-chunk-resolve.php?f=",
+        ],
+        [
+            '"/assets/vite-chunk-resolve.php?f=',
+            "'/assets/vite-chunk-resolve.php?f=",
+            '"/assets/vite-chunk-resolve.php?f=',
+            "'/assets/vite-chunk-resolve.php?f=",
+            '"/assets/vite-chunk-resolve.php?f=',
+            "'/assets/vite-chunk-resolve.php?f=",
+        ],
+        $js
+    );
 
     return $js;
 };
@@ -123,27 +142,56 @@ if ($chunk !== '' && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*\.js$/', $chunk)) {
         exit;
     }
     // Nested relative imports inside lazy chunks → resolver (hCDN-safe)
-    $body = $souqRewriteViteChunkUrls($body);
-    $mtime = (string) (filemtime($chunkPath) ?: time());
+    $mtimeInt = (int) (filemtime($chunkPath) ?: time());
+    $cacheDir = $assetsDir . '/.rw-cache';
+    $cacheKey = md5($rewriteVer . ':spa-chunk:' . $chunk . ':' . $label . ':' . basename($chunkPath) . ':' . $mtimeInt . ':' . (filesize($chunkPath) ?: 0));
+    $cacheFile = $cacheDir . '/' . $cacheKey . '.js';
+    $body = null;
+    if (is_file($cacheFile) && filesize($cacheFile) >= 1) {
+        $body = file_get_contents($cacheFile) ?: null;
+    }
+    if ($body === null) {
+        $rawBody = file_get_contents($chunkPath);
+        if ($rawBody === false || strlen($rawBody) < 1) {
+            http_response_code(404);
+            header('Content-Type: text/plain; charset=utf-8');
+            header('Cache-Control: no-store');
+            echo 'chunk missing';
+            exit;
+        }
+        $body = $souqRewriteViteChunkUrls($rawBody);
+        if (!is_dir($cacheDir)) {
+            @mkdir($cacheDir, 0755, true);
+        }
+        if (is_dir($cacheDir)) {
+            @file_put_contents($cacheFile, $body, LOCK_EX);
+        }
+    }
+    $mtime = (string) $mtimeInt;
     $size = (string) strlen($body);
     header('Content-Type: application/javascript; charset=utf-8');
-    header('Cache-Control: no-cache, no-store, must-revalidate, max-age=0');
-    header('Pragma: no-cache');
-    header('Expires: 0');
-    header('X-LiteSpeed-Cache-Control: no-cache');
-    header('CDN-Cache-Control: no-store');
-    header('Cloudflare-CDN-Cache-Control: no-store');
-    header('Surrogate-Control: no-store');
+    if ($label === 'exact') {
+        header('Cache-Control: public, max-age=31536000, immutable');
+        header('CDN-Cache-Control: public, max-age=86400');
+    } else {
+        header('Cache-Control: no-cache, no-store, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
+        header('Expires: 0');
+        header('X-LiteSpeed-Cache-Control: no-cache');
+        header('CDN-Cache-Control: no-store');
+        header('Cloudflare-CDN-Cache-Control: no-store');
+        header('Surrogate-Control: no-store');
+    }
     header('Access-Control-Allow-Origin: *');
-    header('ETag: "' . md5('c02:' . $chunk . ':' . $mtime . ':' . $size) . '"');
+    header('ETag: "' . md5($rewriteVer . ':' . $chunk . ':' . $mtime . ':' . $size) . '"');
     header('X-Souq-Chunk: ' . $chunk);
+    header('X-Souq-Chunk-Rewrite: ' . $rewriteVer);
     header('Content-Length: ' . $size);
     echo $body;
     exit;
 }
 
 $candidates = [
-    $assetsDir . '/index-SouqC02fix.js',
     $assetsDir . '/index-latest-bundle.js',
 ];
 
@@ -177,32 +225,43 @@ if ($file === null) {
     exit;
 }
 
-$body = file_get_contents($file);
-if ($body === false || strlen($body) < 100000) {
-    http_response_code(404);
-    header('Content-Type: text/plain; charset=utf-8');
-    header('Cache-Control: no-store');
-    echo 'SPA bundle missing.';
-    exit;
+$mtimeInt = (int) (filemtime($file) ?: time());
+$cacheDir = $assetsDir . '/.rw-cache';
+$cacheKey = md5($rewriteVer . ':spa-index:' . basename($file) . ':' . $mtimeInt . ':' . (filesize($file) ?: 0));
+$cacheFile = $cacheDir . '/' . $cacheKey . '.js';
+$body = null;
+if (is_file($cacheFile) && filesize($cacheFile) >= 100000) {
+    $body = file_get_contents($cacheFile) ?: null;
 }
-
-$body = $souqRewriteViteChunkUrls($body);
-$mtime = (string) (filemtime($file) ?: time());
+if ($body === null) {
+    $rawBody = file_get_contents($file);
+    if ($rawBody === false || strlen($rawBody) < 100000) {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo 'SPA bundle missing.';
+        exit;
+    }
+    $body = $souqRewriteViteChunkUrls($rawBody);
+    if (!is_dir($cacheDir)) {
+        @mkdir($cacheDir, 0755, true);
+    }
+    if (is_dir($cacheDir)) {
+        @file_put_contents($cacheFile, $body, LOCK_EX);
+    }
+}
+$mtime = (string) $mtimeInt;
 $size = (string) strlen($body);
 
 header('Content-Type: application/javascript; charset=utf-8');
-header('Cache-Control: no-cache, no-store, must-revalidate, max-age=0');
-header('Pragma: no-cache');
-header('Expires: 0');
-header('X-LiteSpeed-Cache-Control: no-cache');
-header('CDN-Cache-Control: no-store');
-header('Cloudflare-CDN-Cache-Control: no-store');
-header('Surrogate-Control: no-store');
+// Index hash changes every deploy — short browser cache cuts repeat PHP rewrite cost.
+header('Cache-Control: public, max-age=120, must-revalidate');
+header('CDN-Cache-Control: public, max-age=60');
 header('Access-Control-Allow-Origin: *');
-header('ETag: "' . md5('c02:' . $mtime . ':' . $size) . '"');
+header('ETag: "' . md5($rewriteVer . ':' . $mtime . ':' . $size) . '"');
 header('Last-Modified: ' . gmdate('D, d M Y H:i:s', (int) $mtime) . ' GMT');
 header('X-Souq-Bundle: ' . basename($file));
-header('X-Souq-Chunk-Rewrite: 1');
+header('X-Souq-Chunk-Rewrite: ' . $rewriteVer);
 header('Content-Length: ' . $size);
 
 echo $body;

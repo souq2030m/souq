@@ -127,8 +127,9 @@ return [
     | Client Secret is kept on the backend API only and NEVER exposed to frontend SPA.
     */
     'tiktok' => [
-        'client_key' => env('TIKTOK_CLIENT_KEY', env('VITE_TIKTOK_CLIENT_KEY', 'aw4ju2w2locimgvj')),
-        'app_id' => env('TIKTOK_CLIENT_KEY', env('TIKTOK_APP_ID', 'aw4ju2w2locimgvj')),
+        // Never hardcode keys — empty means Not Configured until .env is set.
+        'client_key' => env('TIKTOK_CLIENT_KEY', env('TIKTOK_APP_ID')),
+        'app_id' => env('TIKTOK_APP_ID', env('TIKTOK_CLIENT_KEY')),
         'client_secret' => env('TIKTOK_CLIENT_SECRET'),
         'redirect_uri' => env('TIKTOK_REDIRECT_URI', 'https://mieraf-ksa.com/api/tiktok/callback'),
     ],

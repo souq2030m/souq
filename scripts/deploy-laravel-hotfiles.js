@@ -75,6 +75,10 @@ const files = [
     remote: 'app/Http/Controllers/Api/StoreThemeController.php',
   },
   {
+    local: 'apps/api/app/Support/ThemeMediaCarryOver.php',
+    remote: 'app/Support/ThemeMediaCarryOver.php',
+  },
+  {
     local: 'apps/api/app/Http/Controllers/Api/AuthController.php',
     remote: 'app/Http/Controllers/Api/AuthController.php',
   },
@@ -197,6 +201,34 @@ const files = [
   {
     local: 'apps/api/app/Services/Social/TikTokPublisher.php',
     remote: 'app/Services/Social/TikTokPublisher.php',
+  },
+  {
+    local: 'apps/api/app/Services/Social/TikTokOAuthService.php',
+    remote: 'app/Services/Social/TikTokOAuthService.php',
+  },
+  {
+    local: 'apps/api/app/Http/Controllers/Api/TikTokOAuthController.php',
+    remote: 'app/Http/Controllers/Api/TikTokOAuthController.php',
+  },
+  {
+    local: 'apps/api/app/Models/SocialAccount.php',
+    remote: 'app/Models/SocialAccount.php',
+  },
+  {
+    local: 'apps/api/app/Console/Commands/RefreshTikTokTokens.php',
+    remote: 'app/Console/Commands/RefreshTikTokTokens.php',
+  },
+  {
+    local: 'apps/api/bootstrap/app.php',
+    remote: 'bootstrap/app.php',
+  },
+  {
+    local: 'apps/api/database/migrations/2026_11_30_120000_add_tiktok_oauth_columns_to_social_accounts.php',
+    remote: 'database/migrations/2026_11_30_120000_add_tiktok_oauth_columns_to_social_accounts.php',
+  },
+  {
+    local: 'apps/api/scripts/ensure-tiktok-oauth-columns.php',
+    remote: 'scripts/ensure-tiktok-oauth-columns.php',
   },
   {
     local: 'apps/api/app/Services/Social/MetaGraphPublisher.php',

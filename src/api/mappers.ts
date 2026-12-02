@@ -671,6 +671,12 @@ export function mapOrder(row: ApiOrderRow): Order {
         })
       : undefined,
     total: num(row.total_amount ?? row.total),
+    cost: (() => {
+      const raw = rowAny.cost ?? rowAny.estimated_cost ?? rowAny.cost_total;
+      if (raw === null || raw === undefined || raw === '') return undefined;
+      const n = num(raw);
+      return Number.isFinite(n) ? n : undefined;
+    })(),
     source: mapOrderSource(row.source),
     sourceDetails:
       row.source_details != null ? str(row.source_details) : undefined,
@@ -680,11 +686,30 @@ export function mapOrder(row: ApiOrderRow): Order {
     paymentStatus: (() => {
       const raw = rowAny.payment_status != null ? String(rowAny.payment_status).trim() : '';
       if (!raw) return undefined;
-      const lower = raw.toLowerCase();
-      if (lower === 'paid') return 'Paid';
-      if (lower === 'failed') return 'Failed';
-      if (lower === 'refunded') return 'Refunded';
-      if (lower === 'pending' || lower === 'unpaid' || lower === 'awaiting_payment') return 'Pending';
+      const lower = raw.toLowerCase().replace(/_/g, ' ');
+      if (
+        lower === 'paid' ||
+        lower === 'success' ||
+        lower === 'captured' ||
+        lower === 'completed' ||
+        lower === 'complete' ||
+        lower === 'مدفوع'
+      ) {
+        return 'Paid';
+      }
+      if (lower.includes('partial') && lower.includes('refund')) return 'Partially Refunded';
+      if (lower.includes('partial') && lower.includes('paid')) return 'Partially Paid';
+      if (lower === 'failed' || lower.includes('fail')) return 'Failed';
+      if (lower === 'refunded' || (lower.includes('refund') && !lower.includes('partial'))) return 'Refunded';
+      if (
+        lower === 'pending' ||
+        lower === 'unpaid' ||
+        lower === 'awaiting payment' ||
+        lower === 'awaiting_payment' ||
+        lower === 'pending payment'
+      ) {
+        return 'Pending';
+      }
       return raw as any;
     })(),
     transactionId: rowAny.payment_transaction_id

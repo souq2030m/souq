@@ -10,9 +10,7 @@ import { MasterTopBar } from './components/master/MasterTopBar';
 import { StoreSidebar } from './components/store/StoreSidebar';
 import { StoreTopBar } from './components/store/StoreTopBar';
 import { SocialOAuthDialogView } from './components/store/SocialOAuthDialogView';
-import { AuthenticateWithRedirectCallback } from '@clerk/clerk-react';
 import { isClerkConfigured } from './auth/clerkSession';
-import { StorefrontCustomerResume } from './auth/StorefrontCustomerResume';
 import { PortalLogin } from './components/auth/PortalLogin';
 import { PortalRegister } from './components/auth/PortalRegister';
 import { PortalPasswordReset } from './components/auth/PortalPasswordReset';
@@ -27,7 +25,14 @@ import { STORE_TAB_ABILITY, MASTER_TAB_ABILITY } from './auth/modules';
 import { readAuthSession, clearAuthSession, writeAuthSession } from './auth/session';
 import type { AuthPortal, AuthSession } from './auth/session';
 import { logoutPortal, clearAppCache } from './auth/api';
-import { isMasterAdminHost, redirectToCentralMaster } from './auth/masterHost';
+import { isMasterAdminHost, isMasterAdminPath, redirectToCentralMaster } from './auth/masterHost';
+import {
+  adminDashboardHref,
+  adminSlugFromStoreId,
+  resolveTenantSlugFromHostname,
+  storeIdFromAdminSlug,
+  storeLoginHref,
+} from './auth/storeTenantSlug';
 import {
   isKnownAppPath,
   isStatusPath,
@@ -52,6 +57,11 @@ import { useAdminInnerLayer } from './hooks/useAdminInnerLayer';
 import { KeepAlivePane, useTabKeepAlive } from './hooks/useTabKeepAlive';
 import { SkeletonProvider, SkeletonPage } from './components/common/skeleton';
 // HolstChromeBar retired — unified MasterTopBar / StoreTopBar (docs/21)
+
+/** Storefront Clerk only — dynamic so Master /master* never modulepreloads vendor-clerk. */
+const ClerkStorefrontChromeLazy = lazyWithRetry(() =>
+  import('./auth/ClerkStorefrontChrome').then((m) => ({ default: m.ClerkStorefrontChrome })),
+);
 
 /** Heavy tabs — code-split so dashboard/themes open fast */
 const MasterDashboard = lazyWithRetry(() =>
@@ -749,8 +759,20 @@ function AdminContent() {
 
   // Keep React session in sync with localStorage until explicit logout.
   // Never drop a live session on flaky storage reads — only clear when
-  // unityteck_explicit_logout=1 (Sign out) or a newer valid session lands.
+  // unityteck_explicit_logout=1 (Sign out / Domain cookie) or a newer valid session lands.
   useEffect(() => {
+    const hasExplicitLogoutSignal = () => {
+      try {
+        if (localStorage.getItem('unityteck_explicit_logout') === '1') return true;
+      } catch {
+        /* ignore */
+      }
+      try {
+        return String(document.cookie || '').includes('unityteck_explicit_logout=1');
+      } catch {
+        return false;
+      }
+    };
     const sync = () => {
       const next = readAuthSession();
       setSession((prev) => {
@@ -759,13 +781,7 @@ function AdminContent() {
           return prev;
         }
         if (prev && !next) {
-          try {
-            if (localStorage.getItem('unityteck_explicit_logout') === '1') {
-              return null;
-            }
-          } catch {
-            /* ignore */
-          }
+          if (hasExplicitLogoutSignal()) return null;
           // Lifetime: keep previous React session; try backup restore next tick.
           try {
             const recovered = readAuthSession();
@@ -780,9 +796,13 @@ function AdminContent() {
     };
     window.addEventListener('unityteck-auth', sync);
     window.addEventListener('storage', sync);
+    window.addEventListener('focus', sync);
+    document.addEventListener('visibilitychange', sync);
     return () => {
       window.removeEventListener('unityteck-auth', sync);
       window.removeEventListener('storage', sync);
+      window.removeEventListener('focus', sync);
+      document.removeEventListener('visibilitychange', sync);
     };
   }, []);
 
@@ -1278,34 +1298,23 @@ function AdminContent() {
     redirectToCentralMaster(dest.startsWith('/master') ? dest : `/master/login${search}`);
   }, [path]);
 
-  // giftshop-sa.com/admin (no ?store=) → keep merchant on flowers admin, never bare frontend.
+  // /admin (no ?store=) → pin correct tenant slug (session → subdomain → apex coffee).
+  // Lifetime ban: host.includes('mieraf') (matches ahadstore.mieraf-ksa.com → coffee).
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (!path.startsWith('/admin')) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('store') || params.get('demo')) return;
-    const host = window.location.hostname.toLowerCase().replace(/^www\./, '');
+    const sidFromSession =
+      session?.portal === 'store' && session.storeId ? String(session.storeId) : '';
     let slug = '';
-    if (host.includes('giftshop') || host.includes('makkah') || host.includes('flowers')) {
-      slug = 'flowers';
-    } else if (host.includes('mieraf') || host.includes('hibrew') || host.includes('coffee')) {
-      slug = 'coffee';
-    } else if (host.includes('bleco') || host.includes('tanjeed') || host.includes('alsaeedi')) {
-      slug = 'car';
-    } else if (host.includes('souq-default')) {
-      slug = 'souq-default';
-    } else if (resolvedDomain?.resolved && resolvedDomain.storeId) {
-      const sid = String(resolvedDomain.storeId);
-      slug =
-        sid === 'store-1'
-          ? 'flowers'
-          : sid === 'store-coffee'
-            ? 'coffee'
-            : sid === 'store-bleco'
-              ? 'car'
-              : sid === 'store-souq-default'
-                ? 'souq-default'
-                : '';
+    if (sidFromSession) {
+      slug = adminSlugFromStoreId(sidFromSession);
+    } else {
+      slug = resolveTenantSlugFromHostname(window.location.hostname);
+    }
+    if (!slug && resolvedDomain?.resolved && resolvedDomain.storeId) {
+      slug = adminSlugFromStoreId(String(resolvedDomain.storeId));
     }
     if (!slug) return;
     params.set('store', slug);
@@ -1433,31 +1442,15 @@ function AdminContent() {
     const tabParam = params.get('tab');
 
     const targetStoreId =
-      effectiveSlug === 'coffee' || effectiveSlug === 'store-coffee' || effectiveSlug === 'roasters'
-        ? 'store-coffee'
-        : effectiveSlug === 'bleco' ||
-          effectiveSlug === 'store-bleco' ||
-          effectiveSlug === 'car' ||
-          effectiveSlug === 'cars' ||
-          effectiveSlug === 'alsaeedi' ||
-          effectiveSlug === 'tanjeed' ||
-          effectiveSlug === 'transport' ||
-          effectiveSlug === 'saeedi' ||
-          effectiveSlug === 'varotn' ||
-          effectiveSlug === 'varotan' ||
-          effectiveSlug === 'mats' ||
-          effectiveSlug === 'seats'
-        ? 'store-bleco'
-        : effectiveSlug === 'store-1' ||
-          effectiveSlug === 'makkah' ||
-          effectiveSlug === 'giftshop' ||
-          effectiveSlug === 'flowers' ||
-          effectiveSlug === 'hadaya'
-        ? 'store-1'
-        : effectiveSlug === 'master'
+      effectiveSlug === 'master'
         ? 'master'
-        : stores.find(st => st.id.toLowerCase() === effectiveSlug || st.slug?.toLowerCase() === effectiveSlug)?.id ||
-          (effectiveSlug.startsWith('store-') ? effectiveSlug : null);
+        : storeIdFromAdminSlug(String(effectiveSlug)) ||
+          stores.find(
+            (st) =>
+              st.id.toLowerCase() === String(effectiveSlug).toLowerCase() ||
+              st.slug?.toLowerCase() === String(effectiveSlug).toLowerCase(),
+          )?.id ||
+          null;
 
     if (!targetStoreId) return;
 
@@ -1538,10 +1531,7 @@ function AdminContent() {
         !isFullscreenParam &&
         !isTabStorefrontParam
       ) {
-        const sid = session.storeId || '';
-        const slug =
-          sid === 'store-coffee' ? 'coffee' : sid === 'store-bleco' ? 'car' : sid === 'store-1' ? 'flowers' : '';
-        navigate(slug ? `/admin?store=${slug}&tab=dashboard` : '/admin?tab=dashboard', { replace: true });
+        navigate(adminDashboardHref(session.storeId), { replace: true });
       }
       return;
     }
@@ -1595,6 +1585,8 @@ function AdminContent() {
     const renew = () => {
       const current = readAuthSession();
       if (current?.token) writeAuthSession(current);
+      // Master Admin never mounts Clerk — skip touch.
+      if (session.portal === 'master' || isMasterAdminPath()) return;
       try {
         const clerkApi = (window as Window & { Clerk?: { session?: { touch?: () => Promise<void> } } }).Clerk;
         void clerkApi?.session?.touch?.();
@@ -1604,7 +1596,7 @@ function AdminContent() {
     };
     const id = window.setInterval(renew, 10 * 60 * 1000);
     return () => window.clearInterval(id);
-  }, [session?.token]);
+  }, [session?.token, session?.portal]);
 
   // Already signed in on login/register/reset → dashboard (only if matching portal, preserving store query)
   useEffect(() => {
@@ -1650,18 +1642,7 @@ function AdminContent() {
       return;
     }
     if (session.portal === 'store') {
-      const sid = session.storeId || '';
-      const slug =
-        sid === 'store-coffee'
-          ? 'coffee'
-          : sid === 'store-bleco'
-            ? 'car'
-            : sid === 'store-1'
-              ? 'flowers'
-              : sid === 'store-souq-default'
-                ? 'souq-default'
-                : '';
-      navigate(slug ? `/admin?store=${slug}` : '/admin', { replace: true });
+      navigate(adminDashboardHref(session.storeId), { replace: true });
     }
   }, [session, path, isFullscreenParam, isTabStorefrontParam, isPublicStorefront, navigate]);
 
@@ -1772,7 +1753,8 @@ function AdminContent() {
 
         if (!hasUrlStore && !hasPathStore && session.storeId) {
           const currentStoreId = activeStoreId || activeStore?.id;
-          if (!currentStoreId) {
+          // Always restore merchant session store — do not leave coffee host-default sticky.
+          if (currentStoreId !== session.storeId) {
             switchToStore(session.storeId);
           }
         }
@@ -1832,21 +1814,8 @@ function AdminContent() {
       }
       // Fresh login always lands on Dashboard (not last localStorage tab e.g. products).
       setStoreTab('dashboard');
-      const slug =
-        sid === 'store-coffee'
-          ? 'coffee'
-          : sid === 'store-bleco'
-            ? 'car'
-            : sid === 'store-1'
-              ? 'flowers'
-              : sid === 'store-souq-default'
-                ? 'souq-default'
-                : '';
       // Always stay on /admin — never "/" storefront after merchant OTP.
-      navigate(
-        slug ? `/admin?store=${slug}&tab=dashboard` : '/admin?tab=dashboard',
-        { replace: true },
-      );
+      navigate(adminDashboardHref(sid), { replace: true });
     },
     [navigate, setMode, setMasterTab, setStoreTab, switchToMaster, switchToStore],
   );
@@ -1858,7 +1827,7 @@ function AdminContent() {
       document.documentElement.setAttribute('data-portal', 'store');
       switchToStore(storeId);
       setStoreTab('dashboard');
-      navigate('/admin?tab=dashboard', { replace: true });
+      navigate(adminDashboardHref(storeId), { replace: true });
     },
     [navigate, setStoreTab, switchToStore],
   );
@@ -1917,16 +1886,7 @@ function AdminContent() {
 
   const handleLogout = useCallback(async () => {
     const wasMaster = session?.portal === 'master';
-    const storeSlug =
-      session?.storeId === 'store-coffee'
-        ? 'coffee'
-        : session?.storeId === 'store-bleco'
-          ? 'car'
-          : session?.storeId === 'store-1'
-            ? 'flowers'
-            : session?.storeId === 'store-souq-default'
-              ? 'souq-default'
-              : '';
+    const storeSlug = adminSlugFromStoreId(session?.storeId);
 
     // Instant UI logout — never wait on API/Clerk before clearing the shell.
     setSession(null);
@@ -1945,11 +1905,7 @@ function AdminContent() {
       /* ignore */
     }
 
-    const dest = wasMaster
-      ? '/master/login'
-      : storeSlug
-        ? `/admin?store=${storeSlug}`
-        : '/store/login';
+    const dest = wasMaster ? '/master/login' : storeLoginHref(storeSlug || null);
     if (typeof window !== 'undefined') {
       window.history.replaceState({}, '', dest);
     }
@@ -2076,17 +2032,11 @@ function AdminContent() {
       const q = new URLSearchParams(window.location.search);
       const fromUrl = (q.get('store') || q.get('demo') || '').trim();
       if (fromUrl) return fromUrl;
-      const sid = resolvedDomain?.resolved ? String(resolvedDomain.storeId || '') : '';
-      if (sid === 'store-1') return 'flowers';
-      if (sid === 'store-coffee') return 'coffee';
-      if (sid === 'store-bleco') return 'car';
-      if (sid === 'store-souq-default') return 'souq-default';
-      const host = window.location.hostname.toLowerCase().replace(/^www\./, '');
-      if (host.includes('souq-default')) return 'souq-default';
-      if (host.includes('giftshop') || host.includes('makkah') || host.includes('flowers')) return 'flowers';
-      if (host.includes('mieraf') || host.includes('hibrew') || host.includes('coffee')) return 'coffee';
-      if (host.includes('bleco') || host.includes('tanjeed') || host.includes('alsaeedi')) return 'car';
-      return null;
+      if (resolvedDomain?.resolved && resolvedDomain.storeId) {
+        const fromDomain = adminSlugFromStoreId(String(resolvedDomain.storeId));
+        if (fromDomain) return fromDomain;
+      }
+      return resolveTenantSlugFromHostname(window.location.hostname) || null;
     })();
     return (
       <PortalLogin
@@ -2126,23 +2076,65 @@ function AdminContent() {
         ? String(resolvedDomain.storeId)
         : activeStore?.id || pathStoreSlug || '');
 
+    // Master Admin never mounts Clerk SSO helpers.
+    const allowClerkSso = isClerkConfigured() && !isMasterAdminPath(path);
     const googleReturn =
-      isClerkConfigured() &&
+      allowClerkSso &&
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('clerk_oauth') === '1';
+
+    // Selia / default themes: merchant Customize = StudioBar on live storefront.
+    // ALL merchants (flowers / coffee / bleco / new) when THIS store session owns store_id
+    // AND active theme is Selia — customers / logout never elevate.
+    const gateSession = readAuthSession() || session;
+    const merchantOwnsThisStore =
+      gateSession?.portal === 'store' &&
+      Boolean(gateSession?.storeId) &&
+      Boolean(storefrontStoreId) &&
+      String(gateSession.storeId) === String(storefrontStoreId);
+    const activeThemeForStudio = String(
+      urlTheme ||
+        (storefrontStoreId && storeActiveTheme?.[storefrontStoreId]) ||
+        (activeStore?.id === storefrontStoreId
+          ? storeActiveTheme?.[activeStore.id]
+          : '') ||
+        '',
+    ).toLowerCase();
+    // Customize = ANY merchant on Selia pack (ahad · souq-default · flowers · new installs).
+    // Theme-id is truth; known Selia hosts only while theme map still hydrating.
+    const seliaStudioThemeActive =
+      activeThemeForStudio.includes('selia') ||
+      activeThemeForStudio === 'theme-souq-selia-default' ||
+      (!activeThemeForStudio &&
+        (storefrontStoreId === 'store-ahadstore' ||
+          storefrontStoreId === 'store-souq-default'));
+    const storefrontIsAdmin = Boolean(merchantOwnsThisStore && seliaStudioThemeActive);
 
     return (
       <StatusErrorBoundary onHome={() => navigate('/')} onNavigate={navigate}>
         <div dir={dir} lang={locale} className="min-h-screen w-full bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
-          {googleReturn ? <AuthenticateWithRedirectCallback /> : null}
-          {isClerkConfigured() ? <StorefrontCustomerResume /> : null}
+          {allowClerkSso ? (
+            <Suspense fallback={null}>
+              <ClerkStorefrontChromeLazy googleReturn={googleReturn} />
+            </Suspense>
+          ) : null}
           <div className="flex-1">
-            <Suspense fallback={<TabFallback />}>
+            <Suspense
+              fallback={
+                // Kill white admin SkeletonPage flash — Selia cream only until theme chunk paints
+                <div
+                  className="min-h-screen w-full bg-[#FAF7F2]"
+                  aria-busy="true"
+                  role="status"
+                  data-storefront-boot="cream"
+                />
+              }
+            >
               <DynamicThemeRenderer
                 storeId={storefrontStoreId}
                 themeId={urlTheme || undefined}
                 initialPage={urlPage || undefined}
-                isAdmin={false}
+                isAdmin={storefrontIsAdmin}
               />
             </Suspense>
           </div>
@@ -2397,8 +2389,54 @@ function AdminContent() {
                 canAccessMaster={showMasterChrome}
                 onSignOut={() => void requestLogout()}
                 onOpenProducts={() => setStoreTab('products')}
-                onCustomizeTheme={handleOpenCustomizeTheme}
-                onOpenThemeCustomizer={handleOpenThemeCustomizer}
+                onCustomizeTheme={
+                  activeStore?.id === 'store-ahadstore' ||
+                  activeStore?.id === 'store-souq-default' ||
+                  String(storeActiveTheme[activeStore?.id || ''] || '').includes('selia')
+                    ? () => {
+                        const storeSlug =
+                          activeStore?.slug ||
+                          (activeStore?.id === 'store-coffee'
+                            ? 'coffee'
+                            : activeStore?.id === 'store-bleco'
+                              ? 'bleco'
+                              : activeStore?.id === 'store-ahadstore'
+                                ? 'ahadstore'
+                                : activeStore?.id === 'store-souq-default'
+                                  ? 'souq-default'
+                                  : 'flowers');
+                        window.open(
+                          buildStorefrontHomeUrl({ storeSlug }),
+                          '_blank',
+                          'noopener,noreferrer',
+                        );
+                      }
+                    : handleOpenCustomizeTheme
+                }
+                onOpenThemeCustomizer={
+                  activeStore?.id === 'store-ahadstore' ||
+                  activeStore?.id === 'store-souq-default' ||
+                  String(storeActiveTheme[activeStore?.id || ''] || '').includes('selia')
+                    ? () => {
+                        const storeSlug =
+                          activeStore?.slug ||
+                          (activeStore?.id === 'store-coffee'
+                            ? 'coffee'
+                            : activeStore?.id === 'store-bleco'
+                              ? 'bleco'
+                              : activeStore?.id === 'store-ahadstore'
+                                ? 'ahadstore'
+                                : activeStore?.id === 'store-souq-default'
+                                  ? 'souq-default'
+                                  : 'flowers');
+                        window.open(
+                          buildStorefrontHomeUrl({ storeSlug }),
+                          '_blank',
+                          'noopener,noreferrer',
+                        );
+                      }
+                    : handleOpenThemeCustomizer
+                }
                 onNavigateTab={setStoreTab}
                 onMobileMenuOpen={() => setMobileNavOpen(true)}
                 searchPlaceholder={
@@ -2560,15 +2598,29 @@ function AdminContent() {
                                 ? 'coffee'
                                 : activeStore?.id === 'store-bleco'
                                   ? 'bleco'
-                                  : 'flowers');
+                                  : activeStore?.id === 'store-ahadstore'
+                                    ? 'ahadstore'
+                                    : 'flowers');
                             window.open(
                               buildStorefrontHomeUrl({ storeSlug }),
                               '_blank',
                               'noopener,noreferrer',
                             );
                           }}
-                          onCustomizeTheme={(tid, page) => handleOpenCustomizeTheme(tid, page)}
-                          onOpenThemeCustomizer={handleOpenThemeCustomizer}
+                          onCustomizeTheme={
+                            activeStore?.id === 'store-ahadstore' ||
+                            activeStore?.id === 'store-souq-default' ||
+                            String(storeActiveTheme[activeStore?.id || ''] || '').includes('selia')
+                              ? undefined
+                              : (tid, page) => handleOpenCustomizeTheme(tid, page)
+                          }
+                          onOpenThemeCustomizer={
+                            activeStore?.id === 'store-ahadstore' ||
+                            activeStore?.id === 'store-souq-default' ||
+                            String(storeActiveTheme[activeStore?.id || ''] || '').includes('selia')
+                              ? undefined
+                              : handleOpenThemeCustomizer
+                          }
                         />
                       </KeepAlivePane>
                       <KeepAlivePane tabId="pages" activeTab={storeTab} kept={storeKeptTabs}>

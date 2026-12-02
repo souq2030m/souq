@@ -1,9 +1,16 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTenant } from '../../context/TenantContext';
 import { AppStoreBrand, ThemeStoreGrid } from '../common/ThemeStoreGrid';
 import { Check, Plus, Star } from 'lucide-react';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { getStoreDisplayName } from '../../utils/storeLocalization';
+import { applyInstantThemeInstall } from '../../themes/applyInstantThemeInstall';
+import {
+  dedupeThemesById,
+  platformFreeDefaultThemeCards,
+  sortThemesForStoreMarket,
+} from '../../auth/themeMarketplace';
+import { getDefaultStoreTheme } from '../../auth/defaultTheme';
 
 type MasterTab = 'themes' | 'apps';
 
@@ -23,6 +30,7 @@ export const MasterMarketplace: React.FC = () => {
     storeInstalledPlugins,
     toggleStorePlugin,
     themes,
+    allStoreThemes,
     storeActiveTheme,
     setStoreTheme,
     setStoreHomepageStyle,
@@ -37,6 +45,17 @@ export const MasterMarketplace: React.FC = () => {
   const selectedStore = stores.find((s) => s.id === selectedStoreId) || stores[0];
   const filtered = plugins.filter((p) => categoryFilter === 'All' || p.category === categoryFilter);
   const installedInSelectedStore = storeInstalledPlugins[selectedStoreId] || [];
+
+  const masterMarketThemes = useMemo(() => {
+    if (!selectedStore) return [];
+    const pooled = [
+      ...platformFreeDefaultThemeCards(selectedStore.id),
+      ...themes,
+      ...Object.values(allStoreThemes || {}).flat(),
+    ];
+    const active = storeActiveTheme[selectedStore.id] || getDefaultStoreTheme(selectedStore.id);
+    return sortThemesForStoreMarket(dedupeThemesById(pooled), selectedStore.id, active);
+  }, [selectedStore, themes, allStoreThemes, storeActiveTheme]);
 
   if (!selectedStore) {
     return (
@@ -109,12 +128,17 @@ export const MasterMarketplace: React.FC = () => {
 
       {tab === 'themes' ? (
         <ThemeStoreGrid
-          themes={themes}
+          themes={masterMarketThemes}
           store={selectedStore}
-          activeThemeId={storeActiveTheme[selectedStore.id] || 'theme-commerce-starter'}
+          activeThemeId={storeActiveTheme[selectedStore.id] || getDefaultStoreTheme(selectedStore.id)}
           onInstall={(themeId, style) => {
-            setStoreTheme(selectedStore.id, themeId);
-            setStoreHomepageStyle(selectedStore.id, style);
+            applyInstantThemeInstall({
+              storeId: selectedStore.id,
+              themeId,
+              homepageStyle: style,
+              setStoreTheme,
+              setStoreHomepageStyle,
+            });
           }}
         />
       ) : (

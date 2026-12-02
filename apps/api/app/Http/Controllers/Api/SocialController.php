@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\SocialAccount;
 use App\Models\SocialPost;
 use App\Services\Social\MetaGraphPublisher;
+use App\Services\Social\TikTokOAuthService;
 use App\Services\Social\TikTokPublisher;
 use App\Services\Social\SnapchatPublisher;
 use Illuminate\Http\JsonResponse;
@@ -57,13 +58,18 @@ class SocialController extends Controller
                 'is_connected' => $live ? (bool) ($row?->is_connected) : false,
                 'account_name' => $row?->account_name,
                 'handle' => $row?->handle,
+                'avatar_url' => $row?->avatar_url,
+                'platform_user_id' => $row?->platform_user_id,
+                'granted_scopes' => $row?->granted_scopes,
                 'followers_count' => ($live && $row && $row->is_connected) ? ($row->followers_count ?? '0') : '0',
                 'page_id' => $row?->page_id,
                 'ig_user_id' => $row?->ig_user_id,
                 'has_token' => $row?->access_token ? true : false,
                 'token_expires_at' => $row?->token_expires_at?->toIso8601String(),
+                'refresh_expires_at' => $row?->refresh_expires_at?->toIso8601String(),
                 'last_tested_at' => $row?->last_tested_at?->toIso8601String(),
                 'last_error' => $row?->last_error,
+                'connection_status' => $row?->connection_status,
                 'status' => ! $live
                     ? 'not_available'
                     : (($row && $row->is_connected) ? 'connected' : 'not_connected'),
@@ -206,10 +212,15 @@ class SocialController extends Controller
             ->first();
 
         if ($account) {
-            $account->access_token = null;
-            $account->is_connected = false;
-            $account->last_error = null;
-            $account->save();
+            if ($platform === 'tiktok') {
+                $account->makeVisible(['access_token', 'refresh_token']);
+                app(TikTokOAuthService::class)->revokeAccount($account);
+            } else {
+                $account->access_token = null;
+                $account->is_connected = false;
+                $account->last_error = null;
+                $account->save();
+            }
         }
 
         return response()->json(['ok' => true, 'status' => 'not_connected']);
@@ -377,12 +388,18 @@ class SocialController extends Controller
             'is_connected' => (bool) $account->is_connected,
             'account_name' => $account->account_name,
             'handle' => $account->handle,
+            'avatar_url' => $account->avatar_url,
+            'platform_user_id' => $account->platform_user_id,
+            'granted_scopes' => $account->granted_scopes,
             'followers_count' => $account->is_connected ? ($account->followers_count ?? '0') : '0',
             'page_id' => $account->page_id,
             'ig_user_id' => $account->ig_user_id,
             'has_token' => (bool) $account->getRawOriginal('access_token') || (bool) $account->access_token,
+            'token_expires_at' => $account->token_expires_at?->toIso8601String(),
+            'refresh_expires_at' => $account->refresh_expires_at?->toIso8601String(),
             'last_tested_at' => $account->last_tested_at?->toIso8601String(),
             'last_error' => $account->last_error,
+            'connection_status' => $account->connection_status,
             'status' => $account->is_connected ? 'connected' : 'not_connected',
         ];
     }

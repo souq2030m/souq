@@ -1,0 +1,57 @@
+---
+description: Default themes — every commerce surface DB/API dynamic; theme switch media; zero mock (ALL merchants)
+alwaysApply: true
+---
+
+# Default Themes · Full Dynamic · DB/API (LIFETIME)
+
+**Owner (2026-12):** Default / Selia / common themes settings + theme switch + storefront + dashboard — **har cheez** Hostinger MySQL + Laravel API se connected. **ALL merchants** (new + old). Flowers-only nahi.
+
+## Category / banner images (yaad)
+
+| Source | Truth |
+|--------|--------|
+| **Products** | Catalog API / `products` — theme switch pe instantly |
+| **Categories** | Dashboard **Categories** → `categories.image_url` — khali = empty; set once → har theme pe |
+| **Banners / hero / logos** | Theme settings + `ThemeMediaCarryOver` on switch (empty slots only) |
+| Flora `/images/hadaya_*` | **Sirf Flora look** hardcode — cross-theme truth nahi |
+
+## Har surface = real API (`store_id` only)
+
+Checkout · single product · cart · payment (connected only) · shipping zones/calculate · SEO · customer profile · tracking · abandoned cart · order sources · visitors · invoices · loyalty points · coupons · gift cards · reports · WhatsApp / SMS / email / notifications — **FULL dynamic**. Empty → empty / 0 / Not Connected.
+
+## Absolute ban
+
+- Hardcoded commerce rows, fake KPIs, `INITIAL_*`, Instant Connected, mock checkout fees
+- Cross-tenant decorate · invent visits (`orders×N`)
+- Theme switch that wipes catalog/orders/customers
+- Customer seeing Customize / StudioBar / Page Builder
+
+## Speed · skeleton (Selia / default pack)
+
+- Loading skeleton = **same-to-same theme UI bones** (Selia `StorefrontBootSkeleton`) — **not** old generic `SkeletonPage` / foundation splash on Selia
+- Scroll / below-fold = lean (`perf-section` + content-visibility) · no heavy default Unsplash/fashion image warm on boot
+- Target fast first paint · soft SPA
+
+## Customize settings · LOOK · ALL merchants (LIFETIME · Owner yaad)
+
+Jo bhi Selia / default theme **Customize / look / mobile fix** ho (Owner + agents) → **Ahad · Flowers · souq-default · coffee/bleco if on Selia · har naya + purana merchant** jiska `theme_id` Selia / default pack hai. **Store-only fork banned.** Same setting = same look rule for everyone.
+
+| Setting / look | Scope |
+|---------|--------|
+| Featured Categories count **10/20/30/40** | Har `store_id` · Save/Publish → MySQL theme-settings |
+| Circle rail **size** (S/M/L/XL) + **shape** | Same · Design 04 |
+| Products row 03 **Rolling 3D** (categories coverflow) | Same stacked home for every Selia tenant |
+| Mobile product rows · categories **carousel** (2 visible + peek) · Rolling 3D same as laptop | ALL Selia tenants |
+| Card footer no-overlap (stars / WA / cart) · diamond no border cut | ALL Selia tenants |
+| Section headings mobile = **normal size** (no one-word tower) | ALL Selia tenants (`getHeadingScaleClass`) |
+| Persist | `seliaPersist` + Laravel theme-settings **per store_id** · localStorage keyed `…:store_id` |
+
+## Related
+
+`theme-switch-media-carry-lock.mdc` · `zero-mock-saudi-saas.mdc` · `default-themes-buy-unlock-data-keep.mdc` · `theme-store-merchant-customize-lifetime.mdc` · `shipping-payment-checkout-zone-lock.mdc`
+
+## Status
+
+Touch default themes / switch / skeleton / commerce wire → **Ho gaya** / **Baqi** + confirm DB/API only + Selia skeleton match + **ALL merchants**.
+---

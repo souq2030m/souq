@@ -112,6 +112,8 @@ const STORAGE_KEY = 'unityteck_auth';
 const BACKUP_STORAGE_KEY = 'unityteck_auth_lifetime_backup';
 const LIFETIME_FLAG = 'unityteck_session_lifetime';
 const EXPLICIT_LOGOUT_KEY = 'unityteck_explicit_logout';
+/** Cross-subdomain Sign out flag (apex logout must kill ahadstore.*. localStorage session). */
+const LOGOUT_COOKIE = 'unityteck_explicit_logout';
 /** ~10 years. Session ends only when the admin signs out. */
 const COOKIE_MAX_AGE_SEC = 60 * 60 * 24 * 365 * 10;
 
@@ -130,17 +132,89 @@ function readCookieSession(): string | null {
   return null;
 }
 
+/** Share merchant session across *.mieraf-ksa.com (admin apex → ahadstore subdomain Customize). */
+function authCookieDomainAttr(): string {
+  try {
+    const host = String(typeof location !== 'undefined' ? location.hostname || '' : '')
+      .toLowerCase()
+      .trim();
+    if (!host || host === 'localhost' || host === '127.0.0.1') return '';
+    if (host === 'mieraf-ksa.com' || host.endsWith('.mieraf-ksa.com')) {
+      return '; Domain=.mieraf-ksa.com';
+    }
+  } catch {
+    /* ignore */
+  }
+  return '';
+}
+
 function writeCookieSession(serialized: string | null): void {
   try {
     if (typeof document === 'undefined') return;
     const secure = typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : '';
+    const domain = authCookieDomainAttr();
     if (!serialized) {
       document.cookie = `${STORAGE_KEY}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+      if (domain) {
+        document.cookie = `${STORAGE_KEY}=; Path=/; Max-Age=0; SameSite=Lax${secure}${domain}`;
+      }
       return;
     }
     // Cookie is a short fallback; skip if payload is too large for browsers (~4KB).
     if (serialized.length > 3500) return;
-    document.cookie = `${STORAGE_KEY}=${encodeURIComponent(serialized)}; Path=/; Max-Age=${COOKIE_MAX_AGE_SEC}; SameSite=Lax${secure}`;
+    document.cookie = `${STORAGE_KEY}=${encodeURIComponent(serialized)}; Path=/; Max-Age=${COOKIE_MAX_AGE_SEC}; SameSite=Lax${secure}${domain}`;
+  } catch {
+    /* ignore */
+  }
+}
+
+function readExplicitLogoutCookie(): boolean {
+  try {
+    if (typeof document === 'undefined') return false;
+    return document.cookie.split(';').some((part) => {
+      const trimmed = part.trim();
+      return trimmed === `${LOGOUT_COOKIE}=1` || trimmed.startsWith(`${LOGOUT_COOKIE}=1`);
+    });
+  } catch {
+    return false;
+  }
+}
+
+function writeExplicitLogoutCookie(active: boolean): void {
+  try {
+    if (typeof document === 'undefined') return;
+    const secure = typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : '';
+    const domain = authCookieDomainAttr();
+    if (active) {
+      // Short TTL is enough — login clears it; covers apex→subdomain after Sign out.
+      document.cookie = `${LOGOUT_COOKIE}=1; Path=/; Max-Age=86400; SameSite=Lax${secure}${domain}`;
+      document.cookie = `${LOGOUT_COOKIE}=1; Path=/; Max-Age=86400; SameSite=Lax${secure}`;
+      return;
+    }
+    document.cookie = `${LOGOUT_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+    if (domain) {
+      document.cookie = `${LOGOUT_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secure}${domain}`;
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+function purgeLocalSessionCopies(): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(BACKUP_STORAGE_KEY);
+      localStorage.removeItem(LIFETIME_FLAG);
+      localStorage.setItem(EXPLICIT_LOGOUT_KEY, '1');
+    }
+  } catch {
+    /* ignore */
+  }
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(STORAGE_KEY);
+    }
   } catch {
     /* ignore */
   }
@@ -189,6 +263,8 @@ function persistLifetime(session: AuthSession): AuthSession {
   } catch {
     /* ignore */
   }
+  // Successful login clears cross-subdomain logout flag.
+  writeExplicitLogoutCookie(false);
   writeCookieSession(serialized);
   return next;
 }
@@ -196,6 +272,13 @@ function persistLifetime(session: AuthSession): AuthSession {
 export function readAuthSession(): AuthSession | null {
   try {
     if (typeof localStorage === 'undefined') return null;
+
+    // Apex Sign out sets Domain=.mieraf-ksa.com cookie — purge this host's stale LS too.
+    if (readExplicitLogoutCookie()) {
+      purgeLocalSessionCopies();
+      writeCookieSession(null);
+      return null;
+    }
 
     // Explicit Sign out stays logged out until the next successful login.
     if (localStorage.getItem(EXPLICIT_LOGOUT_KEY) === '1') {
@@ -235,7 +318,11 @@ export function readAuthSession(): AuthSession | null {
   } catch {
     // Never wipe a recoverable lifetime session on a transient storage/JSON error.
     try {
-      if (typeof localStorage !== 'undefined' && localStorage.getItem(EXPLICIT_LOGOUT_KEY) !== '1') {
+      if (
+        typeof localStorage !== 'undefined' &&
+        localStorage.getItem(EXPLICIT_LOGOUT_KEY) !== '1' &&
+        !readExplicitLogoutCookie()
+      ) {
         const backup = parseSession(localStorage.getItem(BACKUP_STORAGE_KEY));
         if (backup) return backup;
       }
@@ -264,20 +351,10 @@ export function clearAuthSession(force = false): void {
   try {
     if (!force) return;
 
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(EXPLICIT_LOGOUT_KEY, '1');
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem(BACKUP_STORAGE_KEY);
-      localStorage.removeItem(LIFETIME_FLAG);
-    }
-    try {
-      if (typeof sessionStorage !== 'undefined') {
-        sessionStorage.removeItem(STORAGE_KEY);
-      }
-    } catch {
-      /* ignore */
-    }
+    purgeLocalSessionCopies();
     writeCookieSession(null);
+    // Shared across *.mieraf-ksa.com so ahadstore storefront drops Customize immediately.
+    writeExplicitLogoutCookie(true);
     emitAuthChange();
   } catch {
     /* ignore */

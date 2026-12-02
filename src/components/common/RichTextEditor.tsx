@@ -10,7 +10,6 @@ import {
   Code,
   Image as ImageIcon,
   Film,
-  Heading,
   AlignLeft,
   AlignCenter,
   AlignRight,
@@ -728,15 +727,18 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   };
 
   const btnClass = (active: boolean) =>
-    `p-1.5 rounded-lg transition-colors cursor-pointer flex items-center justify-center ${
+    `h-7 w-7 p-0 rounded-md transition-colors cursor-pointer inline-flex items-center justify-center shrink-0 ${
       active
-        ? 'bg-teal-100 dark:bg-teal-900/50 text-teal-700 dark:text-teal-300 font-extrabold shadow-2xs'
+        ? 'bg-teal-100 dark:bg-teal-900/50 text-teal-700 dark:text-teal-300 font-extrabold'
         : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
     }`;
 
   const Divider = () => (
-    <div className="w-[1px] h-4 bg-slate-300 dark:bg-slate-700 mx-0.5 shrink-0" />
+    <div className="w-px h-4 self-center bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" aria-hidden />
   );
+
+  const selectClass =
+    'h-7 max-w-[7.5rem] rounded-md border-0 bg-transparent text-[10px] font-bold px-1.5 cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500/40 shadow-none appearance-auto';
 
   return (
     <div className={`space-y-1 ${className}`}>
@@ -748,13 +750,15 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       )}
 
       <div
-        className="rounded-xl border bg-white dark:bg-[#071E26] shadow-2xs overflow-hidden focus-within:ring-2 focus-within:ring-teal-500/30 transition-all relative"
-        style={{ borderColor: 'var(--border)' }}
+        className="rounded-xl border bg-white dark:bg-[#071E26] overflow-hidden focus-within:ring-1 focus-within:ring-teal-500/25 transition-all relative"
+        style={{ borderColor: 'var(--border)', boxShadow: 'none' }}
+        data-rte-shell="true"
       >
-        {/* Toolbar */}
+        {/* Toolbar — flat, equal-height controls */}
         <div
-          className="flex items-start justify-between gap-1 p-1.5 border-b bg-slate-50/90 dark:bg-slate-900/60 select-none"
-          style={{ borderColor: 'var(--border)' }}
+          data-rte-toolbar="true"
+          className="flex items-center justify-between gap-1 px-1.5 py-1 border-b bg-slate-50/80 dark:bg-slate-900/50 select-none overflow-x-auto"
+          style={{ borderColor: 'var(--border)', boxShadow: 'none' }}
         >
           <div className="flex items-center gap-0.5 flex-wrap flex-1 min-w-0">
             {enableAdvanced && (
@@ -787,16 +791,16 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
 
             {enableHeadings && (
               <>
-                <div className="relative flex items-center gap-0.5">
-                  <Heading className="w-3.5 h-3.5 text-slate-400 ms-0.5 shrink-0" />
+                <div className="relative flex items-center shrink-0 h-7">
                   <select
                     value={blockTag}
                     disabled={isSourceMode}
                     onChange={(e) => applyBlockFormat(e.target.value)}
                     onMouseDown={(e) => e.stopPropagation()}
                     title={isAr ? 'نمط الفقرة / العناوين' : 'Paragraph / Heading'}
-                    className="h-7 max-w-[7.5rem] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[10px] font-bold px-1.5 cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500"
+                    className={selectClass}
                     style={{ color: 'var(--input-fg)' }}
+                    aria-label={isAr ? 'نمط الفقرة / العناوين' : 'Paragraph / Heading'}
                   >
                     {BLOCK_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -812,7 +816,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
                     onChange={(e) => execCmd('fontSize', e.target.value)}
                     onMouseDown={(e) => e.stopPropagation()}
                     title={isAr ? 'حجم الخط' : 'Font size'}
-                    className="h-7 max-w-[5.5rem] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[10px] font-bold px-1 cursor-pointer"
+                    className={`${selectClass} max-w-[5.5rem]`}
                     style={{ color: 'var(--input-fg)' }}
                   >
                     {FONT_SIZES.map((s) => (

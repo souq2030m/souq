@@ -1349,12 +1349,35 @@ class AnalyticsReportController extends Controller
         }
 
         $now = Carbon::now();
-        $monthStart = (clone $now)->startOfMonth();
-        $start30 = (clone $now)->subDays(30)->startOfDay();
-        $prevStart = (clone $start30)->subDays(30);
+        $range = strtolower(trim((string) $request->query('range', 'month')));
+        $fromRaw = trim((string) $request->query('from', ''));
+        $toRaw = trim((string) $request->query('to', ''));
+        // Align with Store Overview date pills (today / yesterday / week / month / all / custom)
+        if ($range === 'custom' && $fromRaw !== '' && $toRaw !== '') {
+            try {
+                $customStart = Carbon::parse($fromRaw);
+                $customEnd = Carbon::parse($toRaw);
+                if ($customStart->gt($customEnd)) {
+                    [$customStart, $customEnd] = [$customEnd, $customStart];
+                }
+                $rangeStart = $customStart;
+                $rangeEnd = $customEnd;
+            } catch (\Throwable) {
+                $rangeStart = (clone $now)->startOfMonth();
+                $rangeEnd = clone $now;
+                $range = 'month';
+            }
+        } else {
+            [$rangeStart, $rangeEnd] = match ($range) {
+                'today' => [(clone $now)->startOfDay(), (clone $now)],
+                'yesterday' => [(clone $now)->subDay()->startOfDay(), (clone $now)->subDay()->endOfDay()],
+                'week', '7d' => [(clone $now)->subDays(6)->startOfDay(), (clone $now)],
+                'all', 'all_time' => [null, null],
+                default => [(clone $now)->startOfMonth(), (clone $now)], // month
+            };
+        }
 
-        // Current calendar month only — matches Monthly Summary (never all-time inflated totals)
-        $visitorsCount = $this->countUniquePageViewSessions($storeId, $monthStart, $now);
+        $visitorsCount = $this->countUniquePageViewSessions($storeId, $rangeStart, $rangeEnd);
         $visitorsCountAllTime = $this->countUniquePageViewSessions($storeId, null, null);
 
         $visitsGrowth = null;
@@ -1362,58 +1385,92 @@ class AnalyticsReportController extends Controller
         $trafficSources = [];
 
         if (Schema::hasTable('storefront_analytics_events')) {
-            $currentSessions = $this->countUniquePageViewSessions($storeId, $start30, $now);
-            $prevSessions = $this->countUniquePageViewSessions($storeId, $prevStart, $start30);
+            // Growth: compare selected window length vs the previous equal window (skip for all-time)
+            if ($rangeStart !== null && $rangeEnd !== null) {
+                $windowSeconds = max(1, $rangeEnd->getTimestamp() - $rangeStart->getTimestamp());
+                $prevEnd = (clone $rangeStart)->subSecond();
+                $prevStart = (clone $prevEnd)->subSeconds($windowSeconds);
+                $currentSessions = $visitorsCount;
+                $prevSessions = $this->countUniquePageViewSessions($storeId, $prevStart, $prevEnd);
 
-            if ($prevSessions > 0) {
-                $visitsGrowth = round((($currentSessions - $prevSessions) / $prevSessions) * 100, 1);
-            } elseif ($currentSessions > 0) {
-                $visitsGrowth = null;
-            } else {
-                $visitsGrowth = 0;
+                if ($prevSessions > 0) {
+                    $visitsGrowth = round((($currentSessions - $prevSessions) / $prevSessions) * 100, 1);
+                } elseif ($currentSessions > 0) {
+                    $visitsGrowth = null;
+                } else {
+                    $visitsGrowth = 0;
+                }
             }
 
-            $rawCounts = StorefrontAnalyticsEvent::query()
+            // Calendar-day bars (prefer full month axis, not weekday aggregate)
+            $queryFrom = $rangeStart ?? (clone $now)->subDays(29)->startOfDay();
+            $queryTo = $rangeEnd ?? clone $now;
+            if ($rangeStart === null) {
+                // all-time: last 30 days only (Hostinger-safe)
+                $queryFrom = (clone $now)->subDays(29)->startOfDay();
+                $queryTo = clone $now;
+            }
+
+            $rawDayCounts = StorefrontAnalyticsEvent::query()
                 ->forStore($storeId)
                 ->publicStorefront()
                 ->where('event_name', 'page_view')
-                ->whereBetween('created_at', [$start30, $now])
-                ->select(DB::raw('DAYOFWEEK(created_at) as dow'), DB::raw('COUNT(*) as c'))
-                ->groupBy(DB::raw('DAYOFWEEK(created_at)'))
-                ->pluck('c', 'dow')
+                ->whereBetween('created_at', [$queryFrom, $queryTo])
+                ->select(DB::raw('DATE(created_at) as d'), DB::raw('COUNT(*) as c'))
+                ->groupBy(DB::raw('DATE(created_at)'))
+                ->pluck('c', 'd')
                 ->map(fn ($c) => (int) $c)
                 ->all();
 
-            // MySQL DAYOFWEEK: 1=Sunday … 7=Saturday — match chart order Sun→Sat
-            $labels = [
-                1 => ['dayEn' => 'Sun', 'dayAr' => 'الأحد'],
-                2 => ['dayEn' => 'Mon', 'dayAr' => 'الإثنين'],
-                3 => ['dayEn' => 'Tue', 'dayAr' => 'الثلاثاء'],
-                4 => ['dayEn' => 'Wed', 'dayAr' => 'الأربعاء'],
-                5 => ['dayEn' => 'Thu', 'dayAr' => 'الخميس'],
-                6 => ['dayEn' => 'Fri', 'dayAr' => 'الجمعة'],
-                7 => ['dayEn' => 'Sat', 'dayAr' => 'السبت'],
-            ];
-
-            $counts = [];
-            foreach (range(1, 7) as $dow) {
-                $counts[$dow] = (int) ($rawCounts[$dow] ?? 0);
+            // Month filter → show every day 1…last of month (future days = 0%)
+            // Custom → contiguous days between from/to
+            if ($range === 'custom' && $rangeStart && $rangeEnd) {
+                $axisFrom = (clone $rangeStart)->startOfDay();
+                $axisTo = (clone $rangeEnd)->startOfDay();
+                if ($axisFrom->diffInDays($axisTo) > 62) {
+                    $axisFrom = (clone $axisTo)->subDays(62)->startOfDay();
+                }
+            } elseif (! in_array($range, ['today', 'yesterday', 'week', '7d', 'all', 'all_time'], true)) {
+                $axisFrom = (clone $now)->startOfMonth()->startOfDay();
+                $axisTo = (clone $now)->endOfMonth()->startOfDay();
+            } else {
+                $axisFrom = (clone $queryFrom)->startOfDay();
+                $axisTo = (clone $queryTo)->startOfDay();
             }
-            $total = array_sum($counts);
-            $maxCount = $total > 0 ? max($counts) : 0;
 
-            foreach (range(1, 7) as $dow) {
-                $pct = $total > 0 ? (int) round(($counts[$dow] / $total) * 100) : 0;
+            $axis = [];
+            $cursor = clone $axisFrom;
+            while ($cursor->lte($axisTo)) {
+                $axis[] = $cursor->toDateString();
+                $cursor->addDay();
+            }
+
+            $total = array_sum(array_map(
+                static fn (string $d): int => (int) ($rawDayCounts[$d] ?? 0),
+                $axis
+            ));
+            $maxCount = 0;
+            foreach ($axis as $d) {
+                $maxCount = max($maxCount, (int) ($rawDayCounts[$d] ?? 0));
+            }
+
+            foreach ($axis as $d) {
+                $c = (int) ($rawDayCounts[$d] ?? 0);
+                $dayNum = (string) (int) substr($d, 8, 2);
                 $visitsByWeekday[] = [
-                    'dayEn' => $labels[$dow]['dayEn'],
-                    'dayAr' => $labels[$dow]['dayAr'],
-                    'percentage' => $pct,
-                    'highlighted' => $maxCount > 0 && $counts[$dow] === $maxCount,
+                    'dayEn' => $dayNum,
+                    'dayAr' => $dayNum,
+                    'date' => $d,
+                    'percentage' => $total > 0 ? (int) round(($c / $total) * 100) : 0,
+                    'highlighted' => $maxCount > 0 && $c === $maxCount && $c > 0,
                 ];
             }
 
-            $trafficSources = $this->trafficSourcesFromEvents($storeId, $monthStart, $now);
+            $trafficSources = $this->trafficSourcesFromEvents($storeId, $rangeStart, $rangeEnd);
         }
+
+        // Top Products — real units from order_items (lean order lists omit items)
+        $salesPack = $this->salesByProductIdForRange($storeId, $rangeStart, $rangeEnd);
 
         return response()->json([
             'store_id' => $storeId,
@@ -1422,8 +1479,101 @@ class AnalyticsReportController extends Controller
             'visits_growth' => $visitsGrowth,
             'visits_by_weekday' => $visitsByWeekday,
             'traffic_sources' => $trafficSources,
-            'visitors_by_age' => $this->visitorsByAgeFromCustomerDob($storeId),
+            'sales_by_product' => $salesPack['map'],
+            'sales_by_product_rows' => $salesPack['rows'],
+            'range' => $range,
         ]);
+    }
+
+    /**
+     * Σ quantity per product_id for Top Products widget (zero-mock, store_id isolated).
+     * Includes order_items snapshot name/image so archived / deleted catalog IDs still show.
+     *
+     * @return array{map: array<string, int>, rows: list<array{product_id: string, units: int, name: string, image_url: ?string}>}
+     */
+    private function salesByProductIdForRange(string $storeId, ?Carbon $rangeStart, ?Carbon $rangeEnd): array
+    {
+        if (! Schema::hasTable('order_items') || ! Schema::hasTable('orders')) {
+            return ['map' => [], 'rows' => []];
+        }
+
+        $q = DB::table('order_items as oi')
+            ->join('orders as o', function ($join) {
+                $join->on('o.id', '=', 'oi.order_id')
+                    ->on('o.store_id', '=', 'oi.store_id');
+            })
+            ->where('oi.store_id', $storeId)
+            ->whereNotNull('oi.product_id')
+            ->where('oi.product_id', '!=', '')
+            ->where('o.status', '!=', 'cancelled');
+
+        $dateCol = Schema::hasColumn('orders', 'order_date') ? 'o.order_date' : 'o.created_at';
+        if ($rangeStart !== null && $rangeEnd !== null) {
+            $q->whereBetween($dateCol, [$rangeStart, $rangeEnd]);
+        } elseif ($rangeStart !== null) {
+            $q->where($dateCol, '>=', $rangeStart);
+        }
+
+        $hasName = Schema::hasColumn('order_items', 'product_name');
+        $hasImage = Schema::hasColumn('order_items', 'image_url');
+        $select = 'oi.product_id as product_id, SUM(oi.quantity) as units';
+        if ($hasName) {
+            $select .= ', MAX(oi.product_name) as product_name';
+        }
+        if ($hasImage) {
+            $select .= ', MAX(oi.image_url) as image_url';
+        }
+
+        $rows = $q
+            ->groupBy('oi.product_id')
+            ->selectRaw($select)
+            ->orderByDesc('units')
+            ->limit(50)
+            ->get();
+
+        // Optional catalog fill for name/image when snapshot empty
+        $catalog = [];
+        if (Schema::hasTable('products')) {
+            $pids = $rows->pluck('product_id')->filter()->unique()->values()->all();
+            if ($pids !== []) {
+                $catalog = DB::table('products')
+                    ->where('store_id', $storeId)
+                    ->whereIn('id', $pids)
+                    ->get(['id', 'name', 'name_ar', 'image_url'])
+                    ->keyBy('id');
+            }
+        }
+
+        $map = [];
+        $detail = [];
+        foreach ($rows as $row) {
+            $pid = (string) ($row->product_id ?? '');
+            $units = (int) ($row->units ?? 0);
+            if ($pid === '' || $units <= 0) {
+                continue;
+            }
+            $map[$pid] = $units;
+            $cat = $catalog[$pid] ?? null;
+            $name = trim((string) ($row->product_name ?? ''));
+            if ($name === '' && $cat) {
+                $name = trim((string) ($cat->name ?? ''));
+            }
+            if ($name === '') {
+                $name = $pid;
+            }
+            $image = trim((string) ($row->image_url ?? ''));
+            if ($image === '' && $cat) {
+                $image = trim((string) ($cat->image_url ?? ''));
+            }
+            $detail[] = [
+                'product_id' => $pid,
+                'units' => $units,
+                'name' => $name,
+                'image_url' => $image !== '' ? $image : null,
+            ];
+        }
+
+        return ['map' => $map, 'rows' => $detail];
     }
 
     /**
@@ -1658,20 +1808,20 @@ class AnalyticsReportController extends Controller
     {
         $key = strtolower(trim($source));
         $catalog = [
-            // Palette aligned with Visits by Day (purple / cyan / mint)
-            'direct' => ['name' => 'Direct', 'name_ar' => 'مباشر', 'color' => '#7b2cbf', 'icon_type' => 'direct'],
-            'whatsapp' => ['name' => 'WhatsApp', 'name_ar' => 'واتساب', 'color' => '#48cae4', 'icon_type' => 'whatsapp'],
+            // Rainbow pack (same family as Visits by Day) — distinct per channel
+            'direct' => ['name' => 'Direct', 'name_ar' => 'مباشر', 'color' => '#48cae4', 'icon_type' => 'direct'],
+            'whatsapp' => ['name' => 'WhatsApp', 'name_ar' => 'واتساب', 'color' => '#80ed99', 'icon_type' => 'whatsapp'],
             'instagram' => ['name' => 'Instagram', 'name_ar' => 'إنستغرام', 'color' => '#9d4edd', 'icon_type' => 'instagram'],
             'tiktok' => ['name' => 'TikTok', 'name_ar' => 'تيك توك', 'color' => '#0077b6', 'icon_type' => 'tiktok'],
-            'snapchat' => ['name' => 'Snapchat', 'name_ar' => 'سناب شات', 'color' => '#80ed99', 'icon_type' => 'snapchat'],
-            'facebook' => ['name' => 'Facebook', 'name_ar' => 'فيسبوك', 'color' => '#a0c4ff', 'icon_type' => 'facebook'],
-            'google ads' => ['name' => 'Google Ads', 'name_ar' => 'إعلانات جوجل', 'color' => '#90e0ef', 'icon_type' => 'google'],
-            'organic search' => ['name' => 'Organic Search', 'name_ar' => 'بحث عضوي', 'color' => '#48cae4', 'icon_type' => 'google'],
-            'referral' => ['name' => 'Referral', 'name_ar' => 'إحالة', 'color' => '#9d4edd', 'icon_type' => 'other'],
-            'email' => ['name' => 'Email', 'name_ar' => 'البريد الإلكتروني', 'color' => '#7b2cbf', 'icon_type' => 'email'],
+            'snapchat' => ['name' => 'Snapchat', 'name_ar' => 'سناب شات', 'color' => '#a0c4ff', 'icon_type' => 'snapchat'],
+            'facebook' => ['name' => 'Facebook', 'name_ar' => 'فيسبوك', 'color' => '#90e0ef', 'icon_type' => 'facebook'],
+            'google ads' => ['name' => 'Google Ads', 'name_ar' => 'إعلانات جوجل', 'color' => '#7b2cbf', 'icon_type' => 'google'],
+            'organic search' => ['name' => 'Organic Search', 'name_ar' => 'بحث عضوي', 'color' => '#80ed99', 'icon_type' => 'google'],
+            'referral' => ['name' => 'Referral', 'name_ar' => 'إحالة', 'color' => '#a0c4ff', 'icon_type' => 'other'],
+            'email' => ['name' => 'Email', 'name_ar' => 'البريد الإلكتروني', 'color' => '#9d4edd', 'icon_type' => 'email'],
             'youtube' => ['name' => 'YouTube', 'name_ar' => 'يوتيوب', 'color' => '#0077b6', 'icon_type' => 'youtube'],
-            'x' => ['name' => 'X', 'name_ar' => 'إكس', 'color' => '#a0c4ff', 'icon_type' => 'x'],
-            'twitter' => ['name' => 'X', 'name_ar' => 'إكس', 'color' => '#a0c4ff', 'icon_type' => 'x'],
+            'x' => ['name' => 'X', 'name_ar' => 'إكس', 'color' => '#64748b', 'icon_type' => 'x'],
+            'twitter' => ['name' => 'X', 'name_ar' => 'إكس', 'color' => '#64748b', 'icon_type' => 'x'],
         ];
 
         if (isset($catalog[$key])) {

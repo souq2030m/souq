@@ -810,33 +810,49 @@ function souq_phase1_ops_dispatch(PDO $pdo, string $uri, string $method, string 
         if (!$needMaster()) {
             return true;
         }
-        $status = trim((string) ($_GET['status'] ?? ''));
-        $sql = 'SELECT * FROM support_tickets';
-        $params = [];
-        if ($status !== '') {
-            $sql .= ' WHERE status = ?';
-            $params[] = $status;
-        }
-        $sql .= ' ORDER BY created_at DESC LIMIT 100';
-        $st = $pdo->prepare($sql);
-        $st->execute($params);
-        $rows = $st->fetchAll(PDO::FETCH_ASSOC) ?: [];
-        $open = 0;
-        foreach ($rows as $r) {
-            if (in_array(($r['status'] ?? ''), ['open', 'in_progress', 'new'], true)) {
-                $open++;
+        try {
+            $rows = [];
+            if (function_exists('souq_table_exists') && !souq_table_exists($pdo, 'support_tickets')) {
+                echo json_encode([
+                    'data' => [],
+                    'meta' => ['total' => 0, 'open' => 0, 'last_refresh' => date('c'), 'source' => 'support_tickets'],
+                ], JSON_UNESCAPED_UNICODE);
+                return true;
             }
+            $status = trim((string) ($_GET['status'] ?? ''));
+            $sql = 'SELECT * FROM support_tickets';
+            $params = [];
+            if ($status !== '') {
+                $sql .= ' WHERE status = ?';
+                $params[] = $status;
+            }
+            $sql .= ' ORDER BY created_at DESC LIMIT 100';
+            $st = $pdo->prepare($sql);
+            $st->execute($params);
+            $rows = $st->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            $open = 0;
+            foreach ($rows as $r) {
+                if (in_array(($r['status'] ?? ''), ['open', 'in_progress', 'new'], true)) {
+                    $open++;
+                }
+            }
+            echo json_encode([
+                'data' => $rows,
+                'meta' => [
+                    'total' => count($rows),
+                    'open' => $open,
+                    'last_refresh' => date('c'),
+                    'source' => 'support_tickets',
+                ],
+            ], JSON_UNESCAPED_UNICODE);
+            return true;
+        } catch (\Throwable $e) {
+            echo json_encode([
+                'data' => [],
+                'meta' => ['total' => 0, 'open' => 0, 'last_refresh' => date('c'), 'source' => 'support_tickets'],
+            ], JSON_UNESCAPED_UNICODE);
+            return true;
         }
-        echo json_encode([
-            'data' => $rows,
-            'meta' => [
-                'total' => count($rows),
-                'open' => $open,
-                'last_refresh' => date('c'),
-                'source' => 'support_tickets',
-            ],
-        ], JSON_UNESCAPED_UNICODE);
-        return true;
     }
 
     if ($uri === '/master/support/tickets' && $method === 'POST') {

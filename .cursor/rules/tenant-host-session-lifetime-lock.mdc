@@ -1,0 +1,23 @@
+# Tenant · Host · Session Lifetime Lock
+
+**Helper:** `src/auth/storeTenantSlug.ts`  
+**Related:** `store-login-email-master.mdc` · `zero-mock-saudi-saas.mdc` · `do-not-break-working-final.mdc`
+
+## Absolute (never weaken)
+
+1. **Apex only** `mieraf-ksa.com` / `www.mieraf-ksa.com` → coffee public default.
+2. **Banned forever:** `host.includes('mieraf')` as coffee signal — it matches `ahadstore.mieraf-ksa.com` and every new `{slug}.mieraf-ksa.com`.
+3. **Subdomain** `{slug}.mieraf-ksa.com` → that merchant only (`centralSubdomainSlug` / API resolve by slug / `store-{slug}`).
+4. **Merchant `/admin`:** `session.storeId` wins over host resolve. Never rewrite `session.storeId` from `activeStoreId` host default.
+5. **Login / logout / navigate:** use `adminSlugFromStoreId` / `storeIdFromAdminSlug` / `adminDashboardHref` / `storeLoginHref` / `resolveTenantSlugFromHostname` — do not hardcode coffee-only slug maps for new tenants.
+6. **New merchants:** `?store={slug}` · `{slug}.mieraf-ksa.com` · id `store-{slug}` · own login email (Master-owned). Empty catalog OK — never decorate with coffee/flowers data.
+
+## Ban
+
+- Auto-switch Ahad / souq-default / any new store dashboard → coffee after login
+- Pinning Sanctum session `storeId` to host-default `activeStoreId`
+- Flagship-only slug switches that drop unknown `store-*` tenants to `/admin` without `?store=`
+
+## Status
+
+Touching login/domain/tenant resolve → end **Ho gaya** / **Baqi** + confirm apex vs subdomain + session lock.

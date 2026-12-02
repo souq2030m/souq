@@ -189,6 +189,8 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
   const [sharedHostingTier, setSharedHostingTier] = useState<
     'Hostinger Shared Starter' | 'Hostinger Shared Premium' | 'Hostinger Shared Business'
   >('Hostinger Shared Premium');
+  const [acceptTerms, setAcceptTerms] = useState(false);
+  const [acceptPrivacy, setAcceptPrivacy] = useState(false);
 
   // STEP 4–5
   const [installProgress, setInstallProgress] = useState(0);
@@ -375,6 +377,16 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
       );
       return;
     }
+    if (!acceptTerms || !acceptPrivacy) {
+      showAlert(
+        'error',
+        isAr ? 'الموافقة مطلوبة' : 'Acceptance required',
+        isAr
+          ? 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية قبل إنشاء المتجر.'
+          : 'You must accept Terms & Conditions and Privacy Policy before creating the store.',
+      );
+      return;
+    }
     void startInstallation();
   };
 
@@ -405,12 +417,16 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
           phone: phone.trim() || undefined,
           city: city.trim() || undefined,
           seed_starter_catalog: true,
+          accept_terms: true,
+          accept_privacy: true,
         });
         if (!redeemed.ok) {
           throw new Error(
-            isAr
-              ? 'تعذّر تفعيل الدعوة — تحقق من الرابط أو أنشئ دعوة جديدة من المدير'
-              : 'Invite redeem failed — check the link or ask Master for a new invite',
+            redeemed.reason === 'invalid' && isAr
+              ? 'تعذّر تفعيل الدعوة — تحقق من الرابط أو وافق على الشروط أو أنشئ دعوة جديدة من المدير'
+              : isAr
+                ? 'تعذّر تفعيل الدعوة — تحقق من الرابط أو أنشئ دعوة جديدة من المدير'
+                : 'Invite redeem failed — check the link, accept policies, or ask Master for a new invite',
           );
         }
       }
@@ -1162,6 +1178,41 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
                 </div>
 
                 <div
+                  className="rounded-2xl border p-4 space-y-3"
+                  style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+                >
+                  <p className="text-xs font-bold" style={{ color: 'var(--text)' }}>
+                    {isAr ? 'الموافقة القانونية (إلزامية)' : 'Legal acceptance (required)'}
+                  </p>
+                  <label className="flex items-start gap-2.5 text-xs cursor-pointer" style={{ color: 'var(--text)' }}>
+                    <input
+                      type="checkbox"
+                      checked={acceptTerms}
+                      onChange={(e) => setAcceptTerms(e.target.checked)}
+                      className="mt-0.5 accent-[var(--portal-600)]"
+                    />
+                    <span>
+                      {isAr
+                        ? 'أوافق على شروط وأحكام التاجر لمنصة سوق (TRM-MERCHANT-SOUQ-v1) وسياسة المدفوعات.'
+                        : 'I accept Souq Merchant Terms & Conditions (TRM-MERCHANT-SOUQ-v1) and the Payment Policy.'}
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2.5 text-xs cursor-pointer" style={{ color: 'var(--text)' }}>
+                    <input
+                      type="checkbox"
+                      checked={acceptPrivacy}
+                      onChange={(e) => setAcceptPrivacy(e.target.checked)}
+                      className="mt-0.5 accent-[var(--portal-600)]"
+                    />
+                    <span>
+                      {isAr
+                        ? 'أوافق على سياسة الخصوصية وحماية بيانات العملاء (منفصلة عن صلاحيات المشرف الأعلى).'
+                        : 'I accept the Privacy Policy and customer data protection rules (separate from SuperAdmin policies).'}
+                    </span>
+                  </label>
+                </div>
+
+                <div
                   className="pt-4 border-t flex items-center justify-between gap-3"
                   style={{ borderColor: 'var(--border)' }}
                 >
@@ -1177,7 +1228,7 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
 
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !acceptTerms || !acceptPrivacy}
                     onClick={handleNextFromStep3}
                     className="px-5 sm:px-7 py-2.5 rounded-xl font-bold text-white flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-60"
                     style={{ background: 'var(--portal-cta)' }}

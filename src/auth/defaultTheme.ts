@@ -6,8 +6,13 @@
 export const DEFAULT_COMMERCE_THEME_ID = 'theme-souq-common-retail';
 
 export const getDefaultStoreTheme = (storeId?: string): string => {
-  if (storeId === 'store-souq-default' || storeId === 'souq-default') {
-    return 'theme-souq-global-foundation';
+  if (
+    storeId === 'store-souq-default' ||
+    storeId === 'souq-default' ||
+    storeId === 'store-ahadstore' ||
+    storeId === 'ahadstore'
+  ) {
+    return 'theme-souq-selia-default';
   }
   // Coffee = one official theme only (catalog id theme-coffee-artisan; registry aliases theme-coffee)
   if (storeId === 'store-coffee' || storeId?.includes('coffee')) return 'theme-coffee-artisan';

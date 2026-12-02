@@ -9,6 +9,7 @@ import {
   souqCommonServicesThemeConfig,
 } from './souqCommon/theme.config';
 import { souqGlobalFoundationThemeConfig } from './souqGlobalFoundation/theme.config';
+import { souqSeliaThemeConfig } from './souqSelia/theme.config';
 
 /**
  * Primary registry mapping canonical theme IDs and aliases to their manifests.
@@ -37,6 +38,12 @@ registerTheme(souqCommonCatalogThemeConfig, ['souq-catalog']);
 registerTheme(souqCommonServicesThemeConfig, ['souq-services']);
 registerTheme(souqCommonBoutiqueThemeConfig, ['souq-boutique']);
 registerTheme(souqGlobalFoundationThemeConfig, ['souq-global-foundation', 'global-color-fonts']);
+registerTheme(souqSeliaThemeConfig, [
+  'souq-selia',
+  'selia',
+  'theme-souq-selia-default',
+  'selia-default',
+]);
 
 // Flagship pilots — do not force-migrate
 registerTheme(coffeeRoastersThemeConfig, [
@@ -79,10 +86,31 @@ export function getAllThemes(): ThemeManifest[] {
   return Array.from(distinct);
 }
 
+/** Instant theme hint from session/local — kills Flora→Selia 2s flash after Install. */
+function readCachedActiveThemeId(storeId: string): string {
+  if (typeof window === 'undefined' || !storeId) return '';
+  try {
+    const sid = storeId.toLowerCase().trim();
+    const force = String(sessionStorage.getItem(`unityteck_force_theme_${sid}`) || '').trim();
+    if (force) return force;
+    const raw = localStorage.getItem('unityteck_store_active_theme_map');
+    if (!raw) return '';
+    const map = JSON.parse(raw) as Record<string, string>;
+    return String(map[sid] || map[storeId] || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+function isSeliaThemeId(themeId: string): boolean {
+  const t = themeId.toLowerCase();
+  return t.includes('selia') || t === 'theme-souq-selia-default' || t === 'souq-selia';
+}
+
 /**
  * Resolve theme for a store:
- * 1. Explicit activeThemeId
- * 2. Flagship store IDs (coffee / bleco / flowers)
+ * 1. Explicit activeThemeId (+ cached session/local after Install)
+ * 2. Flagship store IDs (coffee / bleco / flowers) — only when no Selia install
  * 3. Default → Souq common retail (NOT flora) for new tenants
  */
 export function resolveStoreTheme(
@@ -108,6 +136,10 @@ export function resolveStoreTheme(
       else if (p.startsWith('/car') || p.startsWith('/bleco') || p.startsWith('/transport')) sId = 'store-bleco';
       else if (p.startsWith('/flowers') || p.startsWith('/hadaya') || p.startsWith('/gifts')) sId = 'store-1';
       else if (p === '/store/souq-default' || p.startsWith('/store/souq-default/')) sId = 'store-souq-default';
+      else if (typeof window !== 'undefined') {
+        const host = (window.location.hostname || '').toLowerCase();
+        if (host.includes('giftshop')) sId = 'store-1';
+      }
     }
   }
 
@@ -138,19 +170,32 @@ export function resolveStoreTheme(
     (sId.includes('gift') && !sId.includes('souq')) ||
     sId.includes('makkah');
 
-  // Isolated clean foundation for store-souq-default ONLY (do not touch other stores)
+  // Owner 2026-12-01: Selia DEFULTTHMES — souq-default showcase + ahadstore pilot
   if (
     sId === 'store-souq-default' ||
     sId === 'souq-default' ||
+    sId === 'store-ahadstore' ||
+    sId === 'ahadstore' ||
     (typeof window !== 'undefined' &&
-      (window.location.hostname || '').toLowerCase().includes('souq-default'))
+      (() => {
+        const host = (window.location.hostname || '').toLowerCase();
+        return host.includes('souq-default') || host.includes('ahadstore');
+      })())
   ) {
-    return souqGlobalFoundationThemeConfig;
+    return souqSeliaThemeConfig;
+  }
+
+  const cachedTid = readCachedActiveThemeId(sId);
+  const effectiveTid = String(activeThemeId || cachedTid || '').trim();
+
+  // Selia installed on ANY merchant (flowers / new / old) — never flash Flora first
+  if (effectiveTid && isSeliaThemeId(effectiveTid)) {
+    return souqSeliaThemeConfig;
   }
 
   // Explicit assignment
-  if (activeThemeId) {
-    const cleanTid = activeThemeId.trim();
+  if (effectiveTid) {
+    const cleanTid = effectiveTid;
     const found = getThemeManifest(cleanTid);
     if (found) {
       const isFlowerTheme =
@@ -235,12 +280,19 @@ if (typeof window !== 'undefined') {
     const s = window.location.search.toLowerCase();
     const p = window.location.pathname.toLowerCase();
     const host = (window.location.hostname || '').toLowerCase();
+    const flowersCached = readCachedActiveThemeId('store-1');
+    const flowersOnSelia = isSeliaThemeId(flowersCached);
     if (
       s.includes('souq-default') ||
       p.includes('souq-default') ||
-      host.includes('souq-default')
+      host.includes('souq-default') ||
+      s.includes('ahadstore') ||
+      p.includes('ahadstore') ||
+      host.includes('ahadstore') ||
+      s.includes('selia') ||
+      (host.includes('giftshop') && flowersOnSelia)
     ) {
-      void import('./souqGlobalFoundation/SouqGlobalFoundationView');
+      void import('./souqSelia/SouqSeliaThemeView');
     } else if (s.includes('coffee') || p.includes('coffee') || host.includes('hibrew')) {
       void import('./coffeeRoasters/CoffeeRoastersThemeView');
     } else if (
@@ -259,6 +311,7 @@ if (typeof window !== 'undefined') {
       p.includes('/hadaya') ||
       host.includes('giftshop')
     ) {
+      // Giftshop on Selia already warmed above; Flora only when still Flora theme
       void import('./meccaGifts/MeccaGiftsThemeView');
     }
     // no else — avoid speculative MeccaGifts preload

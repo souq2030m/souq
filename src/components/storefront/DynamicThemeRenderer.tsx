@@ -16,6 +16,7 @@ import {
 import { applyDocumentFavicon } from '../../utils/portalHead';
 import { DashboardLoader } from '../common/DashboardLoader';
 import { SkeletonPage } from '../common/skeleton';
+import { StorefrontBootSkeleton } from '../../themes/souqSelia/components/storefront/StorefrontSkeleton';
 import { SouqFoundationShellSkeleton } from '../../themes/souqCommon/components/SouqFoundationShellSkeleton';
 import { storeIdFromPublicLocation, storeSlugFromStorePath } from '../../utils/storefrontLinks';
 
@@ -93,13 +94,18 @@ class ThemeErrorBoundary extends React.Component<ThemeErrorBoundaryProps, ThemeE
   }
 }
 
-/** Thin route paint — never block first paint with full brand splash unless merchant enabled it. */
+/** Generic non-Selia fallback — never use on Selia / default theme storefront. */
 function LightThemeFallback() {
   return (
     <div className="w-full min-h-[50vh] p-4 sm:p-6 bg-white dark:bg-slate-950" aria-busy="true" role="status">
       <SkeletonPage layout="storefront" hasHeader={false} />
     </div>
   );
+}
+
+/** Selia / DEFULTTHMES — same-to-same theme UI bones (not old SkeletonPage). */
+function SeliaThemeFallback({ isMobilePreview = false }: { isMobilePreview?: boolean }) {
+  return <StorefrontBootSkeleton isMobilePreview={isMobilePreview} />;
 }
 
 function FoundationTopBarFallback({ locale }: { locale?: string }) {
@@ -121,7 +127,8 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
   isAdmin = false,
   fallbackPage,
 }) => {
-  const { activeStore, stores, storeActiveTheme, currentSEOConfig, currentProducts, allProducts } = useTenant();
+  const { activeStore, stores, storeActiveTheme, setStoreTheme, currentSEOConfig, currentProducts, allProducts } =
+    useTenant();
   const { locale } = usePrefs();
 
   const pathname = typeof window !== 'undefined' ? window.location.pathname.toLowerCase() : '';
@@ -235,8 +242,53 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
 
   // Never invent store-coffee when tenant is unknown — that leaks HiBrew into other contexts.
   const effectiveStoreId = explicitUrlStoreId || storeId || (activeStore?.id ? activeStore.id : '');
+  const [apiThemeId, setApiThemeId] = React.useState('');
+
+  // MySQL theme_id is source of truth. Session force is optimistic Install only until API returns.
+  // Effect deps = storeId only — never cancel hydrate when context re-renders (lifetime cache fix).
+  useEffect(() => {
+    if (!effectiveStoreId) return;
+    let cancelled = false;
+    void import('../../api/tenantApi')
+      .then(({ fetchThemeSettingsApi }) => fetchThemeSettingsApi(effectiveStoreId))
+      .then((row) => {
+        const tid = String(row?.theme_id || '').trim();
+        if (cancelled || !tid) return;
+        setApiThemeId(tid);
+        setStoreTheme(effectiveStoreId, tid, { localOnly: true });
+        try {
+          sessionStorage.setItem(`unityteck_force_theme_${effectiveStoreId}`, tid);
+          const raw = localStorage.getItem('unityteck_store_active_theme_map');
+          const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+          if (map[effectiveStoreId] !== tid) {
+            map[effectiveStoreId] = tid;
+            localStorage.setItem('unityteck_store_active_theme_map', JSON.stringify(map));
+          }
+        } catch {
+          /* ignore */
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+    // setStoreTheme is useCallback-stable; omit from deps so boot fetch is not aborted.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: storeId-only hydrate
+  }, [effectiveStoreId]);
+
+  const forcedSessionTheme =
+    typeof window !== 'undefined' && effectiveStoreId
+      ? (sessionStorage.getItem(`unityteck_force_theme_${effectiveStoreId}`) || '').trim()
+      : '';
+
+  // MySQL apiThemeId beats stale session/local Flora after theme switch (lifetime).
   const effectiveThemeId =
-    themeId || urlThemeParam || (effectiveStoreId && storeActiveTheme && storeActiveTheme[effectiveStoreId]) || (activeStore as any)?.theme_id;
+    themeId ||
+    urlThemeParam ||
+    apiThemeId ||
+    forcedSessionTheme ||
+    (effectiveStoreId && storeActiveTheme && storeActiveTheme[effectiveStoreId]) ||
+    (activeStore as any)?.theme_id;
   const effectiveCategory = category || activeStore?.category || '';
 
   const manifest = useMemo(
@@ -399,13 +451,28 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
     !!effectiveStoreId &&
     (readAllThemeSettings(effectiveStoreId, activeStore).colors?.enableLoadingScreen ?? false);
 
-  const isSouqFoundation =
+  const themeIdHint = String(effectiveThemeId || manifest?.id || '').toLowerCase();
+  const hostHint =
+    typeof window !== 'undefined' ? (window.location.hostname || '').toLowerCase() : '';
+  const isSeliaStorefront =
+    effectiveStoreId === 'store-ahadstore' ||
     effectiveStoreId === 'store-souq-default' ||
-    String(effectiveThemeId || manifest?.id || '').includes('global-foundation') ||
-    String(manifest?.slug || '') === 'souqGlobalFoundation';
+    themeIdHint.includes('selia') ||
+    String(manifest?.slug || '').toLowerCase() === 'souqselia' ||
+    // Flowers (or any host) already on Selia — never show white/Flora skeleton first
+    (Boolean(forcedSessionTheme) && forcedSessionTheme.toLowerCase().includes('selia')) ||
+    (hostHint.includes('giftshop') && themeIdHint.includes('selia'));
+
+  // Old Souq foundation pill skeleton — only for true foundation theme (never Selia / ahad).
+  const isSouqFoundation =
+    !isSeliaStorefront &&
+    (String(effectiveThemeId || manifest?.id || '').includes('global-foundation') ||
+      String(manifest?.slug || '') === 'souqGlobalFoundation');
 
   const suspenseFallback = isPreviewEmbed ? (
-    <div className="min-h-[40vh] w-full bg-white" aria-busy="true" aria-hidden />
+    <div className="min-h-[40vh] w-full bg-[#FAF7F2]" aria-busy="true" aria-hidden />
+  ) : isSeliaStorefront ? (
+    <SeliaThemeFallback />
   ) : isSouqFoundation ? (
     <FoundationTopBarFallback locale={locale} />
   ) : brandSplashOn ? (
@@ -415,11 +482,18 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
   );
 
   if (!effectiveStoreId || !manifest || !ThemeComponent) {
-    const waitingSouqDefault =
+    const waitingSelia =
       String(storeId || urlStoreParam || '').toLowerCase().includes('souq-default') ||
-      String(activeStore?.id || '').includes('souq-default');
-    if (waitingSouqDefault) {
-      return <FoundationTopBarFallback locale={locale} />;
+      String(storeId || urlStoreParam || '').toLowerCase().includes('ahad') ||
+      String(activeStore?.id || '').includes('souq-default') ||
+      String(activeStore?.id || '') === 'store-ahadstore' ||
+      themeIdHint.includes('selia') ||
+      (Boolean(forcedSessionTheme) && forcedSessionTheme.toLowerCase().includes('selia')) ||
+      (hostHint.includes('giftshop') &&
+        (themeIdHint.includes('selia') ||
+          String(forcedSessionTheme || '').toLowerCase().includes('selia')));
+    if (waitingSelia) {
+      return <SeliaThemeFallback />;
     }
     const isAr = locale === 'ar';
     return (

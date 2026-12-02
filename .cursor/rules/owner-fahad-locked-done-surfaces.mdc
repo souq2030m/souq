@@ -20,6 +20,7 @@ alwaysApply: true
 | Page Builder QA | docs/44 PBQ-01…FINAL CLOSED |
 | Souq default template | SDT-01…08 DONE · **SDT-09-01…07 DEPLOYED** frozen |
 | Flagships | Flowers / Coffee / Bleco working paths — coffee UI lock + do-not-break-working-final |
+| Store Home dashboard (ALL stores) | **LIFETIME FIX LOOK (2026-12-02):** no Visitors-by-Age · Visits-by-Day full-width · top date filter drives Sales/Orders/Visits · Period Summary · `StoreDashboard` / `VisitsByDayChart` / `MonthlySummaryCard` / dashboard-home `range` — no redesign |
 | Chunk / deploy safety | `vite-chunk-404-lifetime-lock` · snap deploy — no “fix” that reopens |
 
 ## Absolute

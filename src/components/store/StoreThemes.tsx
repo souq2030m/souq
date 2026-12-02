@@ -57,6 +57,13 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
     activeStore.slug === 'souq-default' ||
     (!isCarStore && !isCoffeeStore && activeStore.id !== 'store-1');
 
+  /** Selia pack: Customize + Page Builder live in theme StudioBar (merchant login only). */
+  const hideDashboardThemeBuilder =
+    activeStore.id === 'store-ahadstore' ||
+    activeStore.id === 'store-souq-default' ||
+    currentThemeId === 'theme-souq-selia-default' ||
+    String(currentThemeId || '').includes('selia');
+
   const storeSlug = isCarStore
     ? 'car'
     : isCoffeeStore
@@ -151,6 +158,7 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
   }, [currentThemeId, activeStore.id]);
 
   const openVisualBuilder = (targetThemeId?: string, builderPage?: string) => {
+    if (hideDashboardThemeBuilder) return;
     const resolvedPage = builderPage || 'home';
     preloadVisualThemeBuilder();
     const cleanTarget =
@@ -254,13 +262,44 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
         className="u-page p-4 sm:p-6 space-y-6 max-w-[1600px] mx-auto w-full min-w-0"
         style={{ color: 'var(--text)', fontFamily: 'var(--font-ui)' }}
       >
+        {hideDashboardThemeBuilder ? (
+          <div
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border"
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <p className="text-xs font-medium min-w-0" style={{ color: 'var(--muted)' }}>
+              {isAr
+                ? 'تخصيص سيليا من المتجر المباشر بعد تسجيل دخول التاجر — زر التخصيص داخل الثيم.'
+                : 'Selia Customize opens on the live storefront after merchant login — StudioBar inside the theme.'}
+            </p>
+            <a
+              href={liveStoreHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="unity-btn-primary shrink-0 justify-center px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 no-underline cursor-pointer"
+              onClick={(e) => {
+                if (onOpenStorefront && isLocalHost) {
+                  e.preventDefault();
+                  onOpenStorefront();
+                }
+              }}
+            >
+              <Sparkles className="w-4 h-4" />
+              {isAr ? 'تخصيص الثيم' : 'Customize Theme'}
+            </a>
+          </div>
+        ) : null}
         <SouqGlobalColorFontsPanel
           storefrontHref={liveStoreHref}
           onOpenStorefront={isLocalHost ? onOpenStorefront : undefined}
-          onOpenPageBuilder={() => openVisualBuilder(currentThemeId, 'home')}
+          onOpenPageBuilder={
+            hideDashboardThemeBuilder
+              ? undefined
+              : () => openVisualBuilder(currentThemeId, 'home')
+          }
         />
 
-        {!onCustomizeTheme && isVisualBuilderOpen && (
+        {!hideDashboardThemeBuilder && !onCustomizeTheme && isVisualBuilderOpen && (
           <React.Suspense fallback={<ThemeBuilderLoadingShell />}>
             <VisualThemeBuilder
               isOpen={isVisualBuilderOpen}
@@ -326,14 +365,42 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
             </span>
           </div>
           <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-            {isAr
-              ? 'تخصيص الثيم أو محرر الصفحات — ثم معاينة المتجر المباشر'
-              : 'Customize theme or edit pages — then preview the live store'}
+            {hideDashboardThemeBuilder
+              ? isAr
+                ? 'التخصيص من المتجر المباشر بعد تسجيل دخول التاجر — زر التخصيص داخل الثيم فقط'
+                : 'Customize from the live store after merchant login — theme Customize button only'
+              : isAr
+                ? 'تخصيص الثيم أو محرر الصفحات — ثم معاينة المتجر المباشر'
+                : 'Customize theme or edit pages — then preview the live store'}
           </p>
         </div>
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-2.5 w-full lg:w-auto shrink-0">
-          {onOpenThemeCustomizer && (
+          {/* Selia / default: Customize lives on live storefront StudioBar — CTA always visible for ALL merchants */}
+          {hideDashboardThemeBuilder ? (
+            <a
+              href={liveStoreHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="unity-btn-primary w-full sm:w-auto justify-center px-5 py-3.5 sm:py-2.5 rounded-xl text-sm sm:text-xs font-bold flex items-center gap-2.5 sm:gap-2 transition-all hover:opacity-95 cursor-pointer min-h-[48px] sm:min-h-0 no-underline"
+              title={
+                isAr
+                  ? 'فتح تخصيص الثيم على المتجر المباشر (بعد تسجيل دخول التاجر)'
+                  : 'Open Theme Customize on live storefront (merchant login)'
+              }
+              onClick={(e) => {
+                if (onOpenStorefront && (isLocalHost || isCarStore || isCoffeeStore || isSouqStore)) {
+                  e.preventDefault();
+                  onOpenStorefront();
+                }
+              }}
+            >
+              <Sparkles className="w-5 h-5 sm:w-4 sm:h-4 shrink-0" />
+              <span>{isAr ? 'تخصيص الثيم' : 'Customize Theme'}</span>
+            </a>
+          ) : null}
+
+          {!hideDashboardThemeBuilder && onOpenThemeCustomizer && (
             <button
               type="button"
               onClick={() => onOpenThemeCustomizer('01_store_identity')}
@@ -345,16 +412,18 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => openVisualBuilder()}
-            className="w-full sm:w-auto justify-center px-5 py-3.5 sm:py-2.5 rounded-xl text-sm sm:text-xs font-bold text-white flex items-center gap-2.5 sm:gap-2 transition-all hover:opacity-95 cursor-pointer min-h-[48px] sm:min-h-0"
-            style={{ background: 'var(--portal-cta)' }}
-            title={isAr ? 'فتح محرر الصفحات البصري' : 'Open Visual Page Builder'}
-          >
-            <LayoutTemplate className="w-5 h-5 sm:w-4 sm:h-4 shrink-0" />
-            <span>{isAr ? 'محرر الصفحات' : 'Page Builder'}</span>
-          </button>
+          {!hideDashboardThemeBuilder && (
+            <button
+              type="button"
+              onClick={() => openVisualBuilder()}
+              className="w-full sm:w-auto justify-center px-5 py-3.5 sm:py-2.5 rounded-xl text-sm sm:text-xs font-bold text-white flex items-center gap-2.5 sm:gap-2 transition-all hover:opacity-95 cursor-pointer min-h-[48px] sm:min-h-0"
+              style={{ background: 'var(--portal-cta)' }}
+              title={isAr ? 'فتح محرر الصفحات البصري' : 'Open Visual Page Builder'}
+            >
+              <LayoutTemplate className="w-5 h-5 sm:w-4 sm:h-4 shrink-0" />
+              <span>{isAr ? 'محرر الصفحات' : 'Page Builder'}</span>
+            </button>
+          )}
 
           <a
             href={liveStoreHref}
@@ -385,11 +454,11 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
       {/* Coffee: header CTAs only — hub KPIs / editable-sections list removed from this page. */}
       <ThemeSettingsMaster
         onOpenStorefront={onOpenStorefront}
-        onOpenThemeCustomizer={onOpenThemeCustomizer}
-        onOpenPageBuilder={() => openVisualBuilder()}
+        onOpenThemeCustomizer={hideDashboardThemeBuilder ? undefined : onOpenThemeCustomizer}
+        onOpenPageBuilder={hideDashboardThemeBuilder ? undefined : () => openVisualBuilder()}
       />
 
-      {!onCustomizeTheme && isVisualBuilderOpen && (
+      {!hideDashboardThemeBuilder && !onCustomizeTheme && isVisualBuilderOpen && (
         <React.Suspense fallback={<ThemeBuilderLoadingShell />}>
           <VisualThemeBuilder
             isOpen={isVisualBuilderOpen}

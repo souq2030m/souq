@@ -45,10 +45,10 @@ export const ProductCreateMethodChooser: React.FC<Props> = ({
     },
     {
       id: 'grouped',
-      title: isAr ? 'منتجات مجمعة' : 'Grouped Products',
+      title: isAr ? 'منتج جماعي' : 'Group Product',
       desc: isAr
-        ? 'منتج أب يجمع 3–4 منتجات مستقلة للعرض والتبديل'
-        : 'One parent group with 3–4 independent child products',
+        ? 'منتج رئيسي يجمع 3–4 منتجات مستقلة للعرض والتبديل، ومتاح أيضاً على متجر التطبيقات'
+        : 'A main product that bundles 3–4 independent sub-products for display and switching. Also available on the App Store.',
       icon: <Layers className="w-6 h-6" />,
     },
   ];

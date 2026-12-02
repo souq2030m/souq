@@ -4,7 +4,7 @@
  * Per-store connection still gates live publish; this list is the catalog of known channels.
  */
 
-export type ProductChannelId = 'online_store' | 'android_app';
+export type ProductChannelId = 'online_store' | 'android_app' | 'ios_app';
 
 export interface ProductChannelDef {
   id: ProductChannelId;
@@ -31,14 +31,40 @@ export const PRODUCT_CHANNELS: readonly ProductChannelDef[] = [
     labelAr: 'تطبيق أندرويد',
     available: true,
   },
+  {
+    id: 'ios_app',
+    value: 'App Store',
+    labelEn: 'App Store',
+    labelAr: 'متجر التطبيقات',
+    available: true,
+  },
 ] as const;
 
+const CHANNEL_ALIASES: Record<string, ProductChannelId> = {
+  'online store': 'online_store',
+  online: 'online_store',
+  web: 'online_store',
+  'android app': 'android_app',
+  android: 'android_app',
+  'app store': 'ios_app',
+  ios: 'ios_app',
+  'ios app': 'ios_app',
+  iphone: 'ios_app',
+  apple: 'ios_app',
+};
+
 export function getProductChannelLabel(value: string, isAr: boolean): string {
-  const found = PRODUCT_CHANNELS.find(
-    (c) => c.value.toLowerCase() === String(value || '').toLowerCase() || c.id === value
-  );
-  if (!found) return value;
-  return isAr ? found.labelAr : found.labelEn;
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const key = raw.toLowerCase();
+  const byId = PRODUCT_CHANNELS.find((c) => c.id === key || c.value.toLowerCase() === key);
+  if (byId) return isAr ? byId.labelAr : byId.labelEn;
+  const aliasId = CHANNEL_ALIASES[key];
+  if (aliasId) {
+    const c = PRODUCT_CHANNELS.find((x) => x.id === aliasId);
+    if (c) return isAr ? c.labelAr : c.labelEn;
+  }
+  return raw;
 }
 
 export function listAvailableProductChannels(): ProductChannelDef[] {

@@ -5,11 +5,11 @@ import {
   Truck,
   RotateCcw,
   SlidersHorizontal,
-  ChevronDown,
   Globe,
   Layers,
 } from 'lucide-react';
 import { usePrefs } from '../../i18n/PrefsContext';
+import { PortalSelect } from '../common/PortalSelect';
 import {
   localizePaymentStatus,
   localizeShippingCompany,
@@ -72,6 +72,9 @@ export interface OrderFiltersProps {
   isOpen?: boolean;
 }
 
+const triggerCls =
+  'u-portal-select-trigger u-order-filter-select w-full px-3 py-2 rounded-xl border text-xs font-medium focus:outline-none';
+
 export const OrderFilters: React.FC<OrderFiltersProps> = ({
   filters,
   onChange,
@@ -83,7 +86,7 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
 
   if (!isOpen) return null;
 
-  const datePresetOptions: { value: DateRangePreset; label: string }[] = [
+  const datePresetOptions = [
     { value: 'all', label: isAr ? 'جميع التواريخ' : 'All Dates' },
     { value: 'today', label: isAr ? 'اليوم' : 'Today' },
     { value: 'last_7_days', label: isAr ? 'آخر 7 أيام' : 'Last 7 Days' },
@@ -92,18 +95,18 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
     { value: 'custom', label: isAr ? 'فترة مخصصة' : 'Custom Date Range' },
   ];
 
-  const paymentStatusOptions: { value: FilterPaymentStatus; label: string }[] = [
+  const paymentStatusOptions = [
     {
-      value: PAYMENT_STATUS_FILTER_ALL.value as FilterPaymentStatus,
+      value: PAYMENT_STATUS_FILTER_ALL.value,
       label: catalogLabel(PAYMENT_STATUS_FILTER_ALL, isAr),
     },
     ...PAYMENT_STATUS_CATALOG.map((opt) => ({
-      value: opt.value as FilterPaymentStatus,
+      value: opt.value,
       label: catalogLabel(opt, isAr) || localizePaymentStatus(opt.value, locale),
     })),
   ];
 
-  const shippingStatusOptions: { value: FilterShippingStatus; label: string }[] = [
+  const shippingStatusOptions = [
     { value: 'all', label: isAr ? 'جميع حالات الشحن والتوصيل' : 'All Shipping Statuses' },
     { value: 'Not Shipped', label: isAr ? 'لم يتم الشحن' : 'Not Shipped' },
     { value: 'Ready to Ship', label: isAr ? 'جاهز للشحن' : 'Ready to Ship' },
@@ -114,8 +117,10 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
     { value: 'Delayed', label: isAr ? 'متأخر' : 'Delayed' },
   ];
 
-  const orderStatusOptions: { value: string; label: string }[] = [
+  const orderStatusOptions = [
     { value: 'all', label: isAr ? 'الكل' : 'All' },
+    // KPI In Progress bucket (processing + shipped + out_for_delivery)
+    { value: 'in_progress', label: isAr ? 'قيد التنفيذ' : 'In Progress' },
     ...ORDER_STATUS_CATALOG.map((opt) => ({
       value: opt.value,
       label: catalogLabel(opt, isAr),
@@ -123,14 +128,8 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
     { value: 'archived', label: isAr ? 'الأرشيف' : 'Archived' },
   ];
 
-  const handleUpdate = <K extends keyof OrderFilterState>(
-    key: K,
-    value: OrderFilterState[K]
-  ) => {
-    onChange({
-      ...filters,
-      [key]: value,
-    });
+  const handleUpdate = <K extends keyof OrderFilterState>(key: K, value: OrderFilterState[K]) => {
+    onChange({ ...filters, [key]: value });
   };
 
   const activeFiltersCount = [
@@ -146,12 +145,14 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
   return (
     <div
       dir={dir}
-      className="p-4 sm:p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 shadow-xs space-y-4 animate-in fade-in duration-150"
+      data-order-filters="1"
+      className="u-order-filters p-4 sm:p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-4 animate-in fade-in duration-150"
+      style={{ color: 'var(--input-fg, #0f172a)', borderColor: 'var(--input-border, #cbd5e1)' }}
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <SlidersHorizontal className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-          <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+          <SlidersHorizontal className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+          <span className="text-xs font-bold" style={{ color: 'var(--input-fg, #0f172a)' }}>
             {isAr ? 'فلاتر الطلبات' : 'Order Filters'}
           </span>
           {activeFiltersCount > 0 && (
@@ -163,7 +164,8 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
         <button
           type="button"
           onClick={onReset}
-          className="text-xs font-semibold text-slate-500 hover:text-rose-600 flex items-center gap-1.5 transition-colors cursor-pointer"
+          className="text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+          style={{ color: 'var(--muted)' }}
         >
           <RotateCcw className="w-3.5 h-3.5" />
           <span>{t('resetFilters')}</span>
@@ -171,204 +173,167 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-        {/* ── 0. ORDER STATUS FILTER ── */}
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-            <Layers className="w-3.5 h-3.5 text-slate-400" />
+        <div className="space-y-1.5 min-w-0">
+          <label className="text-[11px] font-bold flex items-center gap-1.5" style={{ color: 'var(--muted)' }}>
+            <Layers className="w-3.5 h-3.5" />
             <span>{isAr ? 'حالة الطلب' : 'Order Status'}</span>
           </label>
-          <div className="relative">
-            <select
-              value={filters.status || 'all'}
-              onChange={(e) => handleUpdate('status', e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 appearance-none cursor-pointer pe-8 font-medium"
-            >
-              {orderStatusOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute end-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
+          <PortalSelect
+            value={filters.status || 'all'}
+            onChange={(v) => handleUpdate('status', v)}
+            options={orderStatusOptions}
+            preferBelow
+            className={triggerCls}
+            placeholder={isAr ? 'الكل' : 'All'}
+          />
         </div>
 
-        {/* ── 1. ORDER DATE FILTER ── */}
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-            <Calendar className="w-3.5 h-3.5 text-slate-400" />
+        <div className="space-y-1.5 min-w-0">
+          <label className="text-[11px] font-bold flex items-center gap-1.5" style={{ color: 'var(--muted)' }}>
+            <Calendar className="w-3.5 h-3.5" />
             <span>{t('orderDate')}</span>
           </label>
-          <div className="relative">
-            <select
-              value={filters.datePreset}
-              onChange={(e) =>
-                handleUpdate('datePreset', e.target.value as DateRangePreset)
-              }
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 appearance-none cursor-pointer pe-8 font-medium"
-            >
-              {datePresetOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute end-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-
-          {/* Conditional Date Pickers for Custom Range */}
+          <PortalSelect
+            value={filters.datePreset}
+            onChange={(v) => handleUpdate('datePreset', v as DateRangePreset)}
+            options={datePresetOptions}
+            preferBelow
+            className={triggerCls}
+          />
           {filters.datePreset === 'custom' && (
             <div className="grid grid-cols-2 gap-2 pt-1 animate-in fade-in duration-100">
               <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-1">
+                <label className="text-[10px] font-semibold block mb-1" style={{ color: 'var(--muted)' }}>
                   {isAr ? 'من تاريخ' : 'From Date'}
                 </label>
                 <input
                   type="date"
                   value={filters.startDate}
                   onChange={(e) => handleUpdate('startDate', e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-teal-500"
+                  style={{
+                    borderColor: 'var(--input-border, #cbd5e1)',
+                    background: 'var(--input-bg, #fff)',
+                    color: 'var(--input-fg, #0f172a)',
+                  }}
                 />
               </div>
               <div>
-                <label className="text-[10px] font-semibold text-slate-500 block mb-1">
+                <label className="text-[10px] font-semibold block mb-1" style={{ color: 'var(--muted)' }}>
                   {isAr ? 'إلى تاريخ' : 'To Date'}
                 </label>
                 <input
                   type="date"
                   value={filters.endDate}
                   onChange={(e) => handleUpdate('endDate', e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-teal-500"
+                  style={{
+                    borderColor: 'var(--input-border, #cbd5e1)',
+                    background: 'var(--input-bg, #fff)',
+                    color: 'var(--input-fg, #0f172a)',
+                  }}
                 />
               </div>
             </div>
           )}
         </div>
 
-        {/* ── 2. PAYMENT STATUS FILTER ── */}
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-            <CreditCard className="w-3.5 h-3.5 text-slate-400" />
+        <div className="space-y-1.5 min-w-0">
+          <label className="text-[11px] font-bold flex items-center gap-1.5" style={{ color: 'var(--muted)' }}>
+            <CreditCard className="w-3.5 h-3.5" />
             <span>{t('paymentStatus')}</span>
           </label>
-          <div className="relative">
-            <select
-              value={filters.paymentStatus}
-              onChange={(e) =>
-                handleUpdate('paymentStatus', e.target.value as FilterPaymentStatus)
-              }
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 appearance-none cursor-pointer pe-8 font-medium"
-            >
-              {paymentStatusOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute end-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
+          <PortalSelect
+            value={filters.paymentStatus}
+            onChange={(v) => handleUpdate('paymentStatus', v as FilterPaymentStatus)}
+            options={paymentStatusOptions}
+            preferBelow
+            className={triggerCls}
+          />
         </div>
 
-        {/* ── 3. SHIPPING STATUS FILTER ── */}
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-            <Truck className="w-3.5 h-3.5 text-slate-400" />
+        <div className="space-y-1.5 min-w-0">
+          <label className="text-[11px] font-bold flex items-center gap-1.5" style={{ color: 'var(--muted)' }}>
+            <Truck className="w-3.5 h-3.5" />
             <span>{t('shippingStatus')}</span>
           </label>
-          <div className="relative">
-            <select
-              value={filters.shippingStatus}
-              onChange={(e) =>
-                handleUpdate('shippingStatus', e.target.value as FilterShippingStatus)
-              }
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 appearance-none cursor-pointer pe-8 font-medium"
-            >
-              {shippingStatusOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute end-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
+          <PortalSelect
+            value={filters.shippingStatus}
+            onChange={(v) => handleUpdate('shippingStatus', v as FilterShippingStatus)}
+            options={shippingStatusOptions}
+            preferBelow
+            className={triggerCls}
+          />
         </div>
 
-        {/* ── 4. PAYMENT METHOD ── */}
         {filters.paymentMethod !== undefined && (
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-              <CreditCard className="w-3.5 h-3.5 text-slate-400" />
+          <div className="space-y-1.5 min-w-0">
+            <label className="text-[11px] font-bold flex items-center gap-1.5" style={{ color: 'var(--muted)' }}>
+              <CreditCard className="w-3.5 h-3.5" />
               <span>{isAr ? 'حالة / طريقة الدفع' : 'Payment Status / Method'}</span>
             </label>
-            <div className="relative">
-              <select
-                value={filters.paymentMethod}
-                onChange={(e) => handleUpdate('paymentMethod', e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 appearance-none cursor-pointer pe-8 font-medium"
-              >
-                <option value="all">{isAr ? 'الكل' : 'All'}</option>
-                {PAYMENT_METHOD_CATALOG.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {catalogLabel(opt, isAr)}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute end-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
+            <PortalSelect
+              value={filters.paymentMethod}
+              onChange={(v) => handleUpdate('paymentMethod', v)}
+              options={[
+                { value: 'all', label: isAr ? 'الكل' : 'All' },
+                ...PAYMENT_METHOD_CATALOG.map((opt) => ({
+                  value: opt.value,
+                  label: catalogLabel(opt, isAr),
+                })),
+              ]}
+              preferBelow
+              className={triggerCls}
+            />
           </div>
         )}
 
-        {/* ── 5. ORDER SOURCE / SALES CHANNEL ── */}
         {filters.orderSource !== undefined && (
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-              <Globe className="w-3.5 h-3.5 text-slate-400" />
+          <div className="space-y-1.5 min-w-0">
+            <label className="text-[11px] font-bold flex items-center gap-1.5" style={{ color: 'var(--muted)' }}>
+              <Globe className="w-3.5 h-3.5" />
               <span>{isAr ? 'مصدر / قناة الطلب' : 'Order Source / Channel'}</span>
             </label>
-            <div className="relative">
-              <select
-                value={filters.orderSource}
-                onChange={(e) => handleUpdate('orderSource', e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 appearance-none cursor-pointer pe-8 font-medium"
-              >
-                <option value="all">{isAr ? 'الكل' : 'All'}</option>
-                {ORDER_SOURCE_CATALOG.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {catalogLabel(opt, isAr)}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute end-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
+            <PortalSelect
+              value={filters.orderSource}
+              onChange={(v) => handleUpdate('orderSource', v)}
+              options={[
+                { value: 'all', label: isAr ? 'الكل' : 'All' },
+                ...ORDER_SOURCE_CATALOG.map((opt) => ({
+                  value: opt.value,
+                  label: catalogLabel(opt, isAr),
+                })),
+              ]}
+              preferBelow
+              className={triggerCls}
+            />
           </div>
         )}
 
-        {/* ── 6. SHIPPING COMPANY ── */}
         {filters.shippingCompany !== undefined && (
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-              <Truck className="w-3.5 h-3.5 text-slate-400" />
+          <div className="space-y-1.5 min-w-0">
+            <label className="text-[11px] font-bold flex items-center gap-1.5" style={{ color: 'var(--muted)' }}>
+              <Truck className="w-3.5 h-3.5" />
               <span>{isAr ? 'شركة الشحن' : 'Shipping Company'}</span>
             </label>
-            <div className="relative">
-              <select
-                value={filters.shippingCompany}
-                onChange={(e) => handleUpdate('shippingCompany', e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 appearance-none cursor-pointer pe-8 font-medium"
-              >
-                <option value="all">{isAr ? 'الكل' : 'All'}</option>
-                {SHIPPING_COMPANY_CATALOG.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {localizeShippingCompany(opt.value, locale) || catalogLabel(opt, isAr)}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute end-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
+            <PortalSelect
+              value={filters.shippingCompany}
+              onChange={(v) => handleUpdate('shippingCompany', v)}
+              options={[
+                { value: 'all', label: isAr ? 'الكل' : 'All' },
+                ...SHIPPING_COMPANY_CATALOG.map((opt) => ({
+                  value: opt.value,
+                  label: localizeShippingCompany(opt.value, locale) || catalogLabel(opt, isAr),
+                })),
+              ]}
+              preferBelow
+              className={triggerCls}
+            />
           </div>
         )}
       </div>
     </div>
   );
 };
+
 export default OrderFilters;

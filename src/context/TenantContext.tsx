@@ -39,6 +39,7 @@ import {
   centralSubdomainSlug,
 } from '../services/domainRoutingService';
 import { storeIdFromPublicLocation } from '../utils/storefrontLinks';
+import { adminSlugFromStoreId, storeIdFromAdminSlug } from '../auth/storeTenantSlug';
 import { 
   INITIAL_STORES, 
   INITIAL_CUSTOMERS, 
@@ -318,7 +319,8 @@ interface TenantContextType {
   allStoreThemes: Record<string, ThemeItem[]>;
   storeActiveTheme: Record<string, string>; // storeId -> themeId
   storeActiveHomepage: Record<string, string>; // storeId -> styleName
-  setStoreTheme: (storeId: string, themeId: string) => void;
+  /** localOnly: hydrate from MySQL without PUT (Incognito / first paint). */
+  setStoreTheme: (storeId: string, themeId: string, opts?: { localOnly?: boolean }) => void;
   setStoreHomepageStyle: (storeId: string, style: string) => void;
   createStoreTheme: (storeId: string, theme: Omit<ThemeItem, 'id' | 'storeId'> & { id?: string }) => ThemeItem;
   updateStoreTheme: (storeId: string, themeId: string, updates: Partial<ThemeItem>) => void;
@@ -858,6 +860,13 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (storeHint === 'souq-default' || storeHint === 'store-souq-default') {
           return 'store-souq-default';
         }
+        if (
+          storeHint === 'ahadstore' ||
+          storeHint === 'store-ahadstore' ||
+          storeHint === 'ahad'
+        ) {
+          return 'store-ahadstore';
+        }
         if (s === 'coffee' || s === 'store-coffee' || s === 'roasters' || p.startsWith('/coffee') || p.startsWith('/public_html')) {
           return 'store-coffee';
         }
@@ -878,26 +887,35 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (effectiveHostname) {
           const centralSlug = centralSubdomainSlug(effectiveHostname);
           if (centralSlug === 'souq-default') return 'store-souq-default';
+          if (centralSlug === 'ahadstore') return 'store-ahadstore';
           const domRes = resolveDomainLocal(effectiveHostname, INITIAL_STORES, INITIAL_DOMAINS);
           if (domRes.resolved && domRes.storeId) {
             return domRes.storeId;
           }
         }
 
-        // Apex central host (no store param / subdomain) → coffee flagship
-        if (host === 'mieraf-ksa.com' && !storeHint) {
-          return 'store-coffee';
-        }
-
         // 3. Active Session Priority (only when no explicit store parameter in URL)
+        // Must beat apex mieraf→coffee default — otherwise ahad/souq sessions flip to coffee.
         const session = readAuthSession();
         if (session && session.portal === 'store' && session.storeId) {
           return session.storeId;
         }
 
-        // 3. Saved localStorage preference
+        // Apex central host (no store param / subdomain / session) → coffee flagship
+        if (host === 'mieraf-ksa.com' && !storeHint) {
+          return 'store-coffee';
+        }
+
+        // 4. Saved localStorage preference
         const saved = localStorage.getItem('unityteck_active_store_id');
-        if (saved && (saved === 'store-bleco' || saved === 'store-coffee' || saved === 'store-1')) {
+        if (
+          saved &&
+          (saved === 'store-bleco' ||
+            saved === 'store-coffee' ||
+            saved === 'store-1' ||
+            saved === 'store-ahadstore' ||
+            saved === 'store-souq-default')
+        ) {
           return saved;
         }
       }
@@ -969,14 +987,40 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         } else if (s === 'flowers' || s === 'store-1' || s === 'hadaya' || s === 'makkah' || s === 'giftshop' || p.startsWith('/flowers') || p.startsWith('/hadaya')) {
           targetId = 'store-1';
         } else if (s) {
-          const matched = storesRef.current.find(st => st.id.toLowerCase() === s || st.slug?.toLowerCase() === s);
-          if (matched) targetId = matched.id;
-          else if (s.startsWith('store-')) targetId = s;
+          const fromSlug = storeIdFromAdminSlug(s);
+          const matched = storesRef.current.find(
+            (st) => st.id.toLowerCase() === s || st.slug?.toLowerCase() === s,
+          );
+          targetId = matched?.id || fromSlug;
         } else {
           const hostNow = (window.location.hostname || '').toLowerCase().replace(/^www\./, '');
           const centralSlug = centralSubdomainSlug(hostNow);
           if (centralSlug === 'souq-default') targetId = 'store-souq-default';
-          else if (hostNow === 'mieraf-ksa.com') targetId = 'store-coffee';
+          else if (centralSlug === 'ahadstore') targetId = 'store-ahadstore';
+          else {
+            // Admin merchant session wins over apex host default (mieraf → coffee).
+            const session = readAuthSession();
+            const onAdmin = p.startsWith('/admin') || p.startsWith('/store/login');
+            if (onAdmin && session?.portal === 'store' && session.storeId) {
+              targetId = session.storeId;
+            } else if (hostNow === 'mieraf-ksa.com') {
+              targetId = 'store-coffee';
+            }
+          }
+        }
+
+        // Store merchant session is absolute on /admin — never host-default to another tenant.
+        if (targetId) {
+          const session = readAuthSession();
+          const onAdmin = p.startsWith('/admin');
+          if (
+            onAdmin &&
+            session?.portal === 'store' &&
+            session.storeId &&
+            targetId !== session.storeId
+          ) {
+            targetId = session.storeId;
+          }
         }
 
         if (targetId && targetId !== activeStoreIdRef.current) {
@@ -1378,6 +1422,8 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       'store-1': 'theme-flora-luxe',
       'store-coffee': 'theme-coffee-artisan',
       'store-bleco': 'theme-saudia-transport',
+      'store-souq-default': 'theme-souq-selia-default',
+      'store-ahadstore': 'theme-souq-selia-default',
     };
     try {
       if (typeof localStorage !== 'undefined') {
@@ -1396,16 +1442,27 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           } else if (!coffeeActive) {
             parsed['store-coffee'] = 'theme-coffee-artisan';
           }
-          // Showcase template: never keep stale common-retail over foundation
+          // Showcase template: Selia DEFULTTHMES (Owner 2026-12-01) — not foundation/common
           const souqActive = parsed['store-souq-default'];
           if (
             !souqActive ||
             souqActive === 'theme-souq-common-retail' ||
             souqActive === 'theme-souq-common-catalog' ||
             souqActive === 'theme-souq-common-services' ||
-            souqActive === 'theme-souq-common-boutique'
+            souqActive === 'theme-souq-common-boutique' ||
+            souqActive === 'theme-souq-global-foundation'
           ) {
-            parsed['store-souq-default'] = 'theme-souq-global-foundation';
+            parsed['store-souq-default'] = 'theme-souq-selia-default';
+          }
+          const ahadActive = parsed['store-ahadstore'];
+          if (
+            !ahadActive ||
+            ahadActive === 'theme-souq-common-retail' ||
+            ahadActive === 'theme-flora-luxe' ||
+            ahadActive.includes('flora') ||
+            ahadActive.includes('mecca')
+          ) {
+            parsed['store-ahadstore'] = 'theme-souq-selia-default';
           }
           try {
             localStorage.setItem('unityteck_store_active_theme_map', JSON.stringify(parsed));
@@ -2699,21 +2756,33 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             window.history.replaceState({}, '', url.toString());
           }
         } else {
-          const targetStore = storesRef.current.find((s) => s.id === storeId);
-          const slug =
-            (targetStore?.slug && String(targetStore.slug).trim()) ||
-            (storeId === 'store-bleco'
-              ? 'bleco'
-              : storeId === 'store-coffee'
-                ? 'coffee'
-                : storeId === 'store-1'
-                  ? 'flowers'
-                  : storeId === 'store-souq-default'
-                    ? 'souq-default'
-                    : storeId);
-          if (url.searchParams.get('store') !== slug) {
-            url.searchParams.set('store', slug);
-            window.history.replaceState({}, '', url.toString());
+          const host = url.hostname.toLowerCase().replace(/^www\./, '');
+          const isDedicatedTenantHost =
+            host.includes('ahadstore') ||
+            host.includes('souq-default') ||
+            (host.endsWith('.mieraf-ksa.com') &&
+              host !== 'mieraf-ksa.com' &&
+              !host.startsWith('coffee.') &&
+              !host.startsWith('www.'));
+          // Dedicated subdomain already isolates store — strip ?store= (no long redirect URL)
+          if (isDedicatedTenantHost) {
+            if (url.searchParams.has('store') || url.searchParams.has('storeId') || url.searchParams.has('demo')) {
+              url.searchParams.delete('store');
+              url.searchParams.delete('storeId');
+              url.searchParams.delete('demo');
+              window.history.replaceState({}, '', url.toString());
+            }
+          } else {
+            const targetStore = storesRef.current.find((s) => s.id === storeId);
+            // Prefer DB slug; flagship aliases via adminSlugFromStoreId (lifetime new merchants OK).
+            const slug =
+              (targetStore?.slug && String(targetStore.slug).trim()) ||
+              adminSlugFromStoreId(storeId) ||
+              storeId;
+            if (url.searchParams.get('store') !== slug) {
+              url.searchParams.set('store', slug);
+              window.history.replaceState({}, '', url.toString());
+            }
           }
         }
       }
@@ -2764,15 +2833,17 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, []);
 
-  // Keep store sessions pinned to store mode + sync activeStoreId
+  // Keep store portal on store mode. Merchant session.storeId is truth —
+  // never rewrite it from activeStoreId (apex mieraf→coffee was hijacking ahadstore).
   useEffect(() => {
     const session = readAuthSession();
     if (!session || session.portal !== 'store') return;
     if (mode === 'master') setMode('store');
-    // Only pin live Sanctum sessions — Clerk/JWT stubs must NOT writeAuthSession
-    // (emits unityteck-auth → authTick → boot effect → exchange spam → 429).
-    if (activeStoreId && session.storeId !== activeStoreId && hasLiveApiAuth()) {
-      writeAuthSession({ ...session, storeId: activeStoreId });
+    if (typeof window === 'undefined') return;
+    const path = (window.location.pathname || '').toLowerCase();
+    if (!path.startsWith('/admin')) return;
+    if (session.storeId && activeStoreId && session.storeId !== activeStoreId) {
+      setActiveStoreId(session.storeId);
     }
   }, [mode, activeStoreId]);
 
@@ -3467,13 +3538,21 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   };
 
-  // Themes
-  const setStoreTheme = (storeId: string, themeId: string) => {
+  // Themes — stable callback so storefront theme hydrate effect is not cancelled every render
+  // (unstable setStoreTheme was aborting MySQL theme_id → stale Flora / old skeleton stuck).
+  const setStoreTheme = useCallback((storeId: string, themeId: string, opts?: { localOnly?: boolean }) => {
+    const nextId = String(themeId || '').trim();
+    if (!storeId || !nextId) return;
+
     setStoreActiveTheme((prev) => {
-      const next = { ...prev, [storeId]: themeId };
+      if (prev[storeId] === nextId) return prev;
+      const next = { ...prev, [storeId]: nextId };
       try {
         if (typeof localStorage !== 'undefined') {
           localStorage.setItem('unityteck_store_active_theme_map', JSON.stringify(next));
+        }
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.setItem(`unityteck_force_theme_${storeId}`, nextId);
         }
       } catch {
         /* ignore */
@@ -3481,16 +3560,17 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return next;
     });
 
-    if (isLiveApiActive()) {
-      tenantApi.updateThemeSettingsApi(storeId, { theme_id: themeId }).catch((err) => {
-        console.warn(`[TenantContext] Failed to sync active theme ${themeId} to backend:`, err);
+    // Persist to MySQL (central failover). localOnly = hydrate boot only — never overwrite DB from domain presets.
+    if (!opts?.localOnly && isLiveApiActive()) {
+      tenantApi.updateThemeSettingsApi(storeId, { theme_id: nextId }).catch((err) => {
+        console.warn(`[TenantContext] Failed to sync active theme ${nextId} to backend:`, err);
       });
     }
 
     bumpStore(storeId, 'theme');
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
-        new CustomEvent(THEME_IDENTITY_EVENT, { detail: { storeId, themeId } }),
+        new CustomEvent(THEME_IDENTITY_EVENT, { detail: { storeId, themeId: nextId } }),
       );
       window.dispatchEvent(
         new CustomEvent(DATA_EVENT, {
@@ -3498,7 +3578,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }),
       );
     }
-  };
+  }, []);
 
   const setStoreHomepageStyle = (storeId: string, style: string) => {
     setStoreActiveHomepage((prev) => {
@@ -3535,7 +3615,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (res.resolved && res.storeId) {
         setActiveStoreId(res.storeId);
         if (res.activeThemeId) {
-          setStoreTheme(res.storeId, res.activeThemeId);
+          setStoreTheme(res.storeId, res.activeThemeId, { localOnly: true });
         }
         addAuditLog({
           userId: 'usr-admin',
@@ -3549,7 +3629,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       return res;
     },
-    [stores, domains, addAuditLog]
+    [stores, domains, addAuditLog, setStoreTheme]
   );
 
   // Background dynamic domain detector: keeps active store aligned with URL host/test_domain
@@ -3565,23 +3645,51 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // Explicit /store/{slug} or ?store= wins — never overwrite with apex host (coffee on mieraf).
     const pathNow = window.location.pathname || '/';
     const explicitFromUrl = storeIdFromPublicLocation(pathNow, q);
+    const pathLower = pathNow.toLowerCase();
+    const onAdmin = pathLower.startsWith('/admin') || pathLower.startsWith('/store/login');
+    const session = readAuthSession();
+
+    // Merchant dashboard: session store wins over host resolve (mieraf apex → coffee).
+    if (onAdmin && session?.portal === 'store' && session.storeId) {
+      setActiveStoreId((prev) => (prev !== session.storeId ? session.storeId : prev));
+      return;
+    }
+
     if (explicitFromUrl) {
       setActiveStoreId((prev) => (prev !== explicitFromUrl ? explicitFromUrl : prev));
+      return;
+    }
+
+    const centralSlug = centralSubdomainSlug(effectiveHostname);
+    if (centralSlug === 'ahadstore') {
+      setActiveStoreId((prev) => (prev !== 'store-ahadstore' ? 'store-ahadstore' : prev));
+      return;
+    }
+    if (centralSlug === 'souq-default') {
+      setActiveStoreId((prev) => (prev !== 'store-souq-default' ? 'store-souq-default' : prev));
       return;
     }
 
     resolveDomainDynamic(effectiveHostname, stores, domains)
       .then((res) => {
         if (res.resolved && res.storeId) {
+          // Re-check session — async resolve must not hijack ahad admin after login.
+          const live = readAuthSession();
+          const stillAdmin = (window.location.pathname || '').toLowerCase().startsWith('/admin');
+          if (stillAdmin && live?.portal === 'store' && live.storeId && live.storeId !== res.storeId) {
+            setActiveStoreId((prev) => (prev !== live.storeId ? live.storeId : prev));
+            return;
+          }
           setResolvedDomain(res);
           setActiveStoreId((prev) => (prev !== res.storeId ? res.storeId! : prev));
+          // Hydrate UI only — never PUT theme_id from domain resolve (MySQL store_themes wins).
           if (res.activeThemeId) {
-            setStoreTheme(res.storeId, res.activeThemeId);
+            setStoreTheme(res.storeId, res.activeThemeId, { localOnly: true });
           }
         }
       })
       .catch(() => {});
-  }, [stores, domains]);
+  }, [stores, domains, setStoreTheme]);
 
   const createStoreTheme = (
     storeId: string,
@@ -4941,7 +5049,10 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             return next;
           });
         }
-        setApiError(err instanceof Error ? err.message : 'Update COD status failed');
+        const msg = err instanceof Error ? err.message : 'Update COD status failed';
+        setApiError(msg);
+        // Re-throw so CodLedgerModal / OrderDetails show real error toast (not fake success).
+        throw err instanceof Error ? err : new Error(msg);
       }
     }
   };

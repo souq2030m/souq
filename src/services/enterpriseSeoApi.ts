@@ -113,22 +113,23 @@ export interface MasterStoreSeoItem {
   last_audited_at?: string | null;
 }
 
-// Master Admin Endpoints
+// Master Admin Endpoints (X-Portal auto-set for /master/*)
 export async function fetchMasterSeoOverview(): Promise<MasterSeoOverviewData> {
-  const res = await apiFetch<MasterSeoOverviewData>('/master/seo/overview');
-  return res.data;
+  return apiFetch<MasterSeoOverviewData>('/master/seo/overview', { portal: 'master' });
 }
 
 export async function fetchMasterSeoStores(): Promise<MasterStoreSeoItem[]> {
-  const res = await apiFetch<{ data: MasterStoreSeoItem[] }>('/master/seo/stores');
-  return res.data.data;
+  const res = await apiFetch<{ data: MasterStoreSeoItem[] }>('/master/seo/stores', {
+    portal: 'master',
+  });
+  return Array.isArray(res?.data) ? res.data : [];
 }
 
 export async function triggerMasterStoreAudit(storeId: string): Promise<Record<string, unknown>> {
-  const res = await apiFetch<Record<string, unknown>>(`/master/seo/stores/${storeId}/audit`, {
+  return apiFetch<Record<string, unknown>>(`/master/seo/stores/${storeId}/audit`, {
     method: 'POST',
+    portal: 'master',
   });
-  return res.data;
 }
 
 // Merchant Dashboard & Isolated Operations

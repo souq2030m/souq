@@ -9,10 +9,13 @@ import { getDefaultStoreTheme } from '../../auth/defaultTheme';
 import {
   COFFEE_OFFICIAL_THEME_ID,
   dedupeThemesById,
+  filterWorkingMarketplaceThemes,
   isCoffeeStoreId,
   isCoffeeThemeId,
+  platformFreeDefaultThemeCards,
   sortThemesForStoreMarket,
 } from '../../auth/themeMarketplace';
+import { applyInstantThemeInstall } from '../../themes/applyInstantThemeInstall';
 import type { ThemeItem } from '../../types';
 
 type StoreTab = 'themes' | 'apps';
@@ -52,23 +55,25 @@ export const StoreAppStore: React.FC<StoreAppStoreProps> = ({ onOpenStorefront }
   const activeThemeId = storeActiveTheme[activeStore.id] || getDefaultStoreTheme(activeStore.id);
 
   /**
-   * Marketplace catalog: all unique themes (deduped).
-   * Coffee store keeps ONE coffee theme; other stores’ themes show as paid — no free duplicates.
+   * Marketplace: EVERY store (coffee/car/flowers/new) sees platform FREE defaults
+   * + own themes. Install → instant switch (applyInstantThemeInstall).
    */
   const marketThemes = useMemo(() => {
-    const pooled: ThemeItem[] = [...themes];
+    const pooled: ThemeItem[] = [
+      ...platformFreeDefaultThemeCards(activeStore.id),
+      ...themes,
+    ];
     for (const list of Object.values(allStoreThemes || {})) {
       pooled.push(...list);
     }
-    let unique = dedupeThemesById(pooled);
+    let unique = filterWorkingMarketplaceThemes(dedupeThemesById(pooled));
 
-    // Coffee: keep only one coffee theme card (official); drop extra coffee skins if any linger in storage
+    // Coffee: one official coffee card (no duplicate coffee skins)
     if (isCoffeeStoreId(activeStore.id)) {
       unique = unique.filter((t) => {
         if (!isCoffeeThemeId(t.id)) return true;
         return t.id === COFFEE_OFFICIAL_THEME_ID || t.id === 'theme-coffee';
       });
-      // Prefer artisan id as the single coffee card
       const coffeeCards = unique.filter((t) => isCoffeeThemeId(t.id));
       if (coffeeCards.length > 1) {
         unique = [
@@ -139,8 +144,14 @@ export const StoreAppStore: React.FC<StoreAppStoreProps> = ({ onOpenStorefront }
           activeThemeId={activeThemeId}
           mode="market"
           onInstall={(themeId, style) => {
-            setStoreTheme(activeStore.id, themeId);
-            setStoreHomepageStyle(activeStore.id, style);
+            applyInstantThemeInstall({
+              storeId: activeStore.id,
+              themeId,
+              homepageStyle: style,
+              setStoreTheme,
+              setStoreHomepageStyle,
+              onOpenStorefront,
+            });
           }}
           onViewInStore={() => onOpenStorefront?.()}
         />

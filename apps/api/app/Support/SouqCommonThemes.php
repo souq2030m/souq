@@ -28,6 +28,17 @@ final class SouqCommonThemes
     {
         return [
             [
+                'id' => 'theme-souq-selia-default',
+                'name' => 'Selia — Default Theme',
+                'name_ar' => 'سيليا — الثيم الافتراضي',
+                'category' => 'Default',
+                'tier' => 'full',
+                'price_sar' => 0,
+                'included_in_tiers' => ['starter', 'pro', 'premium', 'custom', 'free', 'paid'],
+                'preview_color' => '#0f766e',
+                'is_default' => false,
+            ],
+            [
                 'id' => 'theme-souq-common-retail',
                 'name' => 'Souq Common Retail',
                 'name_ar' => 'سوق المشترك — تجزئة',

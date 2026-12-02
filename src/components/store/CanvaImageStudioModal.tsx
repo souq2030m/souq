@@ -92,6 +92,7 @@ import { GlobalModal } from '../common/GlobalModal';
 import type { MediaAsset } from '../../types/media';
 import {
   getStudioQuota,
+  syncStudioQuotaFromServer,
   type StudioQuotaState,
 } from '../../services/ksaAutomationEngine';
 import {
@@ -803,8 +804,16 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
     img.src = candidateUrl;
   }, []);
 
-  // Countdown timer for next daily allowance slot
+  // Countdown — hydrate MySQL wallet (`/ai-media/quota`) then tick local display
   useEffect(() => {
+    let cancelled = false;
+    void syncStudioQuotaFromServer(activeStore.id)
+      .then((q) => {
+        if (!cancelled) setQuota(q);
+      })
+      .catch(() => {
+        if (!cancelled) setQuota(getStudioQuota(activeStore.id));
+      });
     const updateCountdown = () => {
       const q = getStudioQuota(activeStore.id);
       setQuota(q);
@@ -824,7 +833,10 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
     };
     updateCountdown();
     const timer = setInterval(updateCountdown, 1000);
-    return () => clearInterval(timer);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [activeStore.id]);
 
   // Dedicated editor presets — only when editorKind / open changes (NOT locale / product soft-refresh)

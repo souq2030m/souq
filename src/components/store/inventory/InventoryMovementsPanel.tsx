@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { History, Search, Download, Eye } from 'lucide-react';
 import { usePrefs } from '../../../i18n/PrefsContext';
+import { useTenant } from '../../../context/TenantContext';
+import { getProductDisplayName } from '../../../utils/storeLocalization';
 import { useToast } from '../../common/ToastProvider';
 import { GlobalModal } from '../../common/GlobalModal';
 import {
@@ -10,9 +12,13 @@ import {
   type WarehouseRow,
 } from '../../../services/inventoryWarehousesApi';
 import { WindowedPagination } from '../../common/WindowedPagination';
+import type { Product } from '../../../types';
 
 function typeLabel(type: string, isAr: boolean): string {
-  const t = type.toLowerCase();
+  const t = String(type || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
   const map: Record<string, [string, string]> = {
     addition: ['إضافة مخزون', 'Stock Addition'],
     stock_addition: ['إضافة مخزون', 'Stock Addition'],
@@ -24,18 +30,68 @@ function typeLabel(type: string, isAr: boolean): string {
     stock_adjustment: ['تعديل مخزون', 'Stock Adjustment'],
     stocktaking: ['جرد', 'Stocktaking'],
     reserved: ['محجوز للطلب', 'Reserved for Order'],
+    reserved_for_order: ['محجوز للطلب', 'Reserved for Order'],
     fulfilled: ['تنفيذ الطلب', 'Fulfilled for Order'],
+    fulfilled_for_order: ['تنفيذ الطلب', 'Fulfilled for Order'],
     return: ['مرتجع عميل', 'Customer Return'],
+    customer_return: ['مرتجع عميل', 'Customer Return'],
   };
   const pair = map[t];
   if (!pair) return type || '—';
   return isAr ? pair[0] : pair[1];
 }
 
+function performedByLabel(raw: string | null | undefined, isAr: boolean): string {
+  const key = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+  if (!key) return '—';
+  const map: Record<string, [string, string]> = {
+    merchant: ['التاجر', 'Merchant'],
+    store: ['المتجر', 'Store'],
+    admin: ['المسؤول', 'Admin'],
+    system: ['النظام', 'System'],
+    staff: ['الموظف', 'Staff'],
+    customer: ['العميل', 'Customer'],
+  };
+  const pair = map[key];
+  if (pair) return isAr ? pair[0] : pair[1];
+  // Unknown actor — show as typed; do not invent translation
+  return String(raw).trim();
+}
+
+function movementProductLabel(
+  row: StockMovementRow,
+  products: Product[],
+  locale: string,
+): string {
+  const byId = row.product_id ? products.find((p) => p.id === row.product_id) : undefined;
+  const sku = String(row.product_sku || '').trim().toLowerCase();
+  const bySku = !byId && sku ? products.find((p) => String(p.sku || '').trim().toLowerCase() === sku) : undefined;
+  const hit = byId || bySku;
+  if (hit) {
+    const label = getProductDisplayName(hit, locale).trim();
+    if (label) return label;
+  }
+  return String(row.product_name || '').trim() || '—';
+}
+
+/** Split date/time onto 2 lines so column stays narrow without cutting text. */
+function splitDateTime(raw: string | null | undefined): { date: string; time: string } | null {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+  if (m) return { date: m[1], time: m[2] };
+  return { date: s, time: '' };
+}
+
 export const InventoryMovementsPanel: React.FC<{ storeId: string }> = ({ storeId }) => {
   const { locale } = usePrefs();
   const { toast } = useToast();
+  const { currentProducts } = useTenant();
   const isAr = locale === 'ar';
+  const products = useMemo(() => (currentProducts || []) as Product[], [currentProducts]);
 
   const [rows, setRows] = useState<StockMovementRow[]>([]);
   const [meta, setMeta] = useState({ total: 0, additions: 0, deductions: 0, adjustments: 0, transfers: 0 });
@@ -113,7 +169,7 @@ export const InventoryMovementsPanel: React.FC<{ storeId: string }> = ({ storeId
       ...rows.map((r) =>
         [
           r.id,
-          `"${(r.product_name || '').replace(/"/g, '""')}"`,
+          `"${movementProductLabel(r, products, locale).replace(/"/g, '""')}"`,
           `"${(r.product_sku || '').replace(/"/g, '""')}"`,
           `"${typeLabel(String(r.movement_type), isAr)}"`,
           r.quantity_changed,
@@ -121,7 +177,7 @@ export const InventoryMovementsPanel: React.FC<{ storeId: string }> = ({ storeId
           r.quantity_after,
           `"${(r.warehouse_name || '').replace(/"/g, '""')}"`,
           `"${(r.reference || '').replace(/"/g, '""')}"`,
-          `"${(r.performed_by || '').replace(/"/g, '""')}"`,
+          `"${performedByLabel(r.performed_by, isAr).replace(/"/g, '""')}"`,
           `"${(r.created_at || '').replace(/"/g, '""')}"`,
         ].join(','),
       ),
@@ -233,64 +289,103 @@ export const InventoryMovementsPanel: React.FC<{ storeId: string }> = ({ storeId
         />
       </div>
 
-      <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+      <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] overflow-hidden" data-inventory-movements-table="1">
+        {/* Fit admin width — no horizontal scroll; wrap long text to 2 lines */}
+        <div className="w-full overflow-x-hidden">
+          <table className="w-full max-w-full text-xs table-fixed">
+            <colgroup>
+              <col style={{ width: '15%' }} />
+              <col style={{ width: '18%' }} />
+              <col style={{ width: '11%' }} />
+              <col style={{ width: '11%' }} />
+              <col style={{ width: '6%' }} />
+              <col style={{ width: '6%' }} />
+              <col style={{ width: '6%' }} />
+              <col style={{ width: '8%' }} />
+              <col style={{ width: '11%' }} />
+              <col style={{ width: '8%' }} />
+            </colgroup>
             <thead className="border-b border-[color:var(--border)] text-[color:var(--muted)] font-bold uppercase">
               <tr>
-                <th className="py-3 px-3 text-start">{isAr ? 'رقم العملية' : 'Transaction ID'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'المنتج' : 'Product'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'رمز المنتج' : 'SKU'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'النوع' : 'Type'}</th>
-                <th className="py-3 px-3 text-center">{isAr ? 'التغيير' : 'Changed'}</th>
-                <th className="py-3 px-3 text-center">{isAr ? 'قبل' : 'Before'}</th>
-                <th className="py-3 px-3 text-center">{isAr ? 'بعد' : 'After'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'المستودع' : 'Warehouse'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'المرجع' : 'Reference'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'بواسطة' : 'Performed By'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'التاريخ' : 'Date'}</th>
-                <th className="py-3 px-3 text-end">{isAr ? 'إجراء' : 'Actions'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'المعرف' : 'ID'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'المنتج' : 'Product'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'الرمز' : 'SKU'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'النوع' : 'Type'}</th>
+                <th className="u-inv-th text-center">{isAr ? 'التغيير' : 'Chg'}</th>
+                <th className="u-inv-th text-center">{isAr ? 'قبل' : 'Before'}</th>
+                <th className="u-inv-th text-center">{isAr ? 'بعد' : 'After'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'بواسطة' : 'By'}</th>
+                <th className="u-inv-th text-start">{isAr ? 'التاريخ' : 'Date'}</th>
+                <th className="u-inv-th text-center">{isAr ? 'إجراء' : 'Action'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[color:var(--border)]">
               {busy ? (
                 <tr>
-                  <td colSpan={12} className="py-12 text-center text-[color:var(--muted)]">
+                  <td colSpan={10} className="py-12 text-center text-[color:var(--muted)]">
                     {isAr ? 'جاري التحميل…' : 'Loading…'}
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="py-12 text-center text-[color:var(--muted)]">
+                  <td colSpan={10} className="py-12 text-center text-[color:var(--muted)]">
                     {isAr ? 'لا توجد حركات مخزون — في انتظار البيانات' : 'No inventory movements — Waiting for Data'}
                   </td>
                 </tr>
               ) : (
-                paged.map((r) => (
+                paged.map((r) => {
+                  const productLabel = movementProductLabel(r, products, locale);
+                  const typeText = typeLabel(String(r.movement_type), isAr);
+                  const dt = splitDateTime(r.created_at);
+                  return (
                   <tr key={r.id}>
-                    <td className="py-3 px-3 font-mono text-[10px]">{r.id}</td>
-                    <td className="py-3 px-3 font-bold text-[color:var(--text)]">{r.product_name || '—'}</td>
-                    <td className="py-3 px-3 font-mono text-[color:var(--muted)]">{r.product_sku || '—'}</td>
-                    <td className="py-3 px-3">{typeLabel(String(r.movement_type), isAr)}</td>
-                    <td className="py-3 px-3 text-center font-black">{r.quantity_changed > 0 ? `+${r.quantity_changed}` : r.quantity_changed}</td>
-                    <td className="py-3 px-3 text-center">{r.quantity_before}</td>
-                    <td className="py-3 px-3 text-center">{r.quantity_after}</td>
-                    <td className="py-3 px-3">{r.warehouse_name || '—'}</td>
-                    <td className="py-3 px-3">{r.reference || '—'}</td>
-                    <td className="py-3 px-3">{r.performed_by || '—'}</td>
-                    <td className="py-3 px-3 whitespace-nowrap">{r.created_at || '—'}</td>
-                    <td className="py-3 px-3 text-end">
-                      <button
-                        type="button"
-                        onClick={() => setDetail(r)}
-                        className="w-7 h-7 rounded-lg border border-[color:var(--border)] inline-flex items-center justify-center cursor-pointer"
-                        title={isAr ? 'تفاصيل العملية' : 'View Transaction Details'}
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                      </button>
+                    <td className="u-inv-td align-middle" title={r.id}>
+                      <span className="u-inv-wrap font-mono text-[color:var(--text)]">{r.id}</span>
+                    </td>
+                    <td className="u-inv-td align-middle text-start font-bold text-[color:var(--text)]">
+                      <span dir="auto" className="u-inv-wrap" title={productLabel}>
+                        {productLabel}
+                      </span>
+                    </td>
+                    <td className="u-inv-td align-middle font-mono text-[color:var(--muted)]" title={r.product_sku || undefined}>
+                      <span className="u-inv-wrap">{r.product_sku || '—'}</span>
+                    </td>
+                    <td className="u-inv-td align-middle" title={typeText}>
+                      <span className="u-inv-wrap">{typeText}</span>
+                    </td>
+                    <td className="u-inv-td align-middle text-center font-black whitespace-nowrap">
+                      {r.quantity_changed > 0 ? `+${r.quantity_changed}` : r.quantity_changed}
+                    </td>
+                    <td className="u-inv-td align-middle text-center whitespace-nowrap">{r.quantity_before}</td>
+                    <td className="u-inv-td align-middle text-center whitespace-nowrap">{r.quantity_after}</td>
+                    <td className="u-inv-td align-middle">
+                      <span className="u-inv-wrap">{performedByLabel(r.performed_by, isAr)}</span>
+                    </td>
+                    <td className="u-inv-td align-middle" title={r.created_at || undefined}>
+                      {dt ? (
+                        <span className="u-inv-wrap leading-tight">
+                          <span className="block">{dt.date}</span>
+                          {dt.time ? <span className="block text-[color:var(--muted)]">{dt.time}</span> : null}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="u-inv-td align-middle text-center">
+                      <div className="flex items-center justify-center">
+                        <button
+                          type="button"
+                          onClick={() => setDetail(r)}
+                          className="w-7 h-7 rounded-lg border border-[color:var(--border)] inline-flex items-center justify-center cursor-pointer"
+                          title={isAr ? 'تفاصيل العملية' : 'View Transaction Details'}
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -322,7 +417,7 @@ export const InventoryMovementsPanel: React.FC<{ storeId: string }> = ({ storeId
             {(
               [
                 [isAr ? 'المعرف' : 'ID', detail.id],
-                [isAr ? 'المنتج' : 'Product', detail.product_name || '—'],
+                [isAr ? 'المنتج' : 'Product', movementProductLabel(detail, products, locale)],
                 [isAr ? 'رمز المنتج' : 'SKU', detail.product_sku || '—'],
                 [isAr ? 'النوع' : 'Type', typeLabel(String(detail.movement_type), isAr)],
                 [isAr ? 'التغيير' : 'Changed', String(detail.quantity_changed)],
@@ -330,14 +425,16 @@ export const InventoryMovementsPanel: React.FC<{ storeId: string }> = ({ storeId
                 [isAr ? 'بعد' : 'After', String(detail.quantity_after)],
                 [isAr ? 'المستودع' : 'Warehouse', detail.warehouse_name || '—'],
                 [isAr ? 'المرجع' : 'Reference', detail.reference || '—'],
-                [isAr ? 'بواسطة' : 'Performed By', detail.performed_by || '—'],
+                [isAr ? 'بواسطة' : 'Performed By', performedByLabel(detail.performed_by, isAr)],
                 [isAr ? 'التاريخ' : 'Date', detail.created_at || '—'],
                 [isAr ? 'ملاحظات' : 'Notes', detail.notes || '—'],
               ] as const
             ).map(([k, v]) => (
               <div key={k} className="flex justify-between gap-3 border-b border-[color:var(--border)] py-1.5">
-                <span className="text-[color:var(--muted)] font-bold">{k}</span>
-                <span className="text-[color:var(--text)] text-end break-all">{v}</span>
+                <span className="text-[color:var(--muted)] font-bold shrink-0">{k}</span>
+                <span dir="auto" className="text-[color:var(--text)] text-end break-words min-w-0">
+                  {v}
+                </span>
               </div>
             ))}
             <div className="flex justify-end pt-2">

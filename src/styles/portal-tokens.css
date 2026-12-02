@@ -1729,10 +1729,53 @@ button.unity-btn-primary.hidden,
 [data-theme="light"] .unity-shell .text-slate-700 {
   color: var(--text) !important;
 }
-[data-theme="light"] .unity-shell .text-slate-600,
-[data-theme="light"] .unity-shell .text-slate-500,
-[data-theme="light"] .unity-shell .text-slate-400 {
+/* Light page body only — NEVER remap inside dark .unity-aside (Master/Store chrome).
+ * Remapping slate-400 → --muted (portal-900) made Master AI/SEO submenu labels invisible. */
+[data-theme="light"] .unity-shell main .text-slate-600,
+[data-theme="light"] .unity-shell main .text-slate-500,
+[data-theme="light"] .unity-shell main .text-slate-400,
+[data-theme="light"] .unity-shell .u-page .text-slate-600,
+[data-theme="light"] .unity-shell .u-page .text-slate-500,
+[data-theme="light"] .unity-shell .u-page .text-slate-400 {
   color: var(--muted) !important;
+}
+
+/* Master dark sidebar subnav — Holst light ink on navy (no Tailwind slate/purple) */
+.unity-aside .master-subnav {
+  border-inline-start: 2px solid color-mix(in srgb, var(--portal-400) 55%, transparent);
+}
+.unity-aside .master-subnav--ai {
+  border-inline-start-color: color-mix(in srgb, #a78bfa 55%, transparent);
+}
+.unity-aside .master-subnav--seo {
+  border-inline-start-color: color-mix(in srgb, #fbbf24 55%, transparent);
+}
+.unity-aside .master-subnav-item {
+  color: color-mix(in srgb, #ffffff 78%, var(--portal-200)) !important;
+  background: transparent;
+  border: 1px solid transparent;
+  font-family: var(--font-ui) !important;
+}
+.unity-aside .master-subnav-item:hover {
+  color: #ffffff !important;
+  background: color-mix(in srgb, var(--portal-800) 55%, transparent);
+}
+.unity-aside .master-subnav-item--active {
+  color: #ffffff !important;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--portal-600) 28%, transparent);
+  border-color: color-mix(in srgb, var(--portal-400) 40%, transparent);
+  box-shadow: 0 1px 0 color-mix(in srgb, #ffffff 12%, transparent);
+}
+.unity-aside .master-subnav--ai .master-subnav-item--active {
+  background: color-mix(in srgb, #7c3aed 28%, transparent);
+  border-color: color-mix(in srgb, #a78bfa 45%, transparent);
+  color: #ede9fe !important;
+}
+.unity-aside .master-subnav--seo .master-subnav-item--active {
+  background: color-mix(in srgb, #d97706 28%, transparent);
+  border-color: color-mix(in srgb, #fbbf24 45%, transparent);
+  color: #fef3c7 !important;
 }
 
 /* Light icon wells: dark icon on soft teal tint */
@@ -2186,6 +2229,275 @@ input.cl-formFieldInput {
   max-width: 100%;
 }
 
+/*
+ * Master Admin — ONE Holst light mode for forms/panels (no white-on-white, no mixed navy cards).
+ * Applies to Gemini / SEO / Control content that still uses legacy slate-* utilities.
+ */
+[data-portal='master'] .u-page .bg-slate-900,
+[data-portal='master'] .u-page .bg-slate-900\/80,
+[data-portal='master'] .u-page .bg-slate-900\/70,
+[data-portal='master'] .u-page .bg-slate-900\/60,
+[data-portal='master'] .u-page .bg-slate-950,
+[data-portal='master'] .u-page .bg-slate-800,
+[data-portal='master'] .u-page .bg-slate-800\/80,
+[data-portal='master'] .u-page .bg-slate-800\/60,
+.unity-shell[data-portal='master'] main .bg-slate-900,
+.unity-shell[data-portal='master'] main .bg-slate-900\/80,
+.unity-shell[data-portal='master'] main .bg-slate-900\/70,
+.unity-shell[data-portal='master'] main .bg-slate-900\/60,
+.unity-shell[data-portal='master'] main .bg-slate-900\/50,
+.unity-shell[data-portal='master'] main .bg-slate-950,
+.unity-shell[data-portal='master'] main .bg-slate-950\/80,
+.unity-shell[data-portal='master'] main .bg-slate-950\/60,
+.unity-shell[data-portal='master'] main .bg-slate-800,
+.unity-shell[data-portal='master'] main .bg-slate-800\/80,
+.unity-shell[data-portal='master'] main .bg-slate-800\/60,
+.unity-shell[data-portal='master'] main .bg-slate-800\/40 {
+  background: var(--surface) !important;
+  background-color: #ffffff !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+/*
+ * Holst light: remapped slate panels need dark ink (not white-on-white).
+ * BUT intentional dark brand banners (Create Store / CTAs) must KEEP white ink —
+ * otherwise black text on portal-950 / teal gradients becomes invisible.
+ */
+[data-portal='master'] .u-page .text-white,
+.unity-shell[data-portal='master'] main .text-white {
+  color: var(--text) !important;
+}
+[data-portal='master'] .u-page .text-slate-400,
+[data-portal='master'] .u-page .text-slate-300,
+[data-portal='master'] .u-page .text-slate-200,
+.unity-shell[data-portal='master'] main .text-slate-400,
+.unity-shell[data-portal='master'] main .text-slate-300,
+.unity-shell[data-portal='master'] main .text-slate-200 {
+  color: var(--muted) !important;
+}
+/* Status chips that stayed dark-on-dark after panel remap */
+[data-portal='master'] .u-page .text-emerald-400,
+.unity-shell[data-portal='master'] main .text-emerald-400 {
+  color: #059669 !important;
+}
+[data-portal='master'] .u-page .text-indigo-400,
+.unity-shell[data-portal='master'] main .text-indigo-400 {
+  color: #4f46e5 !important;
+}
+[data-portal='master'] .u-page .text-rose-400,
+.unity-shell[data-portal='master'] main .text-rose-400 {
+  color: #e11d48 !important;
+}
+[data-portal='master'] .u-page .text-amber-400,
+.unity-shell[data-portal='master'] main .text-amber-400 {
+  color: #d97706 !important;
+}
+/* Keep primary CTA + dark-on-purpose surfaces readable (white ink) */
+.unity-shell[data-portal='master'] main .unity-btn-primary,
+.unity-shell[data-portal='master'] main .unity-btn-primary *,
+.unity-shell[data-portal='master'] main [style*='--portal-cta'] .text-white,
+.unity-shell[data-portal='master'] main .bg-\[var\(--portal-cta\)\] .text-white,
+.unity-shell[data-portal='master'] main .bg-\[var\(--portal-600\)\] .text-white,
+.unity-shell[data-portal='master'] main [data-on-dark='true'] .text-white,
+.unity-shell[data-portal='master'] main [data-on-dark='true'] .text-slate-200,
+.unity-shell[data-portal='master'] main [data-on-dark='true'] .text-slate-300,
+.unity-shell[data-portal='master'] main [data-on-dark='true'] > .relative h1,
+.unity-shell[data-portal='master'] main [data-on-dark='true'] > .relative h2,
+.unity-shell[data-portal='master'] main [data-on-dark='true'] > .relative h3,
+.unity-shell[data-portal='master'] main [data-on-dark='true'] > .relative > p,
+.unity-shell[data-portal='master'] main [data-on-dark='true'] > h1,
+.unity-shell[data-portal='master'] main [data-on-dark='true'] > h2,
+.unity-shell[data-portal='master'] main [data-on-dark='true'] > h3,
+.unity-shell[data-portal='master'] main [data-on-dark='true'] > p,
+[data-portal='master'] .u-page [data-on-dark='true'] .text-white,
+[data-portal='master'] .u-page [data-on-dark='true'] h1,
+[data-portal='master'] .u-page [data-on-dark='true'] h3 {
+  color: #ffffff !important;
+}
+/* Nested light buttons on dark cards keep dark ink */
+.unity-shell[data-portal='master'] main [data-on-dark='true'] button[style*='background: #fff'],
+.unity-shell[data-portal='master'] main [data-on-dark='true'] button[style*='background:#fff'],
+.unity-shell[data-portal='master'] main [data-on-dark='true'] button[style*="background: '#fff'"],
+.unity-shell[data-portal='master'] main [data-on-dark='true'] button[style*='#ffffff'],
+.unity-shell[data-portal='master'] main [data-on-dark='true'] button[style*='background: #ffffff'] {
+  color: var(--portal-950, #04222b) !important;
+}
+.unity-shell[data-portal='master'] main [data-on-dark='true'] button[style*='#fff'] span,
+.unity-shell[data-portal='master'] main [data-on-dark='true'] button[style*='#ffffff'] span {
+  color: inherit !important;
+}
+/* Master page heroes — always Holst light (no dark teal + black title) */
+.unity-shell[data-portal='master'] main .master-page-hero,
+[data-portal='master'] .u-page .master-page-hero {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: var(--text, #0f172a) !important;
+  border: 1px solid var(--border, #e2e8f0) !important;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--portal-950) 6%, transparent) !important;
+}
+.unity-shell[data-portal='master'] main .master-page-hero h1,
+.unity-shell[data-portal='master'] main .master-page-hero > div > div > h1,
+.unity-shell[data-portal='master'] main .master-page-hero .text-white,
+[data-portal='master'] .u-page .master-page-hero h1,
+[data-portal='master'] .u-page .master-page-hero .text-white {
+  color: var(--text, #0f172a) !important;
+}
+.unity-shell[data-portal='master'] main .master-page-hero p,
+.unity-shell[data-portal='master'] main .master-page-hero .master-page-hero__sub,
+[data-portal='master'] .u-page .master-page-hero p {
+  color: var(--muted, #64748b) !important;
+}
+.unity-shell[data-portal='master'] main .master-page-hero .unity-btn-primary,
+.unity-shell[data-portal='master'] main .master-page-hero .unity-btn-primary * {
+  color: #ffffff !important;
+}
+[data-portal='master'] .u-page input:not([type='checkbox']):not([type='radio']),
+[data-portal='master'] .u-page select,
+[data-portal='master'] .u-page textarea,
+.unity-shell[data-portal='master'] main input:not([type='checkbox']):not([type='radio']),
+.unity-shell[data-portal='master'] main select,
+.unity-shell[data-portal='master'] main textarea {
+  background: var(--input-bg, #ffffff) !important;
+  color: var(--input-fg, var(--portal-950)) !important;
+  border-color: var(--input-border, var(--border)) !important;
+}
+[data-portal='master'] .u-hub-card,
+.unity-shell[data-portal='master'] .u-hub-card {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: color-mix(in srgb, var(--border) 90%, transparent);
+}
+[data-portal='master'] .u-hub-card__title,
+.unity-shell[data-portal='master'] .u-hub-card__title {
+  color: #0f172a !important;
+}
+[data-portal='master'] .u-hub-card__desc,
+.unity-shell[data-portal='master'] .u-hub-card__desc {
+  color: #475569 !important;
+}
+[data-portal='master'] .master-hub-tabs {
+  margin-block: 0.25rem 1rem;
+}
+
+/*
+ * Master Control Center shell — Holst light only.
+ * Legacy slate/indigo dark utilities → surface + readable text (no white-on-white).
+ */
+.master-cc-shell,
+.master-cc-shell * {
+  --cc-surface: #ffffff;
+  --cc-page: var(--page, #f4fbf9);
+  --cc-text: var(--text, #0f172a);
+  --cc-muted: var(--muted, #64748b);
+  --cc-border: var(--border, #e2e8f0);
+  --cc-cta: var(--portal-cta, #0d9488);
+}
+.master-cc-shell .bg-slate-950,
+.master-cc-shell .bg-slate-950\/80,
+.master-cc-shell .bg-slate-900,
+.master-cc-shell .bg-slate-900\/90,
+.master-cc-shell .bg-slate-900\/60,
+.master-cc-shell .bg-slate-800,
+.master-cc-shell .bg-slate-800\/80,
+.master-cc-shell .bg-slate-800\/60,
+.master-cc-shell .bg-indigo-950\/30,
+.master-cc-shell .bg-purple-950\/30,
+.master-cc-shell .bg-purple-900\/30,
+.master-cc-shell .from-purple-900\/30 {
+  background: var(--cc-surface) !important;
+  background-color: #ffffff !important;
+  color: var(--cc-text) !important;
+  border-color: var(--cc-border) !important;
+}
+.master-cc-shell .border-slate-800,
+.master-cc-shell .border-slate-700,
+.master-cc-shell .border-indigo-800\/40,
+.master-cc-shell .border-purple-800\/40,
+.master-cc-shell .border-purple-500 {
+  border-color: var(--cc-border) !important;
+}
+.master-cc-shell .text-white,
+.master-cc-shell .text-slate-100,
+.master-cc-shell .text-slate-200,
+.master-cc-shell .text-indigo-200,
+.master-cc-shell .text-purple-200 {
+  color: var(--cc-text) !important;
+}
+.master-cc-shell .text-slate-300,
+.master-cc-shell .text-slate-400,
+.master-cc-shell .text-slate-500,
+.master-cc-shell .text-indigo-300,
+.master-cc-shell .text-indigo-300\/80,
+.master-cc-shell .text-purple-300 {
+  color: var(--cc-muted) !important;
+}
+.master-cc-shell .divide-slate-800\/60 > :not([hidden]) ~ :not([hidden]),
+.master-cc-shell .divide-y.divide-slate-800\/60 > * {
+  border-color: var(--cc-border) !important;
+}
+.master-cc-shell .hover\:bg-slate-800\/40:hover,
+.master-cc-shell .hover\:bg-slate-800\/80:hover,
+.master-cc-shell .hover\:bg-slate-700:hover {
+  background: color-mix(in srgb, var(--cc-cta) 8%, #fff) !important;
+}
+.master-cc-shell nav.master-cc-nav {
+  background: #ffffff !important;
+  border-color: var(--cc-border) !important;
+  color: var(--cc-text) !important;
+}
+.master-cc-shell nav.master-cc-nav .master-cc-nav-label {
+  color: var(--cc-muted) !important;
+}
+.master-cc-shell nav.master-cc-nav .master-cc-nav-btn {
+  color: var(--cc-text) !important;
+  background: transparent;
+}
+.master-cc-shell nav.master-cc-nav .master-cc-nav-btn:hover {
+  background: color-mix(in srgb, var(--cc-cta) 10%, #fff) !important;
+  color: var(--cc-text) !important;
+}
+.master-cc-shell nav.master-cc-nav .master-cc-nav-btn.is-active {
+  background: var(--cc-cta) !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--cc-cta) 28%, transparent);
+}
+.master-cc-shell nav.master-cc-nav .master-cc-nav-btn.is-active .master-cc-nav-icon,
+.master-cc-shell nav.master-cc-nav .master-cc-nav-btn.is-active span {
+  color: #ffffff !important;
+}
+.master-cc-shell .master-cc-banner {
+  background: #ffffff !important;
+  border: 1px solid var(--cc-border) !important;
+  color: var(--cc-text) !important;
+}
+.master-cc-shell .master-cc-banner h3 {
+  color: var(--cc-text) !important;
+}
+.master-cc-shell .master-cc-banner p {
+  color: var(--cc-muted) !important;
+}
+/* Keep semantic CTA / status buttons white-on-solid */
+.master-cc-shell .bg-emerald-600,
+.master-cc-shell .bg-rose-600,
+.master-cc-shell .bg-amber-500,
+.master-cc-shell .bg-indigo-600,
+.master-cc-shell .bg-purple-600,
+.master-cc-shell .bg-gradient-to-r.from-indigo-600,
+.master-cc-shell button.unity-btn-primary {
+  color: #ffffff !important;
+}
+.master-cc-shell .bg-indigo-600,
+.master-cc-shell .bg-purple-600,
+.master-cc-shell .hover\:bg-indigo-500:hover,
+.master-cc-shell .hover\:bg-purple-500:hover {
+  background: var(--cc-cta) !important;
+}
+.master-cc-shell .from-indigo-600,
+.master-cc-shell .to-purple-600 {
+  --tw-gradient-from: var(--cc-cta) !important;
+  --tw-gradient-to: color-mix(in srgb, var(--cc-cta) 75%, #0f766e) !important;
+}
+
 /* ─── Global hub big-button cards (Marketing / Settings / Shipping / …) ───
  * Same-to-same as Marketing Tools: icon on top, title, short desc, h-44 card.
  */
@@ -2555,6 +2867,9 @@ input.cl-formFieldInput {
   transform: translateY(-2px);
   transition: box-shadow 0.15s ease, transform 0.15s ease;
 }
+.u-social-hub-page .u-social-brand-icon {
+  background: #ffffff !important;
+}
 .u-social-hub-page .u-social-brand-icon svg {
   display: block;
   border-radius: 9999px;
@@ -2615,6 +2930,22 @@ input.cl-formFieldInput {
 }
 .u-social-hub-page .u-social-platform-grid {
   align-items: stretch;
+}
+.u-social-connect-modal {
+  max-height: min(92vh, 640px);
+  overflow: hidden;
+}
+/* Brand logos keep authored SVG fills — never inherit white from CTA buttons */
+.u-social-connect-modal .u-social-brand-mark,
+.u-social-connect-modal .u-social-brand-mark svg {
+  color: initial !important;
+  stroke: none !important;
+}
+.u-social-connect-modal .u-social-platform-pick.is-selected {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface)) !important;
+  border-color: var(--accent) !important;
+  color: var(--text) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 .u-social-connect-modal input::placeholder {
   color: var(--muted);
@@ -3196,15 +3527,19 @@ button:active:not(:disabled) {
 }
 
 /*
- * Edit / Add Product: solid white canvas (no wallpaper bleed between cards).
- * Scoped overrides keep frosted glass elsewhere; editor needs opaque readability.
+ * Edit / Add Product: low shadow · clear 1px borders everywhere (Owner ask).
  */
 .product-editor-page.u-page {
   --surface: #ffffff;
   --glass-fill: #ffffff;
   --glass-fill-strong: #ffffff;
-  --border: rgba(15, 23, 42, 0.12);
-  --card-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.04);
+  /* Glass wash uses white rim elsewhere — force visible slate on this page */
+  --glass-border: #cbd5e1;
+  --glass-border-soft: #e2e8f0;
+  --border: #cbd5e1;
+  --input-border: #cbd5e1;
+  --card-shadow: none;
+  --glass-shadow: none;
   background: #ffffff !important;
   background-color: #ffffff !important;
   min-height: 100%;
@@ -3215,9 +3550,34 @@ button:active:not(:disabled) {
   --surface: #0f172a;
   --glass-fill: #0f172a;
   --glass-fill-strong: #0f172a;
-  --border: rgba(255, 255, 255, 0.12);
+  --glass-border: #334155;
+  --glass-border-soft: #475569;
+  --border: #334155;
+  --input-border: #334155;
+  --card-shadow: none;
+  --glass-shadow: none;
   background: #0f172a !important;
   background-color: #0f172a !important;
+}
+
+/* Kill soft shadows / glass lift on this page only */
+.product-editor-page,
+.product-editor-page * {
+  --tw-shadow: 0 0 #0000 !important;
+  --tw-shadow-colored: 0 0 #0000 !important;
+  --tw-drop-shadow: 0 0 #0000 !important;
+}
+.product-editor-page .shadow,
+.product-editor-page .shadow-xs,
+.product-editor-page .shadow-sm,
+.product-editor-page .shadow-md,
+.product-editor-page .shadow-lg,
+.product-editor-page .shadow-xl,
+.product-editor-page .shadow-2xl,
+.product-editor-page .shadow-2xs,
+.product-editor-page [class*='shadow-'] {
+  box-shadow: none !important;
+  filter: none !important;
 }
 
 /* Fixed bottom Save bar — pinned to viewport bottom (not sticky mid-overlap) */
@@ -3264,32 +3624,294 @@ button:active:not(:disabled) {
   max-width: 1600px;
   border-radius: 1rem !important;
   background: #ffffff !important;
-  border: 1px solid color-mix(in srgb, var(--border) 85%, var(--accent) 15%) !important;
+  border: 1px solid var(--border, #cbd5e1) !important;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  box-shadow:
-    0 1px 0 color-mix(in srgb, #fff 55%, transparent) inset,
-    0 -8px 28px -8px color-mix(in srgb, var(--text) 18%, transparent),
-    0 10px 28px -12px color-mix(in srgb, var(--text) 14%, transparent);
+  box-shadow: none !important;
 }
 .dark .product-editor-sticky-footer .product-editor-sticky-dock,
 [data-theme='dark'] .product-editor-sticky-footer .product-editor-sticky-dock {
   background: #0f172a !important;
-  box-shadow:
-    0 1px 0 color-mix(in srgb, #fff 8%, transparent) inset,
-    0 -10px 28px -16px rgba(0, 0, 0, 0.5);
+  box-shadow: none !important;
+  border: 1px solid var(--border, #334155) !important;
 }
 
 .product-editor-page .product-create-section {
   scroll-margin-top: 5.5rem;
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 0.75rem !important;
+  box-shadow: none !important;
+  filter: none !important;
+  padding: 1rem 0.85rem !important;
+  min-width: 0;
+  isolation: isolate;
+  height: 100%;
+  box-sizing: border-box;
 }
 
-/* Opaque sticky header — never let editor sections bleed through */
+@media (min-width: 640px) {
+  .product-editor-page .product-create-section {
+    padding: 1.1rem 1rem !important;
+  }
+}
+
+/* Equal-height field shells — flat (no input shadow) */
+.product-editor-page .product-create-section label {
+  display: block;
+  align-items: unset;
+  gap: 0;
+  min-height: 1.15rem;
+  margin-bottom: 0.4rem !important;
+  line-height: 1.25;
+}
+
+/* Pricing row — label stays above its own input (no cross-column bleed) */
+.product-editor-page .u-pe-price-grid {
+  align-items: stretch;
+}
+.product-editor-page .u-pe-price-cell {
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.product-editor-page .u-pe-price-cell .u-pe-field-label {
+  display: flex !important;
+  align-items: center !important;
+  margin-bottom: 0 !important;
+  /* Same label band on all 4 cols → inputs sit on one baseline */
+  min-height: 1.5rem !important;
+  height: 1.5rem !important;
+  max-width: 100%;
+  overflow: hidden;
+  line-height: 1.25;
+}
+.product-editor-page .u-pe-price-cell .u-pe-price-control,
+.product-editor-page .u-pe-price-cell input.u-pe-price-control {
+  width: 100%;
+  margin-top: auto;
+  border: 1px solid var(--border) !important;
+  border-radius: 0.75rem !important;
+  box-shadow: none !important;
+  min-height: 2.5rem !important;
+  height: 2.5rem !important;
+  background: #ffffff !important;
+  box-sizing: border-box !important;
+}
+/* Tax shell — guaranteed visible rim + same height as price inputs */
+.product-editor-page .u-pe-tax-shell {
+  border: 1px solid var(--border) !important;
+  border-radius: 0.75rem !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+  min-height: 2.5rem !important;
+  height: 2.5rem !important;
+  display: flex;
+  align-items: center;
+}
+.product-editor-page .u-pe-tax-shell select {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  background-image: none !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  min-height: 2.5rem !important;
+  height: 2.5rem !important;
+  width: 100% !important;
+  padding-block: 0 !important;
+}
+[data-theme='dark'] .product-editor-page .u-pe-price-cell input,
+.dark .product-editor-page .u-pe-price-cell input,
+[data-theme='dark'] .product-editor-page .u-pe-tax-shell,
+.dark .product-editor-page .u-pe-tax-shell {
+  background-color: #0f172a !important;
+  border-color: var(--border) !important;
+}
+
+@media (max-width: 639px) {
+  .product-editor-page .u-pe-price-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.product-editor-page .product-create-section input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.product-editor-page .product-create-section select {
+  border: 1px solid var(--border) !important;
+  border-radius: 0.75rem !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  min-height: 2.5rem !important;
+  height: 2.5rem !important;
+  padding-block: 0 !important;
+  padding-inline: 0.75rem !important;
+  box-sizing: border-box;
+  line-height: 1.25;
+  vertical-align: middle;
+}
+/* Stock Status — same shell height as qty inputs; room for status dot */
+.product-editor-page .u-pe-stock-status.select,
+.product-editor-page .u-pe-stock-status select,
+.product-editor-page .u-pe-tax-shell.u-pe-stock-status select {
+  padding-inline-start: 2rem !important;
+  padding-inline-end: 1.75rem !important;
+  min-height: 2.5rem !important;
+  height: 2.5rem !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+.product-editor-page .product-create-section textarea {
+  border: 1px solid var(--border) !important;
+  border-radius: 0.75rem !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  min-height: 5.5rem;
+  height: auto !important;
+  padding: 0.75rem !important;
+  box-sizing: border-box;
+}
+[data-theme='dark'] .product-editor-page .product-create-section input:not([type='checkbox']):not([type='radio']):not([type='file']),
+[data-theme='dark'] .product-editor-page .product-create-section select,
+[data-theme='dark'] .product-create-section textarea,
+.dark .product-editor-page .product-create-section input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.dark .product-editor-page .product-create-section select,
+.dark .product-editor-page .product-create-section textarea {
+  background: #0f172a !important;
+  box-shadow: none !important;
+}
+
+.product-editor-page .product-create-section .u-media-stage {
+  border: 1px solid var(--border) !important;
+  box-shadow: none !important;
+  filter: none !important;
+  background: color-mix(in srgb, var(--surface) 96%, #e2e8f0) !important;
+  isolation: isolate;
+}
+.product-editor-page .product-create-section .u-media-stage img {
+  filter: none !important;
+  box-shadow: none !important;
+}
+.product-editor-page .product-create-section .u-media-stage > .u-media-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  z-index: 20;
+  pointer-events: auto;
+}
+.product-editor-page .product-create-section .u-media-stage > .u-media-actions > * {
+  flex-shrink: 0;
+}
+
+/* Rich text toolbar — no select overlapping icons */
+.product-editor-page .product-create-section [data-rte-toolbar='true'] {
+  overflow: visible;
+  align-items: center;
+  gap: 0.25rem;
+}
+.product-editor-page .product-create-section [data-rte-toolbar='true'] select {
+  min-height: 1.75rem !important;
+  height: 1.75rem !important;
+  position: relative;
+  z-index: 2;
+}
+
+/* Nested shells / chips / tables — clear 1px rim, no shadow */
+.product-editor-page .product-create-section .rounded-xl.border,
+.product-editor-page .product-create-section .rounded-2xl.border,
+.product-editor-page .product-create-section .rounded-lg.border,
+.product-editor-page .product-create-steps,
+.product-editor-page .u-pe-table-shell,
+.product-editor-page [data-rte-shell='true'] {
+  box-shadow: none !important;
+  border: 1px solid var(--border) !important;
+  background: var(--surface) !important;
+}
+
+/* Buttons / tool chips / category trigger — full visible slate rim */
+.product-editor-page button.border,
+.product-editor-page a.border,
+.product-editor-page .rounded-xl.border,
+.product-editor-page .rounded-2xl.border,
+.product-editor-page .rounded-lg.border,
+.product-editor-page .rounded-md.border {
+  border: 1px solid var(--input-border, var(--border, #cbd5e1)) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* URL slug composite — one outer rim; inner input borderless */
+.product-editor-page .u-pe-slug-combo {
+  border: 1px solid var(--border) !important;
+  box-shadow: none !important;
+  min-height: 2.5rem;
+  background: var(--input-bg, #fff) !important;
+}
+.product-editor-page .u-pe-slug-combo .u-pe-slug-input,
+.product-editor-page .u-pe-slug-combo input {
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  min-height: 2.5rem !important;
+  height: 2.5rem !important;
+}
+
+/* Category picker trigger / popover inside editor */
+.product-editor-page .rounded-xl.border.shadow-lg {
+  box-shadow: none !important;
+  border: 1px solid var(--border) !important;
+}
+
+/* Products table · Inline Edit — flat inputs, category stays one row */
+.u-products-inline-edit input,
+.u-products-inline-edit select,
+.u-products-inline-edit button {
+  box-shadow: none !important;
+}
+.u-products-inline-edit input,
+.u-products-inline-edit select {
+  min-height: 2rem;
+  height: 2rem;
+  box-sizing: border-box;
+}
+
+/* RichTextEditor — 1px shell, flat toolbar */
+.product-editor-page [data-rte-shell='true'] {
+  box-shadow: none !important;
+  border: 1px solid var(--border) !important;
+}
+.product-editor-page [data-rte-toolbar='true'] {
+  box-shadow: none !important;
+  border-bottom: 1px solid var(--border) !important;
+  min-height: 2.25rem;
+  align-items: center !important;
+}
+.product-editor-page [data-rte-toolbar='true'] select {
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  min-height: 1.75rem !important;
+  height: 1.75rem !important;
+  padding-inline: 0.35rem !important;
+}
+
+/* Opaque sticky header — light bottom rim, no shadow */
 .product-editor-page > .sticky.top-0,
 .product-editor-page > .product-editor-top-bar {
   background: #ffffff !important;
+  border: none !important;
+  border-bottom: 1px solid var(--border) !important;
+  border-radius: 0;
+  box-shadow: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  margin-bottom: 0.25rem;
+  padding-inline: 0.25rem !important;
+  padding-block: 0.75rem !important;
 }
 [data-theme='dark'] .product-editor-page > .sticky.top-0,
 [data-theme='dark'] .product-editor-page > .product-editor-top-bar,
@@ -4414,18 +5036,61 @@ html:not([data-shell-wallpaper]) [data-theme="dark"] .unity-shell[data-portal="s
   color: #0f172a !important;
 }
 
-/* Product / name cells: soft wrap — never collapse to 1-char vertical stacks */
-[data-portal="store"] main table td .truncate,
-[data-portal="store"] main table td .line-clamp-2 {
-  white-space: normal !important;
-  overflow: visible !important;
-  text-overflow: unset !important;
-  display: block !important;
-  -webkit-line-clamp: unset !important;
-  max-width: 14rem;
-  min-width: 7.5rem;
-  word-break: normal;
+/* Product / name cells: soft wrap — never collapse to 1-char / 1-word vertical stacks */
+[data-portal="store"] main table td .truncate {
+  max-width: 100%;
+  word-break: normal !important;
+  overflow-wrap: anywhere;
+}
+[data-portal="store"] main table td [dir="auto"] {
+  max-width: 100%;
+  min-width: 0;
+  word-break: normal !important;
   overflow-wrap: break-word;
+  line-break: auto;
+}
+/* Inventory tables (All / Movements / …): compact, readable, no horizontal scroll */
+[data-portal="store"] main [data-inventory-movements-table="1"] table th,
+[data-portal="store"] main [data-inventory-movements-table="1"] table td,
+[data-portal="store"] main [data-inventory-movements-table="1"] .u-inv-th,
+[data-portal="store"] main [data-inventory-movements-table="1"] .u-inv-td,
+[data-portal="store"] main [data-inventory-all-table="1"] table th,
+[data-portal="store"] main [data-inventory-all-table="1"] table td,
+[data-portal="store"] main [data-inventory-all-table="1"] .u-inv-th,
+[data-portal="store"] main [data-inventory-all-table="1"] .u-inv-td,
+[data-portal="store"] main [data-inventory-table="1"] table th,
+[data-portal="store"] main [data-inventory-table="1"] table td,
+[data-portal="store"] main [data-inventory-table="1"] .u-inv-th,
+[data-portal="store"] main [data-inventory-table="1"] .u-inv-td {
+  padding: 0.35rem 0.28rem !important;
+  vertical-align: middle !important;
+  font-size: 0.75rem !important; /* 12px — same readable size */
+  line-height: 1.35 !important;
+}
+[data-portal="store"] main [data-inventory-movements-table="1"] .u-inv-wrap,
+[data-portal="store"] main [data-inventory-all-table="1"] .u-inv-wrap,
+[data-portal="store"] main [data-inventory-table="1"] .u-inv-wrap {
+  display: -webkit-box !important;
+  -webkit-box-orient: vertical !important;
+  -webkit-line-clamp: 2 !important;
+  line-clamp: 2 !important;
+  overflow: hidden !important;
+  white-space: normal !important;
+  word-break: break-word !important;
+  overflow-wrap: anywhere !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  text-overflow: ellipsis;
+}
+/* SKU / codes: never stack letters vertically */
+[data-portal="store"] main [data-inventory-all-table="1"] td .truncate,
+[data-portal="store"] main [data-inventory-table="1"] td .truncate {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  display: block !important;
+  max-width: 100%;
+  word-break: keep-all !important;
 }
 
 /* Sidebar nav labels — readable */
@@ -5206,6 +5871,15 @@ html[data-sidebar-luma='dark'][data-theme="light"] .unity-shell[data-portal="sto
   border-radius: var(--glass-radius) !important;
   border-color: transparent !important;
 }
+/* Product editor cards keep visible slate rim (Learn More / sections) */
+[data-portal="store"] main .product-editor-page .rounded-2xl,
+[data-portal="store"] main .product-editor-page .product-create-section,
+.unity-shell[data-portal="store"] main .product-editor-page .rounded-2xl,
+.unity-shell[data-portal="store"] main .product-editor-page .product-create-section {
+  border-color: var(--input-border, #cbd5e1) !important;
+  border-width: 1px !important;
+  border-style: solid !important;
+}
 
 /* Store settings chrome fields — keep glass rim */
 
@@ -5325,10 +5999,189 @@ html[data-sidebar-luma='dark'][data-theme="light"] .unity-shell[data-portal="sto
 .unity-shell[data-portal="store"] main select,
 .unity-shell[data-portal="store"] main textarea {
   background: var(--input-bg) !important;
+  color: var(--input-fg, #0f172a) !important;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border: 1px solid var(--input-border, var(--table-border, #cbd5e1)) !important;
   box-sizing: border-box !important;
+}
+
+/*
+ * Orders → Order Filters: dark-shell wallpaper was leaving native/PortalSelect
+ * labels white-on-white. Force opaque panel + dark ink; dropdown opens below.
+ */
+[data-portal="store"] main .u-order-filters,
+.unity-shell[data-portal="store"] main .u-order-filters {
+  --text: #0f172a !important;
+  --muted: #475569 !important;
+  --input-fg: #0f172a !important;
+  --input-ph: #64748b !important;
+  --input-bg: #ffffff !important;
+  --input-border: #cbd5e1 !important;
+  color: #0f172a !important;
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+[data-portal="store"] main .u-order-filters .u-portal-select-trigger,
+[data-portal="store"] main .u-order-filters .u-order-filter-select,
+.unity-shell[data-portal="store"] main .u-order-filters .u-portal-select-trigger,
+.unity-shell[data-portal="store"] main .u-order-filters .u-order-filter-select {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+[data-portal="store"] main .u-order-filters .u-portal-select-trigger span,
+.unity-shell[data-portal="store"] main .u-order-filters .u-portal-select-trigger span {
+  color: #0f172a !important;
+}
+html[data-theme="dark"][data-portal="store"] main .u-order-filters,
+html[data-theme="dark"] .unity-shell[data-portal="store"] main .u-order-filters {
+  --text: #f8fafc !important;
+  --muted: #94a3b8 !important;
+  --input-fg: #f8fafc !important;
+  --input-bg: #0f172a !important;
+  --input-border: #334155 !important;
+  color: #f8fafc !important;
+  background: #0f172a !important;
+  background-color: #0f172a !important;
+}
+html[data-theme="dark"][data-portal="store"] main .u-order-filters .u-portal-select-trigger,
+html[data-theme="dark"][data-portal="store"] main .u-order-filters .u-order-filter-select,
+html[data-theme="dark"] .unity-shell[data-portal="store"] main .u-order-filters .u-portal-select-trigger,
+html[data-theme="dark"] .unity-shell[data-portal="store"] main .u-order-filters .u-order-filter-select {
+  background: #0f172a !important;
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+html[data-theme="dark"][data-portal="store"] main .u-order-filters .u-portal-select-trigger span,
+html[data-theme="dark"] .unity-shell[data-portal="store"] main .u-order-filters .u-portal-select-trigger span {
+  color: #f8fafc !important;
+}
+
+/*
+ * Product editor — Owner: clear 1px slate borders on Categories / Brand /
+ * Status / Taxonomy / all form controls. Glass `.rounded-*.border` + `.bg-white`
+ * remaps use near-invisible white rim; this block wins after those rules.
+ */
+[data-portal="store"] main .product-editor-page,
+.unity-shell[data-portal="store"] main .product-editor-page {
+  --glass-border: #cbd5e1;
+  --glass-border-soft: #e2e8f0;
+  --glass-fill: #ffffff;
+  --glass-fill-strong: #ffffff;
+  --glass-shadow: none;
+  --card-shadow: none;
+  --border: #cbd5e1;
+  --input-border: #cbd5e1;
+}
+[data-theme="dark"][data-portal="store"] main .product-editor-page,
+[data-theme="dark"] .unity-shell[data-portal="store"] main .product-editor-page,
+.dark[data-portal="store"] main .product-editor-page,
+.dark .unity-shell[data-portal="store"] main .product-editor-page {
+  --glass-border: #334155;
+  --glass-border-soft: #475569;
+  --glass-fill: #0f172a;
+  --glass-fill-strong: #0f172a;
+  --border: #334155;
+  --input-border: #334155;
+}
+/* Form fields + category picker — visible slate rim (beats glass .rounded-*.border) */
+[data-portal="store"] main .product-editor-page input:not([type='checkbox']):not([type='radio']):not([type='file']),
+[data-portal="store"] main .product-editor-page select,
+[data-portal="store"] main .product-editor-page textarea,
+[data-portal="store"] main .product-editor-page button.u-pe-cat-trigger,
+[data-portal="store"] main .product-editor-page select.rounded-xl.border,
+[data-portal="store"] main .product-editor-page input.rounded-xl.border,
+.unity-shell[data-portal="store"] main .product-editor-page input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.unity-shell[data-portal="store"] main .product-editor-page select,
+.unity-shell[data-portal="store"] main .product-editor-page textarea,
+.unity-shell[data-portal="store"] main .product-editor-page button.u-pe-cat-trigger,
+.unity-shell[data-portal="store"] main .product-editor-page select.rounded-xl.border,
+.unity-shell[data-portal="store"] main .product-editor-page input.rounded-xl.border {
+  border: 1px solid var(--input-border, #cbd5e1) !important;
+  background-color: var(--input-bg, #ffffff) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+/* Nested shells keep inner control borderless (outer shell already rimmed) */
+[data-portal="store"] main .product-editor-page .u-pe-tax-shell select,
+[data-portal="store"] main .product-editor-page .u-pe-stock-status select,
+[data-portal="store"] main .product-editor-page .u-pe-slug-combo input,
+[data-portal="store"] main .product-editor-page .u-pe-slug-combo .u-pe-slug-input,
+[data-portal="store"] main .product-editor-page [data-rte-toolbar='true'] select,
+.unity-shell[data-portal="store"] main .product-editor-page .u-pe-tax-shell select,
+.unity-shell[data-portal="store"] main .product-editor-page .u-pe-stock-status select,
+.unity-shell[data-portal="store"] main .product-editor-page .u-pe-slug-combo input,
+.unity-shell[data-portal="store"] main .product-editor-page .u-pe-slug-combo .u-pe-slug-input,
+.unity-shell[data-portal="store"] main .product-editor-page [data-rte-toolbar='true'] select {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+/* Primary CTAs stay borderless (not form fields) */
+[data-portal="store"] main .product-editor-page .unity-btn-primary,
+.unity-shell[data-portal="store"] main .product-editor-page .unity-btn-primary {
+  border-color: transparent !important;
+}
+
+/* All Images thumbs + main media — clear 1px rim (glass wash banned) */
+[data-portal="store"] main .product-editor-page .u-pe-gallery-thumb,
+[data-portal="store"] main .product-editor-page .u-pe-main-media,
+[data-portal="store"] main .product-editor-page .u-media-stage,
+.unity-shell[data-portal="store"] main .product-editor-page .u-pe-gallery-thumb,
+.unity-shell[data-portal="store"] main .product-editor-page .u-pe-main-media,
+.unity-shell[data-portal="store"] main .product-editor-page .u-media-stage {
+  border: 1px solid var(--input-border, #cbd5e1) !important;
+  background-color: var(--input-bg, #ffffff) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+[data-portal="store"] main .product-editor-page .u-pe-gallery-thumb.is-active,
+.unity-shell[data-portal="store"] main .product-editor-page .u-pe-gallery-thumb.is-active {
+  border: 2px solid var(--accent, #0d9488) !important;
+}
+[data-portal="store"] main .product-editor-page .u-pe-gallery-action.border-dashed,
+.unity-shell[data-portal="store"] main .product-editor-page .u-pe-gallery-action.border-dashed {
+  border-style: dashed !important;
+  border-width: 1px !important;
+  border-color: var(--input-border, #cbd5e1) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+[data-portal="store"] main .product-editor-page .u-pe-gallery-action--accent.border-dashed,
+.unity-shell[data-portal="store"] main .product-editor-page .u-pe-gallery-action--accent.border-dashed {
+  border-color: var(--accent, #0d9488) !important;
+  color: var(--accent, #0d9488) !important;
+}
+
+/* Learn More Page — outer + Feature/Tech blocks + empty dashed boxes */
+[data-portal="store"] main .product-editor-page [data-coffee-learn-more-editor],
+[data-portal="store"] main .product-editor-page .u-pe-learn-more-card,
+[data-portal="store"] main .product-editor-page .u-pe-learn-more-block,
+.unity-shell[data-portal="store"] main .product-editor-page [data-coffee-learn-more-editor],
+.unity-shell[data-portal="store"] main .product-editor-page .u-pe-learn-more-card,
+.unity-shell[data-portal="store"] main .product-editor-page .u-pe-learn-more-block {
+  border: 1px solid var(--input-border, #cbd5e1) !important;
+  box-shadow: none !important;
+}
+[data-portal="store"] main .product-editor-page .u-pe-learn-more-empty.border-dashed,
+[data-portal="store"] main .product-editor-page [data-learn-more-empty],
+[data-portal="store"] main .product-editor-page [data-learn-more-empty-specs],
+.unity-shell[data-portal="store"] main .product-editor-page .u-pe-learn-more-empty.border-dashed,
+.unity-shell[data-portal="store"] main .product-editor-page [data-learn-more-empty],
+.unity-shell[data-portal="store"] main .product-editor-page [data-learn-more-empty-specs] {
+  border: 1px dashed var(--input-border, #cbd5e1) !important;
+  background: var(--input-bg, #ffffff) !important;
+  box-shadow: none !important;
 }
 
 /* Nested tiny chips inside frosted panels — no heavy shadow stack */
@@ -5937,6 +6790,22 @@ html[data-portal="store"] [data-floating-popover="true"] {
   filter: drop-shadow(0 12px 28px rgba(15, 23, 42, 0.14));
 }
 
+/* PortalSelect menu (body portal) — readable ink even when page chrome is light-on-dark wallpaper */
+html[data-theme="light"] [data-floating-popover="true"].u-portal-select-menu,
+html[data-theme="light"] [data-floating-popover="true"] .u-portal-select-menu,
+html[data-theme="light"] .u-portal-select-menu[data-floating-popover="true"] {
+  --text: #0f172a !important;
+  --muted: #64748b !important;
+  --input-fg: #0f172a !important;
+  color: #0f172a !important;
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+}
+html[data-theme="light"] .u-portal-select-menu .u-portal-select-option,
+html[data-theme="light"] .u-portal-select-menu .u-portal-select-option span {
+  color: #0f172a !important;
+}
+
 html[data-portal="store"] [data-floating-popover="true"] > *,
 html[data-portal="store"] [data-floating-popover="true"].bg-white,
 html[data-portal="store"] [data-floating-popover="true"] .bg-white {
@@ -6362,5 +7231,377 @@ html[data-theme="dark"][data-portal="store"] [data-floating-popover="true"] .dar
 [data-portal='store'] main .u-panel .store-glass-card {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+/*
+ * ═══════════════════════════════════════════════════════════════════════════
+ * PRODUCT EDITOR · FULL BORDER LOCK (Owner ask — last in file = always wins)
+ * Categories / Brand / Status / Taxonomy / Gallery / Learn More / all fields
+ * Glass transparent + white-rim remaps are banned on this page only.
+ * ═══════════════════════════════════════════════════════════════════════════
+ */
+.product-editor-page.u-page,
+[data-portal='store'] main .product-editor-page,
+.unity-shell[data-portal='store'] main .product-editor-page {
+  --border: #cbd5e1 !important;
+  --input-border: #cbd5e1 !important;
+  --glass-border: #cbd5e1 !important;
+  --glass-border-soft: #e2e8f0 !important;
+  --table-border: #cbd5e1 !important;
+}
+[data-theme='dark'] .product-editor-page.u-page,
+.dark .product-editor-page.u-page,
+[data-theme='dark'][data-portal='store'] main .product-editor-page,
+[data-theme='dark'] .unity-shell[data-portal='store'] main .product-editor-page {
+  --border: #334155 !important;
+  --input-border: #334155 !important;
+  --glass-border: #334155 !important;
+  --glass-border-soft: #475569 !important;
+  --table-border: #334155 !important;
+}
+
+/* Section cards + media + learn-more + editor shells */
+[data-portal='store'] main .product-editor-page .product-create-section,
+[data-portal='store'] main .product-editor-page .rounded-2xl.border,
+[data-portal='store'] main .product-editor-page .u-pe-table-shell,
+[data-portal='store'] main .product-editor-page .u-pe-tax-shell,
+[data-portal='store'] main .product-editor-page .u-pe-slug-combo,
+[data-portal='store'] main .product-editor-page .u-pe-price-control,
+[data-portal='store'] main .product-editor-page [data-rte-shell='true'],
+[data-portal='store'] main .product-editor-page .product-create-steps,
+[data-portal='store'] main .product-editor-page [data-coffee-learn-more-editor],
+[data-portal='store'] main .product-editor-page .u-pe-learn-more-block,
+[data-portal='store'] main .product-editor-page .u-pe-learn-more-card,
+[data-portal='store'] main .product-editor-page .u-pe-gallery-thumb,
+[data-portal='store'] main .product-editor-page .u-pe-main-media,
+[data-portal='store'] main .product-editor-page .u-media-stage,
+[data-portal='store'] main .product-editor-page [data-learn-more-section],
+[data-portal='store'] main .product-editor-page [data-learn-more-image-block],
+.unity-shell[data-portal='store'] main .product-editor-page .product-create-section,
+.unity-shell[data-portal='store'] main .product-editor-page .rounded-2xl.border,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-table-shell,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-tax-shell,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-slug-combo,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-price-control,
+.unity-shell[data-portal='store'] main .product-editor-page [data-rte-shell='true'],
+.unity-shell[data-portal='store'] main .product-editor-page .product-create-steps,
+.unity-shell[data-portal='store'] main .product-editor-page [data-coffee-learn-more-editor],
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-learn-more-block,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-learn-more-card,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-gallery-thumb,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-main-media,
+.unity-shell[data-portal='store'] main .product-editor-page .u-media-stage,
+.unity-shell[data-portal='store'] main .product-editor-page [data-learn-more-section],
+.unity-shell[data-portal='store'] main .product-editor-page [data-learn-more-image-block] {
+  border-width: 1px !important;
+  border-style: solid !important;
+  border-color: var(--input-border, #cbd5e1) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Form controls — input / select / textarea / category trigger only */
+[data-portal='store'] main .product-editor-page input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='hidden']),
+[data-portal='store'] main .product-editor-page select,
+[data-portal='store'] main .product-editor-page textarea,
+[data-portal='store'] main .product-editor-page button.u-pe-cat-trigger,
+[data-portal='store'] main .product-editor-page .u-portal-select-trigger,
+.unity-shell[data-portal='store'] main .product-editor-page input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='hidden']),
+.unity-shell[data-portal='store'] main .product-editor-page select,
+.unity-shell[data-portal='store'] main .product-editor-page textarea,
+.unity-shell[data-portal='store'] main .product-editor-page button.u-pe-cat-trigger,
+.unity-shell[data-portal='store'] main .product-editor-page .u-portal-select-trigger {
+  border: 1px solid var(--input-border, #cbd5e1) !important;
+  background-color: var(--input-bg, #ffffff) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-sizing: border-box !important;
+}
+
+/* Generic bordered field shells (SKU-like boxes) — skip tinted chips */
+[data-portal='store'] main .product-editor-page .product-create-section .rounded-xl.border:not(.border-dashed):not(.border-teal-500):not(.border-amber-200):not(.border-rose-200):not(.border-blue-500):not(.unity-btn-primary),
+.unity-shell[data-portal='store'] main .product-editor-page .product-create-section .rounded-xl.border:not(.border-dashed):not(.border-teal-500):not(.border-amber-200):not(.border-rose-200):not(.border-blue-500):not(.unity-btn-primary) {
+  border-width: 1px !important;
+  border-style: solid !important;
+  border-color: var(--input-border, #cbd5e1) !important;
+  box-shadow: none !important;
+}
+
+/* Dashed empty / upload zones keep dashed style + visible color */
+[data-portal='store'] main .product-editor-page .border-dashed,
+[data-portal='store'] main .product-editor-page [data-learn-more-empty],
+[data-portal='store'] main .product-editor-page [data-learn-more-empty-specs],
+.unity-shell[data-portal='store'] main .product-editor-page .border-dashed,
+.unity-shell[data-portal='store'] main .product-editor-page [data-learn-more-empty],
+.unity-shell[data-portal='store'] main .product-editor-page [data-learn-more-empty-specs] {
+  border-width: 1px !important;
+  border-style: dashed !important;
+  border-color: var(--input-border, #cbd5e1) !important;
+  box-shadow: none !important;
+}
+[data-portal='store'] main .product-editor-page .u-pe-gallery-action--accent.border-dashed,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-gallery-action--accent.border-dashed {
+  border-color: var(--accent, #0d9488) !important;
+}
+
+/* Active gallery thumb */
+[data-portal='store'] main .product-editor-page .u-pe-gallery-thumb.is-active,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-gallery-thumb.is-active {
+  border: 2px solid var(--accent, #0d9488) !important;
+}
+
+/* Nested shells — outer rim only */
+[data-portal='store'] main .product-editor-page .u-pe-tax-shell select,
+[data-portal='store'] main .product-editor-page .u-pe-stock-status select,
+[data-portal='store'] main .product-editor-page .u-pe-slug-combo input,
+[data-portal='store'] main .product-editor-page .u-pe-slug-combo .u-pe-slug-input,
+[data-portal='store'] main .product-editor-page [data-rte-toolbar='true'] select,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-tax-shell select,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-stock-status select,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-slug-combo input,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-slug-combo .u-pe-slug-input,
+.unity-shell[data-portal='store'] main .product-editor-page [data-rte-toolbar='true'] select {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+/* Primary CTAs + sticky top bar — not form fields */
+[data-portal='store'] main .product-editor-page .unity-btn-primary,
+.unity-shell[data-portal='store'] main .product-editor-page .unity-btn-primary {
+  border-color: transparent !important;
+}
+[data-portal='store'] main .product-editor-page > .sticky.top-0,
+[data-portal='store'] main .product-editor-page > .product-editor-top-bar,
+.unity-shell[data-portal='store'] main .product-editor-page > .sticky.top-0,
+.unity-shell[data-portal='store'] main .product-editor-page > .product-editor-top-bar {
+  border: none !important;
+  border-bottom: 1px solid var(--input-border, #cbd5e1) !important;
+}
+
+/* Kill store glass transparent on this page's rounded-2xl forever */
+[data-portal='store'] main .product-editor-page.rounded-2xl,
+[data-portal='store'] main .product-editor-page .rounded-2xl,
+.unity-shell[data-portal='store'] main .product-editor-page.rounded-2xl,
+.unity-shell[data-portal='store'] main .product-editor-page .rounded-2xl {
+  border-color: var(--input-border, #cbd5e1) !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * Order Details Modal — clickable header/actions + no overlap (LIFETIME)
+ * Fixes: glass isolation/transform stacking, nested scroll traps, button hit targets
+ * ═══════════════════════════════════════════════════════════════════════════ */
+.u-order-details-modal,
+[data-order-details-modal='true'] {
+  position: relative !important;
+  z-index: 1 !important;
+  isolation: isolate !important;
+  transform: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  pointer-events: auto !important;
+  max-width: min(56rem, 100%) !important;
+}
+
+[data-theme='dark'] .u-order-details-modal,
+[data-theme='dark'] [data-order-details-modal='true'] {
+  background: #0f172a !important;
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: rgba(148, 163, 184, 0.35) !important;
+}
+
+.u-order-details-modal .u-odm-header,
+.u-order-details-modal .u-odm-footer {
+  position: relative !important;
+  z-index: 40 !important;
+  pointer-events: auto !important;
+  background: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-theme='dark'] .u-order-details-modal .u-odm-header,
+[data-theme='dark'] .u-order-details-modal .u-odm-footer {
+  background: #0f172a !important;
+}
+
+.u-order-details-modal .u-odm-body {
+  position: relative !important;
+  z-index: 10 !important;
+  pointer-events: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+.u-order-details-modal .u-odm-header-actions,
+.u-order-details-modal .u-odm-actions {
+  position: relative !important;
+  z-index: 45 !important;
+  pointer-events: auto !important;
+  gap: 0.5rem;
+}
+
+.u-order-details-modal .u-odm-btn {
+  position: relative !important;
+  z-index: 46 !important;
+  pointer-events: auto !important;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer !important;
+}
+
+.u-order-details-modal .u-odm-btn:disabled {
+  cursor: not-allowed !important;
+  opacity: 0.6;
+}
+
+.u-order-details-modal .u-odm-btn:focus-visible {
+  outline: 2px solid var(--accent, #0d9488);
+  outline-offset: 2px;
+}
+
+.u-order-details-modal .u-odm-card {
+  position: relative !important;
+  z-index: 5 !important;
+  pointer-events: auto !important;
+  background-color: #ffffff;
+}
+
+.u-order-details-modal button.text-white,
+.u-order-details-modal button.text-white * {
+  color: #ffffff !important;
+}
+
+[data-global-modal='backdrop'][data-portal='store'] .u-order-details-modal button.bg-slate-900,
+[data-global-modal='backdrop'][data-portal='store'] .u-order-details-modal button.bg-slate-900 *,
+[data-global-modal='backdrop'][data-portal='store'] .u-order-details-modal button.bg-emerald-600,
+[data-global-modal='backdrop'][data-portal='store'] .u-order-details-modal button.bg-emerald-600 *,
+[data-global-modal='backdrop'][data-portal='store'] .u-order-details-modal button.bg-amber-600,
+[data-global-modal='backdrop'][data-portal='store'] .u-order-details-modal button.bg-amber-600 * {
+  color: #ffffff !important;
+  fill: currentColor;
+  stroke: currentColor;
+}
+
+[data-global-modal='backdrop'][data-portal='store'] [data-global-modal='panel'] > .u-order-details-modal {
+  transform: none !important;
+  isolation: isolate !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  pointer-events: auto !important;
+}
+
+@media (max-width: 640px) {
+  .u-order-details-modal .u-odm-actions .u-odm-btn {
+    flex: 1 1 calc(50% - 0.35rem);
+    justify-content: center;
+  }
+}
+
+/* Order Details — Holst readable ink on solid surface (never washed / grey-on-grey) */
+.u-order-details-modal,
+[data-order-details-modal='true'] {
+  --text: #0f172a !important;
+  --muted: #475569 !important;
+  --card-fg: #0f172a !important;
+  --surface: #ffffff !important;
+  --border: #e2e8f0 !important;
+  color: #0f172a !important;
+  background: #ffffff !important;
+}
+
+.u-order-details-modal h3,
+.u-order-details-modal h4,
+.u-order-details-modal h5,
+.u-order-details-modal p,
+.u-order-details-modal span,
+.u-order-details-modal label,
+.u-order-details-modal td,
+.u-order-details-modal th,
+.u-order-details-modal strong {
+  color: inherit;
+}
+
+.u-order-details-modal .u-odm-body,
+.u-order-details-modal .u-odm-card {
+  color: #0f172a !important;
+}
+
+.u-order-details-modal button.unity-btn-primary,
+.u-order-details-modal button.unity-btn-primary *,
+.u-order-details-modal .u-odm-btn.text-white,
+.u-order-details-modal .u-odm-btn.text-white *,
+.u-order-details-modal button[style*='portal-cta'],
+.u-order-details-modal button[style*='portal-cta'] * {
+  color: #ffffff !important;
+}
+
+/* COD Ledger modal — same readable Holst shell + clickable actions */
+.u-cod-ledger-modal,
+[data-cod-ledger-modal='true'] {
+  --text: #0f172a !important;
+  --muted: #475569 !important;
+  --surface: #ffffff !important;
+  --border: #e2e8f0 !important;
+  position: relative !important;
+  isolation: isolate !important;
+  transform: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  pointer-events: auto !important;
+  font-family: var(--font-ui, inherit) !important;
+}
+
+[data-global-modal='backdrop'][data-portal='store'] [data-global-modal='panel'] > .u-cod-ledger-modal {
+  transform: none !important;
+  isolation: isolate !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: #ffffff !important;
+  pointer-events: auto !important;
+}
+
+.u-cod-ledger-modal .u-cod-header,
+.u-cod-ledger-modal .u-cod-footer {
+  position: relative !important;
+  z-index: 40 !important;
+  pointer-events: auto !important;
+  background: #ffffff !important;
+}
+
+.u-cod-ledger-modal .u-cod-body {
+  position: relative !important;
+  z-index: 10 !important;
+  pointer-events: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+.u-cod-ledger-modal .u-cod-btn {
+  position: relative !important;
+  z-index: 20 !important;
+  pointer-events: auto !important;
+  cursor: pointer !important;
+  touch-action: manipulation;
+}
+
+.u-cod-ledger-modal .u-cod-btn:disabled {
+  cursor: not-allowed !important;
+  opacity: 0.55;
+}
+
+.u-cod-ledger-modal button[style*='portal-cta'],
+.u-cod-ledger-modal button[style*='portal-cta'] *,
+.u-cod-ledger-modal .unity-btn-primary,
+.u-cod-ledger-modal .unity-btn-primary * {
+  color: #ffffff !important;
 }
 

@@ -5,8 +5,9 @@
  */
 declare(strict_types=1);
 
-header('X-Souq-Shell-Ver: vendor-resolve-1');
-if (isset($_GET['__bust']) && function_exists('opcache_invalidate')) {
+header('X-Souq-Shell-Ver: chunk-c05-c06');
+// Always refresh this file's OPcache — stale shell kept Master on poisoned /assets/*.js CDN keys.
+if (function_exists('opcache_invalidate')) {
     @opcache_invalidate(__FILE__, true);
 }
 
@@ -171,29 +172,29 @@ $html = preg_replace(
     '$1="/assets/spa-bundle.php?v=' . $esc($buildStamp) . '"',
     $html
 ) ?? $html;
+// Central Hostinger: PHP under /assets/ cannot read sibling *.js (chunk_missing).
+// All hashed JS boot/preload URLs must go through docroot /chunk-c05.php.
+$chunkResolve = static function (string $file) use ($esc, $buildStamp): string {
+    return '/chunk-c05.php?souq=c06&f=' . $esc($file) . '&v=' . $esc($buildStamp);
+};
 $html = preg_replace_callback(
-    '/\b(src|href)=["\'](\/assets\/[^"\']+)["\']/i',
-    static function (array $m) use ($esc, $buildStamp): string {
+    '/\b(src|href)=["\'](\/(?:assets\/|chunk-c05\.php)[^"\']+)["\']/i',
+    static function (array $m) use ($esc, $buildStamp, $chunkResolve): string {
         $url = $m[2];
         if (str_contains($url, 'spa-bundle.php')) {
             return $m[1] . '="/assets/spa-bundle.php?v=' . $esc($buildStamp) . '"';
         }
-        // Keep f= when index.html already points at the lifetime vendor resolver.
+        if (preg_match('/[?&]f=([A-Za-z0-9._-]+\.js)/', $url, $fm)) {
+            return $m[1] . '="' . $chunkResolve($fm[1]) . '"';
+        }
         if (str_contains($url, 'vite-chunk-resolve.php')) {
-            $f = '';
-            if (preg_match('/[?&]f=([A-Za-z0-9._-]+\.js)/', $url, $fm)) {
-                $f = $fm[1];
-            }
-            if ($f !== '') {
-                return $m[1] . '="/assets/vite-chunk-resolve.php?f=' . $esc($f) . '&v=' . $esc($buildStamp) . '"';
-            }
+            return $m[1] . '="' . $url . '"';
         }
         $base = preg_replace('/\?.*$/', '', $url) ?? $url;
-        // LIFETIME: vendor-* via PHP resolver — hCDN returns HTML 404 for missing
-        // hashed paths without hitting .htaccess rewrite (host drift / partial FTP).
-        if (preg_match('#^/assets/(vendor-[A-Za-z0-9._-]+\.js)$#', $base, $vm)) {
-            return $m[1] . '="/assets/vite-chunk-resolve.php?f=' . $esc($vm[1]) . '&v=' . $esc($buildStamp) . '"';
+        if (preg_match('#^/assets/([A-Za-z0-9._-]+\.js)$#', $base, $jm)) {
+            return $m[1] . '="' . $chunkResolve($jm[1]) . '"';
         }
+        // CSS / images / other assets keep /assets path + bust.
         return $m[1] . '="' . $base . '?v=' . $esc($buildStamp) . '"';
     },
     $html

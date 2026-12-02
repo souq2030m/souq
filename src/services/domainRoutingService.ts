@@ -53,7 +53,7 @@ export const PRESET_SIMULATED_DOMAINS: SimulatedDomain[] = [
   {
     domain: 'giftshop-sa.com',
     expectedStoreId: 'store-1',
-    expectedThemeId: 'theme-flora-luxe',
+    expectedThemeId: 'theme-souq-selia-default',
     labelAr: 'متجر هدايا (الزهور الطبيعية والهدايا الفاخرة)',
     labelEn: 'Hadaya Gifts & Flowers Official Store (giftshop-sa.com)',
     type: 'custom',
@@ -61,7 +61,7 @@ export const PRESET_SIMULATED_DOMAINS: SimulatedDomain[] = [
   {
     domain: 'flowers.unityteck.com',
     expectedStoreId: 'store-1',
-    expectedThemeId: 'theme-flora-luxe',
+    expectedThemeId: 'theme-souq-selia-default',
     labelAr: 'نطاق فرعي سحابي لمتجر الزهور والهدايا',
     labelEn: 'Cloud Subdomain for Flowers & Gifts',
     type: 'subdomain',
@@ -69,7 +69,7 @@ export const PRESET_SIMULATED_DOMAINS: SimulatedDomain[] = [
   {
     domain: 'souq-default.mieraf-ksa.com',
     expectedStoreId: 'store-souq-default',
-    expectedThemeId: 'theme-souq-global-foundation',
+    expectedThemeId: 'theme-souq-selia-default',
     labelAr: 'متجر سوق الافتراضي — نطاق مركزي',
     labelEn: 'Souq default store — central subdomain',
     type: 'subdomain',
@@ -191,28 +191,41 @@ export function isMasterPortalHost(hostname: string): boolean {
 }
 
 /**
- * Resolves active theme ID based on store category or predefined theme bindings.
+ * Fallback theme when MySQL theme_id is unknown (local resolve only).
+ * Prefer store.theme_id / activeThemeId from API — never treat Flora as forever locked.
  */
 export function resolveStoreActiveTheme(store: Store): string {
+  const fromStore = String(
+    (store as { theme_id?: string; themeId?: string; activeThemeId?: string }).theme_id ||
+      (store as { themeId?: string }).themeId ||
+      (store as { activeThemeId?: string }).activeThemeId ||
+      '',
+  ).trim();
+  if (fromStore) return fromStore;
+
   if (store.id === 'store-coffee' || store.category?.toLowerCase().includes('coffee')) {
-    return 'coffee-roasters';
+    return 'theme-coffee-artisan';
   }
   if (
     store.id === 'store-bleco' ||
     store.category?.toLowerCase().includes('car') ||
     store.category?.toLowerCase().includes('transport')
   ) {
-    return 'saudia-transport';
+    return 'theme-saudia-transport';
   }
+  if (store.id === 'store-souq-default' || store.slug === 'souq-default') {
+    return 'theme-souq-selia-default';
+  }
+  if (store.id === 'store-ahadstore' || store.slug === 'ahadstore') {
+    return 'theme-souq-selia-default';
+  }
+  // Flagship flowers default only when MySQL theme row missing — switchable via store_themes.
   if (
     store.id === 'store-1' ||
     store.category?.toLowerCase().includes('flower') ||
     store.category?.toLowerCase().includes('gift')
   ) {
     return 'theme-flora-luxe';
-  }
-  if (store.id === 'store-souq-default' || store.slug === 'souq-default') {
-    return 'theme-souq-global-foundation';
   }
   return 'theme-souq-common-retail';
 }
@@ -284,8 +297,20 @@ export function resolveDomainLocal(
         storeName: 'متجر سوق الافتراضي',
         domain: clean,
         domainType: 'subdomain',
-        activeThemeId: 'theme-souq-global-foundation',
+        activeThemeId: 'theme-souq-selia-default',
         sslStatus: 'pending',
+      };
+    }
+    if (centralSlug === 'ahadstore') {
+      return {
+        resolved: true,
+        storeId: 'store-ahadstore',
+        storeSlug: 'ahadstore',
+        storeName: 'متجر أحد',
+        domain: clean,
+        domainType: 'subdomain',
+        activeThemeId: 'theme-souq-selia-default',
+        sslStatus: 'active',
       };
     }
   }

@@ -891,6 +891,89 @@ function souq_next_order_number(PDO $pdo, string $storeId): string
     return '#' . str_pad((string)($max + 1), 3, '0', STR_PAD_LEFT);
 }
 
+/**
+ * Estimated order cost from product cost_price (lean-safe).
+ * Only returns a float when ≥1 line has non-null cost_price — never invent margin.
+ */
+function souq_order_estimated_cost(PDO $pdo, string $orderId, string $storeId): ?float
+{
+    if ($orderId === '' || $storeId === '') {
+        return null;
+    }
+    if (!function_exists('souq_table_has_column') || !souq_table_has_column($pdo, 'products', 'cost_price')) {
+        return null;
+    }
+    try {
+        $st = $pdo->prepare(
+            'SELECT
+                SUM(CASE WHEN p.cost_price IS NOT NULL THEN oi.quantity * p.cost_price ELSE 0 END) AS cost_total,
+                SUM(CASE WHEN p.cost_price IS NOT NULL THEN 1 ELSE 0 END) AS lines_with_cost
+             FROM order_items oi
+             LEFT JOIN products p ON p.id = oi.product_id AND p.store_id = oi.store_id
+             WHERE oi.order_id = ? AND oi.store_id = ?'
+        );
+        $st->execute([$orderId, $storeId]);
+        $hit = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+        if (!$hit || (int)($hit['lines_with_cost'] ?? 0) <= 0) {
+            return null;
+        }
+        return round((float)($hit['cost_total'] ?? 0), 2);
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+/** Batch-attach `cost` on lean order rows (one query). */
+function souq_attach_order_costs(PDO $pdo, array &$rows, string $storeId): void
+{
+    if ($rows === [] || $storeId === '') {
+        return;
+    }
+    if (!function_exists('souq_table_has_column') || !souq_table_has_column($pdo, 'products', 'cost_price')) {
+        return;
+    }
+    $ids = [];
+    foreach ($rows as $r) {
+        $id = (string)($r['id'] ?? '');
+        if ($id !== '') {
+            $ids[] = $id;
+        }
+    }
+    $ids = array_values(array_unique($ids));
+    if ($ids === []) {
+        return;
+    }
+    try {
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $params = array_merge([$storeId], $ids);
+        $st = $pdo->prepare(
+            "SELECT oi.order_id AS order_id,
+                SUM(CASE WHEN p.cost_price IS NOT NULL THEN oi.quantity * p.cost_price ELSE 0 END) AS cost_total,
+                SUM(CASE WHEN p.cost_price IS NOT NULL THEN 1 ELSE 0 END) AS lines_with_cost
+             FROM order_items oi
+             LEFT JOIN products p ON p.id = oi.product_id AND p.store_id = oi.store_id
+             WHERE oi.store_id = ? AND oi.order_id IN ({$placeholders})
+             GROUP BY oi.order_id"
+        );
+        $st->execute($params);
+        $map = [];
+        while ($hit = $st->fetch(PDO::FETCH_ASSOC)) {
+            if ((int)($hit['lines_with_cost'] ?? 0) > 0) {
+                $map[(string)$hit['order_id']] = round((float)($hit['cost_total'] ?? 0), 2);
+            }
+        }
+        foreach ($rows as &$r) {
+            $oid = (string)($r['id'] ?? '');
+            if ($oid !== '' && array_key_exists($oid, $map)) {
+                $r['cost'] = $map[$oid];
+            }
+        }
+        unset($r);
+    } catch (Throwable $e) {
+        /* keep rows without cost */
+    }
+}
+
 function souq_order_row(PDO $pdo, array $row, bool $lean = false): array
 {
     $items = [];
@@ -967,6 +1050,13 @@ function souq_order_row(PDO $pdo, array $row, bool $lean = false): array
     ] as $extra) {
         if (array_key_exists($extra, $row)) {
             $out[$extra] = $row[$extra];
+        }
+    }
+    // Detail / non-lean: per-row cost. Lean lists batch via souq_attach_order_costs (avoid N+1).
+    if (!$lean && !empty($row['id']) && !empty($row['store_id'])) {
+        $est = souq_order_estimated_cost($pdo, (string)$row['id'], (string)$row['store_id']);
+        if ($est !== null) {
+            $out['cost'] = $est;
         }
     }
     return $out;
@@ -2788,6 +2878,7 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
             while ($row = $st->fetch()) {
                 $rows[] = souq_order_row($pdo, $row, $lean);
             }
+            souq_attach_order_costs($pdo, $rows, $storeId);
             echo json_encode([
                 'data' => $rows,
                 'store_id' => $storeId,
@@ -2816,6 +2907,7 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         while ($row = $st->fetch()) {
             $rows[] = souq_order_row($pdo, $row, $lean);
         }
+        souq_attach_order_costs($pdo, $rows, $storeId);
         echo json_encode([
             'data' => $rows,
             'store_id' => $storeId,
@@ -3064,6 +3156,33 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
                     $params[] = $shipMap[$newStatusNorm];
                 }
             }
+            // Online checkout left payment pending after merchant marks done — align Paid filter
+            if (
+                !array_key_exists('payment_status', $input)
+                && in_array($newStatusNorm, ['completed', 'delivered'], true)
+                && souq_table_has_column($pdo, 'orders', 'payment_status')
+            ) {
+                $curPay = strtolower(trim((string)($row['payment_status'] ?? '')));
+                $method = strtolower(trim((string)($row['payment_method'] ?? '')));
+                $isCod = $method !== '' && (
+                    str_contains($method, 'cod')
+                    || str_contains($method, 'cash')
+                    || str_contains($method, 'الدفع عند الاستلام')
+                );
+                $pendingPay = in_array($curPay, ['', 'pending', 'unpaid', 'awaiting_payment', 'pending payment'], true);
+                if (!$isCod && $pendingPay) {
+                    $sets[] = '`payment_status` = ?';
+                    $params[] = 'paid';
+                    if (souq_table_has_column($pdo, 'orders', 'amount_paid') && (float)($row['amount_paid'] ?? 0) <= 0) {
+                        $sets[] = '`amount_paid` = ?';
+                        $params[] = (float)($row['total_amount'] ?? 0);
+                    }
+                    if (souq_table_has_column($pdo, 'orders', 'remaining_balance')) {
+                        $sets[] = '`remaining_balance` = ?';
+                        $params[] = 0;
+                    }
+                }
+            }
         }
         if (array_key_exists('payment_status', $input)) {
             $sets[] = '`payment_status` = ?';
@@ -3138,6 +3257,134 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
             souq_notify_order_whatsapp($pdo, $storeId, $freshRow, 'updated');
         }
         echo json_encode(['data' => souq_order_row($pdo, $freshRow)]);
+        return true;
+    }
+
+    // Order installments list (dual-path). Empty [] is valid — never invent rows.
+    if (preg_match('#^/orders/([^/]+)/installments$#', $uri, $mInst) && $method === 'GET') {
+        if (!souq_require_merchant_bearer()) {
+            return true;
+        }
+        $orderId = (string)$mInst[1];
+        $st = $pdo->prepare('SELECT id FROM orders WHERE id = ? AND store_id = ? LIMIT 1');
+        $st->execute([$orderId, $storeId]);
+        if (!$st->fetch(PDO::FETCH_ASSOC)) {
+            http_response_code(404);
+            echo json_encode(['message' => 'Order not found.']);
+            return true;
+        }
+        $rows = [];
+        if (!function_exists('souq_table_exists') || souq_table_exists($pdo, 'order_installments')) {
+            try {
+                $iq = $pdo->prepare(
+                    'SELECT * FROM order_installments WHERE order_id = ? AND store_id = ? ORDER BY installment_number ASC'
+                );
+                $iq->execute([$orderId, $storeId]);
+                while ($ir = $iq->fetch(PDO::FETCH_ASSOC)) {
+                    $rows[] = [
+                        'id' => $ir['id'] ?? '',
+                        'store_id' => $ir['store_id'] ?? $storeId,
+                        'order_id' => $ir['order_id'] ?? $orderId,
+                        'installment_number' => (int)($ir['installment_number'] ?? 0),
+                        'amount' => (float)($ir['amount'] ?? 0),
+                        'due_date' => $ir['due_date'] ?? null,
+                        'status' => $ir['status'] ?? 'pending',
+                        'paid_at' => $ir['paid_at'] ?? null,
+                        'notes' => $ir['notes'] ?? null,
+                    ];
+                }
+            } catch (Throwable $e) {
+                $rows = [];
+            }
+        }
+        echo json_encode([
+            'data' => $rows,
+            'store_id' => $storeId,
+            'order_id' => $orderId,
+            'meta' => ['total' => count($rows)],
+        ]);
+        return true;
+    }
+
+    // COD ledger — Mark Collected / Mark Remitted (Hostinger dual-path; matches Laravel updateCodStatus)
+    if (preg_match('#^/orders/([^/]+)/cod-status$#', $uri, $mCod) && $method === 'POST') {
+        if (!souq_require_merchant_bearer()) {
+            return true;
+        }
+        $orderId = (string)$mCod[1];
+        $st = $pdo->prepare('SELECT * FROM orders WHERE id = ? AND store_id = ? LIMIT 1');
+        $st->execute([$orderId, $storeId]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            http_response_code(404);
+            echo json_encode(['message' => 'Order not found.']);
+            return true;
+        }
+        $codStatus = strtolower(trim((string)($input['cod_status'] ?? '')));
+        $allowedCod = ['pending_collection', 'collected_by_courier', 'remitted_to_bank', 'failed_collection'];
+        if (!in_array($codStatus, $allowedCod, true)) {
+            http_response_code(422);
+            echo json_encode(['message' => 'Invalid COD status.']);
+            return true;
+        }
+        $sets = ['`cod_status` = ?'];
+        $params = [$codStatus];
+        $now = date('Y-m-d H:i:s');
+        if ($codStatus === 'collected_by_courier' || $codStatus === 'remitted_to_bank') {
+            $sets[] = '`payment_status` = ?';
+            $params[] = 'paid';
+            if (function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'orders', 'amount_paid')) {
+                $paidAmt = (float)($row['amount_paid'] ?? 0);
+                $totalAmt = (float)($row['total_amount'] ?? 0);
+                if ($paidAmt <= 0 && $totalAmt > 0) {
+                    $sets[] = '`amount_paid` = ?';
+                    $params[] = $totalAmt;
+                }
+            }
+            if (function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'orders', 'remaining_balance')) {
+                $sets[] = '`remaining_balance` = ?';
+                $params[] = 0;
+            }
+        }
+        if ($codStatus === 'collected_by_courier'
+            && function_exists('souq_table_has_column')
+            && souq_table_has_column($pdo, 'orders', 'cod_collected_at')) {
+            $sets[] = '`cod_collected_at` = ?';
+            $params[] = $now;
+        }
+        if ($codStatus === 'remitted_to_bank'
+            && function_exists('souq_table_has_column')
+            && souq_table_has_column($pdo, 'orders', 'cod_remitted_at')) {
+            $sets[] = '`cod_remitted_at` = ?';
+            $params[] = $now;
+        }
+        if (array_key_exists('cod_notes', $input)
+            && function_exists('souq_table_has_column')
+            && souq_table_has_column($pdo, 'orders', 'cod_notes')) {
+            $sets[] = '`cod_notes` = ?';
+            $params[] = trim((string)$input['cod_notes']);
+        }
+        if (function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'orders', 'updated_at')) {
+            $sets[] = '`updated_at` = ?';
+            $params[] = $now;
+        }
+        $params[] = $orderId;
+        $params[] = $storeId;
+        try {
+            $pdo->prepare('UPDATE orders SET ' . implode(', ', $sets) . ' WHERE id = ? AND store_id = ?')
+                ->execute($params);
+        } catch (Throwable $e) {
+            http_response_code(500);
+            echo json_encode(['message' => 'Failed to update COD status.']);
+            return true;
+        }
+        $fresh = $pdo->prepare('SELECT * FROM orders WHERE id = ? AND store_id = ? LIMIT 1');
+        $fresh->execute([$orderId, $storeId]);
+        $freshRow = $fresh->fetch(PDO::FETCH_ASSOC) ?: $row;
+        echo json_encode([
+            'message' => 'COD status updated successfully.',
+            'order' => souq_order_row($pdo, $freshRow, false),
+        ]);
         return true;
     }
 
@@ -3846,21 +4093,32 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
 
     // ── Payment gateways (zero-mock: only connected rows; free COD/bank auto) ──
     if ($uri === '/payment-gateways' && $method === 'GET') {
-        souq_ensure_payment_defaults($pdo, $storeId);
-        $st = $pdo->prepare('SELECT id, store_id, provider, title, title_ar, is_enabled, is_sandbox, public_key, status, supported_methods, last_tested_at FROM payment_gateways WHERE store_id = ?');
-        $st->execute([$storeId]);
-        $rows = [];
-        while ($g = $st->fetch(PDO::FETCH_ASSOC)) {
-            $g['is_enabled'] = (bool)(int)$g['is_enabled'];
-            $g['is_sandbox'] = (bool)(int)$g['is_sandbox'];
-            $methodsList = json_decode((string)($g['supported_methods'] ?? '[]'), true) ?: [];
-            $g['supported_methods'] = $methodsList;
-            $g['show_product_logo'] = in_array('show_product_logo', $methodsList, true);
-            $g['masked_secret_key'] = '';
-            $rows[] = $g;
+        try {
+            if ($storeId === '') {
+                echo json_encode(['data' => [], 'store_id' => '', 'meta' => ['total' => 0]]);
+                return true;
+            }
+            if (function_exists('souq_ensure_payment_defaults')) {
+                souq_ensure_payment_defaults($pdo, $storeId);
+            }
+            $st = $pdo->prepare('SELECT id, store_id, provider, title, title_ar, is_enabled, is_sandbox, public_key, status, supported_methods, last_tested_at FROM payment_gateways WHERE store_id = ?');
+            $st->execute([$storeId]);
+            $rows = [];
+            while ($g = $st->fetch(PDO::FETCH_ASSOC)) {
+                $g['is_enabled'] = (bool)(int)$g['is_enabled'];
+                $g['is_sandbox'] = (bool)(int)$g['is_sandbox'];
+                $methodsList = json_decode((string)($g['supported_methods'] ?? '[]'), true) ?: [];
+                $g['supported_methods'] = $methodsList;
+                $g['show_product_logo'] = in_array('show_product_logo', $methodsList, true);
+                $g['masked_secret_key'] = '';
+                $rows[] = $g;
+            }
+            echo json_encode(['data' => $rows, 'store_id' => $storeId, 'meta' => ['total' => count($rows)]]);
+            return true;
+        } catch (\Throwable $e) {
+            echo json_encode(['data' => [], 'store_id' => $storeId, 'meta' => ['total' => 0]]);
+            return true;
         }
-        echo json_encode(['data' => $rows, 'store_id' => $storeId, 'meta' => ['total' => count($rows)]]);
-        return true;
     }
 
     if ($uri === '/payment-gateways' && $method === 'POST') {

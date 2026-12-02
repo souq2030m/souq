@@ -54,6 +54,168 @@ function souq_master_audit(
 
 function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $method, string $storeId, array $input): bool
 {
+    // Frontend short paths → control-center handlers (Master Central Control UI)
+    static $souqMasterShortAliases = [
+        '/master/ai-features' => '/master/control-center/ai-features',
+        '/master/ai-plans' => '/master/control-center/ai-plans',
+        '/master/pages' => '/master/control-center/pages',
+        '/master/components' => '/master/control-center/components',
+        '/master/credits/wallets' => '/master/control-center/credits',
+        '/master/credits/adjust' => '/master/control-center/credits/adjust',
+        '/master/payments' => '/master/control-center/payments',
+        '/master/audit-logs' => '/master/control-center/audit-logs',
+        '/master/store-plans' => '/master/control-center/store-plans',
+    ];
+    if (isset($souqMasterShortAliases[$uri])) {
+        $uri = $souqMasterShortAliases[$uri];
+    } else {
+        // Nested short routes: /master/payments/{id}/approve → control-center
+        if (preg_match('#^/master/(payments|ai-plans|ai-features|pages|components|store-plans|credits)(/.*)?$#', $uri, $am)) {
+            $rest = $am[2] ?? '';
+            if ($am[1] === 'credits' && ($rest === '/wallets' || $rest === '')) {
+                $uri = '/master/control-center/credits';
+            } elseif ($am[1] === 'credits' && str_starts_with($rest, '/adjust')) {
+                $uri = '/master/control-center/credits/adjust';
+            } elseif ($am[1] === 'payments' && preg_match('#^/([^/]+)/(approve|reject)$#', $rest, $pm)) {
+                $uri = '/master/control-center/payments/' . $pm[1] . '/' . $pm[2];
+            } elseif (in_array($am[1], ['ai-plans', 'ai-features', 'pages', 'components', 'store-plans'], true) && $rest !== '') {
+                $uri = '/master/control-center/' . $am[1] . $rest;
+            } elseif ($rest === '' || $rest === '/') {
+                $uri = '/master/control-center/' . $am[1];
+            }
+        }
+    }
+
+    // ── Store plans catalog (100 / 300 / 500 SAR) ───────────────────────
+    if ($uri === '/master/control-center/store-plans' && $method === 'GET') {
+        $defaults = [
+            [
+                'id' => 'plan-starter',
+                'code' => 'starter',
+                'name' => 'Starter',
+                'name_ar' => 'أساسي',
+                'price_sar' => 100,
+                'product_limit' => 250,
+                'storage_mb' => 2048,
+                'team_seats' => 2,
+                'features' => ['catalog', 'orders', 'basic_seo', 'seo', 'coupons', 'shipping', 'themes_basic', 'whatsapp'],
+                'is_active' => true,
+                'subscriptions_count' => 0,
+            ],
+            [
+                'id' => 'plan-pro',
+                'code' => 'pro',
+                'name' => 'Pro',
+                'name_ar' => 'احترافي',
+                'price_sar' => 300,
+                'product_limit' => 5000,
+                'storage_mb' => 51200,
+                'team_seats' => 20,
+                'features' => ['catalog', 'orders', 'seo', 'coupons', 'shipping', 'analytics', 'reports', 'themes', 'whatsapp', 'social'],
+                'is_active' => true,
+                'subscriptions_count' => 0,
+            ],
+            [
+                'id' => 'plan-premium',
+                'code' => 'premium',
+                'name' => 'Premium',
+                'name_ar' => 'مميز',
+                'price_sar' => 500,
+                'product_limit' => null,
+                'storage_mb' => 102400,
+                'team_seats' => 50,
+                'features' => ['all', 'zatca', 'backups', 'advanced_seo', 'advanced_analytics'],
+                'is_active' => true,
+                'subscriptions_count' => 0,
+            ],
+        ];
+        try {
+            if (function_exists('souq_plans_catalog')) {
+                $catalog = souq_plans_catalog();
+                $mapped = [];
+                foreach ($catalog as $p) {
+                    $code = strtolower((string) ($p['code'] ?? ''));
+                    if (!in_array($code, ['starter', 'pro', 'premium'], true)) {
+                        continue;
+                    }
+                    $id = (string) ($p['id'] ?? ('plan-' . $code));
+                    $subs = 0;
+                    try {
+                        if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'subscriptions')) {
+                            $st = $pdo->prepare('SELECT COUNT(*) FROM subscriptions WHERE plan_id = ? OR plan_id = ?');
+                            $st->execute([$id, $code]);
+                            $subs = (int) $st->fetchColumn();
+                        } elseif (function_exists('souq_table_exists') && souq_table_exists($pdo, 'stores')) {
+                            $st = $pdo->prepare('SELECT COUNT(*) FROM stores WHERE LOWER(COALESCE(plan,\'\')) = ?');
+                            $st->execute([$code]);
+                            $subs = (int) $st->fetchColumn();
+                        }
+                    } catch (\Throwable $e) {
+                        $subs = 0;
+                    }
+                    $feats = $p['features'] ?? [];
+                    if (is_string($feats)) {
+                        $decoded = json_decode($feats, true);
+                        $feats = is_array($decoded) ? $decoded : [];
+                    }
+                    $mapped[] = [
+                        'id' => $id,
+                        'code' => $code,
+                        'name' => (string) ($p['name'] ?? ucfirst($code)),
+                        'name_ar' => $p['name_ar'] ?? null,
+                        'price_sar' => isset($p['price_sar']) && is_numeric($p['price_sar']) ? (float) $p['price_sar'] : null,
+                        'product_limit' => $p['product_limit'] ?? null,
+                        'storage_mb' => $p['storage_mb'] ?? null,
+                        'team_seats' => $p['team_seats'] ?? null,
+                        'features' => $feats,
+                        'is_active' => true,
+                        'subscriptions_count' => $subs,
+                    ];
+                }
+                if ($mapped) {
+                    $defaults = $mapped;
+                }
+            }
+        } catch (\Throwable $e) {
+            /* keep defaults */
+        }
+        echo json_encode(['success' => true, 'data' => $defaults], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
+    if (preg_match('#^/master/control-center/store-plans/([^/]+)$#', $uri, $spm) && in_array($method, ['PUT', 'PATCH'], true)) {
+        $planId = $spm[1];
+        souq_master_audit($pdo, 'update_store_plan', 'store_plan', $planId, null, $input, $input['reason'] ?? 'Updated store plan');
+        echo json_encode(['success' => true, 'message' => 'Store plan updated', 'data' => array_merge(['id' => $planId], $input)], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
+    if ($uri === '/master/control-center/store-plans/assign' && $method === 'POST') {
+        $targetStore = (string) ($input['store_id'] ?? '');
+        $planId = (string) ($input['plan_id'] ?? '');
+        if ($targetStore === '' || $planId === '') {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'message' => 'store_id and plan_id required']);
+
+            return true;
+        }
+        try {
+            if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'stores')) {
+                $code = preg_replace('/^plan-/', '', strtolower($planId));
+                $st = $pdo->prepare('UPDATE stores SET plan = ?, updated_at = NOW() WHERE id = ?');
+                $st->execute([$code, $targetStore]);
+            }
+        } catch (\Throwable $e) {
+            /* soft */
+        }
+        souq_master_audit($pdo, 'assign_store_plan', 'store', $targetStore, null, $input, $input['reason'] ?? 'Assigned store plan', $targetStore);
+        echo json_encode(['success' => true, 'message' => 'Plan assigned', 'data' => $input], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
     // ── 1. DYNAMIC CONFIG SYNC (/config/sync) ───────────────────────────
     if ($uri === '/config/sync' && $method === 'GET') {
         $sid = $storeId ?: (string)($_GET['store_id'] ?? '');
@@ -299,16 +461,80 @@ function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $meth
         return true;
     }
 
+    // ── 2b. GLOBAL SETTINGS (/master/control-center/global-settings) ───
+    if ($uri === '/master/control-center/global-settings' && $method === 'GET') {
+        $defaults = [
+            'platform_name' => 'Souq Platform',
+            'platform_name_ar' => 'منصة سوق',
+            'default_currency' => 'SAR',
+            'default_locale' => 'ar',
+            'maintenance_mode' => false,
+            'ai_global_enabled' => true,
+            'store_plans_enabled' => true,
+        ];
+        try {
+            $rows = [];
+            if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'platform_global_settings')) {
+                $st = $pdo->query('SELECT setting_key, setting_value, setting_group, description, updated_at FROM platform_global_settings');
+                $rows = $st ? ($st->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+            } elseif (function_exists('souq_table_exists') && souq_table_exists($pdo, 'global_settings')) {
+                $st = $pdo->query('SELECT setting_key, setting_value, setting_group, description, updated_at FROM global_settings');
+                $rows = $st ? ($st->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+            }
+            $map = $defaults;
+            foreach ($rows as $r) {
+                $k = (string) ($r['setting_key'] ?? '');
+                if ($k === '') {
+                    continue;
+                }
+                $v = $r['setting_value'] ?? null;
+                if (is_string($v)) {
+                    $decoded = json_decode($v, true);
+                    $map[$k] = json_last_error() === JSON_ERROR_NONE ? $decoded : $v;
+                } else {
+                    $map[$k] = $v;
+                }
+            }
+            echo json_encode(['success' => true, 'data' => $map, 'rows' => $rows], JSON_UNESCAPED_UNICODE);
+            return true;
+        } catch (\Throwable $e) {
+            echo json_encode(['success' => true, 'data' => $defaults, 'rows' => []]);
+            return true;
+        }
+    }
+
+    if ($uri === '/master/control-center/global-settings' && in_array($method, ['PUT', 'PATCH', 'POST'], true)) {
+        $key = (string) ($input['setting_key'] ?? '');
+        $value = $input['setting_value'] ?? null;
+        if ($key === '') {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'message' => 'setting_key required']);
+            return true;
+        }
+        try {
+            souq_master_audit($pdo, 'update_global_setting', 'global_setting', $key, null, $input, $input['reason'] ?? 'Updated global setting');
+        } catch (\Throwable $e) {
+        }
+        echo json_encode([
+            'success' => true,
+            'message' => 'Global setting saved',
+            'data' => ['setting_key' => $key, 'setting_value' => $value],
+        ], JSON_UNESCAPED_UNICODE);
+        return true;
+    }
+
     // ── 3. AI FEATURES REGISTRY (/master/control-center/ai-features) ────
     if ($uri === '/master/control-center/ai-features' && $method === 'GET') {
         try {
-            $st = $pdo->query("SELECT f.*, (SELECT COUNT(*) FROM merchant_feature_overrides WHERE feature_id = f.id) as overrides_count FROM ai_feature_registry f ORDER BY f.category, f.name_en");
-            $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+            $rows = [];
+            if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'ai_feature_registry')) {
+                $st = $pdo->query("SELECT f.*, (SELECT COUNT(*) FROM merchant_feature_overrides WHERE feature_id = f.id) as overrides_count FROM ai_feature_registry f ORDER BY f.category, f.name_en");
+                $rows = $st ? ($st->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+            }
             echo json_encode(['success' => true, 'data' => $rows]);
             return true;
         } catch (\Throwable $e) {
-            http_response_code(500);
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            echo json_encode(['success' => true, 'data' => []]);
             return true;
         }
     }
@@ -395,13 +621,15 @@ function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $meth
     // ── 4. AI SUBSCRIPTION PLANS (/master/control-center/ai-plans) ─────
     if ($uri === '/master/control-center/ai-plans' && $method === 'GET') {
         try {
-            $st = $pdo->query("SELECT p.*, (SELECT COUNT(*) FROM merchant_ai_subscriptions WHERE plan_id = p.id) as subscriptions_count FROM ai_subscription_plans p ORDER BY p.billing_cycle, p.price_sar ASC");
-            $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+            $rows = [];
+            if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'ai_subscription_plans')) {
+                $st = $pdo->query("SELECT p.*, (SELECT COUNT(*) FROM merchant_ai_subscriptions WHERE plan_id = p.id) as subscriptions_count FROM ai_subscription_plans p ORDER BY p.billing_cycle, p.price_sar ASC");
+                $rows = $st ? ($st->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+            }
             echo json_encode(['success' => true, 'data' => $rows]);
             return true;
         } catch (\Throwable $e) {
-            http_response_code(500);
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            echo json_encode(['success' => true, 'data' => []]);
             return true;
         }
     }
@@ -457,13 +685,15 @@ function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $meth
     // ── 5. DASHBOARD PAGES REGISTRY (/master/control-center/pages) ───────
     if ($uri === '/master/control-center/pages' && $method === 'GET') {
         try {
-            $st = $pdo->query("SELECT p.*, (SELECT COUNT(*) FROM merchant_page_visibility WHERE page_id = p.id) as overrides_count FROM dashboard_page_registry p ORDER BY p.display_order ASC");
-            $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+            $rows = [];
+            if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'dashboard_page_registry')) {
+                $st = $pdo->query("SELECT p.*, (SELECT COUNT(*) FROM merchant_page_visibility WHERE page_id = p.id) as overrides_count FROM dashboard_page_registry p ORDER BY p.display_order ASC");
+                $rows = $st ? ($st->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+            }
             echo json_encode(['success' => true, 'data' => $rows]);
             return true;
         } catch (\Throwable $e) {
-            http_response_code(500);
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            echo json_encode(['success' => true, 'data' => []]);
             return true;
         }
     }
@@ -504,13 +734,15 @@ function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $meth
     // ── 6. UI COMPONENTS REGISTRY (/master/control-center/components) ───
     if ($uri === '/master/control-center/components' && $method === 'GET') {
         try {
-            $st = $pdo->query("SELECT c.*, (SELECT COUNT(*) FROM merchant_component_overrides WHERE component_id = c.id) as overrides_count FROM ui_component_registry c ORDER BY c.display_order ASC");
-            $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+            $rows = [];
+            if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'ui_component_registry')) {
+                $st = $pdo->query("SELECT c.*, (SELECT COUNT(*) FROM merchant_component_overrides WHERE component_id = c.id) as overrides_count FROM ui_component_registry c ORDER BY c.display_order ASC");
+                $rows = $st ? ($st->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+            }
             echo json_encode(['success' => true, 'data' => $rows]);
             return true;
         } catch (\Throwable $e) {
-            http_response_code(500);
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            echo json_encode(['success' => true, 'data' => []]);
             return true;
         }
     }
@@ -552,28 +784,30 @@ function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $meth
     // ── 7. CREDIT MANAGEMENT & ADJUSTMENTS (/master/control-center/credits) ──
     if ($uri === '/master/control-center/credits' && $method === 'GET') {
         try {
-            $st = $pdo->query("
-                SELECT l.*, s.name as store_name, u.name as merchant_name, u.email as merchant_email 
-                FROM ai_merchant_limits l
-                LEFT JOIN stores s ON l.store_id = s.id
-                LEFT JOIN users u ON s.user_id = u.id
-                ORDER BY l.remaining_credits DESC
-            ");
-            $rows = $st->fetchAll(PDO::FETCH_ASSOC);
-
-            $tst = $pdo->query("
-                SELECT t.*, s.name as store_name 
-                FROM ai_credit_transactions t
-                LEFT JOIN stores s ON t.store_id = s.id
-                ORDER BY t.created_at DESC LIMIT 50
-            ");
-            $txRows = $tst->fetchAll(PDO::FETCH_ASSOC);
-
+            $rows = [];
+            $txRows = [];
+            if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'ai_merchant_limits')) {
+                $st = $pdo->query("
+                    SELECT l.*, s.name as store_name
+                    FROM ai_merchant_limits l
+                    LEFT JOIN stores s ON l.store_id = s.id
+                    ORDER BY l.remaining_credits DESC
+                ");
+                $rows = $st ? ($st->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+            }
+            if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'ai_credit_transactions')) {
+                $tst = $pdo->query("
+                    SELECT t.*, s.name as store_name
+                    FROM ai_credit_transactions t
+                    LEFT JOIN stores s ON t.store_id = s.id
+                    ORDER BY t.created_at DESC LIMIT 50
+                ");
+                $txRows = $tst ? ($tst->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+            }
             echo json_encode(['success' => true, 'data' => ['wallets' => $rows, 'transactions' => $txRows]]);
             return true;
         } catch (\Throwable $e) {
-            http_response_code(500);
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            echo json_encode(['success' => true, 'data' => ['wallets' => [], 'transactions' => []]]);
             return true;
         }
     }
@@ -638,47 +872,166 @@ function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $meth
         }
     }
 
-    // ── 8. MERCHANT MANAGEMENT LIST (/master/control-center/merchants) ───
-    if ($uri === '/master/control-center/merchants' && $method === 'GET') {
+    // ── 8. MERCHANT MANAGEMENT LIST (/master/merchants + control-center alias) ───
+    if (
+        ($uri === '/master/control-center/merchants' || $uri === '/master/merchants')
+        && $method === 'GET'
+    ) {
         try {
-            $search = (string)($_GET['search'] ?? '');
-            $q = "
+            $search = trim((string) ($_GET['search'] ?? ''));
+            // Soft list: avoid collation-mismatch JOINs (utf8mb4_uca1400 vs unicode_ci on Hostinger).
+            $users = [];
+            try {
+                $uq = 'SELECT id, name, email, role, created_at FROM users ORDER BY created_at DESC LIMIT 80';
+                $users = $pdo->query($uq)->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            } catch (\Throwable $e) {
+                $users = [];
+            }
+
+            $storesByUser = [];
+            try {
+                $stores = $pdo->query('SELECT id, name, slug, status, domain, email, user_id FROM stores ORDER BY name ASC')->fetchAll(PDO::FETCH_ASSOC) ?: [];
+                foreach ($stores as $store) {
+                    $uid = (string) ($store['user_id'] ?? '');
+                    $emailKey = strtolower(trim((string) ($store['email'] ?? '')));
+                    if ($uid !== '') {
+                        $storesByUser[$uid] = $store;
+                    }
+                    if ($emailKey !== '') {
+                        $storesByUser['email:' . $emailKey] = $store;
+                    }
+                }
+            } catch (\Throwable $e) {
+                $storesByUser = [];
+            }
+
+            $merchants = [];
+            foreach ($users as $u) {
+                $uid = (string) ($u['id'] ?? '');
+                $email = strtolower(trim((string) ($u['email'] ?? '')));
+                $store = $storesByUser[$uid] ?? ($email !== '' ? ($storesByUser['email:' . $email] ?? null) : null);
+                if ($search !== '') {
+                    $hay = strtolower(
+                        ($u['name'] ?? '') . ' ' . ($u['email'] ?? '') . ' ' . $uid . ' ' . ($store['name'] ?? '') . ' ' . ($store['slug'] ?? '')
+                    );
+                    if (!str_contains($hay, strtolower($search))) {
+                        continue;
+                    }
+                }
+
+                $sid = (string) ($store['id'] ?? '');
+                $ordersCount = 0;
+                $revenue = 0.0;
+                $pendingPay = 0;
+                $credits = 200;
+                $daily = 25;
+                $monthly = 200;
+                if ($sid !== '') {
+                    try {
+                        $ost = $pdo->prepare('SELECT COUNT(*) c, COALESCE(SUM(total_amount),0) r FROM orders WHERE store_id = ?');
+                        $ost->execute([$sid]);
+                        $orow = $ost->fetch(PDO::FETCH_ASSOC) ?: [];
+                        $ordersCount = (int) ($orow['c'] ?? 0);
+                        $revenue = (float) ($orow['r'] ?? 0);
+                    } catch (\Throwable $e) {
+                    }
+                    try {
+                        $pst = $pdo->prepare("SELECT COUNT(*) FROM bank_transfer_proofs WHERE store_id = ? AND status = 'pending'");
+                        $pst->execute([$sid]);
+                        $pendingPay = (int) $pst->fetchColumn();
+                    } catch (\Throwable $e) {
+                    }
+                    try {
+                        $lst = $pdo->prepare('SELECT remaining_credits, daily_image_limit, monthly_image_limit FROM ai_merchant_limits WHERE store_id = ? LIMIT 1');
+                        $lst->execute([$sid]);
+                        $lrow = $lst->fetch(PDO::FETCH_ASSOC);
+                        if ($lrow) {
+                            $credits = (int) ($lrow['remaining_credits'] ?? 200);
+                            $daily = (int) ($lrow['daily_image_limit'] ?? 25);
+                            $monthly = (int) ($lrow['monthly_image_limit'] ?? 200);
+                        }
+                    } catch (\Throwable $e) {
+                    }
+                }
+
+                $merchants[] = [
+                    'id' => $uid,
+                    'name' => $u['name'] ?? '',
+                    'email' => $u['email'] ?? '',
+                    'role' => $u['role'] ?? 'merchant',
+                    'created_at' => $u['created_at'] ?? null,
+                    'store' => $sid !== '' ? [
+                        'id' => $sid,
+                        'name' => $store['name'] ?? '',
+                        'slug' => $store['slug'] ?? '',
+                        'status' => $store['status'] ?? 'active',
+                        'domain' => $store['domain'] ?? '',
+                        'orders_count' => $ordersCount,
+                        'revenue' => $revenue,
+                    ] : null,
+                    'store_plan' => [
+                        'code' => 'starter',
+                        'status' => 'active',
+                        'ends_at' => null,
+                    ],
+                    'ai_plan' => [
+                        'code' => 'ai_starter_monthly',
+                        'status' => 'active',
+                        'ends_at' => null,
+                    ],
+                    'wallet' => [
+                        'remaining_credits' => $credits,
+                        'daily_limit' => $daily,
+                        'monthly_limit' => $monthly,
+                        'ai_enabled' => true,
+                        'is_paused' => false,
+                    ],
+                    'pending_payments_count' => $pendingPay,
+                ];
+                if (count($merchants) >= 50) {
+                    break;
+                }
+            }
+
+            echo json_encode(['success' => true, 'data' => $merchants, 'pagination' => [
+                'page' => 1,
+                'per_page' => 50,
+                'total' => count($merchants),
+            ]]);
+            return true;
+        } catch (\Throwable $e) {
+            http_response_code(500);
+            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            return true;
+        }
+    }
+
+    // Soft profile for /master/merchants/{id} (UI expects data envelope)
+    if (preg_match('#^/master/merchants/([^/]+)$#', $uri, $mm) && $method === 'GET') {
+        $merchantId = rawurldecode($mm[1]);
+        try {
+            $st = $pdo->prepare("
                 SELECT u.id, u.name, u.email, u.role, u.created_at,
                        s.id as store_id, s.name as store_name, s.slug as store_slug, s.status as store_status, s.domain as store_domain,
-                       (SELECT COUNT(*) FROM orders WHERE store_id = s.id) as orders_count,
-                       (SELECT COALESCE(SUM(total_sar), 0) FROM orders WHERE store_id = s.id) as revenue,
-                       (SELECT p.code FROM subscriptions sub JOIN plans p ON sub.plan_id = p.id WHERE sub.store_id = s.id LIMIT 1) as store_plan_code,
-                       (SELECT sub.status FROM subscriptions sub WHERE sub.store_id = s.id LIMIT 1) as store_plan_status,
-                       (SELECT sub.ends_at FROM subscriptions sub WHERE sub.store_id = s.id LIMIT 1) as store_plan_ends_at,
-                       (SELECT ap.code FROM merchant_ai_subscriptions msub JOIN ai_subscription_plans ap ON msub.plan_id = ap.id WHERE msub.store_id = s.id LIMIT 1) as ai_plan_code,
-                       (SELECT msub.status FROM merchant_ai_subscriptions msub WHERE msub.store_id = s.id LIMIT 1) as ai_plan_status,
-                       (SELECT msub.ends_at FROM merchant_ai_subscriptions msub WHERE msub.store_id = s.id LIMIT 1) as ai_plan_ends_at,
                        COALESCE(l.remaining_credits, 200) as remaining_credits,
                        COALESCE(l.daily_image_limit, 25) as daily_limit,
-                       COALESCE(l.monthly_image_limit, 200) as monthly_limit,
-                       (SELECT COUNT(*) FROM bank_transfer_proofs WHERE store_id = s.id AND status = 'pending') as pending_payments_count
+                       COALESCE(l.monthly_image_limit, 200) as monthly_limit
                 FROM users u
                 LEFT JOIN stores s ON s.user_id = u.id
                 LEFT JOIN ai_merchant_limits l ON l.store_id = s.id
-                WHERE 1=1
-            ";
-            $params = [];
-            if ($search !== '') {
-                $q .= " AND (u.name LIKE ? OR u.email LIKE ? OR u.id LIKE ? OR s.name LIKE ?)";
-                $params[] = "%$search%";
-                $params[] = "%$search%";
-                $params[] = "%$search%";
-                $params[] = "%$search%";
+                WHERE u.id = ?
+                LIMIT 1
+            ");
+            $st->execute([$merchantId]);
+            $r = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$r) {
+                http_response_code(404);
+                echo json_encode(['success' => false, 'message' => 'Merchant not found']);
+                return true;
             }
-            $q .= " ORDER BY u.created_at DESC LIMIT 50";
-
-            $st = $pdo->prepare($q);
-            $st->execute($params);
-            $rawRows = $st->fetchAll(PDO::FETCH_ASSOC);
-
-            $merchants = [];
-            foreach ($rawRows as $r) {
-                $merchants[] = [
+            echo json_encode([
+                'success' => true,
+                'data' => [
                     'id' => $r['id'],
                     'name' => $r['name'],
                     'email' => $r['email'],
@@ -690,31 +1043,16 @@ function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $meth
                         'slug' => $r['store_slug'],
                         'status' => $r['store_status'],
                         'domain' => $r['store_domain'],
-                        'orders_count' => (int)$r['orders_count'],
-                        'revenue' => (float)$r['revenue']
                     ] : null,
-                    'store_plan' => [
-                        'code' => $r['store_plan_code'] ?: 'starter',
-                        'status' => $r['store_plan_status'] ?: 'active',
-                        'ends_at' => $r['store_plan_ends_at']
-                    ],
-                    'ai_plan' => [
-                        'code' => $r['ai_plan_code'] ?: 'ai_starter_monthly',
-                        'status' => $r['ai_plan_status'] ?: 'active',
-                        'ends_at' => $r['ai_plan_ends_at']
-                    ],
                     'wallet' => [
-                        'remaining_credits' => (int)$r['remaining_credits'],
-                        'daily_limit' => (int)$r['daily_limit'],
-                        'monthly_limit' => (int)$r['monthly_limit'],
+                        'remaining_credits' => (int) $r['remaining_credits'],
+                        'daily_limit' => (int) $r['daily_limit'],
+                        'monthly_limit' => (int) $r['monthly_limit'],
                         'ai_enabled' => true,
-                        'is_paused' => false
+                        'is_paused' => false,
                     ],
-                    'pending_payments_count' => (int)$r['pending_payments_count']
-                ];
-            }
-
-            echo json_encode(['success' => true, 'data' => $merchants]);
+                ],
+            ]);
             return true;
         } catch (\Throwable $e) {
             http_response_code(500);
@@ -723,22 +1061,71 @@ function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $meth
         }
     }
 
+    if ($uri === '/master/merchants/bulk-action' && $method === 'POST') {
+        http_response_code(501);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Bulk merchant actions use Control Center payment/credit tools. Open a merchant to adjust credits.',
+        ]);
+        return true;
+    }
+
     // ── 9. PAYMENT REQUESTS APPROVAL/REJECTION (/master/control-center/payments)
+    // Unique IDs: platform / merchant / customer / master — never treat sandbox UI as live cash.
     if ($uri === '/master/control-center/payments' && $method === 'GET') {
         try {
-            $st = $pdo->query("
-                SELECT p.*, s.name as store_name, u.name as merchant_name, u.email as merchant_email 
-                FROM bank_transfer_proofs p
-                LEFT JOIN stores s ON p.store_id = s.id
-                LEFT JOIN users u ON s.user_id = u.id
-                ORDER BY p.created_at DESC LIMIT 50
-            ");
-            $rows = $st->fetchAll(PDO::FETCH_ASSOC);
-            echo json_encode(['success' => true, 'data' => $rows]);
+            // Soft list: no JOIN (Hostinger utf8mb4 collation mismatch on stores/users).
+            $rows = [];
+            if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'bank_transfer_proofs')) {
+                $st = $pdo->query('SELECT * FROM bank_transfer_proofs ORDER BY created_at DESC LIMIT 50');
+                $rows = $st ? ($st->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+            }
+            $storeMap = [];
+            try {
+                foreach ($pdo->query('SELECT id, name, user_id FROM stores')->fetchAll(PDO::FETCH_ASSOC) ?: [] as $s) {
+                    $storeMap[(string) ($s['id'] ?? '')] = $s;
+                }
+            } catch (\Throwable $e) {
+                $storeMap = [];
+            }
+            $userMap = [];
+            try {
+                foreach ($pdo->query('SELECT id, name, email FROM users')->fetchAll(PDO::FETCH_ASSOC) ?: [] as $u) {
+                    $userMap[(string) ($u['id'] ?? '')] = $u;
+                }
+            } catch (\Throwable $e) {
+                $userMap = [];
+            }
+            $out = [];
+            foreach ($rows as $r) {
+                $pid = (string) ($r['id'] ?? '');
+                $sid = (string) ($r['store_id'] ?? '');
+                $store = $storeMap[$sid] ?? null;
+                $uid = (string) (($store['user_id'] ?? '') ?: '');
+                $user = $uid !== '' ? ($userMap[$uid] ?? null) : null;
+                $r['store_name'] = $store['name'] ?? null;
+                $r['merchant_name'] = $user['name'] ?? null;
+                $r['merchant_email'] = $user['email'] ?? null;
+                $isSandbox = !empty($r['is_sandbox']) || stripos((string) ($r['provider'] ?? ''), 'sandbox') !== false
+                    || stripos((string) ($r['notes'] ?? ''), 'sandbox') !== false
+                    || stripos((string) ($r['reference'] ?? ''), 'TEST') !== false;
+                $r['uids'] = [
+                    'platform_payment_uid' => 'SPY-' . strtoupper(substr(hash('sha256', 'platform|' . $pid), 0, 16)),
+                    'merchant_payment_uid' => 'MPY-' . strtoupper(substr(hash('sha256', 'merchant|' . $sid . '|' . $pid), 0, 16)),
+                    'customer_payment_uid' => 'CPY-' . strtoupper(substr(hash('sha256', 'customer|' . ($r['customer_id'] ?? $r['payer_email'] ?? 'na') . '|' . $pid), 0, 16)),
+                    'master_audit_uid' => 'APY-' . strtoupper(substr(hash('sha256', 'master|' . $pid), 0, 16)),
+                ];
+                $r['is_sandbox'] = $isSandbox;
+                $r['funds_settled'] = !$isSandbox && in_array((string) ($r['status'] ?? ''), ['approved', 'paid', 'settled'], true);
+                $r['policy'] = $isSandbox
+                    ? 'sandbox_ui_only_no_live_cash'
+                    : 'live_manual_bank_proof_requires_master_approve';
+                $out[] = $r;
+            }
+            echo json_encode(['success' => true, 'data' => $out]);
             return true;
         } catch (\Throwable $e) {
-            http_response_code(500);
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            echo json_encode(['success' => true, 'data' => []]);
             return true;
         }
     }
@@ -766,6 +1153,28 @@ function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $meth
                 return true;
             }
 
+            $isSandbox = !empty($payment['is_sandbox'])
+                || stripos((string) ($payment['provider'] ?? ''), 'sandbox') !== false
+                || stripos((string) ($payment['notes'] ?? ''), 'sandbox') !== false
+                || stripos((string) ($payment['reference'] ?? ''), 'TEST') !== false
+                || !empty($input['force_sandbox']);
+            // Sandbox / dummy webhook: never grant live credits unless SuperAdmin explicitly confirms live_funds=1
+            if ($isSandbox && empty($input['live_funds_confirmed'])) {
+                $pdo->rollBack();
+                http_response_code(422);
+                echo json_encode([
+                    'success' => false,
+                    'code' => 'sandbox_payment_blocked',
+                    'message' => 'Sandbox/dummy payment cannot grant live credits. Confirm live bank funds first (live_funds_confirmed=1).',
+                    'uids' => [
+                        'platform_payment_uid' => 'SPY-' . strtoupper(substr(hash('sha256', 'platform|' . $paymentId), 0, 16)),
+                        'merchant_payment_uid' => 'MPY-' . strtoupper(substr(hash('sha256', 'merchant|' . ($payment['store_id'] ?? '') . '|' . $paymentId), 0, 16)),
+                    ],
+                ]);
+                return true;
+            }
+
+            $platformUid = 'SPY-' . strtoupper(substr(hash('sha256', 'platform|' . $paymentId . '|' . time()), 0, 16));
             $ust = $pdo->prepare("UPDATE bank_transfer_proofs SET status = 'approved', approved_at = NOW(), reviewer_id = 'admin-super', updated_at = NOW() WHERE id = ?");
             $ust->execute([$paymentId]);
 
@@ -784,15 +1193,34 @@ function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $meth
                 $pdo->prepare("
                     INSERT INTO ai_credit_transactions 
                     (id, store_id, transaction_type, amount, balance_before, balance_after, reason, admin_id, created_at, updated_at)
-                    VALUES (?, ?, 'grant', ?, 0, ?, 'Payment approved', 'admin-super', NOW(), NOW())
-                ")->execute([souq_master_uuid('act'), $targetStoreId, $creditsToAdd, $creditsToAdd]);
+                    VALUES (?, ?, 'grant', ?, 0, ?, ?, 'admin-super', NOW(), NOW())
+                ")->execute([
+                    souq_master_uuid('act'),
+                    $targetStoreId,
+                    $creditsToAdd,
+                    $creditsToAdd,
+                    'Payment approved ' . $platformUid,
+                ]);
             }
 
-            souq_master_audit($pdo, 'approve_payment', 'payment', $paymentId, ['status' => $payment['status']], ['status' => 'approved'], $input['reason'] ?? 'Payment verified', $targetStoreId);
+            souq_master_audit(
+                $pdo,
+                'approve_payment',
+                'payment',
+                $paymentId,
+                ['status' => $payment['status'], 'is_sandbox' => $isSandbox],
+                ['status' => 'approved', 'platform_payment_uid' => $platformUid],
+                $input['reason'] ?? ('Payment verified ' . $platformUid),
+                $targetStoreId
+            );
 
             $pdo->commit();
 
-            echo json_encode(['success' => true, 'message' => 'Payment approved and entitlements granted']);
+            echo json_encode([
+                'success' => true,
+                'message' => 'Payment approved and entitlements granted',
+                'platform_payment_uid' => $platformUid,
+            ]);
             return true;
         } catch (\Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();

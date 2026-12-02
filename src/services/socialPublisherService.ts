@@ -27,13 +27,18 @@ export type SocialAccountPublic = {
   account_name?: string | null;
   handle?: string | null;
   avatar_url?: string | null;
+  platform_user_id?: string | null;
+  granted_scopes?: string | null;
   followers_count?: number | string | null;
   is_verified?: boolean;
   page_id?: string | null;
   ig_user_id?: string | null;
   has_token: boolean;
+  token_expires_at?: string | null;
+  refresh_expires_at?: string | null;
   last_tested_at?: string | null;
   last_error?: string | null;
+  connection_status?: string | null;
   status: 'connected' | 'not_connected' | 'not_available';
 };
 
@@ -194,6 +199,56 @@ export async function testSocialAccount(
 
 export async function disconnectSocialAccount(storeId: string, platform: string): Promise<void> {
   await apiFetch(`/social/accounts/${platform}/disconnect`, { method: 'POST', storeId });
+}
+
+/** Start official platform OAuth (TikTok Login Kit / Meta Facebook Login). */
+export async function startSocialOAuth(
+  storeId: string,
+  platform: SocialPlatform,
+  returnUrl: string,
+): Promise<{ auth_url: string; scopes?: string[]; redirect_uri?: string }> {
+  const path =
+    platform === 'tiktok'
+      ? '/social/tiktok/oauth/start'
+      : platform === 'instagram' || platform === 'facebook'
+        ? '/social/meta/oauth/start'
+        : platform === 'snapchat'
+          ? '/social/snapchat/oauth/start'
+          : '';
+  if (!path) {
+    throw new Error(`${platform} OAuth is not available yet.`);
+  }
+  const res = await apiFetch<{
+    auth_url: string;
+    scopes?: string[];
+    redirect_uri?: string;
+    message?: string;
+  }>(path, {
+    method: 'POST',
+    storeId,
+    body: { return_url: returnUrl, platform },
+  });
+  if (!res.auth_url) {
+    throw new Error(res.message || `${platform} OAuth start failed — no authorize URL.`);
+  }
+  return res;
+}
+
+/** @deprecated use startSocialOAuth(storeId, 'tiktok', returnUrl) */
+export async function startTikTokOAuth(
+  storeId: string,
+  returnUrl: string,
+): Promise<{ auth_url: string; scopes?: string[]; redirect_uri?: string }> {
+  return startSocialOAuth(storeId, 'tiktok', returnUrl);
+}
+
+export async function fetchTikTokOAuthStatus(storeId: string): Promise<{
+  configured: boolean;
+  client_key_set: boolean;
+  redirect_uri?: string | null;
+  scopes?: string[];
+}> {
+  return apiFetch('/social/tiktok/oauth/status', { storeId });
 }
 
 export async function fetchSocialPosts(

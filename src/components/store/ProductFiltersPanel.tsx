@@ -111,6 +111,23 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
   const { toast } = useToast();
   const isAr = locale === 'ar';
 
+  const fieldLabelCls =
+    'block text-xs font-bold mb-2 text-start';
+  const fieldShellCls =
+    'w-full appearance-none ps-3.5 pe-9 py-2.5 text-xs rounded-xl border transition-colors cursor-pointer text-start focus:outline-none focus:border-[var(--accent)]';
+  const fieldShellStyle: React.CSSProperties = {
+    background: 'var(--surface)',
+    borderColor: 'var(--border)',
+    color: 'var(--text)',
+    fontFamily: 'var(--font-ui)',
+  };
+  const searchShellCls =
+    'w-full ps-9 pe-3.5 py-2.5 text-xs rounded-xl border transition-colors text-start placeholder:opacity-60 focus:outline-none focus:border-[var(--accent)]';
+  const chevronCls =
+    'w-4 h-4 absolute end-3 top-1/2 -translate-y-1/2 pointer-events-none';
+  const searchIconCls =
+    'w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none';
+
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [savedPresets, setSavedPresets] = useState<SavedFilterPreset[]>(() => {
     try {
@@ -286,52 +303,68 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
       )}
 
       {/* ── 2. The Main Filter Products Card ── */}
-      <div className="p-5 sm:p-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-5">
+      <div
+        dir={dir}
+        className="p-4 sm:p-5 md:p-6 rounded-2xl border shadow-2xs space-y-4 sm:space-y-5"
+        style={{
+          background: 'var(--surface)',
+          borderColor: 'var(--border)',
+          fontFamily: 'var(--font-ui)',
+        }}
+      >
         {/* Card Header */}
-        <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
-          {/* Left Buttons: Apply Filters & Clear All */}
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onApply}
-              className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-full flex items-center gap-2 shadow-xs cursor-pointer transition-colors"
+        <div
+          className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pb-3 sm:pb-4 border-b"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          <div className="flex items-start gap-3 min-w-0 order-1 sm:order-2 sm:justify-end">
+            <div
+              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 border"
+              style={{
+                background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))',
+                borderColor: 'color-mix(in srgb, var(--accent) 28%, var(--border))',
+                color: 'var(--accent)',
+              }}
             >
-              <span>{isAr ? 'تطبيق الفلاتر' : 'Apply Filters'}</span>
-              <Filter className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleClearAll}
-              className="px-2 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <span>{isAr ? 'مسح الكل' : 'Clear All'}</span>
-              <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
-            </button>
-          </div>
-
-          {/* Right Info: Title, Subtitle & Funnel Circle Icon */}
-          <div className="flex items-center gap-3 justify-between sm:justify-end">
-            <div className="text-start sm:text-end rtl:text-start">
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+              <Filter className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 text-start">
+              <h3 className="text-sm sm:text-base font-extrabold" style={{ color: 'var(--text)' }}>
                 {isAr ? 'فلترة المنتجات' : 'Filter Products'}
               </h3>
-              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-[11px] sm:text-xs mt-0.5 leading-snug" style={{ color: 'var(--muted)' }}>
                 {isAr
                   ? 'استخدم الفلاتر أدناه للعثور على منتجات محددة في متجرك.'
                   : 'Use the filters below to find specific products in your store.'}
               </p>
             </div>
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 border border-blue-100 dark:border-blue-900/50">
-              <Filter className="w-4 h-4" />
-            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 order-2 sm:order-1">
+            <button
+              type="button"
+              onClick={onApply}
+              className="unity-btn-primary px-4 sm:px-5 py-2 font-bold text-xs rounded-full inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Filter className="w-3.5 h-3.5" />
+              <span>{isAr ? 'تطبيق الفلاتر' : 'Apply Filters'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleClearAll}
+              className="px-2.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer rounded-lg hover:opacity-80"
+              style={{ color: 'var(--muted)' }}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{isAr ? 'مسح الكل' : 'Clear All'}</span>
+            </button>
           </div>
         </div>
 
-        {/* Filter Inputs Grid: 2 rows of 3 columns each (100% Matching Layout) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-5">
-          {/* Row 1, Column 1: Product Channels */}
-          <div>
-            <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5 text-right">
+        {/* Responsive filter grid — 1 / 2 / 3 cols; logical padding so native dropdown aligns */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4 xl:gap-5">
+          <div className="min-w-0">
+            <label className={fieldLabelCls} style={{ color: 'var(--text)' }}>
               {isAr ? 'قنوات المنتج' : 'Product Channels'}
             </label>
             <div className="relative">
@@ -341,7 +374,8 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                   setActivePresetId(null);
                   onCriteriaChange((prev) => ({ ...prev, channel: e.target.value }));
                 }}
-                className="w-full appearance-none pl-9 pr-3.5 py-2.5 text-xs bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500 transition-colors cursor-pointer text-right rtl:text-right"
+                className={fieldShellCls}
+                style={fieldShellStyle}
               >
                 <option value="All">{isAr ? 'جميع القنوات' : 'All Channels'}</option>
                 {listAvailableProductChannels().map((ch) => (
@@ -350,13 +384,12 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                   </option>
                 ))}
               </select>
-              <ChevronDown className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <ChevronDown className={chevronCls} style={{ color: 'var(--muted)' }} />
             </div>
           </div>
 
-          {/* Row 1, Column 2: Brand */}
-          <div>
-            <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5 text-right">
+          <div className="min-w-0">
+            <label className={fieldLabelCls} style={{ color: 'var(--text)' }}>
               {isAr ? 'العلامة التجارية' : 'Brand'}
             </label>
             <div className="relative">
@@ -366,7 +399,8 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                   setActivePresetId(null);
                   onCriteriaChange((prev) => ({ ...prev, brand: e.target.value }));
                 }}
-                className="w-full appearance-none pl-9 pr-3.5 py-2.5 text-xs bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500 transition-colors cursor-pointer text-right rtl:text-right"
+                className={fieldShellCls}
+                style={fieldShellStyle}
               >
                 <option value="All">{isAr ? 'جميع العلامات التجارية' : 'All Brands'}</option>
                 {availableBrands.map((b) => (
@@ -375,16 +409,16 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                   </option>
                 ))}
               </select>
-              <ChevronDown className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <ChevronDown className={chevronCls} style={{ color: 'var(--muted)' }} />
             </div>
           </div>
 
-          {/* Row 1, Column 3: Search Products */}
-          <div>
-            <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5 text-right">
+          <div className="min-w-0 sm:col-span-2 xl:col-span-1">
+            <label className={fieldLabelCls} style={{ color: 'var(--text)' }}>
               {isAr ? 'البحث عن منتجات' : 'Search Products'}
             </label>
             <div className="relative">
+              <Search className={searchIconCls} style={{ color: 'var(--muted)' }} />
               <input
                 type="text"
                 value={criteria.search}
@@ -392,16 +426,19 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                   setActivePresetId(null);
                   onCriteriaChange((prev) => ({ ...prev, search: e.target.value }));
                 }}
-                placeholder={isAr ? '...ابحث بالاسم أو رمز المنتج أو الكلمات المفتاحية' : 'Search by product name, SKU, or keywords...'}
-                className="w-full pl-3.5 pr-9 py-2.5 text-xs bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 transition-colors text-right rtl:text-right"
+                placeholder={
+                  isAr
+                    ? 'ابحث بالاسم أو رمز المنتج أو الكلمات المفتاحية…'
+                    : 'Search by name, SKU, or keywords…'
+                }
+                className={searchShellCls}
+                style={fieldShellStyle}
               />
-              <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
 
-          {/* Row 2, Column 1: Product Type */}
-          <div>
-            <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5 text-right">
+          <div className="min-w-0">
+            <label className={fieldLabelCls} style={{ color: 'var(--text)' }}>
               {isAr ? 'نوع المنتج' : 'Product Type'}
             </label>
             <div className="relative">
@@ -411,7 +448,8 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                   setActivePresetId(null);
                   onCriteriaChange((prev) => ({ ...prev, productType: e.target.value }));
                 }}
-                className="w-full appearance-none pl-9 pr-3.5 py-2.5 text-xs bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500 transition-colors cursor-pointer text-right rtl:text-right"
+                className={fieldShellCls}
+                style={fieldShellStyle}
               >
                 <option value="All">{isAr ? 'جميع أنواع المنتجات' : 'All Product Types'}</option>
                 {listAvailableProductTypes().map((pt) => (
@@ -420,13 +458,12 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                   </option>
                 ))}
               </select>
-              <ChevronDown className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <ChevronDown className={chevronCls} style={{ color: 'var(--muted)' }} />
             </div>
           </div>
 
-          {/* Row 2, Column 2: Category */}
-          <div>
-            <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5 text-right">
+          <div className="min-w-0">
+            <label className={fieldLabelCls} style={{ color: 'var(--text)' }}>
               {isAr ? 'القسم / الفئة' : 'Category'}
             </label>
             <div className="relative">
@@ -436,7 +473,8 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                   setActivePresetId(null);
                   onCriteriaChange((prev) => ({ ...prev, category: e.target.value }));
                 }}
-                className="w-full appearance-none pl-9 pr-3.5 py-2.5 text-xs bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500 transition-colors cursor-pointer text-right rtl:text-right"
+                className={fieldShellCls}
+                style={fieldShellStyle}
               >
                 <option value="All">{isAr ? 'جميع الأقسام' : 'All Categories'}</option>
                 {availableCategories.map((c) => (
@@ -445,13 +483,12 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                   </option>
                 ))}
               </select>
-              <ChevronDown className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <ChevronDown className={chevronCls} style={{ color: 'var(--muted)' }} />
             </div>
           </div>
 
-          {/* Row 2, Column 3: Product Status */}
-          <div>
-            <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5 text-right">
+          <div className="min-w-0">
+            <label className={fieldLabelCls} style={{ color: 'var(--text)' }}>
               {isAr ? 'حالة المنتج' : 'Product Status'}
             </label>
             <div className="relative">
@@ -461,7 +498,8 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                   setActivePresetId(null);
                   onCriteriaChange((prev) => ({ ...prev, status: e.target.value }));
                 }}
-                className="w-full appearance-none pl-9 pr-3.5 py-2.5 text-xs bg-white dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500 transition-colors cursor-pointer text-right rtl:text-right"
+                className={fieldShellCls}
+                style={fieldShellStyle}
               >
                 <option value="All">{isAr ? 'جميع الحالات' : 'All Statuses'}</option>
                 <option value="Active">{isAr ? 'نشط' : 'Active'}</option>
@@ -470,24 +508,29 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                 <option value="Draft">{isAr ? 'مسودة' : 'Draft'}</option>
                 <option value="Archived">{isAr ? 'مؤرشف' : 'Archived'}</option>
               </select>
-              <ChevronDown className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <ChevronDown className={chevronCls} style={{ color: 'var(--muted)' }} />
             </div>
           </div>
         </div>
 
-        {/* Card Bottom: Save Current Filter + Preset Filter Chips + Saved Filters Bookmark */}
-        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-          {/* Left: Save Current Filter button + Filter Preset Badges */}
+        <div
+          className="pt-3 sm:pt-4 border-t flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+          style={{ borderColor: 'var(--border)' }}
+        >
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setIsSaveModalOpen(true)}
-              className="px-3.5 py-1.5 rounded-full text-xs font-semibold border border-dashed border-blue-400 bg-blue-50/50 hover:bg-blue-100/70 text-blue-700 dark:bg-blue-950/30 dark:border-blue-700 dark:text-blue-300 transition-colors cursor-pointer flex items-center gap-1.5"
+              className="px-3.5 py-1.5 rounded-full text-xs font-semibold border border-dashed cursor-pointer transition-colors"
+              style={{
+                borderColor: 'color-mix(in srgb, var(--accent) 45%, var(--border))',
+                background: 'color-mix(in srgb, var(--accent) 8%, var(--surface))',
+                color: 'var(--accent)',
+              }}
             >
-              <span>{isAr ? 'حفظ الفلتر الحالي +' : 'Save Current Filter +'}</span>
+              {isAr ? 'حفظ الفلتر الحالي +' : 'Save Current Filter +'}
             </button>
 
-            {/* Default Preset: Active Products */}
             <button
               type="button"
               onClick={() => handleApplyPreset(DEFAULT_PRESETS[0])}
@@ -500,7 +543,6 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
               {isAr ? DEFAULT_PRESETS[0].nameAr : DEFAULT_PRESETS[0].name}
             </button>
 
-            {/* Default Preset: Out of Stock */}
             <button
               type="button"
               onClick={() => handleApplyPreset(DEFAULT_PRESETS[1])}
@@ -513,7 +555,6 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
               {isAr ? DEFAULT_PRESETS[1].nameAr : DEFAULT_PRESETS[1].name}
             </button>
 
-            {/* Default Preset: Low Stock */}
             <button
               type="button"
               onClick={() => handleApplyPreset(DEFAULT_PRESETS[2])}
@@ -526,7 +567,6 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
               {isAr ? DEFAULT_PRESETS[2].nameAr : DEFAULT_PRESETS[2].name}
             </button>
 
-            {/* User Custom Saved Presets */}
             {savedPresets.map((preset) => (
               <button
                 key={preset.id}
@@ -534,23 +574,32 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                 onClick={() => handleApplyPreset(preset)}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
                   activePresetId === preset.id
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'bg-indigo-50 text-indigo-700 border border-indigo-200/90 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800'
+                    ? 'text-white shadow-xs'
+                    : 'border'
                 }`}
+                style={
+                  activePresetId === preset.id
+                    ? { background: 'var(--portal-cta)' }
+                    : {
+                        background: 'color-mix(in srgb, var(--accent) 8%, var(--surface))',
+                        borderColor: 'color-mix(in srgb, var(--accent) 30%, var(--border))',
+                        color: 'var(--accent)',
+                      }
+                }
               >
                 {preset.name}
               </button>
             ))}
           </div>
 
-          {/* Right: Saved Filters with Bookmark Icon */}
           <button
             type="button"
             onClick={() => setIsSavedFiltersListOpen(true)}
-            className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer self-start sm:self-auto"
+            style={{ color: 'var(--text)' }}
           >
+            <Bookmark className="w-3.5 h-3.5" style={{ color: 'var(--muted)' }} />
             <span>{isAr ? 'الفلاتر المحفوظة' : 'Saved Filters'}</span>
-            <Bookmark className="w-3.5 h-3.5 text-slate-500" />
           </button>
         </div>
       </div>
@@ -848,15 +897,16 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs" dir={dir}>
+              <div className="min-w-0">
+                <label className="block font-bold mb-1.5 text-start" style={{ color: 'var(--text)' }}>
                   {isAr ? 'القناة' : 'Channel'}
                 </label>
                 <select
                   value={newCriteria.channel}
                   onChange={(e) => setNewCriteria({ ...newCriteria, channel: e.target.value })}
-                  className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100"
+                  className="w-full px-2.5 py-2 rounded-lg border text-start"
+                  style={fieldShellStyle}
                 >
                   <option value="All">{isAr ? 'جميع القنوات' : 'All Channels'}</option>
                   {listAvailableProductChannels().map((ch) => (
@@ -867,14 +917,15 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                 </select>
               </div>
 
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+              <div className="min-w-0">
+                <label className="block font-bold mb-1.5 text-start" style={{ color: 'var(--text)' }}>
                   {isAr ? 'العلامة التجارية' : 'Brand'}
                 </label>
                 <select
                   value={newCriteria.brand}
                   onChange={(e) => setNewCriteria({ ...newCriteria, brand: e.target.value })}
-                  className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100"
+                  className="w-full px-2.5 py-2 rounded-lg border text-start"
+                  style={fieldShellStyle}
                 >
                   <option value="All">{isAr ? 'جميع العلامات' : 'All Brands'}</option>
                   {availableBrands.map((b) => (
@@ -883,14 +934,15 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                 </select>
               </div>
 
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+              <div className="min-w-0">
+                <label className="block font-bold mb-1.5 text-start" style={{ color: 'var(--text)' }}>
                   {isAr ? 'القسم' : 'Category'}
                 </label>
                 <select
                   value={newCriteria.category}
                   onChange={(e) => setNewCriteria({ ...newCriteria, category: e.target.value })}
-                  className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100"
+                  className="w-full px-2.5 py-2 rounded-lg border text-start"
+                  style={fieldShellStyle}
                 >
                   <option value="All">{isAr ? 'جميع الأقسام' : 'All Categories'}</option>
                   {availableCategories.map((c) => (
@@ -901,14 +953,15 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                 </select>
               </div>
 
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+              <div className="min-w-0">
+                <label className="block font-bold mb-1.5 text-start" style={{ color: 'var(--text)' }}>
                   {isAr ? 'الحالة' : 'Status'}
                 </label>
                 <select
                   value={newCriteria.status}
                   onChange={(e) => setNewCriteria({ ...newCriteria, status: e.target.value })}
-                  className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100"
+                  className="w-full px-2.5 py-2 rounded-lg border text-start"
+                  style={fieldShellStyle}
                 >
                   <option value="All">{isAr ? 'جميع الحالات' : 'All Statuses'}</option>
                   <option value="Active">{isAr ? 'نشط' : 'Active'}</option>
@@ -930,7 +983,7 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
               <button
                 type="button"
                 onClick={handleCreateNewFilter}
-                className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs"
+                className="unity-btn-primary px-5 py-2 font-bold text-xs rounded-xl"
               >
                 {isAr ? 'إنشاء وتطبيق' : 'Create & Apply'}
               </button>

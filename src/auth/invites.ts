@@ -43,6 +43,9 @@ export type OnboardProvisionPayload = {
   phone?: string;
   city?: string;
   seed_starter_catalog?: boolean;
+  /** Required by Hostinger onboard redeem — merchant + privacy policies. */
+  accept_terms?: boolean;
+  accept_privacy?: boolean;
 };
 
 export const ONBOARD_TIMEZONES = [

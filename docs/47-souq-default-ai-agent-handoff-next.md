@@ -28,12 +28,12 @@
 
 | Field | Value |
 |-------|--------|
-| **NOW** | Phase 4 **Product Sections** — Top · Upcoming · Advanced (Owner unlock 2026-11-29) |
-| **Status** | **Ready for Owner review (local):** Top-2 designs each · storefront + Customize + Page Builder · catalog API/`store_id` · zero mock · AR + mobile |
-| **NEXT (Owner order)** | 1) Local review product sections (AR/EN · mobile/desktop) · 2) Band weaker per section · keep winner → FIX · 3) Deploy only if Owner asks |
-| **Skeleton / speed** | Sirf **ek** Suspense skeleton · below-fold lazy-mount · **≤ ~1s** · mobile TopBar/Nav overlap FIX (promo 1-row · nav not dual-sticky) |
-| **Do NOT** | Redesign locked Top Bar · Stack two Navbars · Twin EN+AR · Unsplash · Fake commerce / invent bestsellers · Heavy splash · Deploy without ask |
-| **Deploy** | **DONE 2026-11-29** — `deploy:fast:central` (foundation force + domain routing fix) · live `souq-default.mieraf-ksa.com` |
+| **NOW** | **Selia DEFULTTHMES** → `store-souq-default` Phase 1 wire (Owner A · 2026-12-01) |
+| **Status** | **FINAL wire + redeploy** — Save/Publish → theme-settings · checkout → `/storefront/orders` · shipping calculate · payments methods |
+| **NEXT (Owner order)** | Owner hard-refresh storefront + dashboard · optional Flowers Selia later |
+| **Skeleton / speed** | Selia `StorefrontBootSkeleton` same-to-same UI (not old SkeletonPage) · `perf-section` content-visibility · no default fashion image warm |
+| **Do NOT** | Fake catalog · customer StudioBar · wipe products on theme switch · force Selia onto flowers/coffee/bleco |
+| **Deploy** | **DONE** — central Hostinger · `souq-default.mieraf-ksa.com` |
 | **GitHub push** | Owner only · remote **`souq`** → `git push souq main` |
 
 ---
@@ -58,7 +58,8 @@
 
 | Piece | Path |
 |-------|------|
-| Storefront shell | `src/themes/souqGlobalFoundation/` — Top Bar → Navbar → Slider → Cats → **Products** |
+| Storefront shell | **`src/themes/souqSelia/`** (DEFULTTHMES / Selia) — Owner default for `store-souq-default` · prior foundation kept at `souqGlobalFoundation/` |
+| Theme id | `theme-souq-selia-default` · registry force for souq-default host/query |
 | Product sections | `SouqProductRail.tsx` + `SouqAdvancedProducts.tsx` · config `souqProductSectionsConfig.ts` |
 | Customize Themes | `SouqGlobalColorFontsPanel` + Top/Upcoming/Advanced product tabs |
 | Page Builder | blocks `top_products` + `upcoming_products` + `advanced_products` · `buildSouqFoundationPhase6Blocks` |

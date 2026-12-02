@@ -45,6 +45,7 @@ import {
   HelpCircle,
   Eye,
 } from 'lucide-react';
+import { MasterHubTabs } from './MasterHubTabs';
 
 interface MasterSEOProps {
   initialTab?: string;
@@ -141,42 +142,185 @@ export const MasterSEO: React.FC<MasterSEOProps> = ({ initialTab, onNavigateTab 
     );
   }, [storeList, searchTerm]);
 
-  const tabItems: Array<{ id: MasterSeoSubTab; labelEn: string; labelAr: string; icon: any }> = [
-    { id: 'seo-overview', labelEn: 'SEO Overview', labelAr: 'نظرة عامة على السيو', icon: BarChart3 },
-    { id: 'seo-advisor', labelEn: 'AI SEO Advisor', labelAr: 'المستشار الذكي للسيو', icon: Bot },
-    { id: 'seo-providers', labelEn: 'SEO Providers', labelAr: 'مزودو السيو والذكاء', icon: Cpu },
-    { id: 'seo-api-settings', labelEn: 'SEO API Settings', labelAr: 'إعدادات واجهات السيو', icon: Key },
-    { id: 'merchant-seo', labelEn: 'Merchant SEO Management', labelAr: 'إدارة سيو التجار', icon: Globe },
-    { id: 'product-seo', labelEn: 'Product SEO Management', labelAr: 'إدارة سيو المنتجات', icon: Sparkles },
-    { id: 'aeo-management', labelEn: 'AEO Management', labelAr: 'إدارة إجابات الذكاء (AEO)', icon: HelpCircle },
-    { id: 'geo-management', labelEn: 'GEO Management', labelAr: 'محركات التوليد (GEO)', icon: Search },
-    { id: 'technical-seo', labelEn: 'Technical SEO', labelAr: 'السيو التقني والزحف', icon: ShieldCheck },
-    { id: 'speed-optimization', labelEn: 'Speed Optimization', labelAr: 'تسريع المتجر والأداء', icon: Gauge },
-    { id: 'backlink-management', labelEn: 'Backlink Management', labelAr: 'الروابط الخلفية والسمعة', icon: Link2 },
-    { id: 'keyword-research', labelEn: 'Keyword Research', labelAr: 'بحث الكلمات المفتاحية', icon: TrendingUp },
-    { id: 'competitor-analysis', labelEn: 'Competitor Analysis', labelAr: 'تحليل المنافسين', icon: Activity },
-    { id: 'schema-management', labelEn: 'Schema Management', labelAr: 'البيانات المنظمة Schema', icon: Layers },
-    { id: 'sitemap-indexing', labelEn: 'Sitemap & Indexing', labelAr: 'خرائط الموقع والأرشفة', icon: ExternalLink },
-    { id: 'seo-reports', labelEn: 'SEO Reports', labelAr: 'تقارير السيو الشاملة', icon: FileText },
-    { id: 'seo-automation', labelEn: 'SEO Automation', labelAr: 'أتمتة السيو والجدولة', icon: Clock },
-    { id: 'seo-logs', labelEn: 'SEO Logs', labelAr: 'سجلات عمليات السيو', icon: History },
-    { id: 'seo-global-settings', labelEn: 'SEO Global Settings', labelAr: 'إعدادات السيو العامة', icon: Sliders },
+  const tabItems: Array<{
+    id: MasterSeoSubTab;
+    labelEn: string;
+    labelAr: string;
+    descEn: string;
+    descAr: string;
+    icon: typeof BarChart3;
+  }> = [
+    {
+      id: 'seo-overview',
+      labelEn: 'SEO Overview',
+      labelAr: 'نظرة عامة على السيو',
+      descEn: 'Store performance summary and key metrics.',
+      descAr: 'ملخص أداء المتاجر والمؤشرات الرئيسية.',
+      icon: BarChart3,
+    },
+    {
+      id: 'seo-advisor',
+      labelEn: 'AI SEO Advisor',
+      labelAr: 'المستشار الذكي للسيو',
+      descEn: 'Smart insights from your real store data.',
+      descAr: 'رؤى ذكية من بيانات متاجرك الحقيقية.',
+      icon: Bot,
+    },
+    {
+      id: 'seo-providers',
+      labelEn: 'SEO Providers',
+      labelAr: 'مزودو السيو والذكاء',
+      descEn: 'Gemini and search engine connections.',
+      descAr: 'ربط جيميني ومحركات البحث.',
+      icon: Cpu,
+    },
+    {
+      id: 'seo-api-settings',
+      labelEn: 'SEO API Settings',
+      labelAr: 'إعدادات واجهات السيو',
+      descEn: 'Keys, endpoints, and provider options.',
+      descAr: 'المفاتيح ونقاط الاتصال وخيارات المزود.',
+      icon: Key,
+    },
+    {
+      id: 'merchant-seo',
+      labelEn: 'Merchant SEO Management',
+      labelAr: 'إدارة سيو التجار',
+      descEn: 'Per-store SEO health and actions.',
+      descAr: 'صحة السيو لكل متجر والإجراءات.',
+      icon: Globe,
+    },
+    {
+      id: 'product-seo',
+      labelEn: 'Product SEO Management',
+      labelAr: 'إدارة سيو المنتجات',
+      descEn: 'Product, category, and inventory SEO.',
+      descAr: 'سيو المنتجات والفئات والمخزون.',
+      icon: Sparkles,
+    },
+    {
+      id: 'aeo-management',
+      labelEn: 'AEO Management',
+      labelAr: 'إدارة إجابات الذكاء (AEO)',
+      descEn: 'Answer-engine readiness and FAQs.',
+      descAr: 'جاهزية محركات الإجابة والأسئلة.',
+      icon: HelpCircle,
+    },
+    {
+      id: 'geo-management',
+      labelEn: 'GEO Management',
+      labelAr: 'محركات التوليد (GEO)',
+      descEn: 'Generative engine visibility controls.',
+      descAr: 'التحكم في الظهور بمحركات التوليد.',
+      icon: Search,
+    },
+    {
+      id: 'technical-seo',
+      labelEn: 'Technical SEO',
+      labelAr: 'السيو التقني والزحف',
+      descEn: 'Crawl, SSL, and index health.',
+      descAr: 'الزحف وشهادة الأمان وصحة الفهرسة.',
+      icon: ShieldCheck,
+    },
+    {
+      id: 'speed-optimization',
+      labelEn: 'Speed Optimization',
+      labelAr: 'تسريع المتجر والأداء',
+      descEn: 'Core Web Vitals and page speed.',
+      descAr: 'مؤشرات الويب الأساسية وسرعة الصفحات.',
+      icon: Gauge,
+    },
+    {
+      id: 'backlink-management',
+      labelEn: 'Backlink Management',
+      labelAr: 'الروابط الخلفية والسمعة',
+      descEn: 'Backlinks, trust, and reputation.',
+      descAr: 'الروابط الخلفية والثقة والسمعة.',
+      icon: Link2,
+    },
+    {
+      id: 'keyword-research',
+      labelEn: 'Keyword Research',
+      labelAr: 'بحث الكلمات المفتاحية',
+      descEn: 'Keyword opportunities and intent.',
+      descAr: 'فرص الكلمات المفتاحية ونيّة البحث.',
+      icon: TrendingUp,
+    },
+    {
+      id: 'competitor-analysis',
+      labelEn: 'Competitor Analysis',
+      labelAr: 'تحليل المنافسين',
+      descEn: 'Compare rivals and gaps.',
+      descAr: 'مقارنة المنافسين والفجوات.',
+      icon: Activity,
+    },
+    {
+      id: 'schema-management',
+      labelEn: 'Schema Management',
+      labelAr: 'البيانات المنظمة Schema',
+      descEn: 'Structured data and rich results.',
+      descAr: 'البيانات المنظمة والنتائج الغنية.',
+      icon: Layers,
+    },
+    {
+      id: 'sitemap-indexing',
+      labelEn: 'Sitemap & Indexing',
+      labelAr: 'خرائط الموقع والأرشفة',
+      descEn: 'Sitemaps, IndexNow, and crawl.',
+      descAr: 'خرائط الموقع والأرشفة والزحف.',
+      icon: ExternalLink,
+    },
+    {
+      id: 'seo-reports',
+      labelEn: 'SEO Reports',
+      labelAr: 'تقارير السيو الشاملة',
+      descEn: 'Exportable SEO performance reports.',
+      descAr: 'تقارير أداء السيو القابلة للتصدير.',
+      icon: FileText,
+    },
+    {
+      id: 'seo-automation',
+      labelEn: 'SEO Automation',
+      labelAr: 'أتمتة السيو والجدولة',
+      descEn: 'Schedules, rules, and auto fixes.',
+      descAr: 'الجدولة والقواعد والإصلاح التلقائي.',
+      icon: Clock,
+    },
+    {
+      id: 'seo-logs',
+      labelEn: 'SEO Logs',
+      labelAr: 'سجلات عمليات السيو',
+      descEn: 'Audit trail of SEO operations.',
+      descAr: 'سجل عمليات السيو والتدقيق.',
+      icon: History,
+    },
+    {
+      id: 'seo-global-settings',
+      labelEn: 'SEO Global Settings',
+      labelAr: 'إعدادات السيو العامة',
+      descEn: 'Platform-wide SEO defaults.',
+      descAr: 'الإعدادات الافتراضية للمنصة.',
+      icon: Sliders,
+    },
   ];
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-20">
-      {/* Header Banner */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 bg-slate-900/80 border border-slate-800 p-6 rounded-2xl shadow-xl backdrop-blur-md">
+      {/* Header Banner — Holst light */}
+      <div className="master-page-hero flex flex-col md:flex-row items-start md:items-center justify-between gap-4 p-6 rounded-2xl">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+            <span
+              className="p-2 rounded-xl border"
+              style={{ background: '#fffbeb', color: '#d97706', borderColor: '#fde68a' }}
+            >
               <Search className="w-6 h-6" />
             </span>
-            <h1 className="text-2xl font-bold text-white tracking-tight">
+            <h1 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--text)' }}>
               {isAr ? 'منصة سوق — إدارة السيو والظهور في محركات الذكاء' : 'Souq SEO & AI Search Visibility Hub'}
             </h1>
           </div>
-          <p className="text-slate-400 text-sm mt-1.5 max-w-2xl">
+          <p className="master-page-hero__sub text-sm mt-1.5 max-w-2xl">
             {isAr
               ? 'نظام شامل لتحسين محركات البحث العادية (SEO) ومحركات الإجابة (AEO) ومحركات التوليد (GEO) عبر نطاقات المتاجر الحية.'
               : 'Complete multi-tenant SEO, AEO & GEO optimization suite powered by Google Gemini API and verified search engines.'}
@@ -188,9 +332,10 @@ export const MasterSEO: React.FC<MasterSEOProps> = ({ initialTab, onNavigateTab 
             type="button"
             onClick={loadData}
             disabled={loading}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all cursor-pointer shadow-sm disabled:opacity-50"
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl border transition-all cursor-pointer shadow-sm disabled:opacity-50"
+            style={{ background: '#fff', borderColor: 'var(--border)', color: 'var(--text)' }}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} style={{ color: 'var(--accent, #0d9488)' }} />
             <span>{isAr ? 'تحديث البيانات' : 'Refresh Data'}</span>
           </button>
         </div>
@@ -232,31 +377,16 @@ export const MasterSEO: React.FC<MasterSEOProps> = ({ initialTab, onNavigateTab 
         </div>
       </div>
 
-      {/* 19-Tab Navigation Bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-800 scrollbar-thin">
-        {tabItems.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setActiveTab(tab.id);
-                onNavigateTab?.(tab.id);
-              }}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                isActive
-                  ? 'bg-amber-500 text-slate-950 shadow-md font-bold'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{isAr ? tab.labelAr : tab.labelEn}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Big hub tabs — same merchant Reports card style */}
+      <MasterHubTabs
+        aria-label={isAr ? 'أقسام إدارة السيو' : 'SEO management sections'}
+        activeId={activeTab}
+        onChange={(id) => {
+          setActiveTab(id);
+          onNavigateTab?.(id);
+        }}
+        items={tabItems}
+      />
 
       {/* Tab 1: SEO Overview */}
       {activeTab === 'seo-overview' && (

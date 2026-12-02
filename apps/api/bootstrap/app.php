@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withSchedule(function (\Illuminate\Console\Scheduling\Schedule $schedule) {
         // Hostinger: * * * * * php artisan schedule:run
         $schedule->command('social:publish-due')->everyMinute()->withoutOverlapping();
+        $schedule->command('social:tiktok-refresh')->everyFifteenMinutes()->withoutOverlapping();
         $schedule->command('google:sync-ads')->everyThirtyMinutes()->withoutOverlapping();
         $schedule->command('loyalty:award-birthdays')->dailyAt('00:15')->timezone('Asia/Riyadh')->withoutOverlapping();
         $schedule->command('cashback:process-credits')->hourly()->timezone('Asia/Riyadh')->withoutOverlapping();

@@ -33,7 +33,8 @@ interface RecentActivityCardProps {
   /** Public storefront activities (add_to_cart, checkout_started, …) — never admin */
   storefrontActivities?: CustomerActivityRow[];
   onViewAll: () => void;
-  onNavigateOrder?: (orderId: string) => void;
+  /** Click row — pass activity type so abandoned carts open follow-up page */
+  onNavigateOrder?: (orderId: string, type?: ActivityItem['type']) => void;
 }
 
 export const RecentActivityCard: React.FC<RecentActivityCardProps> = React.memo(({
@@ -349,10 +350,34 @@ export const RecentActivityCard: React.FC<RecentActivityCardProps> = React.memo(
           {displayActivities.map((act) => {
             const hasValidImage = !!act.image && !imageErrors[act.id];
 
+            const goFollowUp = () => onNavigateOrder?.(act.id, act.type);
+            const followTitle =
+              act.type === 'abandoned' || act.type === 'cart' || act.type === 'checkout'
+                ? isAr
+                  ? 'فتح السلات المتروكة للمتابعة'
+                  : 'Open Abandoned Carts for follow-up'
+                : act.type === 'register'
+                  ? isAr
+                    ? 'فتح العملاء'
+                    : 'Open Customers'
+                  : isAr
+                    ? 'فتح الطلبات'
+                    : 'Open Orders';
+
             return (
               <div
                 key={act.id}
-                onClick={() => onNavigateOrder?.(act.id)}
+                role="button"
+                tabIndex={0}
+                title={followTitle}
+                aria-label={followTitle}
+                onClick={goFollowUp}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    goFollowUp();
+                  }
+                }}
                 className="flex items-center justify-between gap-3 group hover:bg-slate-50 dark:hover:bg-slate-800/40 p-1.5 rounded-2xl transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">

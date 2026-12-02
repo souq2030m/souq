@@ -178,7 +178,7 @@ export async function fetchGeminiSettings(): Promise<{
   api_key: GeminiApiKeyInfo;
   config: GeminiProviderConfig;
 }> {
-  return apiFetch('/master/gemini/settings');
+  return apiFetch('/master/gemini/settings', { portal: 'master' });
 }
 
 export async function saveGeminiSettings(payload: Partial<GeminiProviderConfig> & {

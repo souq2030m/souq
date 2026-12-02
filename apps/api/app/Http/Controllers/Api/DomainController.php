@@ -107,6 +107,8 @@ class DomainController extends Controller
                             'car', 'cars', 'bleco', 'tanjeed', 'transport', 'saudia', 'alsaeedi' => 'store-bleco',
                             'makkah', 'hadaya', 'gifts', 'giftshop', 'flowers', 'ward' => 'store-1',
                             'souq-default' => 'store-souq-default',
+                            'ahadstore', 'ahad' => 'store-ahadstore',
+                            // New merchants: slug already matched above via store-{slug} / slug column.
                             default => null,
                         };
 
@@ -133,12 +135,18 @@ class DomainController extends Controller
         // Determine active theme ID for the resolved store
         $activeThemeId = $this->resolveActiveTheme($store);
 
+        $slugForPath = trim((string) ($store->slug ?: ''));
+        if ($slugForPath === '' && str_starts_with((string) $store->id, 'store-')) {
+            $slugForPath = substr((string) $store->id, strlen('store-'));
+        }
         $publicPath = match ((string) $store->id) {
             'store-bleco' => '/bleco',
             'store-coffee' => '/coffee',
             'store-1' => '/flowers',
             'store-souq-default' => '/store/souq-default',
-            default => null,
+            'store-ahadstore' => '/store/ahadstore',
+            // New merchants on central: /store/{slug} (never fall back to coffee path)
+            default => $slugForPath !== '' ? '/store/'.$slugForPath : null,
         };
 
         return response()->json([

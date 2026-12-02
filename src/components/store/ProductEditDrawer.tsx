@@ -39,7 +39,6 @@ import {
   RotateCw,
   Star,
   Truck,
-  ExternalLink,
   Sparkles,
 } from 'lucide-react';
 import { commerceTerm } from '../../i18n/commerceTerms';
@@ -1559,33 +1558,6 @@ export const ProductEditDrawer: React.FC<ProductEditDrawerProps> = ({
                       {commerceTerm('shippingCompany', isAr)}
                     </button>
                   </div>
-                  <p className="text-[10px] leading-relaxed text-slate-500">
-                    {isAr
-                      ? 'أسعار الشحن والوقت المتوقع وخيارات الدفع تُدار من صفحة الشحن.'
-                      : 'Shipping rates, ETA, and payment options are managed on the Shipping page.'}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      try {
-                        sessionStorage.setItem('unityteck-shipping-view', 'methods');
-                      } catch {
-                        /* ignore */
-                      }
-                      onNavigateTab?.('shipping');
-                      window.setTimeout(() => {
-                        window.dispatchEvent(
-                          new CustomEvent('unityteck-shipping-view', { detail: 'methods' }),
-                        );
-                      }, 60);
-                    }}
-                    className="w-full px-3 py-2 rounded-xl text-xs font-bold text-white inline-flex items-center justify-center gap-2 cursor-pointer"
-                    style={{ background: 'var(--portal-cta, #0f172a)' }}
-                  >
-                    <Truck className="w-3.5 h-3.5 shrink-0" />
-                    <span>{isAr ? 'فتح صفحة الشحن' : 'Open Shipping page'}</span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-90" />
-                  </button>
                 </div>
               </div>
             )}

@@ -73,7 +73,13 @@ export interface StudioHistoryItem {
 }
 
 export async function fetchStudioQuota(): Promise<{ data: StoreStudioQuota }> {
-  return apiFetch('/ai-studio/quota');
+  const res = await apiFetch<{ data: StoreStudioQuota } | null>('/ai-studio/quota', {
+    allowNotFound: true,
+  });
+  if (!res?.data) {
+    throw new Error('AI Studio quota unavailable');
+  }
+  return res as { data: StoreStudioQuota };
 }
 
 export async function generateStudioImage(payload: {
@@ -103,7 +109,18 @@ export async function fetchStudioHistory(page = 1): Promise<{
   last_page: number;
   total: number;
 }> {
-  return apiFetch(`/ai-studio/history?page=${page}`);
+  const res = await apiFetch<{
+    data: StudioHistoryItem[];
+    current_page: number;
+    last_page: number;
+    total: number;
+  } | null>(`/ai-studio/history?page=${page}`, { allowNotFound: true });
+  return {
+    data: Array.isArray(res?.data) ? res.data : [],
+    current_page: res?.current_page ?? page,
+    last_page: res?.last_page ?? 1,
+    total: res?.total ?? 0,
+  };
 }
 
 export async function saveStudioImageToMedia(historyId: string, folder = 'ai-studio'): Promise<{

@@ -6,14 +6,20 @@
 
 1. Missing `/assets/{name}-{hash}.js` **must not** hard-404 when a newer same-prefix file exists.
 2. Resolver: `public/assets/vite-chunk-resolve.php` + `.htaccess` **ALWAYS** rewrite for Vite hashed JS (not only `!-f` — hCDN skips missing-file rewrites).
-3. `spa-bundle.php` + resolver **must** rewrite nested `./Chunk-hash.js` / `assets/Chunk-hash.js` → `vite-chunk-resolve.php?f=` so poisoned static URLs are never requested.
-4. Deploy **must** force-upload `vendor-lucide-*`, `vite-chunk-resolve.php`, `spa-bundle.php`, `stale-bundle-fallback.js`, `.htaccess` (see `deploy-delta.js` / `deploy-az-hot.mjs`).
-5. Snapshot lock still applies (`deploy-dist-snapshot-lock.mdc`) — never upload from live `dist/` mid-wipe.
+3. `spa-bundle.php` + resolver **must** rewrite nested chunks → `/assets/vite-chunk-resolve.php?souq=c05&f=` (same-origin). Never emit `/https://…` URLs.
+4. Resolver response **must** be `Content-Type: application/javascript` + **no-store** (never `immutable` on the PHP query URL — WAF HTML cache = MIME death).
+5. `.htaccess` hashed-JS rewrite must include current `souq=c06` (bump when Hostinger caches JSON `chunk_missing` on the prior key).
+6. Central FTP docroot = `/public_html` (login cwd). `FTP_CENTRAL_DIR=/` must **not** `cd /` to account root.
+7. Hostinger may block brand-new PHP filenames under `/assets/` — extend existing `vite-chunk-resolve.php`, do not invent `*-c05.php` there.
+8. Deploy **must** force-upload `vendor-lucide-*`, `vite-chunk-resolve.php`, `spa-bundle.php`, `stale-bundle-fallback.js`, `.htaccess`.
+9. Before deploy: probe `vite-chunk-resolve.php?souq=c06&f=` → JS MIME + `X-Souq-Chunk-Rewrite: c06`. Fail = fix pehle.
+10. Snapshot lock still applies (`deploy-dist-snapshot-lock.mdc`).
 
 ## Ban
 
 - Removing the missing-JS → `vite-chunk-resolve.php` rewrite / spa-bundle import rewrite
-- Claiming deploy done while live `vendor-lucide-*` / theme lazy chunks referenced by index return 404
+- Immutable / long CDN cache on `vite-chunk-resolve.php?*`
+- Claiming deploy done while live `vendor-lucide-*` / theme lazy chunks referenced by index return 404 or `text/html`
 - Hot uploads that ship `index.html` without the lucide chunk it references
 
 ## Docs

@@ -12,9 +12,9 @@ alwaysApply: true
 
 ### LIVE NEXT (mirror docs/47 §1 — keep in sync)
 
-1. Phase 4 Products: Top · Upcoming · Advanced — Top-2 each · Ready for Owner review (local)  
-2. Owner review AR/EN + mobile/desktop → band weaker / keep winner → FIX  
-3. Deploy / push only if Owner asks  
+1. **Selia DEFULTTHMES** on `store-souq-default` — Phase 1 wired (`src/themes/souqSelia/` · `theme-souq-selia-default`) 
+2. Phase 2: checkout/shipping/pay → Souq Laravel APIs · Save/Publish → theme-settings 
+3. Local smoke → Deploy / push only if Owner asks 
 
 
 ## Admin (template store)

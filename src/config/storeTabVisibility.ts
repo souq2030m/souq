@@ -5,7 +5,7 @@
  * To unlock a tab: remove its id from this set.
  */
 export const STORE_TABS_COMING_SOON = new Set<string>([
-  'notifications',
+  // notifications unlocked — same NotificationCenter as bell / dashboard activity
   // commerce-tools unlocked — Article Commerce Tools live for all stores
   // Hosting & Domain — locked until ready
   'hosting',
@@ -17,7 +17,7 @@ export const STORE_TABS_COMING_SOON = new Set<string>([
   'live-chat',
   'in-app-notifications',
   'ai-conversations',
-  // Unlocked for all stores: Design Studio (Canva), AI Media, WhatsApp, Commerce Tools
+  // Unlocked for all stores: Design Studio (Canva), AI Media, WhatsApp, Commerce Tools, Notifications
 ]);
 
 /**
