@@ -188,6 +188,12 @@ function mapCustomFields(raw: unknown): ProductCustomField[] | undefined {
     name: str(field.name),
     nameAr: field.nameAr == null || field.nameAr === '' ? undefined : str(field.nameAr),
     description: field.description == null || field.description === '' ? undefined : str(field.description),
+    descriptionAr:
+      field.descriptionAr == null && field.description_ar == null
+        ? undefined
+        : field.descriptionAr === '' || field.description_ar === ''
+          ? undefined
+          : str(field.descriptionAr ?? field.description_ar),
     imageUrl:
       (field.imageUrl ?? field.image_url) == null || (field.imageUrl ?? field.image_url) === ''
         ? undefined
@@ -362,9 +368,9 @@ export function mapProduct(row: ApiProductRow): Product {
     nameAr: row.name_ar ? str(row.name_ar) : undefined,
     nameEn: row.name_en ? str(row.name_en) : undefined,
     sku: str(row.sku),
-    category: str(row.category, 'General'),
+    category: str(row.category, ''),
     categories: (() => {
-      const list = row.category_list ?? row.categories;
+      const list = row.category_list ?? row.categoryList ?? row.categories;
       if (Array.isArray(list) && list.length > 0) {
         return list.map((c) => str(c)).filter(Boolean);
       }
@@ -600,6 +606,7 @@ function mapOrderStatus(v: unknown): Order['status'] {
     'pending',
     'partially_paid',
     'pending_review',
+    'approved',
     'processing',
     'preparing',
     'shipped',
@@ -615,6 +622,7 @@ function mapOrderStatus(v: unknown): Order['status'] {
   ];
   if (s === 'awaiting_payment' || s === 'pending_payment') return 'pending';
   if (s === 'under_review') return 'pending_review';
+  if (s === 'approve' || s === 'تم_الاعتماد' || s === 'تم الاعتماد') return 'approved';
   if (s === 'canceled') return 'cancelled';
   if (validStatuses.includes(s as Order['status'])) {
     return s as Order['status'];

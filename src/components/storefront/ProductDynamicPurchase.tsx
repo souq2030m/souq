@@ -9,11 +9,16 @@ import type {
   ProductOptionDefinition,
   ProductVariation,
 } from '../../types';
+import { DEFAULT_SAUDI_CITIES } from '../../data/saudiCities';
 import {
   customFieldIsFillable,
   customFieldIsFreeColorPicker,
   normalizeCustomFieldType,
 } from '../../utils/customFieldTypes';
+import {
+  composeCustomFieldLocation,
+  parseCustomFieldLocation,
+} from '../../utils/customFieldLocation';
 import { isOptionValueAvailable, optionValuesList } from '../../utils/productVariants';
 import {
   choiceLooksLikeColor,
@@ -26,6 +31,7 @@ import {
   resolveSelectionPrice,
   type FieldValueMap,
 } from '../../utils/storefrontPurchase';
+import { SaudiCitySelect } from '../common/SaudiCitySelect';
 import {
   HonorColorPickerField,
   HonorColorSwatch,
@@ -72,6 +78,32 @@ function isHonorCareField(
   if (!kind.includes('Image')) return false;
   const hasImg = optionItems.some((o) => !!o.imageUrl || choiceLooksLikeImage(o.label));
   return !hasImg;
+}
+
+/** Cutout PNGs were missing on Hostinger — map to live isolated webp (same product art). */
+const HIBREW_CUTOUT_TO_ISOLATED: Record<string, string> = {
+  '/images/hibrew_barista_kit_cutout.png': '/images/hibrew_barista_kit_isolated.webp',
+  '/images/hibrew_scale_cutout.png': '/images/hibrew_scale_isolated.webp',
+  '/images/hibrew_ceramic_cup_cutout.png': '/images/hibrew_ceramic_cup_isolated.webp',
+  '/images/hibrew_espresso_cutout.png': '/images/hibrew_espresso_isolated.webp',
+  '/images/hibrew_grinder_g5_cutout.png': '/images/hibrew_grinder_isolated.webp',
+  '/images/hibrew_grinder_g7_cutout.png': '/images/hibrew_grinder_isolated.webp',
+  '/images/hibrew_portafilter_cutout.png': '/images/hibrew_portafilter_isolated.webp',
+  '/images/hibrew_v60_cutout.png': '/images/hibrew_v60_isolated.webp',
+  '/images/hibrew_h4a_portable_cutout.png': '/images/hibrew_h4a_portable_isolated.webp',
+};
+
+function resolveOptionThumbUrl(raw: string | undefined | null): string {
+  const src = String(raw || '').trim();
+  if (!src) return '';
+  const path = src.split('?')[0].toLowerCase();
+  return HIBREW_CUTOUT_TO_ISOLATED[path] || HIBREW_CUTOUT_TO_ISOLATED[src] || src;
+}
+
+/** Locale-isolated field help — never EN fallback inside AR chrome. */
+function localeFieldHelp(field: ProductCustomField, isAr: boolean): string {
+  if (isAr) return String(field.descriptionAr || '').trim();
+  return String(field.description || '').trim();
 }
 
 export const ProductDynamicPurchase: React.FC<ProductDynamicPurchaseProps> = ({
@@ -277,7 +309,10 @@ export const ProductDynamicPurchase: React.FC<ProductDynamicPurchaseProps> = ({
         const value = fieldValues[field.id];
         const text = Array.isArray(value) ? '' : String(value ?? '');
         const many = Array.isArray(value) ? value : [];
-        const content = field.contentEn || field.contentAr || field.description || '';
+        const fieldDesc = localeFieldHelp(field, isAr);
+        const content = isAr
+          ? String(field.contentAr || '').trim() || fieldDesc
+          : String(field.contentEn || '').trim() || fieldDesc;
         const fillable = customFieldIsFillable(field.type);
         const extra = Number(field.extraPrice) || 0;
         const optionItemsEarly = normalizeCustomFieldOptions(field.options);
@@ -343,7 +378,9 @@ export const ProductDynamicPurchase: React.FC<ProductDynamicPurchaseProps> = ({
                       const on = isOn(item.label);
                       const title = isAr && item.labelAr ? item.labelAr : item.label;
                       const thumb = isImageChoiceKind
-                        ? item.imageUrl || (choiceLooksLikeImage(item.label) ? item.label : '')
+                        ? resolveOptionThumbUrl(
+                            item.imageUrl || (choiceLooksLikeImage(item.label) ? item.label : ''),
+                          )
                         : '';
                       const price = Number(item.price) || 0;
                       const compare = Number(item.compareAtPrice) || 0;
@@ -360,12 +397,16 @@ export const ProductDynamicPurchase: React.FC<ProductDynamicPurchaseProps> = ({
                         >
                           <HonorSelectMark selected={on} multiple={multiple} />
                           {isImageChoiceKind && thumb ? (
-                            <span className="w-12 h-12 rounded-lg overflow-hidden shrink-0 border border-neutral-200">
+                            <span className="w-12 h-12 rounded-lg overflow-hidden shrink-0 border border-neutral-200 bg-neutral-50">
                               <img
                                 src={thumb}
                                 alt=""
-                                className="w-full h-full object-cover object-center"
+                                className="w-full h-full object-contain object-center"
                                 referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  const el = e.currentTarget;
+                                  el.style.visibility = 'hidden';
+                                }}
                               />
                             </span>
                           ) : null}
@@ -501,18 +542,111 @@ export const ProductDynamicPurchase: React.FC<ProductDynamicPurchaseProps> = ({
           const textareaClass = coffee
             ? `${HONOR_FIELD_TEXTAREA_CLASS}${invalid ? ` ${HONOR_FIELD_INVALID_CLASS}` : ''}`
             : inputClass;
+          /* Inline rim beats portal glass / washed borders (Gift Message had invisible box). */
+          const coffeeFieldBoxStyle: React.CSSProperties | undefined = coffee
+            ? {
+                background: '#ffffff',
+                border: invalid ? '2px solid #e11d48' : '2px solid #171717',
+                borderRadius: 12,
+                boxSizing: 'border-box',
+                boxShadow: 'none',
+                outline: invalid ? '1px solid #e11d48' : '1px solid #171717',
+                outlineOffset: -1,
+                color: '#171717',
+              }
+            : undefined;
 
           if (kind === 'Long Text') {
             return (
-              <textarea
-                rows={4}
-                value={text}
-                onChange={(e) => setField(field.id, e.target.value)}
-                className={textareaClass}
-                data-cf-input="long-text"
-              />
+              <div
+                className="w-full rounded-xl box-border"
+                style={
+                  coffee
+                    ? {
+                        border: invalid ? '2px solid #e11d48' : '2px solid #171717',
+                        background: '#ffffff',
+                        borderRadius: 12,
+                        padding: 0,
+                      }
+                    : undefined
+                }
+                data-cf-long-wrap="1"
+              >
+                <textarea
+                  rows={4}
+                  value={text}
+                  onChange={(e) => setField(field.id, e.target.value)}
+                  className={textareaClass}
+                  style={
+                    coffee
+                      ? {
+                          ...coffeeFieldBoxStyle,
+                          border: 'none',
+                          outline: 'none',
+                          boxShadow: 'none',
+                          width: '100%',
+                          display: 'block',
+                        }
+                      : undefined
+                  }
+                  placeholder={
+                    isAr
+                      ? 'اكتب رسالة الإهداء هنا…'
+                      : 'Type your gift message here…'
+                  }
+                  data-cf-input="long-text"
+                />
+              </div>
             );
           }
+          if (kind === 'Location') {
+            const loc = parseCustomFieldLocation(text);
+            const citySelectClass = coffee
+              ? `${HONOR_FIELD_INPUT_CLASS}${invalid ? ` ${HONOR_FIELD_INVALID_CLASS}` : ''} text-start`
+              : inputClass;
+            /** Merchant option rows (if any) override default KSA catalog — still ALL-stores path. */
+            const optionCities = optionItemsEarly
+              .map((o) => {
+                const id = String(o.label || '').trim();
+                if (!id) return null;
+                return {
+                  id,
+                  nameEn: id,
+                  nameAr: String(o.labelAr || id).trim() || id,
+                };
+              })
+              .filter(Boolean) as Array<{ id: string; nameEn: string; nameAr: string }>;
+            const cities = optionCities.length > 0 ? optionCities : [...DEFAULT_SAUDI_CITIES];
+            return (
+              <div className="space-y-2.5" data-cf-input="location" data-cf-location-all-stores="1">
+                <SaudiCitySelect
+                  value={loc.city}
+                  onChange={(cityId) =>
+                    setField(field.id, composeCustomFieldLocation(cityId, loc.district))
+                  }
+                  cities={cities}
+                  isAr={isAr}
+                  required={field.required}
+                  className={citySelectClass}
+                  placeholder={isAr ? 'اختر المدينة' : 'Select city'}
+                  preferBelow
+                />
+                <input
+                  type="text"
+                  value={loc.district}
+                  onChange={(e) =>
+                    setField(field.id, composeCustomFieldLocation(loc.city, e.target.value))
+                  }
+                  placeholder={isAr ? 'الحي / المنطقة' : 'District / area'}
+                  className={inputClass}
+                  style={coffeeFieldBoxStyle}
+                  data-cf-input="location-district"
+                  aria-label={isAr ? 'الحي' : 'District'}
+                />
+              </div>
+            );
+          }
+
           if (kind === 'Number') {
             return (
               <input
@@ -520,6 +654,7 @@ export const ProductDynamicPurchase: React.FC<ProductDynamicPurchaseProps> = ({
                 value={text}
                 onChange={(e) => setField(field.id, e.target.value)}
                 className={inputClass}
+                style={coffeeFieldBoxStyle}
                 data-cf-input="number"
               />
             );
@@ -532,6 +667,7 @@ export const ProductDynamicPurchase: React.FC<ProductDynamicPurchaseProps> = ({
                 value={text}
                 onChange={(e) => setField(field.id, e.target.value)}
                 className={inputClass}
+                style={coffeeFieldBoxStyle}
                 data-cf-input={inputType}
               />
             );
@@ -623,8 +759,9 @@ export const ProductDynamicPurchase: React.FC<ProductDynamicPurchaseProps> = ({
                   {optionItems.map((item) => {
                     const on = isOn(item.label);
                     const title = isAr && item.labelAr ? item.labelAr : item.label;
-                    const thumb =
-                      item.imageUrl || (choiceLooksLikeImage(item.label) ? item.label : '');
+                    const thumb = resolveOptionThumbUrl(
+                      item.imageUrl || (choiceLooksLikeImage(item.label) ? item.label : ''),
+                    );
                     const price = Number(item.price) || 0;
                     const compare = Number(item.compareAtPrice) || 0;
                     return (
@@ -702,8 +839,17 @@ export const ProductDynamicPurchase: React.FC<ProductDynamicPurchaseProps> = ({
               type="text"
               value={text}
               onChange={(e) => setField(field.id, e.target.value)}
-              placeholder={kind === 'Location' ? (isAr ? 'الموقع' : 'Location') : undefined}
+              placeholder={
+                kind === 'Location'
+                  ? isAr
+                    ? 'الموقع'
+                    : 'Location'
+                  : isAr
+                    ? 'أدخل النص هنا…'
+                    : 'Enter text here…'
+              }
               className={inputClass}
+              style={coffeeFieldBoxStyle}
               data-cf-input="short-text"
             />
           );

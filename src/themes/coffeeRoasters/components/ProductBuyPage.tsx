@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, Suspense, lazy } from 'react';
 import { useCart } from '../context/CartContext';
 import { ProductColor, StorageOption, WarrantyOption, BundleOption } from '../types';
 import {
@@ -31,9 +31,14 @@ import {
   Tag,
 } from 'lucide-react';
 import { TabbyIcon, TamaraIcon, MadaIcon, ApplePayIcon, VisaIcon, MastercardIcon } from './PaymentIcons';
-import { ProductComparisonSection } from './ProductComparisonSection';
-import { GroupChildrenComparison } from './GroupChildrenComparison';
 import { ProductDynamicPurchase } from '../../../components/storefront/ProductDynamicPurchase';
+
+const ProductComparisonSection = lazy(() =>
+  import('./ProductComparisonSection').then((m) => ({ default: m.ProductComparisonSection })),
+);
+const GroupChildrenComparison = lazy(() =>
+  import('./GroupChildrenComparison').then((m) => ({ default: m.GroupChildrenComparison })),
+);
 import {
   HonorColorSwatch,
   HonorMemoryCard,
@@ -56,6 +61,8 @@ import { effectiveProductPricing } from '../../../utils/productSaleSchedule';
 import { saleCountdownParts } from '../../../utils/saleCountdown';
 import { isPurchaseCustomField } from '../../../utils/coffeeLearnMoreFields';
 import { resolveCoffeeThemeSettings } from '../../settings/coffeeThemeDefaults';
+import { useMergedProductCustomFields } from '../../../hooks/useMergedProductCustomFields';
+import type { Product as CatalogProduct } from '../../../types';
 import {
   fetchProduct,
   fetchStoreReviews,
@@ -506,7 +513,12 @@ export const ProductBuyPage: React.FC<ProductBuyPageProps> = ({ isAdmin = false 
   }, [product, useDynamicOptions, liveOptions, optionPick]);
   // Include Content + Divider so every Custom Field type can show on the buy page.
   // Price math still uses fillable types only (see customFieldsExtra / cart).
-  const purchaseFields = (product?.customFields || []).filter(
+  // Category defs merge in at runtime (same questions for all products in a category).
+  const { fields: mergedPurchaseFields } = useMergedProductCustomFields(
+    activeStore?.id,
+    product as unknown as CatalogProduct | null,
+  );
+  const purchaseFields = mergedPurchaseFields.filter(
     (field) =>
       field &&
       isPurchaseCustomField(field) &&
@@ -1881,21 +1893,43 @@ export const ProductBuyPage: React.FC<ProductBuyPageProps> = ({ isAdmin = false 
             )}
 
             {/* 5. QUANTITY STEPPER */}
-            <div className="flex items-center justify-between p-4 rounded-xl bg-[#F8F9FA] shadow-none border border-solid border-black box-border" style={{ boxShadow: 'none', border: '1px solid #000000' }}>
-              <span className="text-xs font-bold text-neutral-800">
+            <div
+              data-honor-qty-row="1"
+              className="flex items-center justify-between gap-3 p-4 rounded-xl bg-[#F8F9FA] shadow-none box-border border-2 border-solid border-neutral-900"
+              style={{
+                boxShadow: 'none',
+                border: '2px solid #171717',
+                outline: '1px solid #171717',
+                outlineOffset: -1,
+                borderRadius: 14,
+              }}
+            >
+              <span className="text-xs font-bold text-neutral-800 shrink-0">
                 {language === 'AR' ? 'الكمية المطلوبة:' : 'Quantity:'}
               </span>
-              <div className="flex items-center gap-3">
+              <div
+                data-honor-qty-stepper="1"
+                className="flex items-center gap-1.5 rounded-full bg-white px-2 py-1.5 box-border border-2 border-solid border-neutral-900"
+                style={{ border: '2px solid #171717', outline: '1px solid #171717', outlineOffset: -1 }}
+              >
                 <button
+                  type="button"
+                  aria-label={language === 'AR' ? 'إنقاص الكمية' : 'Decrease quantity'}
                   onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                  className="w-8 h-8 rounded-full bg-white hover:bg-neutral-200 border border-neutral-200 font-bold text-sm cursor-pointer flex items-center justify-center transition-colors"
+                  className="w-8 h-8 rounded-full bg-white hover:bg-neutral-100 font-bold text-base text-neutral-900 cursor-pointer flex items-center justify-center transition-colors box-border border-2 border-solid border-neutral-900"
+                  style={{ border: '2px solid #171717' }}
                 >
-                  -
+                  −
                 </button>
-                <span className="font-mono font-black text-sm w-6 text-center">{quantity}</span>
+                <span className="font-mono font-black text-sm min-w-8 w-8 text-center tabular-nums text-neutral-900">
+                  {quantity}
+                </span>
                 <button
+                  type="button"
+                  aria-label={language === 'AR' ? 'زيادة الكمية' : 'Increase quantity'}
                   onClick={() => setQuantity(quantity + 1)}
-                  className="w-8 h-8 rounded-full bg-white hover:bg-neutral-200 border border-neutral-200 font-bold text-sm cursor-pointer flex items-center justify-center transition-colors"
+                  className="w-8 h-8 rounded-full bg-white hover:bg-neutral-100 font-bold text-base text-neutral-900 cursor-pointer flex items-center justify-center transition-colors box-border border-2 border-solid border-neutral-900"
+                  style={{ border: '2px solid #171717' }}
                 >
                   +
                 </button>
@@ -2242,24 +2276,26 @@ export const ProductBuyPage: React.FC<ProductBuyPageProps> = ({ isAdmin = false 
         {/* ========================================================================= */}
         {/* 5. GROUP CHILD COMPARISON + optional merchant comparison banner image     */}
         {/* ========================================================================= */}
-        {parentIsGrouped && compareChildren.length >= 2 ? (
-          <GroupChildrenComparison
-            children={compareChildren}
-            selectedId={activeChildId}
+        <Suspense fallback={null}>
+          {parentIsGrouped && compareChildren.length >= 2 ? (
+            <GroupChildrenComparison
+              children={compareChildren}
+              selectedId={activeChildId}
+              language={language}
+              onSelect={(id) => setActiveChildId(String(id))}
+              onBuy={handleCompareBuy}
+            />
+          ) : null}
+          <ProductComparisonSection
+            currentProduct={parentProduct || product}
             language={language}
-            onSelect={(id) => setActiveChildId(String(id))}
-            onBuy={handleCompareBuy}
+            anchorId={
+              parentIsGrouped && compareChildren.length >= 2
+                ? ''
+                : 'specs-comparison-section'
+            }
           />
-        ) : null}
-        <ProductComparisonSection
-          currentProduct={parentProduct || product}
-          language={language}
-          anchorId={
-            parentIsGrouped && compareChildren.length >= 2
-              ? ''
-              : 'specs-comparison-section'
-          }
-        />
+        </Suspense>
 
         {/* ========================================================================= */}
         {/* 6. HONOR-STYLE CUSTOMER REVIEWS (Screenshot 4)                            */}

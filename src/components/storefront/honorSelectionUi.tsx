@@ -4,9 +4,9 @@
  */
 import React from 'react';
 
-/** Idle cards already use the focused black rim so borders never depend on mouse focus. */
+/** Idle = thin black rim; selected = thicker + ring so mobile highlight is obvious. */
 export const HONOR_IDLE_BORDER = '2px solid #171717';
-export const HONOR_ACTIVE_BORDER = '2px solid #171717';
+export const HONOR_ACTIVE_BORDER = '3px solid #0a0a0a';
 export const HONOR_INVALID_BORDER = '2px solid #e11d48';
 export const HONOR_CARD_RADIUS = 14;
 
@@ -21,10 +21,14 @@ export const HONOR_FIELD_INVALID_CLASS =
 
 export function honorCardStyle(selected: boolean, invalid = false): React.CSSProperties {
   return {
-    boxShadow: 'none',
+    boxShadow: invalid
+      ? 'none'
+      : selected
+        ? '0 0 0 2px rgba(23,23,23,0.18), 0 2px 8px rgba(23,23,23,0.08)'
+        : 'none',
     border: invalid ? HONOR_INVALID_BORDER : selected ? HONOR_ACTIVE_BORDER : HONOR_IDLE_BORDER,
     borderRadius: HONOR_CARD_RADIUS,
-    background: selected ? '#fafafa' : '#ffffff',
+    background: selected ? '#f4f4f5' : '#ffffff',
   };
 }
 
@@ -44,23 +48,36 @@ export const HonorSelectMark: React.FC<{
 }> = ({ selected, multiple }) => (
   <span
     data-honor-select-mark="1"
-    className={`flex items-center justify-center shrink-0 bg-white box-border transition-colors border-neutral-900 ${
-      multiple ? 'w-5 h-5 rounded-[4px]' : 'w-5 h-5 rounded-full'
+    data-selected={selected ? '1' : '0'}
+    className={`flex items-center justify-center shrink-0 box-border transition-colors border-neutral-900 ${
+      multiple ? 'rounded-[5px]' : 'rounded-full'
     }`}
     style={{
+      width: 24,
+      height: 24,
+      minWidth: 24,
+      minHeight: 24,
       boxShadow: 'none',
       borderWidth: 2,
       borderStyle: 'solid',
       borderColor: '#171717',
+      /* Selected radio = solid full-fill black (no tiny white hole). */
+      background: selected ? '#171717' : '#ffffff',
     }}
     aria-hidden
   >
     {selected ? (
-      <span
-        className={`bg-neutral-900 block ${
-          multiple ? 'w-2.5 h-2.5 rounded-[2px]' : 'w-2.5 h-2.5 rounded-full'
-        }`}
-      />
+      multiple ? (
+        <svg width="14" height="14" viewBox="0 0 12 12" fill="none" aria-hidden>
+          <path
+            d="M2.5 6.2L4.8 8.5L9.5 3.5"
+            stroke="#fff"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ) : null
     ) : null}
   </span>
 );
@@ -223,8 +240,11 @@ export const HonorOfferRow: React.FC<{
         <img
           src={thumb}
           alt=""
-          className="w-full h-full object-cover object-center"
+          className="w-full h-full object-contain object-center p-0.5"
           referrerPolicy="no-referrer"
+          onError={(e) => {
+            e.currentTarget.style.visibility = 'hidden';
+          }}
         />
       </span>
     ) : null}

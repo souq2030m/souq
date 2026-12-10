@@ -1,0 +1,24 @@
+# Custom Field · Location · ALL Stores (LOCKED)
+
+**Owner order:** Product custom field type **`Location`** (e.g. Villa District / City) = customer **can select city + type district**. Fix scope = **ALL stores / ALL themes** that use `ProductDynamicPurchase` — not coffee-only.
+
+## Truth
+
+| Item | Law |
+|------|-----|
+| UI | City picker (`SaudiCitySelect`) + district text |
+| Cities | Default `DEFAULT_SAUDI_CITIES`; if merchant set field `options`, those win |
+| Persist | Single string `CityId - District` via `composeCustomFieldLocation` / `parseCustomFieldLocation` |
+| Path | `src/components/storefront/ProductDynamicPurchase.tsx` + `src/utils/customFieldLocation.ts` |
+| Isolation | AR chrome Arabic only; EN English only (`no-language-mix`) |
+| Zero mock | Real cities catalog only — no fake store metrics |
+
+## Ban
+
+- Coffee-only Location fork
+- Plain text-only Location when city select exists
+- Falling back to English help inside AR UI
+
+## Status
+
+Touch Location CF → end **Ho gaya** / **Baqi** + confirm ALL stores.

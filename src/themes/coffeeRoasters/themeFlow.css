@@ -42,6 +42,11 @@
   z-index: 50;
 }
 
+/* Keep sticky chrome above footer/page when mobile drawer is open */
+.hibrew-theme-root [data-theme-sticky-chrome][data-mobile-menu='1'] {
+  z-index: 120;
+}
+
 /*
  * Honor buy bar — sticky (not fixed).
  * Fixed breaks inside .hibrew-theme-root { overflow-x: clip } and overlaps
@@ -155,8 +160,9 @@
   background-color: #fafafa !important;
 }
 
+/* Mobile drilldown must sit above footer + dim backdrop when sticky header is over footer */
 .hibrew-theme-root [data-theme-menu] {
-  z-index: 60;
+  z-index: 110 !important;
 }
 
 .hibrew-theme-root [data-theme-modal] {
@@ -324,25 +330,78 @@
   -webkit-backdrop-filter: none !important;
 }
 
-/* Inputs always use the focused black rim (no mouse-only border). */
+/* Inputs always use the focused black rim (beats portal glass --input-border wash). */
 .hibrew-theme-root [data-coffee-product-buy='1'] input:not([type='checkbox']):not([type='radio']):not([type='color']),
 .hibrew-theme-root [data-coffee-product-buy='1'] textarea,
 .hibrew-theme-root [data-coffee-product-buy='1'] select,
 .hibrew-theme-root [data-coffee-dynamic-purchase='1'] input:not([type='checkbox']):not([type='radio']):not([type='color']),
 .hibrew-theme-root [data-coffee-dynamic-purchase='1'] textarea,
-.hibrew-theme-root [data-coffee-dynamic-purchase='1'] select {
+.hibrew-theme-root [data-coffee-dynamic-purchase='1'] select,
+[data-portal='store'] main .hibrew-theme-root [data-coffee-product-buy='1'] input:not([type='checkbox']):not([type='radio']):not([type='color']),
+[data-portal='store'] main .hibrew-theme-root [data-coffee-product-buy='1'] textarea,
+[data-portal='store'] main .hibrew-theme-root [data-coffee-product-buy='1'] select,
+[data-portal='store'] main .hibrew-theme-root [data-coffee-dynamic-purchase='1'] input:not([type='checkbox']):not([type='radio']):not([type='color']),
+[data-portal='store'] main .hibrew-theme-root [data-coffee-dynamic-purchase='1'] textarea,
+[data-portal='store'] main .hibrew-theme-root [data-coffee-dynamic-purchase='1'] select,
+.unity-shell[data-portal='store'] main .hibrew-theme-root [data-coffee-product-buy='1'] textarea,
+.unity-shell[data-portal='store'] main .hibrew-theme-root [data-coffee-dynamic-purchase='1'] textarea,
+.unity-shell[data-portal='store'] main .hibrew-theme-root [data-cf-input] {
   background: #ffffff !important;
   border: 2px solid #171717 !important;
+  border-color: #171717 !important;
   border-radius: 12px !important;
   min-height: 52px !important;
   box-sizing: border-box !important;
   box-shadow: none !important;
+  color: #171717 !important;
+}
+
+.hibrew-theme-root [data-coffee-dynamic-purchase='1'] [data-cf-long-wrap='1'],
+.hibrew-theme-root [data-coffee-product-buy='1'] [data-cf-long-wrap='1'],
+[data-portal='store'] main .hibrew-theme-root [data-cf-long-wrap='1'],
+.unity-shell[data-portal='store'] main .hibrew-theme-root [data-cf-long-wrap='1'] {
+  border: 2px solid #171717 !important;
+  border-color: #171717 !important;
+  background: #ffffff !important;
+  border-radius: 12px !important;
+  box-sizing: border-box !important;
 }
 
 .hibrew-theme-root [data-coffee-dynamic-purchase='1'] textarea,
-.hibrew-theme-root [data-coffee-product-buy='1'] textarea {
+.hibrew-theme-root [data-coffee-product-buy='1'] textarea,
+.hibrew-theme-root [data-coffee-dynamic-purchase='1'] [data-cf-input='long-text'],
+.hibrew-theme-root [data-coffee-product-buy='1'] [data-cf-input='long-text'] {
   min-height: 112px !important;
   resize: vertical;
+  border: 2px solid #171717 !important;
+  border-color: #171717 !important;
+  outline: 1px solid #171717 !important;
+  outline-offset: -1px !important;
+  background: #ffffff !important;
+  color: #171717 !important;
+  box-shadow: none !important;
+}
+
+.hibrew-theme-root [data-cf-long-wrap='1'] [data-cf-input='long-text'],
+.hibrew-theme-root [data-cf-long-wrap='1'] textarea {
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  min-height: 112px !important;
+}
+
+.hibrew-theme-root [data-coffee-dynamic-purchase='1'] [data-cf-input='short-text'],
+.hibrew-theme-root [data-coffee-product-buy='1'] [data-cf-input='short-text'],
+.hibrew-theme-root [data-coffee-dynamic-purchase='1'] [data-cf-input='number'],
+.hibrew-theme-root [data-coffee-product-buy='1'] [data-cf-input='number'] {
+  min-height: 52px !important;
+  resize: none;
+  border: 2px solid #171717 !important;
+  border-color: #171717 !important;
+  outline: 1px solid #171717 !important;
+  outline-offset: -1px !important;
+  background: #ffffff !important;
+  color: #171717 !important;
 }
 
 .hibrew-theme-root [data-coffee-dynamic-purchase='1'] input:not([type='checkbox']):not([type='radio']):focus-visible,
@@ -389,17 +448,70 @@
 
 .hibrew-theme-root [data-honor-memory-card='1'][data-selected='1'],
 .hibrew-theme-root [data-honor-offer-row='1'][data-selected='1'] {
-  border: 2px solid #171717 !important;
-  background-color: #fafafa !important;
+  border: 3px solid #0a0a0a !important;
+  background-color: #f4f4f5 !important;
+  box-shadow: 0 0 0 2px rgba(23, 23, 23, 0.14) !important;
 }
 
 .hibrew-theme-root [data-honor-select-mark='1'] {
   flex-shrink: 0 !important;
-  min-width: 20px !important;
-  min-height: 20px !important;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  min-height: 24px !important;
   border: 2px solid #171717 !important;
   opacity: 1 !important;
   visibility: visible !important;
+}
+
+/* Quantity row + stepper — black borders must stay visible (not washed by glass) */
+.hibrew-theme-root [data-honor-qty-row='1'] {
+  border: 2px solid #171717 !important;
+  border-color: #171717 !important;
+  border-style: solid !important;
+  border-width: 2px !important;
+  outline: 1px solid #171717 !important;
+  outline-offset: -1px !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+  background-color: #f8f9fa !important;
+}
+
+.hibrew-theme-root [data-honor-qty-stepper='1'] {
+  border: 2px solid #171717 !important;
+  border-color: #171717 !important;
+  border-style: solid !important;
+  border-width: 2px !important;
+  outline: 1px solid #171717 !important;
+  outline-offset: -1px !important;
+  border-radius: 9999px !important;
+  background-color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+.hibrew-theme-root [data-honor-qty-stepper='1'] > button {
+  border: 2px solid #171717 !important;
+  border-color: #171717 !important;
+  border-style: solid !important;
+  border-width: 2px !important;
+  border-radius: 9999px !important;
+  background-color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+/* Selected radio/check — solid full-fill black (mobile highlight must read clearly) */
+.hibrew-theme-root [data-honor-select-mark='1'][data-selected='1'] {
+  background-color: #171717 !important;
+  border-color: #171717 !important;
+}
+
+@media (max-width: 640px) {
+  .hibrew-theme-root [data-honor-select-mark='1'] {
+    width: 26px !important;
+    height: 26px !important;
+    min-width: 26px !important;
+    min-height: 26px !important;
+  }
 }
 
 .hibrew-theme-root [data-honor-color-swatch='1'][data-selected='1'] {

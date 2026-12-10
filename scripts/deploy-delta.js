@@ -118,7 +118,34 @@ function collectFiles(dir, root, out) {
   for (const entry of entries) {
     if (entry.name === 'coffee-theme-refs' || entry.name === 'robots.txt') continue;
     if (entry.name.endsWith('.sqlite') || entry.name.endsWith('.sqlite-journal')) continue;
-    if (!args.includes('--all-media') && (entry.name === 'hero-frames' || entry.name === 'theme-mockups')) continue;
+    // hero-frames = heavy; theme-mockups device_*.jpg must ship (Themes Market thumbs).
+    // Full theme-mockups dump still needs --all-media; always include lean device cards.
+    if (!args.includes('--all-media') && entry.name === 'hero-frames') continue;
+    if (!args.includes('--all-media') && entry.name === 'theme-mockups' && entry.isDirectory()) {
+      const mockRoot = path.join(dir, entry.name);
+      let mockEntries = [];
+      try {
+        mockEntries = fs.readdirSync(mockRoot, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const me of mockEntries) {
+        if (!me.isFile()) continue;
+        const n = me.name.toLowerCase();
+        // Salla-style marketplace cards + tiny SVG previews only
+        if (!(n.startsWith('device_') && (n.endsWith('.jpg') || n.endsWith('.webp') || n.endsWith('.png'))) && !n.endsWith('.svg')) {
+          continue;
+        }
+        const full = path.join(mockRoot, me.name);
+        const rel = path.relative(root, full).split(path.sep).join('/');
+        try {
+          out.push({ full, rel, size: fs.statSync(full).size, hash: fileHash(full) });
+        } catch (err) {
+          console.warn(`  skip unreadable theme-mockup: ${rel} (${err.message})`);
+        }
+      }
+      continue;
+    }
     const full = path.join(dir, entry.name);
     // Lean Canva PPTX pack only (images/previews/templates/index) — never huge root pack JSON dumps
     if (entry.name === 'pptx-studio-pack' && entry.isDirectory()) {
@@ -305,11 +332,17 @@ async function uploadTarget(target) {
       rel.startsWith('api/') ||
       /\.(php|html|json)$/i.test(rel) ||
       rel.startsWith('assets/') ||
+      // Themes Market Salla-style device cards (must ship every delta)
+      /^theme-mockups\/device_/i.test(rel) ||
+      /^theme-mockups\/.+\.svg$/i.test(rel) ||
       // LIFETIME: Souq Default / common storefront media (hero · cats · product placeholders)
       // Without this, Vite local serves public/images but Hostinger 404 → broken imgs live-only.
       /^images\/souq(_|-)/i.test(rel) ||
       /^images\/souq-placeholder/i.test(rel) ||
-      /^images\/bleco_hero_car_luxury/i.test(rel)
+      /^images\/bleco_hero_car_luxury/i.test(rel) ||
+      /^images\/hibrew_ksa_logo_/i.test(rel) ||
+      // Coffee buy-page custom-field option thumbs (cutouts + isolated)
+      /^images\/hibrew_.+\.(png|jpe?g|webp|svg)$/i.test(rel)
     );
   };
 
