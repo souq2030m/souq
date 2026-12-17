@@ -35,7 +35,7 @@
 
 | ID | Finding | Severity |
 |----|---------|----------|
-| F1 | Guest checkout UI offered, but place-order stays **Sign In required** — conflicts with platform rule “guest checkout allowed” | High / policy |
+| F1 | Guest checkout UI offered, but place-order stayed **Sign In required** — **FIXED in code** (guest CTA label + subtitle); live verify after deploy | Was High · code fixed |
 | F2 | Full email OTP **code entry** not observed; account create jumped to signed-in “P0” | Medium — needs Owner real inbox OTP confirm |
 | F3 | Coffee live theme = **Selia** (P1-02 Owner decision still open; no redesign done) | Docs |
 | F4 | Shipping calculate Makkah → fee but `matched_zone: null` | Medium (SPC note) |

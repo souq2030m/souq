@@ -7,8 +7,8 @@
 | Chat id (short) | Role | Status |
 |-----------------|------|--------|
 | **`751cfd28`** | **Playbook PRIMARY** — Phase 0 → P0-08 done | PRIMARY · continue via LOG NEXT |
-| **`458735b7`** | Boot → Owner “3 chats check + NEXT” | Ran **P0-02a** live evidence (2026-12-18) |
-| **`11e51651`** | Owner NEXT → P0-02 evidence + **P0-02b cart bridge** | Active on P0-02 |
+| **`458735b7`** | Boot → P0-02a · then **P0-02 F1** guest CTA fix | Active (this turn) |
+| **`11e51651`** | P0-02 evidence + **P0-02b cart bridge** | Bridge coded `2f38414` — stop duplicate |
 
 ## Law for parallel chats
 

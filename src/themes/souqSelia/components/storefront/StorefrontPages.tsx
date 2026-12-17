@@ -74,6 +74,7 @@ import {
   UserRole,
 } from '../../types/theme';
 import { formatCurrency, formatNumerals } from '../../utils/formatters';
+import { markStorefrontCheckoutReturn } from '../../../../utils/storefrontCheckoutDraft';
 import { BoutiqueLocatorMap } from './BoutiqueLocatorMap';
 import { PaymentAndCarrierBadges, WhatsAppBrandIcon } from './BrandIconsAndClients';
 import type { PopupAlertVariant } from './LuxuryAlertPopups';
@@ -3393,6 +3394,7 @@ export const CheckoutPage: React.FC<{
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('cod');
   const [acceptedTerms, setAcceptedTerms] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [guestCheckout, setGuestCheckout] = useState(false);
 
   // Real Server Shipping Quote
   const [shippingQuote, setShippingQuote] = useState<{
@@ -3590,6 +3592,13 @@ export const CheckoutPage: React.FC<{
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (items.length === 0 || !acceptedTerms || submitting) return;
+    if (!authUser && !guestCheckout) {
+      markStorefrontCheckoutReturn(storeId);
+      onRequireLogin(
+        locale === 'ar' ? 'سجّلي الدخول لإتمام طلبك' : 'Sign in to unlock secure checkout.',
+      );
+      return;
+    }
     if (!customerName.trim() || !phone.trim() || !address.trim()) {
       onNotify(
         'warning',
@@ -3685,43 +3694,53 @@ export const CheckoutPage: React.FC<{
         title={locale === 'ar' ? 'إتمام الطلب والدفع الآمن الحقيقي' : 'Secure Real-API Checkout'}
         subtitle={
           locale === 'ar'
-            ? 'حماية كاملة: يتطلب تسجيل دخول موثق، تسعير معتمد من الخادم، شحن حقيقي، كوبونات، بطاقات إهداء ونقاط ولاء.'
-            : 'High-security checkout: mandatory verified sign-in, server-authoritative pricing, real shipping quotes, coupons, gift cards & loyalty points.'
+            ? 'تسعير معتمد من الخادم، شحن حقيقي، كوبونات وبطاقات إهداء. تسجيل الدخول اختياري لتتبع الطلب ونقاط الولاء.'
+            : 'Server-authoritative pricing, real shipping, coupons & gift cards. Sign-in is optional for order tracking and loyalty.'
         }
         onNavigate={onNavigate}
       />
 
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6 lg:px-8 py-8">
-        {/* Mandatory Login Gate Banner */}
-        {!authUser && (
-          <div className="mb-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border-2 border-rose-500/40 bg-rose-500/8 p-5">
+        {/* Sign-in optional — guest checkout allowed */}
+        {!authUser && !guestCheckout && (
+          <div className="mb-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-header-bg)] p-5">
             <div className="flex items-start gap-3">
-              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-600 text-white">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--theme-primary)] text-white">
                 <Lock className="h-5 w-5" aria-hidden="true" />
               </span>
               <div>
-                <h2 className="text-sm font-bold text-rose-900 dark:text-rose-200">
-                  {locale === 'ar' ? 'تسجيل الدخول إلزامي قبل إتمام أي طلب' : 'Verified Sign-In Required Before Ordering'}
+                <h2 className="text-sm font-bold">
+                  {locale === 'ar' ? 'تسجيل الدخول أو المتابعة كزائر' : 'Sign in or continue as guest'}
                 </h2>
-                <p className="text-xs text-rose-800/85 dark:text-rose-200/80 mt-0.5">
+                <p className="text-xs text-[var(--theme-text-muted)] mt-0.5">
                   {locale === 'ar'
-                    ? 'لأعلى درجات الأمان، لا يُسمح بالطلب للزوار بدون حساب. سجّلي الدخول أو أنشئي حساباً في ثوانٍ.'
-                    : 'Guest ordering is disabled for maximum payment & account security. Sign in or create a verified account in seconds.'}
+                    ? 'يمكنك إتمام الطلب كزائر، أو تسجيل الدخول لتتبع الطلب ونقاط الولاء.'
+                    : 'You can place the order as a guest, or sign in to track orders and earn loyalty points.'}
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                onRequireLogin(
-                  locale === 'ar' ? 'سجّلي الدخول لإتمام طلبك' : 'Sign in to unlock secure checkout.'
-                )
-              }
-              className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-full bg-rose-600 px-5 text-xs font-semibold text-white shadow-md hover:brightness-110 cursor-pointer"
-            >
-              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{locale === 'ar' ? 'تسجيل الدخول الآن' : 'Sign In / Create Account'}</span>
-            </button>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  markStorefrontCheckoutReturn(storeId);
+                  onRequireLogin(
+                    locale === 'ar' ? 'سجّلي الدخول لإتمام طلبك' : 'Sign in to unlock secure checkout.',
+                  );
+                }}
+                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full bg-[var(--theme-primary)] px-5 text-xs font-semibold text-white shadow-md hover:brightness-110 cursor-pointer"
+              >
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{locale === 'ar' ? 'تسجيل الدخول' : 'Sign In'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setGuestCheckout(true)}
+                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full border border-[var(--theme-border)] px-5 text-xs font-semibold cursor-pointer"
+              >
+                <span>{locale === 'ar' ? 'متابعة كزائر' : 'Continue as Guest'}</span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -4050,15 +4069,19 @@ export const CheckoutPage: React.FC<{
                   <span>
                     {submitting
                       ? locale === 'ar'
-                        ? 'جارٍ التحقق وإتمام الطلب...'
-                        : 'Processing Verified Order...'
+                        ? 'جارٍ إتمام الطلب...'
+                        : 'Placing order...'
                       : authUser
                         ? locale === 'ar'
                           ? 'تأكيد وإتمام الطلب الآمن'
                           : 'Confirm & Place Verified Order'
-                        : locale === 'ar'
-                          ? 'سجّل الدخول لإتمام الطلب'
-                          : 'Sign In to Place Order'}
+                        : guestCheckout
+                          ? locale === 'ar'
+                            ? 'تأكيد وإتمام الطلب كزائر'
+                            : 'Confirm & Place Guest Order'
+                          : locale === 'ar'
+                            ? 'سجّل الدخول لإتمام الطلب'
+                            : 'Sign In to Place Order'}
                   </span>
                 </button>
               </div>

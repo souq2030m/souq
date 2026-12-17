@@ -10,8 +10,8 @@
 
 | Field | Value |
 |-------|--------|
-| **NOW** | **P0-02** OTP code E2E (Owner inbox) **OR** P0-03 Owner ⋮ click-confirm **OR** guest-checkout policy (F1) |
-| **Branch tip** | `fix/product-discount-types` @ `2f38414` |
+| **NOW** | **P0-02** OTP code E2E (Owner inbox) **OR** P0-03 Owner ⋮ click-confirm · F1 guest CTA **coded** (deploy to verify) |
+| **Branch tip** | `fix/product-discount-types` · F1 commit this turn |
 | **PRIMARY chat** | Owner “NEXT” chat · LOG is truth |
 | **Other chats** | Do not re-code same P0 id |
 | **Do NOT** | Parallel same task · `git add .` · locked look · deploy bina ask |
@@ -35,6 +35,7 @@
 | **P0-03a** | Categories ⋮ code verify (body portal) + live cats API 200 | Code review (Owner click QA baqi) |
 | **P0-02a** | Coffee OTP/order **evidence** (live Selia) | See probes + `SOUQ_P0_02_COFFEE_CHECKOUT_OTP_EVIDENCE.md` |
 | **P0-02b** | Selia bag hydrate from HiBrew `unityteck_coffee_cart_*` + Selia cart persist | `2f38414` |
+| **P0-02 F1** | Guest CTA after Continue as Guest → Place Guest Order (not Sign In) | this commit |
 
 ### Live probes (same day)
 
@@ -60,7 +61,7 @@
 | **P0-03** | Code OK (FloatingPopover `createPortal` body) — Owner ⋮ click confirm |
 | **P0-02a** | Evidence gathered — **full order+OTP E2E not closed** |
 | **P0-02b** | Code bridge DONE (local) — live verify after Owner deploy |
-| **P0-02 F1** | Guest CTA still “Sign In to Place Order” after Continue as Guest |
+| **P0-02 F1** | Code fixed (guest CTA) — live verify after Owner deploy |
 | **P1-02** | Owner: keep Selia on coffee vs restore HiBrew for OTP path |
 | **Dirty WIP** | ~470 files — no mass commit |
 | **Deploy** | Prior `deploy:fast` finished earlier; discount branch deploy = Owner ask |
