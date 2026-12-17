@@ -90,6 +90,7 @@ final class ProductStorefront
     public static function enrichRow(Product $product): array
     {
         $data = $product->toArray();
+        $data = self::flattenDiscountMeta($data, $product);
         $pricing = self::effectivePricing($product);
         $data['storefront_price'] = $pricing['price'];
         $data['storefront_original_price'] = $pricing['original_price'];
@@ -106,6 +107,45 @@ final class ProductStorefront
         }
 
         $data = self::attachGroupMeta($data, $product);
+
+        return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private static function flattenDiscountMeta(array $data, Product $product): array
+    {
+        $raw = $product->getAttribute('data');
+        $blob = [];
+        if (is_array($raw)) {
+            $blob = $raw;
+        } elseif (is_string($raw) && $raw !== '') {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) {
+                $blob = $decoded;
+            }
+        }
+
+        $map = [
+            'sale_price' => 'salePrice',
+            'discount_type' => 'discountType',
+            'discount_percent' => 'discountPercent',
+            'discount_amount' => 'discountAmount',
+            'discount_fixed_price' => 'discountFixedPrice',
+            'discount_buy_qty' => 'discountBuyQty',
+            'discount_get_qty' => 'discountGetQty',
+            'tax_rate' => 'taxRate',
+        ];
+        foreach ($map as $snake => $camel) {
+            $val = $data[$snake] ?? $data[$camel] ?? $blob[$snake] ?? $blob[$camel] ?? null;
+            if ($val === null || $val === '') {
+                continue;
+            }
+            $data[$snake] = $val;
+            $data[$camel] = $val;
+        }
 
         return $data;
     }
@@ -203,6 +243,7 @@ final class ProductStorefront
     private static function enrichRowWithoutGroupRecursion(Product $product): array
     {
         $data = $product->toArray();
+        $data = self::flattenDiscountMeta($data, $product);
         $pricing = self::effectivePricing($product);
         $data['storefront_price'] = $pricing['price'];
         $data['storefront_original_price'] = $pricing['original_price'];
