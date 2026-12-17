@@ -7,20 +7,79 @@ import {
   CustomerOrder,
   InteractionAnalytics,
   Locale,
+  LocalizedText,
   ThemeConfig,
   UserRole,
   ViewportMode,
   WebVitalsSnapshot,
 } from '../types/theme';
+import { UpdateConfigOptions, useThemeHistory } from './useThemeHistory';
 
-const STORAGE_KEY_THEME = 'selia_saas_tenant_theme_v7';
-const STORAGE_KEY_ANALYTICS = 'selia_saas_analytics_v7';
-const STORAGE_KEY_ORDERS = 'selia_saas_orders_v7';
+const STORAGE_KEY_THEME = 'selia_saas_tenant_theme_v9';
+const STORAGE_KEY_ANALYTICS = 'selia_saas_analytics_v9';
+const STORAGE_KEY_ORDERS = 'selia_saas_orders_v9';
+const STORAGE_KEY_CART = 'selia_saas_cart_v9';
+/** HiBrew coffee cart key — bridge when coffee store runs Selia (P0-02b). */
+const coffeeCartKey = (storeId: string) => `unityteck_coffee_cart_${storeId}`;
 
 /** ALL merchants: local cache keys must include store_id (never cross-tenant theme bleed). */
 function scopedKey(base: string, storeId?: string | null): string {
   const id = String(storeId || '').trim() || 'default';
   return `${base}:${id}`;
+}
+
+function loc(en: string, ar?: string): LocalizedText {
+  const e = String(en || '').trim();
+  const a = String(ar || '').trim();
+  return { en: e, ar: a || e };
+}
+
+/** Map HiBrew/coffee cart lines into Selia bag shape (read-only bridge). */
+function mapCoffeeCartToSelia(raw: unknown): CartItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CartItem[] = [];
+  for (const row of raw) {
+    if (!row || typeof row !== 'object') continue;
+    const r = row as Record<string, unknown>;
+    const id = String(r.productId || r.id || '').trim();
+    if (!id) continue;
+    const name = String(r.productName || r.title || r.name || '').trim();
+    const nameAr = String(r.productNameAr || r.titleAr || r.nameAr || '').trim();
+    const subtitle = String(r.optionSummary || r.subtitle || '').trim();
+    const price = Number(r.unitPrice ?? r.priceSar ?? r.price ?? 0);
+    const qty = Math.max(1, Math.floor(Number(r.quantity ?? r.qty ?? 1) || 1));
+    const image = String(r.image || r.imageUrl || '').trim();
+    out.push({
+      id,
+      title: loc(name || id, nameAr),
+      subtitle: loc(subtitle),
+      priceSar: Number.isFinite(price) ? price : 0,
+      qty,
+      image,
+    });
+  }
+  return out;
+}
+
+function readSeliaCartBootstrap(scopeId: string): CartItem[] {
+  try {
+    if (typeof window === 'undefined') return [];
+    const seliaRaw = localStorage.getItem(scopedKey(STORAGE_KEY_CART, scopeId));
+    if (seliaRaw) {
+      const parsed = JSON.parse(seliaRaw) as unknown;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.filter((x) => x && typeof x === 'object' && String((x as CartItem).id || '').trim()) as CartItem[];
+      }
+    }
+    // Theme switch leftover: coffee HiBrew cart still in localStorage while Selia paints bag.
+    const coffeeRaw = localStorage.getItem(coffeeCartKey(scopeId));
+    if (coffeeRaw) {
+      return mapCoffeeCartToSelia(JSON.parse(coffeeRaw));
+    }
+  } catch {
+    /* ignore */
+  }
+  return [];
 }
 
 const createInitialAnalytics = (): InteractionAnalytics => ({
@@ -80,7 +139,8 @@ function hydrateThemeConfig(parsed: Partial<ThemeConfig>): ThemeConfig {
   const normalizedProdTemplate =
     rawProdTemplate === 'products_top_selling' ||
     rawProdTemplate === 'products_new_arrivals' ||
-    rawProdTemplate === 'products_deals_of_day'
+    rawProdTemplate === 'products_deals_of_day' ||
+    rawProdTemplate === 'products_boutique_rail'
       ? rawProdTemplate
       : rawProdTemplate === 'products_luxury_slider'
         ? 'products_deals_of_day'
@@ -170,7 +230,29 @@ function hydrateThemeConfig(parsed: Partial<ThemeConfig>): ThemeConfig {
     typography: { ...DEFAULT_THEME_CONFIG.typography, ...parsed.typography },
     globalLocks: { ...DEFAULT_THEME_CONFIG.globalLocks, ...parsed.globalLocks },
     topBar: { ...DEFAULT_THEME_CONFIG.topBar, ...parsed.topBar },
-    header: { ...DEFAULT_THEME_CONFIG.header, ...parsed.header },
+    header: (() => {
+      const merged = { ...DEFAULT_THEME_CONFIG.header, ...parsed.header };
+      const items = Array.isArray(parsed.header?.navItems)
+        ? [...parsed.header.navItems]
+        : [...DEFAULT_THEME_CONFIG.header.navItems];
+      const hasBrands = items.some(
+        (n) =>
+          n?.id === 'nav_brands' ||
+          /\/brands|#brands|#clients-brands/i.test(String(n?.href || '')),
+      );
+      if (!hasBrands) {
+        const catIdx = items.findIndex((n) => n?.id === 'nav_categories' || n?.href === '#categories');
+        const brandNav = DEFAULT_THEME_CONFIG.header.navItems.find((n) => n.id === 'nav_brands') || {
+          id: 'nav_brands',
+          label: { en: 'Brands', ar: 'العلامات التجارية' },
+          href: '/brands',
+          visible: true,
+        };
+        if (catIdx >= 0) items.splice(catIdx + 1, 0, brandNav);
+        else items.unshift(brandNav);
+      }
+      return { ...merged, navItems: items };
+    })(),
     footer: { ...DEFAULT_THEME_CONFIG.footer, ...parsed.footer },
     hero: {
       ...DEFAULT_THEME_CONFIG.hero,
@@ -200,6 +282,12 @@ function hydrateThemeConfig(parsed: Partial<ThemeConfig>): ThemeConfig {
       ...DEFAULT_THEME_CONFIG.featuredCategories,
       ...parsed.featuredCategories,
       selectedTemplate: normalizedCatTemplate,
+      railMode: (() => {
+        const m = String(parsed.featuredCategories?.railMode || '');
+        return m === 'subcategories' || m === 'both' || m === 'custom' || m === 'categories'
+          ? m
+          : DEFAULT_THEME_CONFIG.featuredCategories.railMode;
+      })(),
       maxDisplayCount: (() => {
         const n = Number(parsed.featuredCategories?.maxDisplayCount);
         return Number.isFinite(n) && n >= 1 && n <= 50
@@ -242,12 +330,18 @@ function hydrateThemeConfig(parsed: Partial<ThemeConfig>): ThemeConfig {
       items: Array.isArray(parsed.featuredCategories?.items)
         ? parsed.featuredCategories.items.map((it: any) => ({
             ...it,
+            parentId:
+              it?.parentId == null || it?.parentId === ''
+                ? it?.parent_id == null || it?.parent_id === ''
+                  ? null
+                  : String(it.parent_id)
+                : String(it.parentId),
             mobileImage: String(it?.mobileImage || it?.image || ''),
           }))
         : DEFAULT_THEME_CONFIG.featuredCategories.items,
     },
     productShowcase: (() => {
-      const rawPs = parsed.productShowcase || {};
+      const rawPs = (parsed.productShowcase || {}) as Partial<ThemeConfig['productShowcase']>;
       const colsRaw = Number(rawPs.productsPerRowDesktop);
       const productsPerRowDesktop =
         colsRaw === 2 || colsRaw === 3 || colsRaw === 4 || colsRaw === 5 || colsRaw === 6
@@ -285,16 +379,29 @@ function hydrateThemeConfig(parsed: Partial<ThemeConfig>): ThemeConfig {
         catModeRaw === 'one' || catModeRaw === 'brand'
           ? (catModeRaw as typeof DEFAULT_THEME_CONFIG.productShowcase.categoryMode)
           : 'all';
-      const maxProducts = Math.min(
-        60,
-        Math.max(1, Number(rawPs.maxProducts) || DEFAULT_THEME_CONFIG.productShowcase.maxProducts),
-      );
+      // Owner: stacked home rows use up to 50 unique products each (was capped at 60 / default 12).
+      const rawMax = Number(rawPs.maxProducts);
+      let maxProducts =
+        Number.isFinite(rawMax) && rawMax > 0
+          ? rawMax
+          : DEFAULT_THEME_CONFIG.productShowcase.maxProducts;
+      if (maxProducts === 12 || maxProducts === 20) maxProducts = 50;
+      maxProducts = Math.min(200, Math.max(1, maxProducts));
+      const cardShapeRaw = String(rawPs.cardShape || 'rounded');
+      const cardShape =
+        cardShapeRaw === 'sharp' ||
+        cardShapeRaw === 'arch' ||
+        cardShapeRaw === 'pill' ||
+        cardShapeRaw === 'angled'
+          ? (cardShapeRaw as NonNullable<typeof DEFAULT_THEME_CONFIG.productShowcase.cardShape>)
+          : 'rounded';
       return {
         ...DEFAULT_THEME_CONFIG.productShowcase,
         ...rawPs,
         selectedTemplate: normalizedProdTemplate,
         productPool,
         displayMode: rawPs.displayMode === 'grid' ? 'grid' : 'carousel',
+        cardShape,
         maxProducts,
         productsPerRowDesktop,
         productsPerRowMobile,
@@ -347,6 +454,40 @@ function hydrateThemeConfig(parsed: Partial<ThemeConfig>): ThemeConfig {
         Array.isArray(parsed.faq?.items) && parsed.faq.items.length > 0
           ? parsed.faq.items
           : DEFAULT_THEME_CONFIG.faq.items,
+    },
+    brandsClients: {
+      ...DEFAULT_THEME_CONFIG.brandsClients,
+      ...(parsed.brandsClients || {}),
+      brandsKicker: {
+        ...DEFAULT_THEME_CONFIG.brandsClients.brandsKicker,
+        ...(parsed.brandsClients?.brandsKicker || {}),
+      },
+      brandsTitle: {
+        ...DEFAULT_THEME_CONFIG.brandsClients.brandsTitle,
+        ...(parsed.brandsClients?.brandsTitle || {}),
+      },
+      clientsKicker: {
+        ...DEFAULT_THEME_CONFIG.brandsClients.clientsKicker,
+        ...(parsed.brandsClients?.clientsKicker || {}),
+      },
+      clientsTitle: {
+        ...DEFAULT_THEME_CONFIG.brandsClients.clientsTitle,
+        ...(parsed.brandsClients?.clientsTitle || {}),
+      },
+      brands: Array.isArray(parsed.brandsClients?.brands)
+        ? parsed.brandsClients.brands
+        : DEFAULT_THEME_CONFIG.brandsClients.brands,
+      clients: Array.isArray(parsed.brandsClients?.clients)
+        ? parsed.brandsClients.clients
+        : DEFAULT_THEME_CONFIG.brandsClients.clients,
+      maxBrands: Math.min(
+        24,
+        Math.max(1, Number(parsed.brandsClients?.maxBrands) || DEFAULT_THEME_CONFIG.brandsClients.maxBrands),
+      ),
+      maxClients: Math.min(
+        24,
+        Math.max(1, Number(parsed.brandsClients?.maxClients) || DEFAULT_THEME_CONFIG.brandsClients.maxClients),
+      ),
     },
     blog: {
       ...DEFAULT_THEME_CONFIG.blog,
@@ -443,12 +584,16 @@ export function useThemeStore(storeId?: string | null) {
   });
 
   const [locale, setLocale] = useState<Locale>('en');
-  const [currency, setCurrency] = useState<CurrencyCode>('SAR');
+  const [currency, setCurrencyState] = useState<CurrencyCode>('SAR');
+  const setCurrency = (_next?: CurrencyCode) => setCurrencyState('SAR');
   const [isDark, setIsDark] = useState<boolean>(false);
   /** Public storefront default = customer (merchant studio only when isAdmin). */
   const [role, setRole] = useState<UserRole>('customer');
   const [viewport, setViewport] = useState<ViewportMode>('desktop');
-  const [cart, setCart] = useState<CartItem[]>(INITIAL_CART_ITEMS);
+  const [cart, setCart] = useState<CartItem[]>(() => {
+    const boot = readSeliaCartBootstrap(scopeId);
+    return boot.length > 0 ? boot : INITIAL_CART_ITEMS;
+  });
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [wishlistIds, setWishlistIds] = useState<string[]>(['prod_alula_abaya', 'prod_plum_dress']);
   const [notifiedProductIds, setNotifiedProductIds] = useState<string[]>([]);
@@ -481,6 +626,12 @@ export function useThemeStore(storeId?: string | null) {
       /* ignore */
     }
     setConfig(DEFAULT_THEME_CONFIG);
+  }, [scopeId]);
+
+  /** Store switch → reload bag for that store_id (Selia cache, else HiBrew coffee cart bridge). */
+  useEffect(() => {
+    const boot = readSeliaCartBootstrap(scopeId);
+    setCart(boot.length > 0 ? boot : []);
   }, [scopeId]);
 
   const [webVitals, setWebVitals] = useState<WebVitalsSnapshot>({
@@ -579,6 +730,17 @@ export function useThemeStore(storeId?: string | null) {
     return () => window.clearTimeout(timer);
   }, [orders, scopeId]);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(scopedKey(STORAGE_KEY_CART, scopeId), JSON.stringify(cart));
+      } catch {
+        // ignore
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [cart, scopeId]);
+
   const effectiveDark = config.general?.forceDarkMode ? true : isDark;
 
   useEffect(() => {
@@ -586,17 +748,12 @@ export function useThemeStore(storeId?: string | null) {
     root.classList.toggle('dark', effectiveDark);
     root.dir = locale === 'ar' ? 'rtl' : 'ltr';
     root.lang = locale;
-    const nameAr = config.identity?.storeName?.ar || 'سيليا';
-    const nameEn = config.identity?.storeName?.en || 'SELIA';
-    const tagAr = config.identity?.tagline?.ar || '';
-    const tagEn = config.identity?.tagline?.en || '';
-    document.title =
-      locale === 'ar' ? `${nameAr}${tagAr ? ` — ${tagAr}` : ''}` : `${nameEn}${tagEn ? ` — ${tagEn}` : ''}`;
-
-    const favUrl = config.identity?.faviconUrl?.trim();
+    // Favicon only here — document.title owned by storeSEO / portalHead (do not wipe merchant SEO titles)
+    const favRaw =
+      config.identity?.faviconUrl?.trim() || config.identity?.logoUrl?.trim() || '';
     if (
-      favUrl &&
-      (favUrl.startsWith('data:image/') || favUrl.startsWith('https://') || favUrl.startsWith('/'))
+      favRaw &&
+      (favRaw.startsWith('data:image/') || favRaw.startsWith('https://') || favRaw.startsWith('/'))
     ) {
       let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
       if (!link) {
@@ -604,9 +761,9 @@ export function useThemeStore(storeId?: string | null) {
         link.rel = 'icon';
         document.head.appendChild(link);
       }
-      link.href = favUrl;
+      link.href = favRaw;
     }
-  }, [effectiveDark, locale, config.identity?.storeName, config.identity?.tagline, config.identity?.faviconUrl]);
+  }, [effectiveDark, locale, config.identity?.faviconUrl, config.identity?.logoUrl]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -623,6 +780,16 @@ export function useThemeStore(storeId?: string | null) {
     root.style.setProperty('--theme-header-bg', palette.headerBackground);
     root.style.setProperty('--theme-header-text', palette.headerText);
     root.style.setProperty('--theme-promo', palette.promoAccent);
+    const activeSkeleton = palette.skeletonColor || palette.primary;
+    const activeScrollbar = palette.scrollbarColor || palette.primary;
+    root.style.setProperty('--theme-skeleton', activeSkeleton);
+    root.style.setProperty('--theme-scrollbar', activeScrollbar);
+    // Sync global luxury scrollbar tokens so portal teal never bleeds into storefront
+    root.style.setProperty('--sb-color', activeScrollbar);
+    root.style.setProperty('--sb-color-deep', activeScrollbar);
+    root.style.setProperty('--sb-thumb', activeScrollbar);
+    root.style.setProperty('--sb-thumb-hover', activeScrollbar);
+    root.style.setProperty('--sb-track', palette.secondaryBackground);
 
     // Load any selected Google Font dynamically on-demand (zero initial bundle bloat)
     const typo = config.typography || DEFAULT_THEME_CONFIG.typography;
@@ -659,18 +826,25 @@ export function useThemeStore(storeId?: string | null) {
     styleEl.textContent = customCss;
   }, [config.general?.customCss]);
 
-  const updateConfig = useCallback((updater: (prev: ThemeConfig) => ThemeConfig) => {
-    setConfig((prev) => {
-      const next = updater(prev);
-      return {
-        ...next,
-        rolePolicy: {
-          ...next.rolePolicy,
-          lastSyncedAt: new Date().toISOString(),
-        },
-      };
-    });
-  }, []);
+  const {
+    updateConfigWithHistory,
+    undo: undoTheme,
+    redo: redoTheme,
+    jumpToPast: jumpThemeHistory,
+    clearHistory: clearThemeHistory,
+    canUndo,
+    canRedo,
+    historyEntries,
+    historyCount,
+    historyTick,
+  } = useThemeHistory(config, setConfig);
+
+  const updateConfig = useCallback(
+    (updater: (prev: ThemeConfig) => ThemeConfig, opts?: UpdateConfigOptions) => {
+      updateConfigWithHistory(updater, opts);
+    },
+    [updateConfigWithHistory]
+  );
 
   const trackEvent = useCallback((type: string, label: string, slideId?: string) => {
     // Avoid full-App re-render storm every 6s on passive hero auto-play slide impressions
@@ -854,6 +1028,15 @@ export function useThemeStore(storeId?: string | null) {
     config,
     updateConfig,
     replaceConfig,
+    undoTheme,
+    redoTheme,
+    jumpThemeHistory,
+    clearThemeHistory,
+    canUndo,
+    canRedo,
+    historyEntries,
+    historyCount,
+    historyTick,
     locale,
     setLocale,
     toggleLocale,

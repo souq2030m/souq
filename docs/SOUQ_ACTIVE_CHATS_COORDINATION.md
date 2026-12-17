@@ -8,7 +8,7 @@
 |-----------------|------|--------|
 | **`751cfd28`** | **Playbook PRIMARY** — Phase 0 → P0-08 done | PRIMARY · continue via LOG NEXT |
 | **`458735b7`** | Boot → Owner “3 chats check + NEXT” | Ran **P0-02a** live evidence (2026-12-18) |
-| **`11e51651`** | Boot paste | Stop duplicate P0-08 |
+| **`11e51651`** | Owner NEXT → P0-02 evidence + **P0-02b cart bridge** | Active on P0-02 |
 
 ## Law for parallel chats
 
@@ -23,5 +23,5 @@
 | P0-08a/b/c discounts | **Code DONE** (`e40391e`) — live save after deploy |
 | P0-03 categories ⋮ | Code OK — **Owner click-confirm** |
 | P0-02a coffee evidence | **DONE** — see `SOUQ_EXECUTION_LOG` probes |
-| P0-02b | Selia bag empty vs HiBrew cart key — **fix or Owner theme decision (P1-02)** |
+| P0-02b | Selia ← coffee cart key bridge coded in `useThemeStore` — deploy to verify live |
 | Deploy | discount branch live? **Owner ask only** |
