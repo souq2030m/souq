@@ -12,8 +12,9 @@ Yeh index **poori docs folder** ko task ke hisaab se arrange karti hai. Naye age
 
 | Order | File | Why |
 |------:|------|-----|
+| 0 | **`SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md`** | **Naya chat/agent PEHLE** — Look · UI/UX · purani working files mat chhedo |
 | 1 | `../AGENTS.md` | Live hosts, locks, commands, docs map |
-| 2 | `.cursor/rules/*.mdc` | Deploy / i18n / zero-mock / coffee / Souq common (auto) |
+| 2 | `.cursor/rules/*.mdc` | Deploy / i18n / zero-mock / coffee / Souq common (auto) · `look-ui-old-files-read-first.mdc` |
 | 3 | `00-master-project-goal.md` | North star — UI rebuild banned |
 | 4 | `01-phases-and-golden-rules.md` | Phases + golden rules |
 | 5 | `02-tech-stack-no-vps.md` | Hostinger + Vite + Laravel + Next (no VPS) |

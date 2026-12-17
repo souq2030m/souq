@@ -35,21 +35,28 @@
 3. **Chat history incomplete** — 695 transcript files exist locally but full 3-day task reconstruction is partial; Owner Dec 13 list used as primary unfinished set.  
 4. **Production deploy** — never without Owner ask.
 
+### Follow-up same session
+
+| Task ID | Action | Evidence |
+|---------|--------|----------|
+| **AUD-00b** | Owner “G” → Phase 0 docs commit + `git push souq` | `745614d` · `docs/souq-phase0-audit` |
+| **RULE-LOOK** | Naye chat/agent ke liye Look·UI·Old-files READ FIRST | `docs/SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md` · `look-ui-old-files-read-first.mdc` · AGENTS + new-chat boot |
+
 ### Not done this session
 
-- No application code changes  
-- No commits / pushes  
-- No deploys  
-- No provider credential requests (premature per playbook)
+- Application bug fixes (pending)  
+- Production deploy  
+- Dirty WIP commit (still unstaged by design)
 
 ### Next task Cursor will continue with
 
-- After Owner answers **G0** + **G1**: commit Phase 0 docs on branch `docs/souq-phase0-audit` (lowest risk), then **P0-01** dirty-tree classification.
+- Push RULE-LOOK · then P0 recovery bugs without touching locked look.
 
 ---
 
-## Completed task manifest (future)
+## Completed task manifest
 
 | Task ID | Branch | Commit hash | Date | Notes |
 |---------|--------|-------------|------|-------|
-| — | — | — | — | None yet this playbook run |
+| AUD-00 | `docs/souq-phase0-audit` | `745614d` | 2026-12-18 | Phase 0 SOUQ_* docs |
+| RULE-LOOK | `docs/souq-phase0-audit` | (pending this commit) | 2026-12-18 | Look/UI/old-files boot |
