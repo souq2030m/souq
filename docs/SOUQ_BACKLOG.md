@@ -29,7 +29,7 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **P0-05** | AI media 500 + overlap | Live GET media + quota **200**; generate/overlap UI open | Medium | — |
 | **P0-06** | Live DB card off merchant | Code: Master-only — **mark verify on live Master** | Low | — |
 | **P0-07** | Language pill hide | PrefsSwitcher still on StoreTopBar — **Owner intent** | Low | Owner |
-| **P0-08** | 4 discount types | UI+API meta in dirty WIP — **NEXT: selective commit + live save test** | Medium | — |
+| **P0-08** | 4 discount types | **PARTIAL** `5a330a4` helpers+panel+storefront flatten · editor/API persist still dirty-mixed | Medium | extract next |
 | **P0-09** | Flowers vs central same DB name | Docs note only | Docs | — |
 
 ## P1 — Production commerce / tenant / parity
