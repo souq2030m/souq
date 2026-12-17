@@ -24,7 +24,7 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 |----|------|-----|------|------|
 | **P0-01** | Dirty tree classify | **DONE** → `SOUQ_DIRTY_TREE_CLASSIFICATION.md` | — | — |
 | **P0-02** | Coffee checkout OTP/order test evidence | Still open — test missing | Medium | — |
-| **P0-03** | Categories ⋮ menu — browser QA | Code has FloatingPopover; **browser confirm** | Low | — |
+| **P0-03** | Categories ⋮ menu — browser QA | **CODE OK** body portal `FloatingPopover` · live cats API 200 · **Owner click-confirm** (local Vite down) | Low | Owner UI |
 | **P0-04** | Products sync button remove | Grep: no Sync CTA — **live UI confirm** | Low | — |
 | **P0-05** | AI media 500 + overlap | Live GET media + quota **200**; generate/overlap UI open | Medium | — |
 | **P0-06** | Live DB card off merchant | Code: Master-only — **mark verify on live Master** | Low | — |
