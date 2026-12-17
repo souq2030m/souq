@@ -23,7 +23,7 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | ID | Task | Why | Risk | Deps |
 |----|------|-----|------|------|
 | **P0-01** | Dirty tree classify | **DONE** → `SOUQ_DIRTY_TREE_CLASSIFICATION.md` | — | — |
-| **P0-02** | Coffee checkout OTP/order test evidence | Still open — test missing | Medium | — |
+| **P0-02** | Coffee checkout OTP/order | **P0-02a evidence DONE** (live Selia) · **P0-02b** cart-key mismatch + real OTP E2E baqi | Medium | P1-02 |
 | **P0-03** | Categories ⋮ menu — browser QA | **CODE OK** body portal `FloatingPopover` · live cats API 200 · **Owner click-confirm** (local Vite down) | Low | Owner UI |
 | **P0-04** | Products sync button remove | Grep: no Sync CTA — **live UI confirm** | Low | — |
 | **P0-05** | AI media 500 + overlap | Live GET media + quota **200**; generate/overlap UI open | Medium | — |
@@ -91,6 +91,6 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 
 ## Next automatic task
 
-1. **P0-03** — browser QA categories ⋮ menu.  
-2. **P0-02** — coffee checkout OTP test (evidence), no redesign.  
-3. **P0-08** live product save probe — after Owner deploy only.
+1. **P0-02b** — Selia bag vs `unityteck_coffee_cart_*` key bridge (or Owner restores HiBrew) + real OTP E2E.  
+2. **P0-03** — Owner click-confirm categories ⋮ on live `/admin`.  
+3. **P0-08** — live product save probe after Owner deploy of discount branch.

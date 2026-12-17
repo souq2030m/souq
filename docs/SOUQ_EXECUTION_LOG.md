@@ -10,10 +10,10 @@
 
 | Field | Value |
 |-------|--------|
-| **NOW** | **P0-02** coffee checkout OTP/order test evidence **OR** Owner click-confirm P0-03 ⋮ on live `/admin` |
+| **NOW** | **P0-02b** — Selia bag vs HiBrew cart key mismatch fix **OR** Owner: restore HiBrew local for OTP E2E **OR** P0-03 click-confirm |
 | **Branch tip** | `fix/product-discount-types` @ `e40391e` |
-| **PRIMARY chat** | **`751cfd28`** (playbook — Owner NEXT yahan) |
-| **Other chats** | `458735b7` · `11e51651` = boot only — **same P0 mat dobara code** |
+| **PRIMARY chat** | **`751cfd28`** (playbook) · Owner may drive NEXT from any open chat via LOG |
+| **Other chats** | `458735b7` ran P0-02a evidence · `11e51651` boot — **no parallel same id** |
 | **Do NOT** | Parallel same task · `git add .` · locked look · deploy bina ask |
 
 ---
@@ -33,6 +33,7 @@
 | **P0-08c** | Editor → ProductDiscountPricingPanel wire | `e40391e` |
 | **COORD-3** | 3-chat map + PRIMARY | `SOUQ_ACTIVE_CHATS_COORDINATION.md` |
 | **P0-03a** | Categories ⋮ code verify (body portal) + live cats API 200 | Code review (Owner click QA baqi) |
+| **P0-02a** | Coffee OTP/order **evidence** (live Selia) | See probes + blockers below |
 
 ### Live probes (same day)
 
@@ -42,7 +43,13 @@
 | `/api/media` · `/api/ai-media/quota` | 200 |
 | Shipping Makkah store-1 | `matched_zone` + fee 25 |
 | `/api/categories?store_id=store-1` | 200 · data present |
-| Local Vite `:3011` | **Down** — browser QA admin needs live login or local boot |
+| Local Vite `:3011` / `:5173` / `:8010` | **Down** |
+| Coffee resolve-domain | `store-coffee` · **`theme-souq-selia-default`** (not HiBrew) |
+| Coffee products / home | 200 · catalog + Selia storefront paint OK |
+| Payments methods `store-coffee` | 200 · Moyasar/Tabby/Tamara/COD/bank real rows |
+| `POST /api/auth/otp/request` | **200** · `delivery: stubbed` (no real inbox code) |
+| Selia bag UI | Count **0** · Checkout **disabled** while `localStorage.unityteck_coffee_cart_store-coffee` has **2 HiBrew cart lines** |
+| Sign In dialog | Opens · phone+email · Secure Sign In with `example.com` **did not** advance to OTP (no visible error; disposable likely) |
 
 ### Blockers / open
 
@@ -50,7 +57,9 @@
 |----|------|
 | **P0-08** | Code a+b+c DONE — live save probe after Owner deploy of this branch |
 | **P0-03** | Code OK (FloatingPopover `createPortal` body) — Owner ⋮ click confirm |
-| **P0-02** | Coffee OTP/order test evidence baqi |
+| **P0-02a** | Evidence gathered — **full order+OTP E2E not closed** |
+| **P0-02b** | Bug: Selia bag ≠ HiBrew cart key on live coffee (theme switch leftover) |
+| **P1-02** | Owner: keep Selia on coffee vs restore HiBrew for OTP path |
 | **Dirty WIP** | ~470 files — no mass commit |
 | **Deploy** | Prior `deploy:fast` finished earlier; discount branch deploy = Owner ask |
 

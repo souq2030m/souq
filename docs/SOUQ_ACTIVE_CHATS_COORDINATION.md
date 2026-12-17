@@ -6,9 +6,9 @@
 
 | Chat id (short) | Role | Status |
 |-----------------|------|--------|
-| **`751cfd28`** | **Playbook / this chat** — Phase 0 → P0-08 · Owner “NEXT” | **PRIMARY — chal raha** |
-| **`458735b7`** | Boot paste + screenshot map | Boot / mapping — **do not steal P0 tasks** |
-| **`11e51651`** | Boot paste → started LIVE NEXT | May have done **P0-08c** (`e40391e`) — **stop duplicate** |
+| **`751cfd28`** | **Playbook PRIMARY** — Phase 0 → P0-08 done | PRIMARY · continue via LOG NEXT |
+| **`458735b7`** | Boot → Owner “3 chats check + NEXT” | Ran **P0-02a** live evidence (2026-12-18) |
+| **`11e51651`** | Boot paste | Stop duplicate P0-08 |
 
 ## Law for parallel chats
 
@@ -16,11 +16,12 @@
 2. Dusri chats: sirf boot + read LOG; **same P0 id dobara mat code karo** jab LOG pe DONE/PARTIAL ho.  
 3. Har agent pehle `SOUQ_EXECUTION_LOG.md` LIVE NEXT padhe.
 
-## Snapshot after P0-08c
+## Snapshot after P0-02a
 
 | Task | Status |
 |------|--------|
-| P0-08a/b/c discounts | **Code DONE** on `fix/product-discount-types` (`e40391e`) |
-| P0-03 categories ⋮ | Code = FloatingPopover portal — **Owner login browser QA** (local Vite down) |
-| P0-02 coffee OTP | Test evidence baqi |
-| Deploy | `deploy:fast` already finished earlier (central 200) — discount branch live? **re-deploy only if Owner asks** |
+| P0-08a/b/c discounts | **Code DONE** (`e40391e`) — live save after deploy |
+| P0-03 categories ⋮ | Code OK — **Owner click-confirm** |
+| P0-02a coffee evidence | **DONE** — see `SOUQ_EXECUTION_LOG` probes |
+| P0-02b | Selia bag empty vs HiBrew cart key — **fix or Owner theme decision (P1-02)** |
+| Deploy | discount branch live? **Owner ask only** |
