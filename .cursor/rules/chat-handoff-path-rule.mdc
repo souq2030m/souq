@@ -1,0 +1,19 @@
+---
+description: Ek chat vs alag chat · kaam kahan tak — path = EXECUTION_LOG + BACKLOG (chat history nahi)
+alwaysApply: true
+---
+
+# Chat · Handoff · Path (LIFETIME)
+
+**Full doc:** `docs/SOUQ_CHAT_HANDOFF_PATH_RULE.md`
+
+## Absolute
+
+1. **Chat history transfer nahi** — naya agent / nayi chat pehle `SOUQ_EXECUTION_LOG.md` + `SOUQ_BACKLOG.md` (+ look READ FIRST) padhe.
+2. **Same chat + NEXT** = sequential backlog OK; phir bhi **ek isolated task** per slice (ek branch / focused commit).
+3. **Nayi chat** = Owner bole ya context/surface change — assume mat karo purani chat se.
+4. Har turn end: log + backlog mein **Task ID · commit · NEXT** update — warna path toot jata hai.
+5. Look / old files lock weaken **mat** (`look-ui-old-files-read-first`).
+
+**Owner paste:**  
+`Pehle SOUQ_LOOK_UI_OLD_FILES_READ_FIRST + SOUQ_EXECUTION_LOG + SOUQ_BACKLOG. Wahi se NEXT. Old look mat chhedo.`

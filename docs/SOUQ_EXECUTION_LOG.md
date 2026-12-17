@@ -1,62 +1,67 @@
 # Souq SaaS — Execution Log
 
 **Playbook:** Autonomous Master Playbook v2  
-**Session start:** 2026-12-18  
+**Path rule:** `docs/SOUQ_CHAT_HANDOFF_PATH_RULE.md` · chat history ≠ source of truth  
 
 ---
 
-## Session 2026-12-18 — Phase 0 audit
+## LIVE NEXT (update every status change)
+
+| Field | Value |
+|-------|--------|
+| **NOW** | **P0-08** finish — extract editor + ProductController discount persist from dirty WIP (mixed files) **OR** Owner picks P0-03 browser / P0-02 coffee OTP |
+| **Branch tip** | `fix/product-discount-types` @ `dca98c5` |
+| **Do NOT** | `git add .` · locked look redesign · production deploy bina ask |
+| **Same chat?** | Owner “NEXT” = isi chat continue OK · nayi chat = pehle LOG+BACKLOG padho |
+
+---
+
+## Session 2026-12-18
 
 ### Completed
 
-| Task ID | Action | Evidence | Commit |
-|---------|--------|----------|--------|
-| **AUD-00** | Read playbook + AGENTS/rules posture | PDF attached by Owner | — (docs only, uncommitted) |
-| **AUD-01** | Git safety audit | Branch `cursor/fix-dev-stack-windows-php82` @ `156ca72`; remotes `souq` + `origin`; ~473 dirty paths; 3 stashes | — |
-| **AUD-02** | Live health / resolve / products / shipping | giftshop+mieraf health 200 MySQL; store-1 Selia; coffee Selia; souq-default foundation; Makkah `matched_zone` OK | — |
-| **AUD-03** | Write Phase 0 artifacts | `SOUQ_AUDIT.md`, `SOUQ_BACKLOG.md`, matrices/parity/recovery/structure/optimization | — |
+| Task ID | Action | Branch / commit |
+|---------|--------|-----------------|
+| **AUD-00…03** | Phase 0 audit artifacts | `docs/souq-phase0-audit` · `745614d` |
+| **RULE-LOOK** | Look·UI·old-files READ FIRST | `b7c573b` |
+| **P0-01** | Dirty tree classify | `7568e01` · `SOUQ_DIRTY_TREE_CLASSIFICATION.md` |
+| **P0-08a** | Discount helpers + panel + storefront flatten (safe slice) | `fix/product-discount-types` · `5a330a4` |
+| **RULE-PATH** | Chat vs alag chat · handoff path rule | (this commit) |
 
-### Tests / probes run
+### Live probes (same day)
 
 | Probe | Result |
 |-------|--------|
-| `GET giftshop-sa.com/api/health` | 200 · `active_live_mysql` · `u393490678_ksa` |
-| `GET mieraf-ksa.com/api/health` | 200 · same |
-| Resolve giftshop-sa.com | `store-1` · `theme-souq-selia-default` |
-| Resolve mieraf-ksa.com | `store-coffee` · `theme-souq-selia-default` |
-| Resolve souq-default.mieraf-ksa.com | `store-souq-default` · `theme-souq-global-foundation` |
-| Products store-1 / store-coffee | 200 · data present |
-| Shipping calculate Makkah UTF-8 | 200 · `matched_zone` set · fee 25 |
+| Health flowers + central | 200 · `active_live_mysql` |
+| `/api/media` · `/api/ai-media/quota` | 200 |
+| Shipping Makkah store-1 | `matched_zone` + fee 25 |
 
-### Blockers
+### Blockers / open
 
-1. **G0 Dirty tree** — cannot create clean one-task branches without Owner decision.  
-2. **G1 Commit/push** — Playbook auto-push vs Owner Fahad lock / user git rules → need explicit “commit/push allowed for playbook tasks” or keep commands-only.  
-3. **Chat history incomplete** — 695 transcript files exist locally but full 3-day task reconstruction is partial; Owner Dec 13 list used as primary unfinished set.  
-4. **Production deploy** — never without Owner ask.
+| ID | Note |
+|----|------|
+| **P0-08b** | Editor / ProductController / mappers still dirty-**mixed** — selective extract baqi |
+| **P0-03** | Categories FloatingPopover — browser QA baqi |
+| **P0-02** | Coffee checkout OTP test evidence baqi |
+| **Dirty WIP** | ~470 files — classify doc; no mass commit |
+| **Deploy** | Owner ask only |
 
-### Follow-up same session
+### Gates
 
-| Task ID | Action | Evidence |
-|---------|--------|----------|
-| **AUD-00b** | Owner “G” → Phase 0 docs commit + `git push souq` | `745614d` · `docs/souq-phase0-audit` |
-| **RULE-LOOK** | Naye chat/agent ke liye Look·UI·Old-files READ FIRST | `docs/SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md` · `look-ui-old-files-read-first.mdc` · AGENTS + new-chat boot |
-
-### Not done this session
-
-- Application bug fixes (pending)  
-- Production deploy  
-- Dirty WIP commit (still unstaged by design)
-
-### Next task Cursor will continue with
-
-- Push RULE-LOOK · then P0 recovery bugs without touching locked look.
+| Gate | Status |
+|------|--------|
+| G0 dirty keep / classify | CLEARED (Owner G) |
+| G1 commit/push souq | CLEARED (Owner G) this playbook session |
+| G2 production deploy | Locked — ask |
 
 ---
 
 ## Completed task manifest
 
-| Task ID | Branch | Commit hash | Date | Notes |
-|---------|--------|-------------|------|-------|
-| AUD-00 | `docs/souq-phase0-audit` | `745614d` | 2026-12-18 | Phase 0 SOUQ_* docs |
-| RULE-LOOK | `docs/souq-phase0-audit` | (pending this commit) | 2026-12-18 | Look/UI/old-files boot |
+| Task ID | Branch | Commit | Date |
+|---------|--------|--------|------|
+| AUD-00 | `docs/souq-phase0-audit` | `745614d` | 2026-12-18 |
+| RULE-LOOK | `docs/souq-phase0-audit` | `b7c573b` | 2026-12-18 |
+| P0-01 | `docs/souq-phase0-audit` | `7568e01` | 2026-12-18 |
+| P0-08a | `fix/product-discount-types` | `5a330a4` | 2026-12-18 |
+| P0-08 status doc | `fix/product-discount-types` | `dca98c5` | 2026-12-18 |

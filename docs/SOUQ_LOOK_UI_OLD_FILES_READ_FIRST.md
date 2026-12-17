@@ -17,7 +17,9 @@
 5. Phir task — **Inspect → Reuse → Extend → Test**. Rebuild **banned**.
 
 **Owner paste (nayi chat):**  
-`Pehle docs/SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md + AGENTS.md + look/UI locks padho. Old look/data mat chhedo. Deploy sirf jab main bolun.`
+`Pehle SOUQ_LOOK_UI_OLD_FILES_READ_FIRST + SOUQ_EXECUTION_LOG + SOUQ_BACKLOG + AGENTS. Wahi se NEXT. Old look/data mat chhedo. Deploy sirf jab main bolun.`
+
+**Path (kaam kahan tak):** `docs/SOUQ_CHAT_HANDOFF_PATH_RULE.md` — chat history nahi; LOG+BACKLOG = truth.
 
 ---
 

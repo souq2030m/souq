@@ -13,6 +13,8 @@ Yeh index **poori docs folder** ko task ke hisaab se arrange karti hai. Naye age
 | Order | File | Why |
 |------:|------|-----|
 | 0 | **`SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md`** | **Naya chat/agent PEHLE** — Look · UI/UX · purani working files mat chhedo |
+| 0b | **`SOUQ_CHAT_HANDOFF_PATH_RULE.md`** | Ek chat vs alag · **kaam kahan tak** path |
+| 0c | **`SOUQ_EXECUTION_LOG.md`** + **`SOUQ_BACKLOG.md`** | Progress + **NEXT** task (chat history nahi) |
 | 1 | `../AGENTS.md` | Live hosts, locks, commands, docs map |
 | 2 | `.cursor/rules/*.mdc` | Deploy / i18n / zero-mock / coffee / Souq common (auto) · `look-ui-old-files-read-first.mdc` |
 | 3 | `00-master-project-goal.md` | North star — UI rebuild banned |

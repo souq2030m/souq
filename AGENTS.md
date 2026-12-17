@@ -12,15 +12,16 @@
 **Owner law:** Nayi chat / naya account / cloud agent = **pehli action** yeh boot. Purani chat se assume **mat** karo. Code, redesign, ya deploy **banned** jab tak yeh steps na hue.
 
 1. **PEHLE** read **`docs/SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md`** + rule **`look-ui-old-files-read-first.mdc`** — Look · UI/UX · **purani working files/data** mat kharab karo.
-2. **PEHLE** read **this file** (`AGENTS.md`) end-to-end enough for §0–§3 + commands.
-3. **PEHLE** skim / obey **all** `.cursor/rules/*.mdc` (Cursor auto-loads alwaysApply). Especially: `new-chat-read-rules-first`, `look-ui-old-files-read-first`, `zero-mock-saudi-saas`, `no-deploy-without-ask`, `no-language-mix`, `do-not-break-working-final`, `owner-fahad-locked-done-surfaces`, `owner-fahad-deploy-push-verify`, `design-pixel-golden`, `coffee-frontend-ui-lock`, `souq-default-*`, `live-verify-before-done`.
-4. **Active Souq Default work:** read **`docs/47-souq-default-ai-agent-handoff-next.md`** — **LIVE NEXT** row + integrity path (chat history nahi aati).
-5. Deep context (task ke baad): `docs/00-master-project-goal.md` → `docs/01-phases-and-golden-rules.md` → `docs/46` workflow.
-6. **Inspect → Reuse → Extend → Test.** UI rebuild **banned**.
-7. Deploy **sirf** jab user explicitly bole (`deploy`, `deploy:fast`, `Hostinger pe bhejo`).
+2. **PEHLE** read **`docs/SOUQ_EXECUTION_LOG.md`** + **`docs/SOUQ_BACKLOG.md`** + **`docs/SOUQ_CHAT_HANDOFF_PATH_RULE.md`** — kaam kahan tak · **NEXT** task (chat history nahi aati).
+3. **PEHLE** read **this file** (`AGENTS.md`) end-to-end enough for §0–§3 + commands.
+4. **PEHLE** skim / obey **all** `.cursor/rules/*.mdc` (Cursor auto-loads alwaysApply). Especially: `new-chat-read-rules-first`, `look-ui-old-files-read-first`, `chat-handoff-path-rule`, `zero-mock-saudi-saas`, `no-deploy-without-ask`, `no-language-mix`, `do-not-break-working-final`, `owner-fahad-locked-done-surfaces`, `owner-fahad-deploy-push-verify`, `design-pixel-golden`, `coffee-frontend-ui-lock`, `souq-default-*`, `live-verify-before-done`.
+5. **Active Souq Default work:** read **`docs/47-souq-default-ai-agent-handoff-next.md`** — **LIVE NEXT** row + integrity path (chat history nahi aati).
+6. Deep context (task ke baad): `docs/00-master-project-goal.md` → `docs/01-phases-and-golden-rules.md` → `docs/46` workflow.
+7. **Inspect → Reuse → Extend → Test.** UI rebuild **banned**.
+8. Deploy **sirf** jab user explicitly bole (`deploy`, `deploy:fast`, `Hostinger pe bhejo`).
 
 **Owner paste (nayi chat mein bol sakte ho):**  
-`Pehle docs/SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md + AGENTS.md + all .cursor/rules (+ docs/47 jab Souq). Old look/data mat chhedo. Deploy only if I ask.`
+`Pehle SOUQ_LOOK_UI_OLD_FILES_READ_FIRST + SOUQ_EXECUTION_LOG + SOUQ_BACKLOG + AGENTS. Wahi se NEXT. Old look/data mat chhedo. Deploy only if I ask.`
 
 ---
 
@@ -65,6 +66,7 @@ Full stack: `docs/02-tech-stack-no-vps.md`
 | Working FINAL = do not touch / rewrite | `do-not-break-working-final.mdc` |
 | **Nayi chat = pehle saari rules** | `new-chat-read-rules-first.mdc` · `AGENTS.md` §0 · `docs/47` |
 | **Look · UI/UX · old files READ FIRST** | `docs/SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md` · `look-ui-old-files-read-first.mdc` |
+| **Chat handoff · kaam kahan tak** | `docs/SOUQ_CHAT_HANDOFF_PATH_RULE.md` · `SOUQ_EXECUTION_LOG` · `SOUQ_BACKLOG` · `chat-handoff-path-rule.mdc` |
 | **Owner Fahad freeze — all fixed dashboard/web (lifetime)** | `owner-fahad-locked-done-surfaces.mdc` — unlock sirf jab Owner explicitly bole |
 | **Owner Fahad deploy/push; agent = commands + verify after “ho gaya”** | `owner-fahad-deploy-push-verify.mdc` |
 | AR chrome = Arabic only · EN = English only | `no-language-mix.mdc` |
