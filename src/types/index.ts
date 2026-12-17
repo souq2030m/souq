@@ -245,6 +245,14 @@ export interface Product {
   /** Discount schedule (ISO date strings) */
   discountStartAt?: string | null;
   discountEndAt?: string | null;
+  /** Merchant sale price before the selected discount type is applied. */
+  salePrice?: number | null;
+  discountType?: 'percentage' | 'fixed_amount' | 'fixed_price' | 'quantity_offer' | null;
+  discountPercent?: number | null;
+  discountAmount?: number | null;
+  discountFixedPrice?: number | null;
+  discountBuyQty?: number | null;
+  discountGetQty?: number | null;
   /** Promotional badge custom text + icon key when badge === 'promo' */
   badgeText?: string | null;
   badgeIcon?: string | null;

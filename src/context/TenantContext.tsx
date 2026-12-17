@@ -3984,6 +3984,14 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           sales_channels: prodData.salesChannels ?? null,
           discount_start_at: prodData.discountStartAt ?? null,
           discount_end_at: prodData.discountEndAt ?? null,
+          sale_price: prodData.salePrice ?? null,
+          discount_type: prodData.discountType ?? null,
+          discount_percent: prodData.discountPercent ?? null,
+          discount_amount: prodData.discountAmount ?? null,
+          discount_fixed_price: prodData.discountFixedPrice ?? null,
+          discount_buy_qty: prodData.discountBuyQty ?? null,
+          discount_get_qty: prodData.discountGetQty ?? null,
+          tax_rate: prodData.taxRate ?? null,
         })
         .then(async (created) => {
           let variations = prodData.variations;
@@ -4224,6 +4232,14 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (patch.salesChannels !== undefined) body.sales_channels = patch.salesChannels ?? null;
       if (patch.discountStartAt !== undefined) body.discount_start_at = patch.discountStartAt ?? null;
       if (patch.discountEndAt !== undefined) body.discount_end_at = patch.discountEndAt ?? null;
+      if (patch.salePrice !== undefined) body.sale_price = patch.salePrice ?? null;
+      if (patch.discountType !== undefined) body.discount_type = patch.discountType ?? null;
+      if (patch.discountPercent !== undefined) body.discount_percent = patch.discountPercent ?? null;
+      if (patch.discountAmount !== undefined) body.discount_amount = patch.discountAmount ?? null;
+      if (patch.discountFixedPrice !== undefined) body.discount_fixed_price = patch.discountFixedPrice ?? null;
+      if (patch.discountBuyQty !== undefined) body.discount_buy_qty = patch.discountBuyQty ?? null;
+      if (patch.discountGetQty !== undefined) body.discount_get_qty = patch.discountGetQty ?? null;
+      if (patch.taxRate !== undefined) body.tax_rate = patch.taxRate ?? null;
 
       void tenantApi
         .updateProduct(storeId!, productId, body)

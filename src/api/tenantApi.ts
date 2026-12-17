@@ -1266,6 +1266,14 @@ export type CreateProductPayload = {
   sales_channels?: string[] | null;
   discount_start_at?: string | null;
   discount_end_at?: string | null;
+  sale_price?: number | null;
+  discount_type?: 'percentage' | 'fixed_amount' | 'fixed_price' | 'quantity_offer' | null;
+  discount_percent?: number | null;
+  discount_amount?: number | null;
+  discount_fixed_price?: number | null;
+  discount_buy_qty?: number | null;
+  discount_get_qty?: number | null;
+  tax_rate?: number | null;
   shipping_mode?: 'store_default' | 'own_delivery' | 'shipping_company' | null;
   shipping_method_id?: string | null;
   delivery_fee?: number | null;

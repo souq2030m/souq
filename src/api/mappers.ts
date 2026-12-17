@@ -16,6 +16,7 @@ import type {
   DomainRecord,
 } from '../types';
 import { fromApiPricing } from '../utils/productPricing';
+import { isProductDiscountType } from '../utils/productDiscountTypes';
 import { isolateStoreProductImage } from '../utils/storeImageIsolation';
 import { resolveStoreLogoSrc } from '../utils/storeLogo';
 import { comparisonBannerUrlFromFields } from '../utils/coffeeLearnMoreFields';
@@ -323,7 +324,43 @@ function mapVariationRows(raw: unknown): ProductVariation[] | undefined {
   });
 }
 
+function productBlob(row: ApiProductRow): Record<string, unknown> {
+  const raw = row.data;
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  return {};
+}
+
+function blobNum(row: ApiProductRow, blob: Record<string, unknown>, keys: string[]): number | null {
+  for (const key of keys) {
+    const v = row[key] ?? blob[key];
+    if (v === null || v === undefined || v === '') continue;
+    const n = Number(v);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+function blobStr(row: ApiProductRow, blob: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const v = row[key] ?? blob[key];
+    if (v === null || v === undefined || v === '') continue;
+    return String(v);
+  }
+  return '';
+}
+
 export function mapProduct(row: ApiProductRow): Product {
+  const blob = productBlob(row);
   const statusRaw = str(row.status, 'draft');
   const status: Product['status'] =
     statusRaw === 'published' || statusRaw === 'archived' ? statusRaw : 'draft';
@@ -449,6 +486,17 @@ export function mapProduct(row: ApiProductRow): Product {
           ? null
           : dateSlice(row.discountEndAt)
         : dateSlice(row.discount_end_at),
+    salePrice: blobNum(row, blob, ['sale_price', 'salePrice']),
+    discountType: (() => {
+      const raw = blobStr(row, blob, ['discount_type', 'discountType']);
+      return isProductDiscountType(raw) ? raw : null;
+    })(),
+    discountPercent: blobNum(row, blob, ['discount_percent', 'discountPercent']),
+    discountAmount: blobNum(row, blob, ['discount_amount', 'discountAmount']),
+    discountFixedPrice: blobNum(row, blob, ['discount_fixed_price', 'discountFixedPrice']),
+    discountBuyQty: blobNum(row, blob, ['discount_buy_qty', 'discountBuyQty']),
+    discountGetQty: blobNum(row, blob, ['discount_get_qty', 'discountGetQty']),
+    taxRate: blobNum(row, blob, ['tax_rate', 'taxRate']) ?? undefined,
     weightKg:
       row.weight_kg === null || row.weight_kg === undefined || row.weight_kg === ''
         ? null

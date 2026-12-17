@@ -307,10 +307,11 @@ class ProductController extends Controller
         }
 
         $product = Product::query()->create($data);
+        $this->persistDiscountMeta($product, $data);
         $this->syncStoreProductCount($storeId);
         self::bustStorefrontCatalogCache($storeId);
 
-        return response()->json(['data' => $product], 201);
+        return response()->json(['data' => ProductStorefront::enrichRow($product->fresh())], 201);
     }
 
     public function update(Request $request, string $id): JsonResponse
@@ -345,9 +346,10 @@ class ProductController extends Controller
         $data = $this->applyPublicationState($data);
         $data = $this->onlyExistingJsonColumns($data);
         $product->fill($data)->save();
+        $this->persistDiscountMeta($product, $data);
         self::bustStorefrontCatalogCache($storeId);
 
-        return response()->json(['data' => $product->fresh()]);
+        return response()->json(['data' => ProductStorefront::enrichRow($product->fresh())]);
     }
 
     /**
@@ -486,6 +488,14 @@ class ProductController extends Controller
             'sales_channels.*' => ['string', 'max:100'],
             'discount_start_at' => ['nullable', 'date'],
             'discount_end_at' => ['nullable', 'date', 'after_or_equal:discount_start_at'],
+            'sale_price' => ['nullable', 'numeric', 'min:0'],
+            'discount_type' => ['nullable', 'string', Rule::in(['percentage', 'fixed_amount', 'fixed_price', 'quantity_offer'])],
+            'discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'discount_amount' => ['nullable', 'numeric', 'min:0'],
+            'discount_fixed_price' => ['nullable', 'numeric', 'min:0'],
+            'discount_buy_qty' => ['nullable', 'integer', 'min:1'],
+            'discount_get_qty' => ['nullable', 'integer', 'min:0'],
+            'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'image_url' => ['nullable', 'string'],
             'image_version' => ['nullable', 'string', 'max:64'],
             'gallery_urls' => ['nullable', 'array'],
@@ -506,6 +516,59 @@ class ProductController extends Controller
             'is_active' => ['nullable', 'boolean'],
             'is_featured' => ['nullable', 'boolean'],
         ];
+    }
+
+    /**
+     * Persist discount-type meta in products.data when that JSON column exists.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    protected function persistDiscountMeta(Product $product, array $data): void
+    {
+        if (! self::productHasColumn('data')) {
+            return;
+        }
+
+        $keys = [
+            'sale_price',
+            'discount_type',
+            'discount_percent',
+            'discount_amount',
+            'discount_fixed_price',
+            'discount_buy_qty',
+            'discount_get_qty',
+            'tax_rate',
+        ];
+        $touched = false;
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $data)) {
+                $touched = true;
+                break;
+            }
+        }
+        if (! $touched) {
+            return;
+        }
+
+        $raw = $product->getAttribute('data');
+        $blob = [];
+        if (is_array($raw)) {
+            $blob = $raw;
+        } elseif (is_string($raw) && $raw !== '') {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) {
+                $blob = $decoded;
+            }
+        }
+
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $data)) {
+                $blob[$key] = $data[$key];
+            }
+        }
+
+        $product->setAttribute('data', $blob);
+        $product->save();
     }
 
     /**

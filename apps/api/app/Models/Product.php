@@ -99,6 +99,7 @@ class Product extends Model
             'published_at' => 'datetime',
             'discount_start_at' => 'datetime',
             'discount_end_at' => 'datetime',
+            'data' => 'array',
         ];
     }
 
