@@ -11,7 +11,7 @@
 | Field | Value |
 |-------|--------|
 | **NOW** | **P0-02** OTP code E2E (Owner inbox) **OR** P0-03 Owner ⋮ click-confirm **OR** guest-checkout policy (F1) |
-| **Branch tip** | `fix/product-discount-types` (P0-02b cart bridge) |
+| **Branch tip** | `fix/product-discount-types` @ `2f38414` |
 | **PRIMARY chat** | Owner “NEXT” chat · LOG is truth |
 | **Other chats** | Do not re-code same P0 id |
 | **Do NOT** | Parallel same task · `git add .` · locked look · deploy bina ask |
@@ -34,7 +34,7 @@
 | **COORD-3** | 3-chat map + PRIMARY | `SOUQ_ACTIVE_CHATS_COORDINATION.md` |
 | **P0-03a** | Categories ⋮ code verify (body portal) + live cats API 200 | Code review (Owner click QA baqi) |
 | **P0-02a** | Coffee OTP/order **evidence** (live Selia) | See probes + `SOUQ_P0_02_COFFEE_CHECKOUT_OTP_EVIDENCE.md` |
-| **P0-02b** | Selia bag hydrate from HiBrew `unityteck_coffee_cart_*` + Selia cart persist | (this commit) |
+| **P0-02b** | Selia bag hydrate from HiBrew `unityteck_coffee_cart_*` + Selia cart persist | `2f38414` |
 
 ### Live probes (same day)
 
