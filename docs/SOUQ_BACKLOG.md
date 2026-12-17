@@ -29,7 +29,7 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **P0-05** | AI media 500 + overlap | Live GET media + quota **200**; generate/overlap UI open | Medium | — |
 | **P0-06** | Live DB card off merchant | Code: Master-only — **mark verify on live Master** | Low | — |
 | **P0-07** | Language pill hide | PrefsSwitcher still on StoreTopBar — **Owner intent** | Low | Owner |
-| **P0-08** | 4 discount types | **PARTIAL** `5a330a4` + **`46c6844` API persist/map** · editor panel wire still dirty WIP | Medium | P0-08c |
+| **P0-08** | 4 discount types | **DONE code** `5a330a4` + `46c6844` + editor panel wire · live save probe after deploy | Low | deploy ask |
 | **P0-09** | Flowers vs central same DB name | Docs note only | Docs | — |
 
 ## P1 — Production commerce / tenant / parity
@@ -91,6 +91,6 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 
 ## Next automatic task
 
-1. **P0-08** — selective commit of 4-discount-type files only (no Selia/coffee look) + live product save probe.  
-2. **P0-03** — browser QA categories ⋮ menu.  
-3. **P0-02** — coffee checkout OTP test (evidence), no redesign.
+1. **P0-03** — browser QA categories ⋮ menu.  
+2. **P0-02** — coffee checkout OTP test (evidence), no redesign.  
+3. **P0-08** live product save probe — after Owner deploy only.

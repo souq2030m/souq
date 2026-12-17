@@ -69,7 +69,12 @@ import type { ProductEditSectionKey } from './ProductEditDrawer';
 import { CoffeeLearnMoreProductSection } from './CoffeeLearnMoreProductSection';
 import { GroupedProductMembersPanel } from './GroupedProductMembersPanel';
 import { MediaUploadField } from '../common/MediaUploadField';
-import { SaudiRiyalSymbol } from '../common/SaudiRiyalSymbol';
+import {
+  ProductDiscountPricingPanel,
+  draftFromProduct,
+  type ProductDiscountDraft,
+} from './ProductDiscountPricingPanel';
+import type { ProductDiscountType } from '../../utils/productDiscountTypes';
 import {
   isCoffeeProductEditorStore,
   isPurchaseCustomField,
@@ -505,6 +510,15 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
   );
   const [discountStartAt, setDiscountStartAt] = useState(product.discountStartAt || '');
   const [discountEndAt, setDiscountEndAt] = useState(product.discountEndAt || '');
+  const initialDiscount = draftFromProduct(product);
+  const [salePrice, setSalePrice] = useState<number>(initialDiscount.salePrice);
+  const [discountType, setDiscountType] = useState<ProductDiscountType | ''>(initialDiscount.discountType);
+  const [discountPercent, setDiscountPercent] = useState<number>(initialDiscount.discountPercent);
+  const [discountAmount, setDiscountAmount] = useState<number>(initialDiscount.discountAmount);
+  const [discountFixedPrice, setDiscountFixedPrice] = useState<number>(initialDiscount.fixedPrice);
+  const [discountBuyQty, setDiscountBuyQty] = useState<number>(initialDiscount.buyQty);
+  const [discountGetQty, setDiscountGetQty] = useState<number>(initialDiscount.getQty);
+  const discountTouchedRef = useRef(false);
   const [salesChannels, setSalesChannels] = useState<string[]>(() =>
     normalizeProductSalesChannels(product.salesChannels),
   );
@@ -762,6 +776,37 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
   useEffect(() => {
     loadVariations();
   }, [loadVariations]);
+
+  useEffect(() => {
+    if (discountTouchedRef.current) return;
+    const next = draftFromProduct(product);
+    setPrice(next.basePrice);
+    setDiscountedPrice(next.discountedPrice);
+    setCostPrice(next.costPrice);
+    setTaxRate(next.taxRate);
+    setSalePrice(next.salePrice);
+    setDiscountType(next.discountType);
+    setDiscountPercent(next.discountPercent);
+    setDiscountAmount(next.discountAmount);
+    setDiscountFixedPrice(next.fixedPrice);
+    setDiscountBuyQty(next.buyQty);
+    setDiscountGetQty(next.getQty);
+    setDiscountStartAt(next.discountStartAt);
+    setDiscountEndAt(next.discountEndAt);
+  }, [
+    product.id,
+    product.discountType,
+    product.salePrice,
+    product.discountPercent,
+    product.discountAmount,
+    product.discountFixedPrice,
+    product.discountBuyQty,
+    product.discountGetQty,
+    product.taxRate,
+    product.discountedPrice,
+    product.price,
+    product.originalPrice,
+  ]);
 
   // ── Categories & Tags State ──
   const [productCategories, setProductCategories] = useState<string[]>(() => {
@@ -1779,9 +1824,16 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
       price: regular,
       discountedPrice: onSale ? sale : 0,
       originalPrice: onSale ? regular : null,
-      discountStartAt: onSale && discountStartAt ? discountStartAt : null,
-      discountEndAt: onSale && discountEndAt ? discountEndAt : null,
+      discountStartAt: (onSale || discountType) && discountStartAt ? discountStartAt : null,
+      discountEndAt: (onSale || discountType) && discountEndAt ? discountEndAt : null,
       taxRate: Number(taxRate),
+      salePrice: Number(salePrice) || 0,
+      discountType: discountType || null,
+      discountPercent: Number(discountPercent) || 0,
+      discountAmount: Number(discountAmount) || 0,
+      discountFixedPrice: Number(discountFixedPrice) || 0,
+      discountBuyQty: Number(discountBuyQty) || 2,
+      discountGetQty: Number(discountGetQty) || 1,
       stock: computedStock,
       lowStockAlert: Number(lowStockAlert),
       stockStatus,
@@ -2959,133 +3011,40 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                 </div>
               </div>
 
-              {/* Regular, sale, cost, tax — equal-height row; official Riyal symbol (no SAR text) */}
-              <div className="u-pe-price-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="u-pe-price-cell min-w-0">
-                  <label className="u-pe-field-label text-xs font-bold" style={{ color: 'var(--text)' }}>
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                      {isAr ? 'السعر الأساسي' : 'Regular Price'}
-                      <SaudiRiyalSymbol decorative isAr={isAr} className="inline-block w-3.5 h-4 shrink-0" />
-                      <span className="text-rose-500" aria-hidden>*</span>
-                    </span>
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    required
-                    value={price}
-                    onChange={(e) => setPrice(Number(e.target.value))}
-                    className="u-pe-price-control w-full rounded-xl border text-xs font-bold font-mono focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
-                    style={{ background: 'var(--input-bg)', border: '1px solid var(--border)', color: 'var(--input-fg)' }}
-                  />
-                </div>
-
-                <div className="u-pe-price-cell min-w-0">
-                  <label className="u-pe-field-label text-xs font-bold" style={{ color: 'var(--text)' }}>
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                      {isAr ? 'سعر البيع' : 'Sale Price'}
-                      <SaudiRiyalSymbol decorative isAr={isAr} className="inline-block w-3.5 h-4 shrink-0" />
-                    </span>
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={discountedPrice}
-                    onChange={(e) => setDiscountedPrice(Number(e.target.value))}
-                    className="u-pe-price-control w-full rounded-xl border text-xs font-bold font-mono focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
-                    style={{ background: 'var(--input-bg)', border: '1px solid var(--border)', color: 'var(--input-fg)' }}
-                  />
-                </div>
-
-                <div className="u-pe-price-cell min-w-0">
-                  <label className="u-pe-field-label text-xs font-bold" style={{ color: 'var(--text)' }}>
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                      {isAr ? 'سعر التكلفة' : 'Cost Price'}
-                      <SaudiRiyalSymbol decorative isAr={isAr} className="inline-block w-3.5 h-4 shrink-0" />
-                    </span>
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={costPrice}
-                    onChange={(e) => setCostPrice(Number(e.target.value))}
-                    className="u-pe-price-control w-full rounded-xl border text-xs font-bold font-mono focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]"
-                    style={{ background: 'var(--input-bg)', border: '1px solid var(--border)', color: 'var(--input-fg)' }}
-                  />
-                </div>
-
-                <div className="u-pe-price-cell min-w-0">
-                  <label className="u-pe-field-label text-xs font-bold" style={{ color: 'var(--text)' }}>
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                      {isAr ? 'نسبة الضريبة' : 'Tax Rate'}
-                    </span>
-                  </label>
-                  <div
-                    className="u-pe-tax-shell u-pe-price-control relative w-full rounded-xl"
-                    style={{
-                      border: '1px solid var(--border)',
-                      background: 'var(--input-bg)',
-                      boxShadow: 'none',
-                    }}
-                  >
-                    <select
-                      value={taxRate}
-                      onChange={(e) => setTaxRate(Number(e.target.value))}
-                      className="w-full h-full rounded-xl text-xs font-medium cursor-pointer focus:outline-none pe-8"
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        boxShadow: 'none',
-                        color: 'var(--input-fg)',
-                        paddingInline: '0.75rem',
-                      }}
-                    >
-                      <option value={15}>{isAr ? '15٪ (ضريبة القيمة المضافة)' : '15% (VAT)'}</option>
-                      <option value={5}>{isAr ? '5٪ (مخفّضة)' : '5% (Reduced Tax)'}</option>
-                      <option value={0}>{isAr ? '0٪ (معفاة)' : '0% (Tax Exempt)'}</option>
-                    </select>
-                    <span
-                      className="pointer-events-none absolute top-1/2 -translate-y-1/2 end-2.5 text-slate-400 text-[10px]"
-                      aria-hidden
-                    >
-                      ▾
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Discount Schedule */}
-              <div className="u-pe-price-grid grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                <div className="u-pe-price-cell min-w-0">
-                  <label className="u-pe-field-label text-xs font-bold" style={{ color: 'var(--text)' }}>
-                    {isAr ? 'بداية الخصم' : 'Discount Start'}
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={discountStartAt ? String(discountStartAt).slice(0, 16) : ''}
-                    onChange={(e) => setDiscountStartAt(e.target.value)}
-                    disabled={!discountedPrice || discountedPrice <= 0}
-                    className="w-full rounded-xl border text-xs font-medium focus:outline-none disabled:opacity-50"
-                    style={{ background: 'var(--input-bg)', border: '1px solid var(--border)', color: 'var(--input-fg)' }}
-                  />
-                </div>
-                <div className="u-pe-price-cell min-w-0">
-                  <label className="u-pe-field-label text-xs font-bold" style={{ color: 'var(--text)' }}>
-                    {isAr ? 'نهاية الخصم' : 'Discount End'}
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={discountEndAt ? String(discountEndAt).slice(0, 16) : ''}
-                    onChange={(e) => setDiscountEndAt(e.target.value)}
-                    disabled={!discountedPrice || discountedPrice <= 0}
-                    className="w-full rounded-xl border text-xs font-medium focus:outline-none disabled:opacity-50"
-                    style={{ background: 'var(--input-bg)', border: '1px solid var(--border)', color: 'var(--input-fg)' }}
-                  />
-                </div>
-              </div>
+              <ProductDiscountPricingPanel
+                isAr={isAr}
+                value={{
+                  taxRate,
+                  costPrice,
+                  basePrice: price,
+                  salePrice,
+                  discountedPrice,
+                  discountType,
+                  discountPercent,
+                  discountAmount,
+                  fixedPrice: discountFixedPrice,
+                  buyQty: discountBuyQty,
+                  getQty: discountGetQty,
+                  discountStartAt,
+                  discountEndAt,
+                }}
+                onChange={(next: ProductDiscountDraft) => {
+                  discountTouchedRef.current = true;
+                  setTaxRate(next.taxRate);
+                  setCostPrice(next.costPrice);
+                  setPrice(next.basePrice);
+                  setSalePrice(next.salePrice);
+                  setDiscountedPrice(next.discountedPrice);
+                  setDiscountType(next.discountType);
+                  setDiscountPercent(next.discountPercent);
+                  setDiscountAmount(next.discountAmount);
+                  setDiscountFixedPrice(next.fixedPrice);
+                  setDiscountBuyQty(next.buyQty);
+                  setDiscountGetQty(next.getQty);
+                  setDiscountStartAt(next.discountStartAt);
+                  setDiscountEndAt(next.discountEndAt);
+                }}
+              />
               {/* Fill remaining height so Pricing matches Inventory card */}
               <div className="flex-1 min-h-0" aria-hidden="true" />
             </div>

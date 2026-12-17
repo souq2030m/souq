@@ -9,8 +9,8 @@
 
 | Field | Value |
 |-------|--------|
-| **NOW** | **P0-08c** — wire `StoreProductEditorView` to `ProductDiscountPricingPanel` (extract from dirty WIP) **OR** P0-03 categories browser QA **OR** P0-02 coffee OTP test |
-| **Branch tip** | `fix/product-discount-types` @ `46c6844` |
+| **NOW** | **P0-03** categories ⋮ browser QA **OR** **P0-02** coffee OTP test evidence **OR** live product discount save probe after deploy |
+| **Branch tip** | `fix/product-discount-types` (P0-08c editor wire) |
 | **Do NOT** | `git add .` · locked look redesign · production deploy bina ask |
 | **Same chat?** | Owner “NEXT” = isi chat continue OK · nayi chat = pehle LOG+BACKLOG padho |
 
@@ -28,6 +28,7 @@
 | **P0-08a** | Discount helpers + panel + storefront flatten (safe slice) | `fix/product-discount-types` · `5a330a4` |
 | **RULE-PATH** | Chat vs alag chat · handoff path rule | `3801c09` |
 | **P0-08b** | API persistDiscountMeta + client map + TenantContext payload | `46c6844` |
+| **P0-08c** | Wire `StoreProductEditorView` → `ProductDiscountPricingPanel` (selective) | (this commit) |
 
 ### Live probes (same day)
 
@@ -41,7 +42,7 @@
 
 | ID | Note |
 |----|------|
-| **P0-08c** | `StoreProductEditorView` panel wire still in dirty WIP (mixed) — selective extract baqi |
+| **P0-08** | Code path complete (a+b+c) — live save probe after Owner deploy |
 | **P0-03** | Categories FloatingPopover — browser QA baqi |
 | **P0-02** | Coffee checkout OTP test evidence baqi |
 | **Dirty WIP** | ~470 files — classify doc; no mass commit |
