@@ -9,8 +9,8 @@
 
 | Field | Value |
 |-------|--------|
-| **NOW** | **P0-08** finish — extract editor + ProductController discount persist from dirty WIP (mixed files) **OR** Owner picks P0-03 browser / P0-02 coffee OTP |
-| **Branch tip** | `fix/product-discount-types` @ `dca98c5` |
+| **NOW** | **P0-08c** — wire `StoreProductEditorView` to `ProductDiscountPricingPanel` (extract from dirty WIP) **OR** P0-03 categories browser QA **OR** P0-02 coffee OTP test |
+| **Branch tip** | `fix/product-discount-types` @ `46c6844` |
 | **Do NOT** | `git add .` · locked look redesign · production deploy bina ask |
 | **Same chat?** | Owner “NEXT” = isi chat continue OK · nayi chat = pehle LOG+BACKLOG padho |
 
@@ -26,7 +26,8 @@
 | **RULE-LOOK** | Look·UI·old-files READ FIRST | `b7c573b` |
 | **P0-01** | Dirty tree classify | `7568e01` · `SOUQ_DIRTY_TREE_CLASSIFICATION.md` |
 | **P0-08a** | Discount helpers + panel + storefront flatten (safe slice) | `fix/product-discount-types` · `5a330a4` |
-| **RULE-PATH** | Chat vs alag chat · handoff path rule | (this commit) |
+| **RULE-PATH** | Chat vs alag chat · handoff path rule | `3801c09` |
+| **P0-08b** | API persistDiscountMeta + client map + TenantContext payload | `46c6844` |
 
 ### Live probes (same day)
 
@@ -40,7 +41,7 @@
 
 | ID | Note |
 |----|------|
-| **P0-08b** | Editor / ProductController / mappers still dirty-**mixed** — selective extract baqi |
+| **P0-08c** | `StoreProductEditorView` panel wire still in dirty WIP (mixed) — selective extract baqi |
 | **P0-03** | Categories FloatingPopover — browser QA baqi |
 | **P0-02** | Coffee checkout OTP test evidence baqi |
 | **Dirty WIP** | ~470 files — classify doc; no mass commit |
@@ -65,3 +66,5 @@
 | P0-01 | `docs/souq-phase0-audit` | `7568e01` | 2026-12-18 |
 | P0-08a | `fix/product-discount-types` | `5a330a4` | 2026-12-18 |
 | P0-08 status doc | `fix/product-discount-types` | `dca98c5` | 2026-12-18 |
+| RULE-PATH | `fix/product-discount-types` | `3801c09` | 2026-12-18 |
+| P0-08b | `fix/product-discount-types` | `46c6844` | 2026-12-18 |
