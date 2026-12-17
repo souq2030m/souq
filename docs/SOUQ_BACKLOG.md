@@ -10,11 +10,11 @@
 
 | ID | Gate | Status |
 |----|------|--------|
-| **G0** | Owner decides how to handle **~473 dirty files** (stash / selective commit / WIP branch / discard with approval) | **BLOCKED: APPROVAL** |
-| **G1** | Playbook wants auto commit+push; repo lock `owner-fahad-deploy-push-verify` + user git rules require Owner ask | **BLOCKED: APPROVAL** — ask once for this playbook session |
+| **G0** | Dirty tree: keep WIP · no discard · classify first · selective commits only | **CLEARED** (Owner “G” + classify doc) |
+| **G1** | Commit/push task branches to `souq` allowed this playbook session | **CLEARED** (Owner “G”) |
 | **G2** | Never deploy production without explicit Owner ask | Locked |
 
-Until **G0** clears, agent may only add/update audit docs and do read-only probes.
+See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 
 ---
 
@@ -22,15 +22,15 @@ Until **G0** clears, agent may only add/update audit docs and do read-only probe
 
 | ID | Task | Why | Risk | Deps |
 |----|------|-----|------|------|
-| **P0-01** | Inventory + classify dirty tree into safe WIP commits (no secrets, no `git add .`) | Prevents loss / overwrite | High if wrong files committed | G0 |
-| **P0-02** | Recover Dec 13 open list: coffee checkout OTP/order test evidence | Owner-reported unfinished | Medium | G0 |
-| **P0-03** | Categories ⋮ menu clip — finish browser verify | Partial fix claimed | Low UI | G0 |
-| **P0-04** | Products sync button remove — finish | Partial | Low | G0 |
-| **P0-05** | AI image/video pages — `/api/media` 500 + overlap | Broken surface | Medium | G0, credentials if needed |
-| **P0-06** | Master Live DB card — hide from merchant path | Security/UX | Medium | G0 |
-| **P0-07** | Language pill hide regression | i18n chrome | Low | G0 |
-| **P0-08** | Product Edit · 4 discount types — complete or classify incomplete | Partial | Medium | G0 |
-| **P0-09** | Confirm flowers vs central DB reality vs docs (health shows same `u393490678_ksa`) | Ops truth | Docs only first | — |
+| **P0-01** | Dirty tree classify | **DONE** → `SOUQ_DIRTY_TREE_CLASSIFICATION.md` | — | — |
+| **P0-02** | Coffee checkout OTP/order test evidence | Still open — test missing | Medium | — |
+| **P0-03** | Categories ⋮ menu — browser QA | Code has FloatingPopover; **browser confirm** | Low | — |
+| **P0-04** | Products sync button remove | Grep: no Sync CTA — **live UI confirm** | Low | — |
+| **P0-05** | AI media 500 + overlap | Live GET media + quota **200**; generate/overlap UI open | Medium | — |
+| **P0-06** | Live DB card off merchant | Code: Master-only — **mark verify on live Master** | Low | — |
+| **P0-07** | Language pill hide | PrefsSwitcher still on StoreTopBar — **Owner intent** | Low | Owner |
+| **P0-08** | 4 discount types | UI+API meta in dirty WIP — **NEXT: selective commit + live save test** | Medium | — |
+| **P0-09** | Flowers vs central same DB name | Docs note only | Docs | — |
 
 ## P1 — Production commerce / tenant / parity
 
@@ -89,8 +89,8 @@ Until **G0** clears, agent may only add/update audit docs and do read-only probe
 
 ---
 
-## Next automatic task (when gates clear)
+## Next automatic task
 
-1. Clear **G0** + **G1** with Owner one-liner answers.  
-2. Execute **P0-01** on a dedicated branch (docs-only commit of Phase 0 artifacts is lowest risk first).  
-3. Then **P0-05** or **P0-02** by severity after reproduce.
+1. **P0-08** — selective commit of 4-discount-type files only (no Selia/coffee look) + live product save probe.  
+2. **P0-03** — browser QA categories ⋮ menu.  
+3. **P0-02** — coffee checkout OTP test (evidence), no redesign.
