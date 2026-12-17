@@ -52,6 +52,7 @@
 | `POST /api/auth/otp/request` | **200** · `delivery: stubbed` (no real inbox code) |
 | Selia bag UI | Count **0** · Checkout **disabled** while `localStorage.unityteck_coffee_cart_store-coffee` has **2 HiBrew cart lines** |
 | Sign In dialog | Opens · phone+email · Secure Sign In with `example.com` **did not** advance to OTP (no visible error; disposable likely) |
+| **Trio retest (F1 commit `e7ae605`)** | Secrets: clean on F1 paths · Live: health MySQL · coffee resolve Selia · products 200 · ship Makkah **`matched_zone` + fee 35** · pay methods 200 · OTP 200 stubbed · `StorefrontPages` tsc **0 errors** · full `npm run lint` still has **pre-existing** dirty-WIP errors (not F1) · **F1/P0-02b live UI = deploy baqi** |
 
 ### Blockers / open
 
