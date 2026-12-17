@@ -10,7 +10,7 @@
 | Field | Value |
 |-------|--------|
 | **NOW** | **P0-03** categories ⋮ browser QA **OR** **P0-02** coffee OTP test evidence **OR** live product discount save probe after deploy |
-| **Branch tip** | `fix/product-discount-types` (P0-08c editor wire) |
+| **Branch tip** | `fix/product-discount-types` @ `e40391e` |
 | **Do NOT** | `git add .` · locked look redesign · production deploy bina ask |
 | **Same chat?** | Owner “NEXT” = isi chat continue OK · nayi chat = pehle LOG+BACKLOG padho |
 
@@ -28,7 +28,7 @@
 | **P0-08a** | Discount helpers + panel + storefront flatten (safe slice) | `fix/product-discount-types` · `5a330a4` |
 | **RULE-PATH** | Chat vs alag chat · handoff path rule | `3801c09` |
 | **P0-08b** | API persistDiscountMeta + client map + TenantContext payload | `46c6844` |
-| **P0-08c** | Wire `StoreProductEditorView` → `ProductDiscountPricingPanel` (selective) | (this commit) |
+| **P0-08c** | Wire `StoreProductEditorView` → `ProductDiscountPricingPanel` (selective) | `e40391e` |
 
 ### Live probes (same day)
 
@@ -69,3 +69,4 @@
 | P0-08 status doc | `fix/product-discount-types` | `dca98c5` | 2026-12-18 |
 | RULE-PATH | `fix/product-discount-types` | `3801c09` | 2026-12-18 |
 | P0-08b | `fix/product-discount-types` | `46c6844` | 2026-12-18 |
+| P0-08c | `fix/product-discount-types` | `e40391e` | 2026-12-18 |
