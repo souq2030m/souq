@@ -13,7 +13,7 @@
 1. Yeh file (`docs/SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md`)  
 2. `AGENTS.md` §0–§3  
 3. `.cursor/rules/look-ui-old-files-read-first.mdc` (always on)  
-4. `do-not-break-working-final.mdc` · `owner-fahad-locked-done-surfaces.mdc` · `design-pixel-golden.mdc` · `coffee-frontend-ui-lock.mdc` (jab coffee)  
+4. `do-not-break-working-final.mdc` · `owner-fahad-locked-done-surfaces.mdc` · `owner-fixed-look-gitleaks-ultrafast-lifetime-lock.mdc` · `design-pixel-golden.mdc` · `coffee-frontend-ui-lock.mdc` (jab coffee)  
 5. Phir task — **Inspect → Reuse → Extend → Test**. Rebuild **banned**.
 
 **Owner paste (nayi chat):**  
@@ -64,6 +64,7 @@
 | `.cursor/rules/look-ui-old-files-read-first.mdc` | Always-on short law (this doc’s twin) |
 | `.cursor/rules/do-not-break-working-final.mdc` | Working FINAL lock |
 | `.cursor/rules/owner-fahad-locked-done-surfaces.mdc` | Frozen packs list |
+| `.cursor/rules/owner-fixed-look-gitleaks-ultrafast-lifetime-lock.mdc` | Fixed look + Gitleaks + live ultra-fast (central/flowers/all) |
 | `.cursor/rules/design-pixel-golden.mdc` | designs/ same-to-same |
 | `.cursor/rules/real-data-pixel-perfect-hostinger.mdc` | Pixel + zero dummy |
 | `.cursor/rules/coffee-frontend-ui-lock.mdc` | Coffee look |

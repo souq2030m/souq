@@ -1,0 +1,36 @@
+---
+description: Owner LIFETIME lock — fixed look + Gitleaks + live ultra-fast on central/flowers/all hosts; no touch until Owner allows
+alwaysApply: true
+---
+
+# Owner · Fixed Look · Gitleaks · Live Ultra-fast (LIFETIME)
+
+**Owner order (2026-12-18):** Jo bhi fix ho chuka hai — **sab look** · **Gitleaks** · **live ultra-fast** · **central** (`mieraf-ksa.com`) · **flowers** (`giftshop-sa.com`) · **har jagah** — **lifetime touch nahi** jab tak Owner **explicit ijazat** na de.
+
+**Full doc:** `docs/SOUQ_OWNER_FIXED_LOOK_GITLEAKS_ULTRAFAST_LIFETIME_LOCK.md`
+
+## Frozen (do not reopen)
+
+| Pack | Law |
+|------|-----|
+| **Fixed LOOK / UI** | Jo Owner ne fix / approve / local QA / deploy kiya — redesign, restyle, “improve UX”, rewrite **banned** |
+| **Gitleaks** | Secrets scan gate + clean paths — skip / weaken / keys in git **banned** |
+| **Live ultra-fast** | Delta `deploy:fast*` + API/Laravel hotfiles + `.deploy-snap` — full 1800-file FTP as default **banned** |
+| **Hosts** | Central + Flowers + Master + har merchant / naya store — same lock |
+
+## Unlock
+
+Sirf Owner clear words: **kaunsi surface** + **kya change**. Chat history / “next polish” / dusra agent **≠** ijazat.
+
+Surgical exception: live probe se **proven regression** → minimal fix + re-probe. Look redesign nahi.
+
+## Ban
+
+- Locked look / deploy scripts / Gitleaks gate “while here” edit
+- Full FTP “just in case”
+- Flowers fix se Central (ya reverse) bina Owner scope
+- Claiming unlock bina Owner ask
+
+## Status
+
+Har turn: **Ho gaya** / **Baqi** · locked look + Gitleaks + ultra-fast **untouched** unless Owner unlocked.

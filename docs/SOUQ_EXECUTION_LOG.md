@@ -10,11 +10,11 @@
 
 | Field | Value |
 |-------|--------|
-| **NOW** | Owner **OTP E2E** / **P0-03** ⋮ / **P1-02** · next **P2-03** only if Owner unlocks |
+| **NOW** | **P0-02 PARTIAL** · OTP endpoint 422 alive · full E2E Owner inbox · deploy pack ready (KYC+P4-02 in laravel hotfiles) |
 | **Branch tip** | `fix/product-discount-types` @ **`df2d2fb`** · live SPA `index-4OHPu6e2.js` |
 | **PRIMARY chat** | Owner “NEXT” chat · LOG is truth |
 | **Other chats** | Do not re-code same P0 id |
-| **Do NOT** | Parallel same task · `git add .` · locked look · deploy bina ask |
+| **Do NOT** | Parallel same task · `git add .` · locked look · Gitleaks/ultra-fast reopen · deploy bina ask · fixed look touch bina Owner ijazat |
 
 ---
 
@@ -24,6 +24,12 @@
 
 | Task ID | Action | Branch / commit |
 |---------|--------|-----------------|
+| **P0-02c** | OTP re-probe 422 alive · hotfiles + KYC Laravel paths · E2E Owner inbox | `SOUQ_P0_02_COFFEE_CHECKOUT_OTP_EVIDENCE.md` |
+| **P4-03** | KYC verify + **K1 Laravel dual-path** (`StoreKycController` + migration) | `docs/SOUQ_P4_03_KYC_VERIFY.md` |
+| **P4-02** | AI pay-then-activate FIX — pending proof · Instant card banned | `docs/SOUQ_P4_02_AI_PAY_THEN_ACTIVATE.md` |
+| **P4-01** | Plan expire/grace verify — writable grace · expired 403 · no catalog wipe · no auto Free downgrade | `docs/SOUQ_P4_01_PLAN_EXPIRE_VERIFY.md` |
+| **GA-UI-10** | Growth Advisor multi-view (Home·Opportunities·Detail·Chat·Action Center·Action Detail·Execution·Reports·Settings·Activity) + overview `kpis` dual-path | uncommitted (Owner UI review / deploy ask) |
+| **EMP-01** | Employees & Permissions — Settings submenu + hub card + StoreEmployees + StoreRolesPermissions + Laravel `/store/team` | uncommitted (Owner ask push/deploy) |
 | **AUD-00…03** | Phase 0 audit artifacts | `docs/souq-phase0-audit` · `745614d` |
 | **RULE-LOOK** | Look·UI·old-files READ FIRST | `b7c573b` |
 | **P0-01** | Dirty tree classify | `7568e01` |
@@ -31,6 +37,30 @@
 | **RULE-PATH** | Chat handoff path rule | `3801c09` |
 | **P0-08b** | API persistDiscountMeta + map + TenantContext | `46c6844` |
 | **P0-08c** | Editor → ProductDiscountPricingPanel wire | `e40391e` |
+| **P0-08ab** | Article tools: keep real blocks, drop unavailable ones, show on `/blog` | uncommitted · local coffee QA · no deploy |
+| **P0-08ac** | Sample bouquet article on coffee blog with colors, SEO, and kept commerce tools | uncommitted · local `/blog/art-120554dd?store=coffee` · no deploy |
+| **P0-08ad** | Blog header: search, preview, and add article on the title row; duplicate title block removed | uncommitted · local coffee QA · no deploy |
+| **P0-08ae** | Marketing pages: hide shared top header on the eight sent pages; remove loyalty breadcrumb, gifting pink line, campaigns back arrow and quick tabs; blog unchanged | uncommitted · local coffee QA · no deploy |
+| **P0-08af** | Social publishing: align page content with the title row; keep card look and real connect flow | uncommitted · local coffee QA · no deploy |
+| **P0-08ag** | Social publishing: remove the top icon, title, and short description; keep the inner header | uncommitted · local coffee QA · no deploy |
+| **P0-08ah** | Store sidebar: move Design Studio below Store Growth Advisor | uncommitted · local coffee QA · no deploy |
+| **P0-08ai** | Reports overview: six KPI cards in one row on wide screens | uncommitted · local coffee QA · no deploy |
+| **P0-08aj** | Growth advisor: align page content with the title row | uncommitted · local coffee QA · no deploy |
+| **P0-08ak** | Growth advisor: title stays right, section tabs move left, small breadcrumb removed | uncommitted · local coffee QA · no deploy |
+| **P0-08al** | Coffee only: hide AI tools sidebar button and block the page from direct links | uncommitted · local coffee QA · no deploy |
+| **P0-08am** | Design Studio: upload a card cover after save; the image shows on the outside card | uncommitted · local coffee QA · no deploy |
+| **P0-08an** | Design Studio header: dark readable button text; Export opens and saves the image to the device | uncommitted · local coffee QA · no deploy |
+| **P0-08ao** | Design Studio: saved text color, including white, stays after save, exit, and reopen | uncommitted · local coffee QA · no deploy |
+| **P0-08ap** | App market: remove title, 3 designed banners recolored to Souq Point navy/cyan/gold, paid apps, field categories | uncommitted · local coffee QA · no deploy |
+| **P0-08aq** | Help chat: visible close button, WhatsApp mode removed, free AI labels removed | uncommitted · local coffee QA · no deploy |
+| **P0-08ar** | Product edit: bottom save/cancel bar removed; Cancel added on the top action row | uncommitted · local coffee QA · no deploy |
+| **P0-08as** | Product edit: local delivery and shipping company button labels made readable | uncommitted · local coffee QA · no deploy |
+| **P0-08at** | Marketing hub: title and description removed; search, pills, and tool cards kept | uncommitted · local coffee QA · no deploy |
+| **P0-08au** | Hosting page: buy custom domain and free subdomain card hidden | uncommitted · local coffee QA · no deploy |
+| **P0-08av** | Hosting page Arabic title and settings menu renamed to «نطاق المتجر» | uncommitted · local coffee QA · no deploy |
+| **P0-08aw** | AI tools page: four provider tabs preview; Gemini real quota; unwired providers locked | uncommitted · coffee AI page still closed so browser view pending · no deploy |
+| **P0-08ax** | Product edit image: AI button beside Change opens image generator | uncommitted · local coffee QA desktop+390 · no deploy |
+| **RULE-FIX-LOCK** | Owner lifetime: jo fix hua — look + Gitleaks + live ultra-fast · central/flowers/har jagah — touch nahi jab tak ijazat | `owner-fixed-look-gitleaks-ultrafast-lifetime-lock.mdc` |
 | **COORD-3** | 3-chat map + PRIMARY | `SOUQ_ACTIVE_CHATS_COORDINATION.md` |
 | **P0-03a** | Categories ⋮ code verify (body portal) + live cats API 200 | Code review (Owner click QA baqi) |
 | **P0-02a** | Coffee OTP/order **evidence** (live Selia) | See probes + `SOUQ_P0_02_COFFEE_CHECKOUT_OTP_EVIDENCE.md` |
@@ -50,6 +80,31 @@
 | **RULE-LOOK Flowers mobile** | giftshop 390px EN+AR · burger + overflow | browser smoke (no code touch) |
 | **DEPLOY central** | `deploy:fast` build + delta · **394 files** · index `BTAQ_dqx` | live mieraf 200 |
 | **P0-02b+F1 live** | bag hydrate + Confirm & Place Guest Order | browser post-deploy |
+| **P0-08d** | Editor discounts: 3 types · qty offer on product unit · reward free/amount/percent · no preview cards | uncommitted · local coffee editor QA · deploy ask |
+| **CAT-HDR** | Categories: Add button on title row · extra empty row removed · mobile stack | uncommitted · local coffee QA · deploy ask |
+| **PROD-HDR** | Products list: title-row actions (add/search/filters/more) · wrap on tight widths · editor/filters keep own chrome | uncommitted · local coffee QA 1920/1366/1024/768/640/390 · deploy ask |
+| **KYC-HDR** | Store KYC: status + save draft + submit on title row · wrap on tight widths | uncommitted · local coffee QA · deploy ask |
+| **BRAND-HDR** | Brands: add button on title row · breadcrumb + illustrated guide row removed · one row including mobile | uncommitted · local coffee QA · deploy ask |
+| **AI-IMP-NAV** | Remove sidebar item «استيراد المنتجات بالذكاء» only · More menu + page kept | uncommitted · local coffee QA · deploy ask |
+| **AI-IMP-LABEL** | Products More menu label → «استيراد المنتجات بـ AI» · page title unchanged | uncommitted · local coffee QA · deploy ask |
+| **PAGES-WIDTH** | Policies page content aligned to title row · side gaps removed · order unchanged | uncommitted · local coffee QA 1920/1366/1024/768/390 · deploy ask |
+| **PAGES-HDR** | Policies: two header buttons on title row left · white card text centered without buttons · wrap on tight widths | uncommitted · local coffee QA 1920/1366/1024/768/390/360 · deploy ask |
+| **INV-HDR** | Inventory: 7 view tabs on title row left · inner title kept centered · page widened · wrap+center when tight | uncommitted · local coffee QA 1920/1366/1024/768/390 · deploy ask |
+| **INV-SUBHDR** | كل المخزون + نقل المخزون: title/description right · buttons left · same row · wrap left on tight widths | uncommitted · local coffee QA 1920/1366/1024/768/390 · deploy ask |
+| **INV-CENTER-DEL** | Removed duplicate centered titles+descriptions on warehouses/movements/adjustments/settings · panel headers kept · dashboard centered title kept | uncommitted · local coffee QA desktop+390 · deploy ask |
+| **ORD-HDR** | Orders: «طلب جديد» on title row left · title+description stay right · local coffee QA 1920+390 · deploy ask | uncommitted |
+| **PAY-HDR** | Payments: 4 header actions on title row left · title+description stay right · wrap below when tight · local coffee QA 1920/1366/1024/390 · deploy ask | uncommitted |
+| **PAY-TOGGLE** | Gateway card toggles: shape restored to elongated pill with circle inside track · all 7 cards · desktop+390 · no gateway state saved · deploy ask | uncommitted |
+| **SUP-MOVE** | Moved support reply composer + history from AI tools to Communication Tools · header button «مولد صياغة رد العملاء» left · removed «دعم العملاء» + support card from AI hub · phone wrap left · local coffee QA 1920/768/390 · deploy ask | uncommitted |
+| **COMM-HUB** | Communication hub: removed duplicate title row · 6 channel buttons · WhatsApp/email/live-chat/SMS/in-app keep existing tools · AI calling moved from AI tools and still Coming Soon · local coffee QA 1920+390 · deploy ask | uncommitted |
+| **COMM-EMAIL** | البريد الإلكتروني opens email cards directly · removed intermediate وكيل البريد · hub hides inner email titles · back «كل أقسام التواصل» · local coffee QA 1920+390 · deploy ask | uncommitted |
+| **COMM-CHAT** | المحادثة المباشرة opens customer inbox directly · removed intermediate صندوق محادثات العملاء · hid inner title+description · kept search/filter/list/refresh/waiting · back «كل أقسام التواصل» · local coffee QA 1920+390 · deploy ask | uncommitted |
+| **COMM-SOON** | SMS · AI calling · in-app buttons show «قريبًا» top-left and do not open inner pages · local coffee QA 1920+390 · deploy ask | uncommitted |
+| **TOP-QUOTA** | Removed store-name header button · «زيارة المتجر» opens this store · communication pill left + AI pill right with real dropdown · mobile hidden · coffee AI 1614/1623 · WhatsApp overview live 404 so communication shows 0 · deploy ask | uncommitted |
+| **CUS-HDR** | Customers: title+description stay right · loyalty/cashback/create group/full view/more/add customer on the left of the same row · wrap below when tight · more menu still opens export/import · local coffee QA 1920/1366/1024/390 · deploy ask | uncommitted |
+| **SHIP-HUB** | Sidebar «الشحن والمدن» opens shipping hub cards · submenu points unchanged and still open sub-pages · parent click returns to hub · local coffee QA desktop+390 · deploy ask | uncommitted |
+| **SHIP-CLEAN** | Added sidebar point «توصيل محلي» · title deletion reverted · back button, second row, and inner titles restored on the 7 shipping pages · «توصيل محلي» kept · local coffee QA desktop+390 · deploy ask | uncommitted |
+| **SHIP-ICON** | Carriers, methods, and local delivery inner headers now match zones: icon + title + description · action buttons kept · local coffee QA desktop+390 · deploy ask | uncommitted |
 
 ### Live probes (same day)
 
@@ -78,7 +133,7 @@
 
 | ID | Note |
 |----|------|
-| **P0-08** | Code a+b+c DONE — live save probe after Owner deploy of this branch |
+| **P0-08** | Editor 3 types + qty reward on this product unit — local QA done · live save after Owner deploy |
 | **P0-03** | Code OK (FloatingPopover `createPortal` body) — Owner ⋮ click confirm |
 | **P0-02a** | Evidence gathered — **full order+OTP E2E not closed** |
 | **P0-02b** | **LIVE OK** central — bag badge hydrated from coffee cart (count 3) |

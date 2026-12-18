@@ -13,6 +13,7 @@ Yeh index **poori docs folder** ko task ke hisaab se arrange karti hai. Naye age
 | Order | File | Why |
 |------:|------|-----|
 | 0 | **`SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md`** | **Naya chat/agent PEHLE** — Look · UI/UX · purani working files mat chhedo |
+| 0a | **`SOUQ_OWNER_FIXED_LOOK_GITLEAKS_ULTRAFAST_LIFETIME_LOCK.md`** | Jo fix ho chuka — look · Gitleaks · ultra-fast · central/flowers/all — lifetime touch nahi |
 | 0b | **`SOUQ_CHAT_HANDOFF_PATH_RULE.md`** | Ek chat vs alag · **kaam kahan tak** path |
 | 0c | **`SOUQ_EXECUTION_LOG.md`** + **`SOUQ_BACKLOG.md`** | Progress + **NEXT** task (chat history nahi) |
 | 1 | `../AGENTS.md` | Live hosts, locks, commands, docs map |

@@ -13,6 +13,7 @@
 | **G0** | Dirty tree: keep WIP · no discard · classify first · selective commits only | **CLEARED** (Owner “G” + classify doc) |
 | **G1** | Commit/push task branches to `souq` allowed this playbook session | **CLEARED** (Owner “G”) |
 | **G2** | Never deploy production without explicit Owner ask | Locked |
+| **G3** | Fixed look + Gitleaks + live ultra-fast · central/flowers/all hosts — lifetime touch nahi jab tak Owner ijazat | **LOCKED** 2026-12-18 |
 
 See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 
@@ -29,7 +30,53 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **P0-05** | AI media 500 + overlap | **API FIXED** SQLite `datetime()` → MySQL `ORDER BY created_at` · media+quota **200** · UI overlap Owner login baqi | Low | Owner UI |
 | **P0-06** | Live DB card off merchant | **CODE DONE** — removed from `StoreSettings` · Master-only · live after UI deploy | Low | deploy ask |
 | **P0-07** | Language pill hide | **DONE** — PrefsSwitcher removed from `StoreTopBar` (Settings still has locale) | Low | deploy |
-| **P0-08** | 4 discount types | **DONE code** `5a330a4` + `46c6844` + editor panel wire · live save probe after deploy | Low | deploy ask |
+| **P0-08** | 3 discount types (no fixed price) | **CODE** panel + qty reward on product unit · local editor QA · live save after deploy | Low | deploy ask |
+| **P0-08e** | Products title-row actions | **CODE** list actions on header row · wrap without overlap · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08f** | KYC title-row actions | **CODE** status/save/submit on header row · wrap without overlap · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08g** | Brands title-row add + drop breadcrumb/guide | **CODE** add on header row even on mobile · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08h** | Hide AI product import sidebar button | **CODE** sidebar item removed · More menu + page kept · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08i** | Rename AI import More-menu label | **CODE** «استيراد المنتجات بـ AI» · page title still old wording · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08j** | Policies page side gaps under title | **CODE** content width matches title row · order kept · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08k** | Policies title-row buttons | **CODE** reset + create on title row left · card text centered · wrap on phone · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08l** | Inventory title-row tabs + width | **CODE** 7 tabs on title row left · inner title centered · page aligned · wrap center when tight · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08m** | All inventory + transfers header row | **CODE** title/description right · buttons left · same row · wrap on tight widths · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08n** | Remove centered inventory subview titles | **CODE** deleted centered title+description on warehouses/movements/adjustments/settings · panel headers kept · dashboard title kept · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08o** | Orders title-row new order button | **CODE** «طلب جديد» on title row left · title+description stay right · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08p** | Payments title-row actions | **CODE** 4 actions on title row left · wrap below when tight · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08q** | Payment card on/off toggle shape | **CODE** elongated pill · circle stays inside track · all 7 gateway cards · local coffee QA desktop+390 · live after deploy | Low | deploy ask |
+| **P0-08r** | Move customer reply composer to communication tools | **CODE** «مولد صياغة رد العملاء» on communication title row left · compose + history open there · دعم العملاء removed from AI tools · phone wrap left · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08s** | Communication tools channel buttons | **CODE** duplicate title removed · 6 channel buttons · existing WhatsApp/email/chat/SMS/in-app tools kept · AI calling moved from AI tools · Coming Soon unchanged · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08t** | Email channel opens cards directly | **CODE** البريد الإلكتروني skips وكيل البريد · five email cards + back · inner titles hidden on hub · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08u** | Live chat opens inbox directly | **CODE** المحادثة المباشرة skips صندوق محادثات العملاء · inbox opens with back · inner title+description hidden · search/filter/list/refresh kept · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08v** | Coming soon on three communication buttons | **CODE** الرسائل النصية · الاتصال بالذكاء الاصطناعي · إشعارات داخل التطبيق show «قريبًا» top-left · click does not enter · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08w** | Header visit store + real quota pills | **CODE** store-name button replaced by «زيارة المتجر» · communication left · AI right · dropdown real data · mobile hidden · live WhatsApp overview 404 so communication remaining stays 0 · live after deploy | Low | deploy ask |
+| **P0-08x** | Customers title-row actions | **CODE** title+description stay right · existing buttons on the left of the same row · wrap below when tight · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08y** | Shipping sidebar opens hub | **CODE** «الشحن والمدن» lands on hub cards · submenu points kept · point opens sub-page · parent click returns to hub · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08z** | Shipping local point; titles restored | **CODE** sidebar «توصيل محلي» kept · shipping titles, back button, and inner descriptions restored after Owner revert · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08aa** | Match shipping inner headers to zones | **CODE** carriers · methods · local delivery now use icon + title + description like zones · actions kept · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08ab** | Article marketing tools | **CODE** kept real article tools · removed bundles, AI assistant, stock alert, analytics, share count · public `/blog` reads published articles + enabled tools · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08ac** | Sample bouquet article | **DATA** coffee article «دليل اختيار باقات الورد» published with colors, SEO, and kept tools · local preview only · no deploy | Low | Owner review |
+| **P0-08ad** | Blog title-row actions | **CODE** search, preview, and add article sit on the header row left · duplicate blog title and long description removed · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08ae** | Marketing pages drop top tab header | **CODE** coupons · promotions · cashback · gifting · loyalty · repurchase · campaigns · affiliate hide the shared icon/title/description · lower titles kept · loyalty breadcrumb and gifting pink line removed · campaigns back arrow and quick tabs hidden · blog unchanged · repurchase breadcrumb left · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08af** | Social hub column alignment | **CODE** social page content now shares the title row side edges on desktop, tablet, and mobile · card look and connect flow unchanged · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08ag** | Social page drop top tab header | **CODE** top icon, title, and short description removed · inner social header, media library, and refresh kept · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08ah** | Design studio sidebar order | **CODE** «استوديو التصميم» now sits under «مستشار نمو المتجر» · studio open and submenu kept · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08ai** | Reports overview KPI one row | **CODE** six overview cards sit in one row on wide screens · phone stays two columns · values and labels readable · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08aj** | Growth advisor column alignment | **CODE** advisor content now shares the title row side edges · inner card look kept · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08ak** | Growth advisor title row tabs | **CODE** icon, title, and description stay right · six section tabs sit left · small breadcrumb removed · desktop, laptop, tablet, and mobile QA · live after deploy | Low | deploy ask |
+| **P0-08al** | Coffee hide AI tools button and page | **CODE** coffee only · sidebar «أدوات الذكاء الاصطناعي» removed · `tab=ai-media` returns to dashboard · email AI card hidden · other stores unchanged · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08am** | Design card cover upload | **CODE** after save, «غلاف البطاقة» uploads PNG/JPG/WebP · uploaded image shows on Continue card · later save keeps that cover · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08an** | Design editor header contrast and export | **CODE** header chip text stays dark on light buttons · Export menu opens and PNG saved locally · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08ao** | Saved design keeps text color on reopen | **CODE** white text stayed white after save, exit, and reopen · import contrast rewrite stays for raw imports · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08ap** | App market banners, paid apps, field categories | **CODE** app market title removed · 3 designed banners in Souq Point navy/cyan/gold · paid apps from API · field chips · themes market header kept · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08aq** | Help chat close, drop WhatsApp, drop free labels | **CODE** close button visible and closes chat · WhatsApp mode removed · «مجاني» and «بدون نقاط» removed · chat look kept · local coffee QA desktop+390 · live after deploy | Low | deploy ask |
+| **P0-08ar** | Product edit drop bottom save bar, cancel on top | **CODE** edit page bottom save/cancel bar removed · «إلغاء» added beside top «حفظ التغييرات» · create page bottom bar kept · local coffee QA desktop+390 · live after deploy | Low | deploy ask |
+| **P0-08as** | Product edit delivery button labels | **CODE** «توصيل محلي» and «شركة الشحن» readable on and off · local coffee QA desktop+390 · live after deploy | Low | deploy ask |
+| **P0-08at** | Marketing hub drop title and description | **CODE** hub title «أدوات التسويق» and both descriptions removed · search, pills, and tool cards kept · local coffee QA desktop+390 · live after deploy | Low | deploy ask |
+| **P0-08au** | Hide hosting buy custom domain card | **CODE** hosting card with buy custom domain and free subdomain hidden · domain info, store domains, and connect custom domain kept · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08av** | Rename hosting page to store domain | **CODE** Arabic title and settings menu «الاستضافة والنطاق» → «نطاق المتجر» · local coffee QA · live after deploy | Low | deploy ask |
+| **P0-08aw** | AI provider tabs preview | **CODE** four tabs on AI tools page: Gemini, ChatGPT, Claude, Grok · Gemini shows real store quota and locks when credit ends · other providers stay locked until a real connection · coffee AI page still closed · local build · no deploy | Low | Owner view |
+| **P0-08ax** | Product image AI button | **CODE** «ذكاء» beside «تغيير» opens Design Studio image generator · no auto-generate from description · local coffee QA desktop+390 · no deploy | Low | deploy ask |
 | **P0-09** | Flowers vs central same DB name | **DOCUMENTED** — both health → `u393490678_ksa` (see P1-01) | Docs | — |
 
 ## P1 — Production commerce / tenant / parity
@@ -65,9 +112,9 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 
 | ID | Task |
 |----|------|
-| **P4-01** | Plan expire → grace → Free downgrade preserves data (code path verify) |
-| **P4-02** | AI add-on pay-then-activate server gate |
-| **P4-03** | KYC merchant + Master review (uncommitted) |
+| **P4-01** | Plan expire → grace → Free downgrade preserves data | **VERIFY DONE** · `SOUQ_P4_01_PLAN_EXPIRE_VERIFY.md` · grace/expire lock OK · **auto Free downgrade NOT built** · data wipe none |
+| **P4-02** | AI add-on pay-then-activate server gate | **FIX CODE DONE** · pending + Master approve · Instant card banned · deploy ask |
+| **P4-03** | KYC merchant + Master review | **K1 CODE DONE** · Laravel dual-path · Instant approve nahi · deploy/migrate ask |
 
 ## P5 — Optimization (after measure)
 
@@ -89,9 +136,14 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 
 ---
 
+## Owner unlock (this chat)
+
+| ID | Task | Status |
+|----|------|--------|
+| **EMP-01** | Employees & Permissions module (Settings submenu + hub 5th card + Employees list + Roles matrix) | **CODE DONE** — UI Holst + layout img-match · API `/store/team` · zero mock · deploy baqi |
+
 ## Next automatic task
 
-1. **P0-02 OTP E2E** — Owner real inbox.  
-2. **P0-03 / P0-04 / P1-02** — Owner UI / theme intent.  
-3. **P2-03** — Selia mobile polish **only** when Owner unlocks.  
-4. Owner pick from P2-01 (SOON unlock / AI tile / GlobalModal).
+1. **Deploy ask** — `deploy:api` / `deploy:fast` (P4-02 · KYC Laravel · GA/EMP UI).  
+2. **P0-02 OTP E2E** — Owner real inbox (endpoint alive; code entry + order baqi).  
+3. **P4-01** — keep expire-lock **or** unlock Free-downgrade.
