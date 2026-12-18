@@ -1,4 +1,5 @@
 import type { Product } from '../types';
+import { isApiEnabled } from '../api/client';
 import { INITIAL_PRODUCTS } from '../data/mockData';
 
 /** Fill missing catalog list fields from same-store seed row (never invent KPIs). */
@@ -7,38 +8,36 @@ export function mergeProductCatalogExtras(
   product: Product,
 ): Product {
   if (!storeId) return product;
-  const seed = (INITIAL_PRODUCTS[storeId] || []).find((p) => p.id === product.id);
   const next: Product = { ...product };
 
-  if (!next.brand && seed?.brand) next.brand = seed.brand;
-  if (!next.productType && (seed?.productType || seed?.type)) {
-    next.productType = seed.productType || seed.type;
-  }
-  if (!next.googleTaxonomy && seed?.googleTaxonomy) {
-    next.googleTaxonomy = seed.googleTaxonomy;
-  }
-  if ((!next.salesChannels || next.salesChannels.length === 0) && seed?.salesChannels?.length) {
-    next.salesChannels = seed.salesChannels;
-  }
-  if (!next.discountStartAt && seed?.discountStartAt) {
-    next.discountStartAt = seed.discountStartAt;
-  }
-  if (!next.discountEndAt && seed?.discountEndAt) {
-    next.discountEndAt = seed.discountEndAt;
+  // Live path: never decorate from INITIAL_PRODUCTS seed (P1-05 zero-mock).
+  if (!isApiEnabled()) {
+    const seed = (INITIAL_PRODUCTS[storeId] || []).find((p) => p.id === product.id);
+    if (seed) {
+      if (!next.brand && seed.brand) next.brand = seed.brand;
+      if (!next.productType && (seed.productType || seed.type)) {
+        next.productType = seed.productType || seed.type;
+      }
+      if (!next.googleTaxonomy && seed.googleTaxonomy) {
+        next.googleTaxonomy = seed.googleTaxonomy;
+      }
+      if ((!next.salesChannels || next.salesChannels.length === 0) && seed.salesChannels?.length) {
+        next.salesChannels = seed.salesChannels;
+      }
+      if (!next.discountStartAt && seed.discountStartAt) {
+        next.discountStartAt = seed.discountStartAt;
+      }
+      if (!next.discountEndAt && seed.discountEndAt) {
+        next.discountEndAt = seed.discountEndAt;
+      }
+    }
   }
 
-  // Coffee API catalog rows share HiBrew identity when seed row is absent.
-  if (storeId === 'store-coffee') {
-    if (!next.brand) next.brand = 'HiBrew';
-    if (!next.productType) next.productType = 'Physical Product';
-    if (!next.salesChannels || next.salesChannels.length === 0) {
-      next.salesChannels = ['Online Store'];
-    }
-    if (!next.googleTaxonomy) {
-      next.googleTaxonomy = coffeeGoogleTaxonomyForCategory(
-        next.categoryEn || next.category || '',
-      );
-    }
+  // Coffee: taxonomy hint from category text only (no INITIAL_* / fake KPIs).
+  if (storeId === 'store-coffee' && !next.googleTaxonomy) {
+    next.googleTaxonomy = coffeeGoogleTaxonomyForCategory(
+      next.categoryEn || next.category || '',
+    );
   }
 
   return next;

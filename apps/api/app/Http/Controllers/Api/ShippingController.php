@@ -211,7 +211,8 @@ class ShippingController extends Controller
         // Find best matching zone for this store
         $zones = ShippingZone::query()->forStore($storeId)->where('is_active', true)->get();
 
-        $matchedZone = $zones->first(fn ($z) => $this->cityMatchesZone($city, $z)) ?? $zones->first();
+        // Match city only — never fall back to an unrelated first zone (parity with commerce.php / SPC).
+        $matchedZone = $zones->first(fn ($z) => $this->cityMatchesZone($city, $z));
 
         // Calculate rate based on zone configuration
         $rate = 0.0;

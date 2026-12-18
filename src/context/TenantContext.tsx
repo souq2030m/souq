@@ -769,8 +769,12 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) {
+            // Live API: never heal/merge with INITIAL_STORES (fake KPIs / demo tenants).
+            if (API_MODE) {
+              return parsed as Store[];
+            }
             const parsedMap = new Map<string, Store>(parsed.map((s: Store) => [s.id, s]));
-            // Start with all INITIAL_STORES guaranteed to be present with fresh master metadata
+            // Mock mode only: merge INITIAL_STORES master metadata
             const merged: Store[] = INITIAL_STORES.map((initStore) => {
               const savedStore = parsedMap.get(initStore.id);
               if (savedStore) {
@@ -818,7 +822,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       }
     } catch {}
-    return INITIAL_STORES;
+    return API_MODE ? [] : INITIAL_STORES;
   });
   const [activeStoreId, setActiveStoreId] = useState<string>(() => {
     try {
@@ -1502,7 +1506,8 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Coupons & Shipping
   const [couponsMap, setCouponsMap] = useState<Record<string, CouponItem[]>>(() => {
-    if (isLiveApiActive()) return {};
+    // API_MODE (not only after Sanctum): never seed INITIAL_COUPONS on live path.
+    if (API_MODE) return {};
     try {
       if (typeof window !== 'undefined') {
         const stored = localStorage.getItem('unityteck_coupons_map');

@@ -23,30 +23,30 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | ID | Task | Why | Risk | Deps |
 |----|------|-----|------|------|
 | **P0-01** | Dirty tree classify | **DONE** → `SOUQ_DIRTY_TREE_CLASSIFICATION.md` | — | — |
-| **P0-02** | Coffee checkout OTP/order | **a+b+F1 code DONE** · real OTP E2E + live deploy verify baqi | Medium | Owner inbox / deploy |
+| **P0-02** | Coffee checkout OTP/order | **b+F1 LIVE on central** · real OTP E2E baqi | Medium | Owner inbox |
 | **P0-03** | Categories ⋮ menu — browser QA | **CODE OK** body portal `FloatingPopover` · live cats API 200 · **Owner click-confirm** (local Vite down) | Low | Owner UI |
-| **P0-04** | Products sync button remove | Grep: no Sync CTA — **live UI confirm** | Low | — |
-| **P0-05** | AI media 500 + overlap | Live GET media + quota **200**; generate/overlap UI open | Medium | — |
-| **P0-06** | Live DB card off merchant | Code: Master-only — **mark verify on live Master** | Low | — |
-| **P0-07** | Language pill hide | PrefsSwitcher still on StoreTopBar — **Owner intent** | Low | Owner |
+| **P0-04** | Products sync button remove | **CODE OK** — `StoreProducts` mein Sync CTA nahi · live admin login Owner confirm | Low | Owner login |
+| **P0-05** | AI media 500 + overlap | **API FIXED** SQLite `datetime()` → MySQL `ORDER BY created_at` · media+quota **200** · UI overlap Owner login baqi | Low | Owner UI |
+| **P0-06** | Live DB card off merchant | **CODE DONE** — removed from `StoreSettings` · Master-only · live after UI deploy | Low | deploy ask |
+| **P0-07** | Language pill hide | PrefsSwitcher on `StoreTopBar` — **Owner intent** (hide vs keep) | Low | Owner |
 | **P0-08** | 4 discount types | **DONE code** `5a330a4` + `46c6844` + editor panel wire · live save probe after deploy | Low | deploy ask |
-| **P0-09** | Flowers vs central same DB name | Docs note only | Docs | — |
+| **P0-09** | Flowers vs central same DB name | **DOCUMENTED** — both health → `u393490678_ksa` (see P1-01) | Docs | — |
 
 ## P1 — Production commerce / tenant / parity
 
 | ID | Task | Why |
 |----|------|-----|
-| **P1-01** | Environment parity: which commit/build is on flowers vs central live | Local ≠ live |
+| **P1-01** | Environment parity flowers vs central | **DONE probe** · same SPA `Dz0z9jlq` · same DB name · `SOUQ_P1_01_ENV_PARITY.md` |
 | **P1-02** | Coffee live theme Selia vs HiBrew lock — Owner decision (document, do not redesign) | Conflict |
 | **P1-03** | souq-default `active_theme_id` foundation vs Selia intent | docs/47 |
-| **P1-04** | Dual-path audit: Laravel vs `public/api` for shipping/payments/orders | Drift risk |
-| **P1-05** | Zero-mock: ensure `INITIAL_*` never used as live hydrate on API fail | Policy |
+| **P1-04** | Dual-path audit shipping/pay/orders | **DONE** · `SOUQ_P1_04_DUAL_PATH_AUDIT.md` · D1 Laravel fallback fixed (uncommitted) |
+| **P1-05** | Zero-mock: `INITIAL_*` never live hydrate on API fail | **DONE** · `SOUQ_P1_05_INITIAL_LIVE_HYDRATE.md` · UI deploy ask |
 
 ## P2 — UI/UX · AR/EN · responsive
 
 | ID | Task |
 |----|------|
-| **P2-01** | Dead / non-working buttons audit (Owner Dec 13) |
+| **P2-01** | Dead / non-working buttons audit (Owner Dec 13) | **DONE inventory** · `SOUQ_P2_01_DEAD_BUTTONS_AUDIT.md` · wire only after Owner pick |
 | **P2-02** | Chart/KPI real-data audit (`AUD-CHARTS`) |
 | **P2-03** | Selia storefront mobile polish only where Owner unlocks |
 
@@ -91,6 +91,8 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 
 ## Next automatic task
 
-1. **Owner deploy** `deploy:fast:central` → verify P0-02b cart + F1 guest CTA on live coffee.  
-2. **P0-02 OTP E2E** — Owner real inbox code step.  
-3. **P0-03** — Owner click-confirm categories ⋮ on live `/admin`.
+1. **P0-02 OTP E2E** — Owner real inbox.  
+2. **P0-03 / P0-04 / P0-07 / P1-02** — Owner UI / theme intent.  
+3. Owner: UI **deploy** for P0-06 / P1-05 (P0-05 media API already live).  
+4. **P2-02** — Chart/KPI real-data audit (agent).  
+5. Owner pick from P2-01 (unlock SOON tab / hide AI prompt tile / GlobalModal confirms).

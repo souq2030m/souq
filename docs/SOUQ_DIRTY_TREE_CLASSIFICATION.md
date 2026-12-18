@@ -29,7 +29,7 @@
 | R-02 | Categories ⋮ clip | store-ui | **Code uses `FloatingPopover`** — browser QA still needed |
 | R-03 | Products sync button remove | store-ui | No obvious Sync CTA in current `StoreProducts` grep — confirm live UI |
 | R-04 | AI `/api/media` 500 + overlap | api + AI UI | **GET `/api/media` + `/api/ai-media/quota` = 200** live — generate/overlap UI still open |
-| R-05 | Live DB card off merchant | master | `DbSyncSettingsCard` **Master-only** in code — merchant store/ has 0 imports |
+| R-05 | Live DB card off merchant | master | **FIXED P0-06** — removed from `StoreSettings` · Master-only (`MasterSettings` + `MasterGeneralView`) |
 | R-07 | Language pill hide | StoreTopBar PrefsSwitcher | Still shown on store admin topbar — needs Owner intent (hide vs keep) |
 | R-08 | 4 discount types | store-ui + ProductController | UI panel + API `persistDiscountMeta` in `products.data` — **finish verify save/load** |
 | R-01 | Coffee checkout OTP test | coffee + storefront | Local WIP present — **test evidence missing** |

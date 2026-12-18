@@ -41,7 +41,6 @@ import { PortalHubCard } from '../common/PortalHubCard';
 import { GoogleConnectModal } from './GoogleConnectModal';
 import { realTrackingId, seoSetupStep, storeGoogleEmail, storePublicHost } from './seo/storeSeoSetup';
 import { BrandingPanel } from '../common/BrandingPanel';
-import { DbSyncSettingsCard } from '../common/DbSyncSettingsCard';
 import { bumpStore, bumpCacheTag, platformTag } from '../../api/cacheTags';
 import { useToast } from '../common/ToastProvider';
 import { CURRENCIES, type DisplayCurrency } from '../../i18n/prefs';
@@ -1451,10 +1450,9 @@ export const StoreSettings: React.FC = () => {
       )}
 
       {/* ── TAB 5: Subscription & Database Partitioning ── */}
+      {/* Live DB card = Master-only (P0-06) — not shown to merchants */}
       {activeTab === 'subscription' && (
         <div className="space-y-6">
-          <DbSyncSettingsCard />
-
           {/* Subscription Tier Card */}
           <div
             className="p-5 rounded-2xl border shadow-xs space-y-4"

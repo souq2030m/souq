@@ -5,7 +5,8 @@ import { usePrefs } from '../../i18n/PrefsContext';
 import { useToast } from './ToastProvider';
 
 /**
- * Live DB status + Refresh — lives on Settings pages only (not chrome banner).
+ * Live DB status + Refresh — Master-only (MasterSettings / MasterGeneralView).
+ * Merchants must not see this card (P0-06).
  */
 export const DbSyncSettingsCard: React.FC = () => {
   const {
