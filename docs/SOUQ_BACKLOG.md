@@ -28,7 +28,7 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **P0-04** | Products sync button remove | **CODE OK** — `StoreProducts` mein Sync CTA nahi · live admin login Owner confirm | Low | Owner login |
 | **P0-05** | AI media 500 + overlap | **API FIXED** SQLite `datetime()` → MySQL `ORDER BY created_at` · media+quota **200** · UI overlap Owner login baqi | Low | Owner UI |
 | **P0-06** | Live DB card off merchant | **CODE DONE** — removed from `StoreSettings` · Master-only · live after UI deploy | Low | deploy ask |
-| **P0-07** | Language pill hide | PrefsSwitcher on `StoreTopBar` — **Owner intent** (hide vs keep) | Low | Owner |
+| **P0-07** | Language pill hide | **DONE** — PrefsSwitcher removed from `StoreTopBar` (Settings still has locale) | Low | deploy |
 | **P0-08** | 4 discount types | **DONE code** `5a330a4` + `46c6844` + editor panel wire · live save probe after deploy | Low | deploy ask |
 | **P0-09** | Flowers vs central same DB name | **DOCUMENTED** — both health → `u393490678_ksa` (see P1-01) | Docs | — |
 
@@ -47,7 +47,7 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | ID | Task |
 |----|------|
 | **P2-01** | Dead / non-working buttons audit (Owner Dec 13) | **DONE inventory** · `SOUQ_P2_01_DEAD_BUTTONS_AUDIT.md` · wire only after Owner pick |
-| **P2-02** | Chart/KPI real-data audit (`AUD-CHARTS`) |
+| **P2-02** | Chart/KPI real-data audit (`AUD-CHARTS`) | **DONE inventory** · `SOUQ_P2_02_CHARTS_KPI_AUDIT.md` — no invent strip needed |
 | **P2-03** | Selia storefront mobile polish only where Owner unlocks |
 
 ## P3 — Integrations (implement only with access)
@@ -92,7 +92,6 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 ## Next automatic task
 
 1. **P0-02 OTP E2E** — Owner real inbox.  
-2. **P0-03 / P0-04 / P0-07 / P1-02** — Owner UI / theme intent.  
-3. Owner: UI **deploy** for P0-06 / P1-05 (P0-05 media API already live).  
-4. **P2-02** — Chart/KPI real-data audit (agent).  
-5. Owner pick from P2-01 (unlock SOON tab / hide AI prompt tile / GlobalModal confirms).
+2. **P0-03 / P0-04 / P1-02** — Owner UI / theme intent.  
+3. **P2-03** — Selia mobile polish **only** when Owner unlocks.  
+4. Owner pick from P2-01 (SOON unlock / AI tile / GlobalModal).

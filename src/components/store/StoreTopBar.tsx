@@ -20,7 +20,6 @@ import {
   Menu,
 } from 'lucide-react';
 import { usePrefs } from '../../i18n/PrefsContext';
-import { PrefsSwitcher } from '../common/PrefsSwitcher';
 import { readAuthSession } from '../../auth/session';
 import { useToast } from '../common/ToastProvider';
 import { preloadVisualThemeBuilder } from './visualBuilder/preloadVisualBuilder';
@@ -559,14 +558,10 @@ export const StoreTopBar: React.FC<StoreTopBarProps> = ({
         {/* NOTIFICATIONS BELL — essential on mobile */}
         <BellDropdown onNavigateTab={onNavigateTab} />
 
-        {/* PREFERENCES — md+ ; mobile uses profile sheet */}
-        <div className="h-4 w-px hidden xl:block opacity-40 mx-0.5" style={{ background: 'var(--border)' }} aria-hidden />
-        <div className="hidden md:block shrink-0">
-          <PrefsSwitcher compact variant="default" />
-        </div>
+        {/* PrefsSwitcher pill removed (P0-07) — locale/currency via Settings */}
         <div className="h-4 w-px hidden xl:block opacity-40 mx-0.5" style={{ background: 'var(--border)' }} aria-hidden />
 
-        {/* 3. USER PROFILE — essential on mobile (sheet holds store + prefs + logout) */}
+        {/* 3. USER PROFILE — essential on mobile (sheet holds store + logout) */}
         <div className="relative" ref={profileRef}>
           <button
             type="button"
@@ -634,9 +629,7 @@ export const StoreTopBar: React.FC<StoreTopBarProps> = ({
                   </div>
                 </div>
 
-                <div className="md:hidden px-1 pb-1">
-                  <PrefsSwitcher compact variant="default" expandInline />
-                </div>
+                {/* Mobile prefs pill removed (P0-07) — use Settings → language */}
 
                 {/* Mobile-only: store + live storefront (header stays lean) */}
                 <button
