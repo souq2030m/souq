@@ -371,26 +371,33 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
       <div
         className="rounded-2xl p-6 border relative overflow-hidden shadow-sm"
         style={{
-          background: 'linear-gradient(135deg, var(--card-bg, #ffffff) 0%, color-mix(in srgb, var(--portal-cta, #004d40) 4%, var(--card-bg, #ffffff)) 100%)',
-          borderColor: 'var(--border, #e2e8f0)',
+          background: 'linear-gradient(135deg, var(--surface) 0%, color-mix(in srgb, var(--accent) 6%, var(--surface)) 100%)',
+          borderColor: 'var(--border)',
         }}
       >
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
+              <span
+                className="px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase border flex items-center gap-1"
+                style={{
+                  background: 'color-mix(in srgb, #10b981 14%, var(--surface))',
+                  color: '#047857',
+                  borderColor: 'color-mix(in srgb, #10b981 35%, var(--border))',
+                }}
+              >
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 {isAr ? 'قراءة مباشرة من قاعدة بيانات المتجر' : 'Live Store Database Telemetry'}
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold border" style={{ background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))', color: 'var(--accent)', borderColor: 'color-mix(in srgb, var(--accent) 28%, var(--border))' }}>
                 {isAr ? 'محرك متعدد الموديلات (OpenAI & Gemini)' : 'Multi-Provider AI (OpenAI & Gemini)'}
               </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-black text-[color:var(--text)] tracking-tight flex items-center gap-2.5">
               <Bot className="w-6 h-6 text-emerald-600 shrink-0" />
               {isAr ? 'مستشار نمو المتجر الذكي والأتمتة المستقلة' : 'Autonomous AI Store Growth Advisor'}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-600 max-w-2xl leading-relaxed">
+            <p className="text-xs sm:text-sm text-[color:var(--muted)] max-w-2xl leading-relaxed">
               {isAr
                 ? 'تحليل ذكي ومستمر لكافة جوانب متجرك الحي (المنتجات، السلات المتروكة، السيو، بوابات الدفع، الشحن، صفحات المتجر) وتقديم توصيات قابلة للتنفيذ بضغطة زر مع إمكانية التراجع الفوري.'
                 : 'Continuous AI telemetry across your actual store catalog, abandoned carts, SEO metadata, checkout flow, and layout with 1-click execution and instant zero-downtime rollback.'}
@@ -413,13 +420,13 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
             </button>
 
             {wallet && (
-              <div className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white/80 backdrop-blur shadow-2xs flex items-center gap-2.5">
+              <div className="px-3.5 py-2 rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)]/80 backdrop-blur shadow-2xs flex items-center gap-2.5">
                 <Coins className="w-4 h-4 text-amber-500 shrink-0" />
                 <div className="text-left rtl:text-right">
-                  <div className="text-[10px] text-slate-500 font-semibold leading-none">
+                  <div className="text-[10px] text-[color:var(--muted)] font-semibold leading-none">
                     {isAr ? 'رصيد الذكاء الاصطناعي' : 'AI Credits'}
                   </div>
-                  <div className="text-sm font-black text-slate-900 leading-tight">
+                  <div className="text-sm font-black text-[color:var(--text)] leading-tight">
                     {wallet.remaining_credits}
                   </div>
                 </div>
@@ -429,14 +436,14 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex items-center gap-1.5 mt-6 border-b border-slate-200/80 -mb-2 overflow-x-auto pb-2 scrollbar-none">
+        <div className="flex items-center gap-1.5 mt-6 border-b border-[color:var(--border)]/80 -mb-2 overflow-x-auto pb-2 scrollbar-none">
           <button
             type="button"
             onClick={() => setActiveTab('opportunities')}
             className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               activeTab === 'opportunities'
                 ? 'unity-btn-primary shadow-xs text-white'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                : 'text-[color:var(--muted)] hover:bg-[color:var(--hover-bg)] hover:text-[color:var(--text)]'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -454,7 +461,7 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
             className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               activeTab === 'history'
                 ? 'unity-btn-primary shadow-xs text-white'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                : 'text-[color:var(--muted)] hover:bg-[color:var(--hover-bg)] hover:text-[color:var(--text)]'
             }`}
           >
             <History className="w-3.5 h-3.5 shrink-0" />
@@ -467,7 +474,7 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
             className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               activeTab === 'wallet'
                 ? 'unity-btn-primary shadow-xs text-white'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                : 'text-[color:var(--muted)] hover:bg-[color:var(--hover-bg)] hover:text-[color:var(--text)]'
             }`}
           >
             <Coins className="w-3.5 h-3.5 shrink-0" />
@@ -480,7 +487,7 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
             className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               activeTab === 'settings'
                 ? 'unity-btn-primary shadow-xs text-white'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                : 'text-[color:var(--muted)] hover:bg-[color:var(--hover-bg)] hover:text-[color:var(--text)]'
             }`}
           >
             <Sliders className="w-3.5 h-3.5 shrink-0" />
@@ -494,11 +501,11 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
         <div className="space-y-6">
           {/* Health Score & Live Status Bar */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs flex items-center gap-4">
+            <div className="bg-[color:var(--surface)] rounded-2xl p-5 border border-[color:var(--border)] shadow-2xs flex items-center gap-4">
               <div className="relative w-16 h-16 shrink-0 flex items-center justify-center">
                 <svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
                   <path
-                    className="text-slate-100"
+                    className="text-[color:color-mix(in_srgb,var(--muted)_28%,var(--surface))]"
                     strokeWidth="3.5"
                     stroke="currentColor"
                     fill="none"
@@ -520,16 +527,16 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                     d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
                   />
                 </svg>
-                <span className="absolute text-sm font-black text-slate-900">{score}%</span>
+                <span className="absolute text-sm font-black text-[color:var(--text)]">{score}%</span>
               </div>
               <div>
-                <div className="text-[11px] font-bold text-slate-500 uppercase">
+                <div className="text-[11px] font-bold text-[color:var(--muted)] uppercase">
                   {isAr ? 'مؤشر جاهزية ونمو المتجر' : 'Store Growth Health'}
                 </div>
-                <div className="text-base font-black text-slate-900 mt-0.5">
+                <div className="text-base font-black text-[color:var(--text)] mt-0.5">
                   {isAr ? `التقييم: ${grade}` : `Rating: Grade ${grade}`}
                 </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">
+                <div className="text-[11px] text-[color:var(--muted)] mt-0.5">
                   {score >= 80
                     ? isAr
                       ? 'أداء ممتاز وجاهزية مرتفعة'
@@ -541,40 +548,40 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs flex flex-col justify-between">
-              <div className="text-[11px] font-bold text-slate-500 uppercase flex items-center justify-between">
+            <div className="bg-[color:var(--surface)] rounded-2xl p-5 border border-[color:var(--border)] shadow-2xs flex flex-col justify-between">
+              <div className="text-[11px] font-bold text-[color:var(--muted)] uppercase flex items-center justify-between">
                 <span>{isAr ? 'بوابات الدفع والشحن' : 'Payments & Shipping'}</span>
                 <ShieldCheck className="w-4 h-4 text-emerald-500" />
               </div>
-              <div className="text-sm font-bold text-slate-800 mt-2">
+              <div className="text-sm font-bold text-[color:var(--text)] mt-2">
                 {health?.breakdown?.payments ?? 0} / 20 {isAr ? 'نقطة دفع' : 'Pay pts'} &bull;{' '}
                 {health?.breakdown?.shipping ?? 0} / 15 {isAr ? 'نقطة شحن' : 'Ship pts'}
               </div>
-              <div className="text-[11px] text-slate-500 mt-1">
+              <div className="text-[11px] text-[color:var(--muted)] mt-1">
                 {isAr ? 'تم التحقق من تفعيل خيارات الدفع والشحن' : 'Active gateways & zones verified'}
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs flex flex-col justify-between">
-              <div className="text-[11px] font-bold text-slate-500 uppercase flex items-center justify-between">
+            <div className="bg-[color:var(--surface)] rounded-2xl p-5 border border-[color:var(--border)] shadow-2xs flex flex-col justify-between">
+              <div className="text-[11px] font-bold text-[color:var(--muted)] uppercase flex items-center justify-between">
                 <span>{isAr ? 'السيو والكتالوج' : 'Catalog & SEO'}</span>
-                <TrendingUp className="w-4 h-4 text-blue-500" />
+                <TrendingUp className="w-4 h-4 text-[color:var(--accent)]" />
               </div>
-              <div className="text-sm font-bold text-slate-800 mt-2">
+              <div className="text-sm font-bold text-[color:var(--text)] mt-2">
                 {health?.breakdown?.catalog ?? 0} / 20 {isAr ? 'نقطة منتجات' : 'Catalog pts'} &bull;{' '}
                 {health?.breakdown?.seo ?? 0} / 15 {isAr ? 'نقطة سيو' : 'SEO pts'}
               </div>
-              <div className="text-[11px] text-slate-500 mt-1">
+              <div className="text-[11px] text-[color:var(--muted)] mt-1">
                 {isAr ? 'فحص المخزون والكلمات الدلالية لمحركات البحث' : 'Stock levels & search visibility'}
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs flex flex-col justify-between">
-              <div className="text-[11px] font-bold text-slate-500 uppercase flex items-center justify-between">
+            <div className="bg-[color:var(--surface)] rounded-2xl p-5 border border-[color:var(--border)] shadow-2xs flex flex-col justify-between">
+              <div className="text-[11px] font-bold text-[color:var(--muted)] uppercase flex items-center justify-between">
                 <span>{isAr ? 'وضع الأتمتة المعتمد' : 'Execution Mode'}</span>
-                <Lock className="w-4 h-4 text-purple-500" />
+                <Lock className="w-4 h-4 text-[color:var(--accent)]" />
               </div>
-              <div className="text-sm font-bold text-slate-900 mt-2">
+              <div className="text-sm font-bold text-[color:var(--text)] mt-2">
                 {settings?.execution_mode === 'preapproved_automation'
                   ? isAr
                     ? 'أتمتة مسبقة الاعتماد'
@@ -587,59 +594,67 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                   ? 'موافقة التاجر مطلوبة'
                   : 'Merchant Approval Required'}
               </div>
-              <div className="text-[11px] text-slate-500 mt-1">
+              <div className="text-[11px] text-[color:var(--muted)] mt-1">
                 {isAr ? 'حماية مشددة على التعديلات الحساسة' : 'Sensitive actions strictly guarded'}
               </div>
             </div>
           </div>
 
-          {/* Filters Bar */}
-          <div className="flex flex-col gap-3 bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
+          {/* Filters Bar — opaque Holst, readable on wallpaper */}
+          <div
+            className="flex flex-col gap-3 p-3.5 rounded-xl border shadow-sm"
+            style={{ background: 'var(--surface)', borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))', color: 'var(--text)' }}
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
-                <span className="text-xs font-bold text-slate-500 px-1">
+                <span className="text-xs font-bold px-1" style={{ color: 'var(--muted)' }}>
                   {isAr ? 'الحالة:' : 'Status:'}
                 </span>
-                {(['pending', 'completed', 'skipped', 'all'] as const).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setStatusFilter(st)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      statusFilter === st
-                        ? 'unity-btn-primary text-white shadow-2xs'
-                        : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200'
-                    }`}
-                  >
-                    {st === 'pending'
-                      ? isAr
-                        ? 'قيد الانتظار'
-                        : 'Pending'
-                      : st === 'completed'
+                {(['pending', 'completed', 'skipped', 'all'] as const).map((st) => {
+                  const on = statusFilter === st;
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setStatusFilter(st)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border-2 hover:brightness-110"
+                      style={{
+                        background: on ? 'var(--accent)' : 'var(--surface)',
+                        color: on ? '#fff' : 'var(--text)',
+                        borderColor: on ? 'var(--accent)' : 'color-mix(in srgb, var(--accent) 40%, var(--border))',
+                      }}
+                    >
+                      {st === 'pending'
                         ? isAr
-                          ? 'مكتملة ومطبقة'
-                          : 'Completed'
-                        : st === 'skipped'
+                          ? 'قيد الانتظار'
+                          : 'Pending'
+                        : st === 'completed'
                           ? isAr
-                            ? 'مستبعدة'
-                            : 'Skipped'
-                          : isAr
-                            ? 'الكل'
-                            : 'All'}
-                  </button>
-                ))}
+                            ? 'مكتملة ومطبقة'
+                            : 'Completed'
+                          : st === 'skipped'
+                            ? isAr
+                              ? 'مستبعدة'
+                              : 'Skipped'
+                            : isAr
+                              ? 'الكل'
+                              : 'All'}
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 {categoriesList.length > 0 && (
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-500">
+                    <span className="text-xs font-bold" style={{ color: 'var(--muted)' }}>
                       {isAr ? 'المجال:' : 'Category:'}
                     </span>
                     <select
                       value={categoryFilter}
                       onChange={(e) => setCategoryFilter(e.target.value)}
-                      className="text-xs font-bold border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-800 outline-none"
+                      className="text-xs font-bold rounded-lg px-2.5 py-1.5 outline-none border-2"
+                      style={{ background: 'var(--surface)', color: 'var(--text)', borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))' }}
                     >
                       <option value="all">{isAr ? 'كافة المجالات (15 مجال)' : 'All 15 Domains'}</option>
                       {categoriesList.map((cat) => (
@@ -651,16 +666,18 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                   </div>
                 )}
 
-                <div className="flex items-center rounded-lg border border-slate-200 overflow-hidden">
+                <div className="flex items-center rounded-lg border-2 overflow-hidden" style={{ borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))' }}>
                   <button
                     type="button"
                     onClick={() => {
                       setViewModeTouched(true);
                       setRecViewMode('cards');
                     }}
-                    className={`px-2.5 py-1.5 text-xs font-bold flex items-center gap-1 cursor-pointer min-h-[34px] ${
-                      recViewMode === 'cards' ? 'unity-btn-primary text-white' : 'bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
+                    className="px-2.5 py-1.5 text-xs font-bold flex items-center gap-1 cursor-pointer min-h-[34px]"
+                    style={{
+                      background: recViewMode === 'cards' ? 'var(--accent)' : 'var(--surface)',
+                      color: recViewMode === 'cards' ? '#fff' : 'var(--text)',
+                    }}
                     aria-pressed={recViewMode === 'cards'}
                     title={isAr ? 'عرض البطاقات' : 'Cards view'}
                   >
@@ -673,9 +690,12 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                       setViewModeTouched(true);
                       setRecViewMode('list');
                     }}
-                    className={`px-2.5 py-1.5 text-xs font-bold flex items-center gap-1 cursor-pointer min-h-[34px] border-s border-slate-200 ${
-                      recViewMode === 'list' ? 'unity-btn-primary text-white' : 'bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
+                    className="px-2.5 py-1.5 text-xs font-bold flex items-center gap-1 cursor-pointer min-h-[34px] border-s"
+                    style={{
+                      borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))',
+                      background: recViewMode === 'list' ? 'var(--accent)' : 'var(--surface)',
+                      color: recViewMode === 'list' ? '#fff' : 'var(--text)',
+                    }}
                     aria-pressed={recViewMode === 'list'}
                     title={isAr ? 'عرض القائمة الكثيفة' : 'Dense list view'}
                   >
@@ -689,7 +709,7 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
             <div className="relative">
               <Search
                 className="absolute top-1/2 -translate-y-1/2 w-3.5 h-3.5 pointer-events-none"
-                style={{ insetInlineStart: '0.75rem', color: 'var(--muted, #64748b)' }}
+                style={{ insetInlineStart: '0.75rem', color: 'var(--muted)' }}
                 aria-hidden
               />
               <input
@@ -697,27 +717,32 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                 value={recSearch}
                 onChange={(e) => setRecSearch(e.target.value)}
                 placeholder={isAr ? 'بحث في التوصيات والمشاكل والفوائد...' : 'Search recommendations, problems, benefits...'}
-                className="w-full text-xs font-medium border border-slate-200 rounded-xl py-2.5 pe-3 bg-white outline-none focus:ring-2 focus:ring-[color:var(--accent,#1d8b94)]"
-                style={{ paddingInlineStart: '2.25rem', color: 'var(--text, #0f172a)' }}
+                className="w-full text-xs font-semibold rounded-xl py-2.5 pe-3 outline-none border-2 focus:ring-2 focus:ring-[color:var(--accent)]"
+                style={{
+                  paddingInlineStart: '2.25rem',
+                  color: 'var(--text)',
+                  background: 'var(--surface)',
+                  borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))',
+                }}
               />
             </div>
           </div>
 
           {/* Recommendations Feed */}
           {loading ? (
-            <div className="p-12 text-center bg-white rounded-2xl border border-slate-200 space-y-3">
+            <div className="p-12 text-center bg-[color:var(--surface)] rounded-2xl border border-[color:var(--border)] space-y-3">
               <Loader2 className="w-8 h-8 animate-spin text-emerald-600 mx-auto" />
-              <p className="text-sm font-bold text-slate-600">
+              <p className="text-sm font-bold text-[color:var(--muted)]">
                 {isAr ? 'جاري قراءة بيانات المتجر وتوليد التوصيات...' : 'Reading store telemetry and compiling recommendations...'}
               </p>
             </div>
           ) : filteredRecs.length === 0 ? (
-            <div className="p-12 text-center bg-white rounded-2xl border border-slate-200 space-y-3">
+            <div className="p-12 text-center bg-[color:var(--surface)] rounded-2xl border border-[color:var(--border)] space-y-3">
               <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
-              <h3 className="text-base font-black text-slate-900">
+              <h3 className="text-base font-black text-[color:var(--text)]">
                 {isAr ? 'لا توجد توصيات مطابقة حالياً' : 'No recommendations matching current filters'}
               </h3>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
+              <p className="text-xs text-[color:var(--muted)] max-w-md mx-auto">
                 {isAr
                   ? 'تم استيفاء كافة التوصيات أو استبعادها. يمكنك الضغط على "تحليل المتجر الآن" لإجراء فحص جديد لكافة العمليات.'
                   : 'All recommendations in this filter are addressed or skipped. Click "Analyze Store Now" to perform a fresh scan.'}
@@ -725,7 +750,7 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-500">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[color:var(--muted)]">
                 <span>
                   {isAr
                     ? `${filteredRecs.length} توصية · صفحة ${Math.min(recPage, recTotalPages)} من ${recTotalPages} · ${recViewMode === 'list' ? 'قائمة كثيفة' : 'بطاقات'}`
@@ -734,75 +759,99 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
               </div>
 
               {recViewMode === 'list' ? (
-                <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+                <div
+                  className="rounded-2xl border shadow-sm overflow-hidden"
+                  style={{ background: 'var(--surface)', borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))' }}
+                >
                   <div className="overflow-x-auto max-h-[70vh] overflow-y-auto">
-                    <table className="w-full text-left rtl:text-right text-xs min-w-[720px]">
-                      <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                    <table className="w-full text-start text-xs min-w-[960px]" style={{ color: 'var(--text)' }}>
+                      <thead
+                        className="sticky top-0 z-10 font-bold border-b"
+                        style={{ background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))', color: 'var(--accent)', borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))' }}
+                      >
                         <tr>
-                          <th className="py-3 px-3">{isAr ? 'التوصية' : 'Recommendation'}</th>
-                          <th className="py-3 px-3">{isAr ? 'المجال' : 'Domain'}</th>
-                          <th className="py-3 px-3">{isAr ? 'المشكلة' : 'Problem'}</th>
-                          <th className="py-3 px-3">{isAr ? 'العائد (تقدير)' : 'Benefit (est.)'}</th>
-                          <th className="py-3 px-3 whitespace-nowrap">{isAr ? 'الرصيد' : 'Credits'}</th>
-                          <th className="py-3 px-3 whitespace-nowrap">{isAr ? 'الحالة' : 'Status'}</th>
-                          <th className="py-3 px-3 text-center whitespace-nowrap">{isAr ? 'الإجراءات' : 'Actions'}</th>
+                          <th className="py-3 px-3 text-start min-w-[200px]">{isAr ? 'التوصية' : 'Recommendation'}</th>
+                          <th className="py-3 px-3 text-start whitespace-nowrap">{isAr ? 'المجال' : 'Domain'}</th>
+                          <th className="py-3 px-3 text-start min-w-[180px]">{isAr ? 'المشكلة' : 'Problem'}</th>
+                          <th className="py-3 px-3 text-start min-w-[160px]">{isAr ? 'العائد (تقدير)' : 'Benefit (est.)'}</th>
+                          <th className="py-3 px-3 text-start whitespace-nowrap">{isAr ? 'الرصيد' : 'Credits'}</th>
+                          <th className="py-3 px-3 text-start whitespace-nowrap">{isAr ? 'الحالة' : 'Status'}</th>
+                          <th className="py-3 px-3 text-start whitespace-nowrap min-w-[200px]">{isAr ? 'الإجراءات' : 'Actions'}</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y" style={{ borderColor: 'color-mix(in srgb, var(--accent) 14%, var(--border))' }}>
                         {pagedRecs.map((rec) => (
-                          <tr key={rec.id} className="hover:bg-slate-50/80 align-top">
-                            <td className="py-3 px-3 max-w-[220px]">
-                              <div className="font-black text-slate-900 leading-snug break-words">{rec.feature_name}</div>
+                          <tr key={rec.id} className="align-middle hover:bg-[color:var(--hover-bg)] transition-colors" style={{ background: 'var(--surface)' }}>
+                            <td className="py-3.5 px-3 align-middle min-w-[200px] max-w-[280px]">
+                              <div
+                                className="font-bold leading-snug break-words whitespace-normal"
+                                style={{ color: 'var(--text)' }}
+                                title={rec.feature_name}
+                              >
+                                {rec.feature_name}
+                              </div>
                             </td>
-                            <td className="py-3 px-3 whitespace-nowrap">
-                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold uppercase text-[10px]">
+                            <td className="py-3.5 px-3 align-middle whitespace-nowrap">
+                              <span
+                                className="inline-block px-2 py-1 rounded-md font-bold uppercase text-[10px]"
+                                style={{ background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))', color: 'var(--accent)' }}
+                              >
                                 {rec.category.replace(/_/g, ' ')}
                               </span>
                             </td>
-                            <td className="py-3 px-3 max-w-[240px]">
-                              <p className="text-slate-700 leading-relaxed line-clamp-3 break-words" title={rec.problem_identified}>
+                            <td className="py-3.5 px-3 align-middle min-w-[180px] max-w-[260px]">
+                              <p
+                                className="leading-snug line-clamp-2 break-words font-semibold"
+                                style={{ color: 'var(--muted)' }}
+                                title={rec.problem_identified}
+                              >
                                 {rec.problem_identified}
                               </p>
                             </td>
-                            <td className="py-3 px-3 max-w-[200px]">
-                              <p className="text-emerald-800 font-semibold leading-relaxed line-clamp-3 break-words" title={rec.expected_benefit}>
+                            <td className="py-3.5 px-3 align-middle min-w-[160px] max-w-[220px]">
+                              <p
+                                className="font-semibold leading-snug line-clamp-2 break-words"
+                                style={{ color: '#059669' }}
+                                title={rec.expected_benefit}
+                              >
                                 {rec.expected_benefit}
                               </p>
                             </td>
-                            <td className="py-3 px-3 whitespace-nowrap font-black text-amber-800">
+                            <td className="py-3.5 px-3 align-middle whitespace-nowrap font-black tabular-nums" style={{ color: 'color-mix(in srgb, #b45309 80%, var(--accent))' }}>
                               {rec.required_credits}
                             </td>
-                            <td className="py-3 px-3 whitespace-nowrap">
+                            <td className="py-3.5 px-3 align-middle whitespace-nowrap">
                               {rec.status === 'completed' ? (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                <span className="inline-block px-2 py-1 rounded-full text-[10px] font-bold" style={{ background: 'color-mix(in srgb, #10b981 16%, var(--surface))', color: '#065f46' }}>
                                   {isAr ? 'مطبق' : 'Applied'}
                                 </span>
                               ) : rec.status === 'skipped' ? (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                <span className="inline-block px-2 py-1 rounded-full text-[10px] font-bold" style={{ background: 'color-mix(in srgb, var(--muted) 12%, var(--surface))', color: 'var(--muted)' }}>
                                   {isAr ? 'مستبعد' : 'Skipped'}
                                 </span>
                               ) : (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                <span className="inline-block px-2 py-1 rounded-full text-[10px] font-bold" style={{ background: 'color-mix(in srgb, #f59e0b 18%, var(--surface))', color: '#92400e' }}>
                                   {isAr ? 'قيد الانتظار' : 'Pending'}
                                 </span>
                               )}
                             </td>
-                            <td className="py-3 px-3">
-                              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                            <td className="py-3.5 px-3 align-middle">
+                              <div className="inline-flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
                                 {rec.status === 'pending' ? (
                                   <button
                                     type="button"
                                     onClick={() => handleOpenPlan(rec)}
-                                    className="unity-btn-primary px-2.5 py-1.5 rounded-lg text-[11px] font-black flex items-center gap-1 cursor-pointer"
+                                    className="unity-btn-primary px-2.5 py-1.5 rounded-lg text-[11px] font-black inline-flex items-center gap-1 cursor-pointer shrink-0 hover:brightness-110"
                                   >
-                                    <Wand2 className="w-3.5 h-3.5 text-white" aria-hidden />
+                                    <Wand2 className="w-3.5 h-3.5" aria-hidden />
                                     {isAr ? 'تنفيذ' : 'Implement'}
                                   </button>
                                 ) : (
                                   <button
                                     type="button"
                                     onClick={() => handleOpenPlan(rec)}
-                                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border-2 cursor-pointer shrink-0 hover:bg-[color:var(--hover-bg)]"
+                                    style={{ borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))', color: 'var(--text)', background: 'var(--surface)' }}
                                   >
                                     {isAr ? 'تفاصيل' : 'Details'}
                                   </button>
@@ -811,7 +860,8 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                                   <button
                                     type="button"
                                     onClick={() => handleSkip(rec)}
-                                    className="px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-500 hover:bg-slate-100 cursor-pointer"
+                                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border-2 cursor-pointer shrink-0 hover:bg-[color:var(--hover-bg)]"
+                                    style={{ borderColor: 'var(--border)', color: 'var(--muted)', background: 'var(--bg)' }}
                                   >
                                     {isAr ? 'تجاهل' : 'Skip'}
                                   </button>
@@ -825,10 +875,11 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                                         onNavigateTab(tabName);
                                       }
                                     }}
-                                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                                    className="p-1.5 rounded-lg border-2 cursor-pointer shrink-0 inline-flex items-center justify-center hover:bg-[color:var(--hover-bg)]"
+                                    style={{ borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))', color: 'var(--accent)', background: 'var(--surface)' }}
                                     title={isAr ? 'إعداد يدوي' : 'Manual Setup'}
                                   >
-                                    <ExternalLink className="w-3.5 h-3.5" style={{ color: 'var(--accent, #1d8b94)' }} aria-hidden />
+                                    <ExternalLink className="w-3.5 h-3.5" aria-hidden />
                                   </button>
                                 )}
                               </div>
@@ -850,8 +901,8 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                     return (
                       <article
                         key={rec.id}
-                        className="bg-white rounded-2xl border border-slate-200 shadow-2xs hover:shadow-md transition-shadow flex flex-col min-h-0 h-full overflow-hidden"
-                        style={{ borderColor: 'var(--border, #e2e8f0)', background: 'var(--surface, #ffffff)' }}
+                        className="bg-[color:var(--surface)] rounded-2xl border border-[color:var(--border)] shadow-2xs hover:shadow-md transition-shadow flex flex-col min-h-0 h-full overflow-hidden"
+                        style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
                       >
                         <div className="flex-1 min-h-0 p-5 space-y-3.5 overflow-y-auto max-h-[34rem]">
                           <div className="flex items-start justify-between gap-2 flex-wrap">
@@ -872,7 +923,7 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                                 </span>
                               )}
                               {rec.status === 'skipped' && (
-                                <span className="px-2 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                <span className="px-2 py-1 rounded-full text-[10px] font-bold bg-[color:var(--hover-bg)] text-[color:var(--muted)] border border-[color:var(--border)]">
                                   {isAr ? 'مستبعد' : 'Skipped'}
                                 </span>
                               )}
@@ -919,7 +970,7 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                                   <li key={idx} className="flex gap-2 items-start leading-relaxed break-words">
                                     <span
                                       className="mt-0.5 inline-flex h-4 min-w-4 px-1 items-center justify-center rounded-full text-[9px] font-black text-white shrink-0"
-                                      style={{ background: 'var(--accent, #1d8b94)' }}
+                                      style={{ background: 'var(--accent)' }}
                                     >
                                       {idx + 1}
                                     </span>
@@ -934,7 +985,7 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                                     setExpandedSteps((prev) => ({ ...prev, [rec.id]: !stepsOpen }))
                                   }
                                   className="text-[11px] font-bold cursor-pointer hover:underline"
-                                  style={{ color: 'var(--accent, #1d8b94)' }}
+                                  style={{ color: 'var(--accent)' }}
                                 >
                                   {stepsOpen
                                     ? isAr
@@ -966,7 +1017,7 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                                 className="px-2.5 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer min-h-[36px]"
                                 style={{ color: 'var(--text, #0f172a)', background: 'transparent' }}
                               >
-                                <ExternalLink className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent, #1d8b94)' }} aria-hidden />
+                                <ExternalLink className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} aria-hidden />
                                 {isAr ? 'إعداد يدوي' : 'Manual Setup'}
                               </button>
                             )}
@@ -975,7 +1026,7 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                               <button
                                 type="button"
                                 onClick={() => handleSkip(rec)}
-                                className="px-2.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer min-h-[36px] hover:bg-slate-100"
+                                className="px-2.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer min-h-[36px] hover:bg-[color:var(--hover-bg)]"
                                 style={{ color: 'var(--muted, #64748b)' }}
                               >
                                 {isAr ? 'تجاهل' : 'Skip'}
@@ -1053,12 +1104,12 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
       {/* Audit & Rollback Ledger Tab */}
       {activeTab === 'history' && (
         <div className="space-y-4">
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-2">
-            <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+          <div className="bg-[color:var(--surface)] p-5 rounded-2xl border border-[color:var(--border)] shadow-2xs space-y-2">
+            <h2 className="text-base font-black text-[color:var(--text)] flex items-center gap-2">
               <History className="w-5 h-5 text-emerald-600" />
               {isAr ? 'سجل العمليات الذكية وإمكانية التراجع الفوري' : 'AI Optimization Audit & Rollback Ledger'}
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[color:var(--muted)]">
               {isAr
                 ? 'يتم الاحتفاظ بلقطة كاملة لحالة المتجر (قبل وبعد كل تعديل) في قاعدة البيانات. يمكنك بضغطة زر التراجع عن أي تحسين وإعادة متجرك لحالته الأصلية دون انقطاع.'
                 : 'Every optimization stores full Before/After snapshots in MySQL. A single click restores the original store state instantly with zero downtime.'}
@@ -1066,22 +1117,22 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
           </div>
 
           {history.length === 0 ? (
-            <div className="p-12 text-center bg-white rounded-2xl border border-slate-200 space-y-2">
-              <Clock className="w-8 h-8 text-slate-400 mx-auto" />
-              <div className="text-sm font-bold text-slate-700">
+            <div className="p-12 text-center bg-[color:var(--surface)] rounded-2xl border border-[color:var(--border)] space-y-2">
+              <Clock className="w-8 h-8 text-[color:var(--muted)] mx-auto" />
+              <div className="text-sm font-bold text-[color:var(--text)]">
                 {isAr ? 'لا توجد عمليات منفذة بعد' : 'No executed actions recorded yet'}
               </div>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[color:var(--muted)]">
                 {isAr
                   ? 'عندما توافق على تنفيذ إحدى التوصيات ستظهر تفاصيلها وسجل التراجع هنا.'
                   : 'Approved growth actions and their rollback triggers will appear here.'}
               </p>
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+            <div className="bg-[color:var(--surface)] rounded-2xl border border-[color:var(--border)] shadow-2xs overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left rtl:text-right text-xs">
-                  <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
+                  <thead className="bg-[color:var(--bg)] text-[color:var(--muted)] font-bold border-b border-[color:var(--border)]">
                     <tr>
                       <th className="py-3 px-4">{isAr ? 'التعديل المنفذ' : 'Executed Optimization'}</th>
                       <th className="py-3 px-4">{isAr ? 'المجال' : 'Target Module'}</th>
@@ -1091,16 +1142,16 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                       <th className="py-3 px-4 text-center">{isAr ? 'الإجراءات' : 'Actions'}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 font-medium">
+                  <tbody className="divide-y divide-[color:var(--border)] font-medium">
                     {history.map((act) => (
-                      <tr key={act.id} className="hover:bg-slate-50/70 transition-colors">
-                        <td className="py-3.5 px-4 font-bold text-slate-900">
+                      <tr key={act.id} className="hover:bg-[color:var(--hover-bg)] transition-colors">
+                        <td className="py-3.5 px-4 font-bold text-[color:var(--text)]">
                           {act.recommendation?.feature_name || act.action_type}
                         </td>
-                        <td className="py-3.5 px-4 text-slate-600 font-mono text-[11px]">
+                        <td className="py-3.5 px-4 text-[color:var(--muted)] font-mono text-[11px]">
                           {act.action_type}
                         </td>
-                        <td className="py-3.5 px-4 font-bold text-slate-700">
+                        <td className="py-3.5 px-4 font-bold text-[color:var(--text)]">
                           {act.credits_cost} {isAr ? 'نقطة' : 'pts'}
                         </td>
                         <td className="py-3.5 px-4">
@@ -1120,7 +1171,7 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                             </span>
                           )}
                         </td>
-                        <td className="py-3.5 px-4 text-slate-500 text-[11px]">
+                        <td className="py-3.5 px-4 text-[color:var(--muted)] text-[11px]">
                           {new Date(act.created_at).toLocaleString(isAr ? 'ar-SA' : 'en-US')}
                         </td>
                         <td className="py-3.5 px-4 text-center">
@@ -1128,7 +1179,7 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                             <button
                               type="button"
                               onClick={() => setViewingDiffAction(act)}
-                              className="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                              className="px-2.5 py-1 rounded-lg border border-[color:var(--border)] text-[11px] font-bold text-[color:var(--text)] hover:bg-[color:var(--hover-bg)] cursor-pointer"
                             >
                               {isAr ? 'معاينة الفروقات' : 'View Diff'}
                             </button>
@@ -1164,63 +1215,63 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
       {activeTab === 'wallet' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-2xs space-y-3">
+            <div className="bg-[color:var(--surface)] rounded-2xl p-6 border border-[color:var(--border)] shadow-2xs space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-500 uppercase">
+                <span className="text-xs font-bold text-[color:var(--muted)] uppercase">
                   {isAr ? 'رصيد الذكاء الاصطناعي الحالي' : 'Available AI Credits'}
                 </span>
                 <Coins className="w-5 h-5 text-amber-500" />
               </div>
-              <div className="text-3xl font-black text-slate-900">
-                {wallet?.remaining_credits ?? 200}
+              <div className="text-3xl font-black text-[color:var(--text)]">
+                {wallet?.remaining_credits ?? 0}
               </div>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[color:var(--muted)]">
                 {isAr
                   ? 'يتم خصم الرصيد فقط عند نجاح تنفيذ التحسين في متجرك. في حال فشل أي خطوة يتم استرداد الرصيد فورياً.'
                   : 'Credits are only billed upon verified execution. Failed tasks trigger automated instant refunds.'}
               </p>
             </div>
 
-            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-2xs space-y-3">
+            <div className="bg-[color:var(--surface)] rounded-2xl p-6 border border-[color:var(--border)] shadow-2xs space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-500 uppercase">
+                <span className="text-xs font-bold text-[color:var(--muted)] uppercase">
                   {isAr ? 'الاستهلاك اليومي' : 'Daily Usage Ceiling'}
                 </span>
-                <Activity className="w-5 h-5 text-blue-500" />
+                <Activity className="w-5 h-5 text-[color:var(--accent)]" />
               </div>
-              <div className="text-2xl font-black text-slate-900">
-                {wallet?.used_today ?? 0} / {wallet?.daily_limit ?? 100}
+              <div className="text-2xl font-black text-[color:var(--text)]">
+                {wallet?.used_today ?? 0} / {wallet?.daily_limit ?? 0}
               </div>
-              <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+              <div className="w-full bg-[color:var(--hover-bg)] rounded-full h-2 overflow-hidden">
                 <div
-                  className="bg-blue-600 h-2 rounded-full"
+                  className="bg-[color:var(--accent)] h-2 rounded-full"
                   style={{
                     width: `${Math.min(
                       100,
-                      (((wallet?.used_today ?? 0) / (wallet?.daily_limit || 100)) * 100)
+                      (((wallet?.used_today ?? 0) / Math.max(1, wallet?.daily_limit ?? 0)) * 100)
                     )}%`,
                   }}
                 />
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-2xs space-y-3">
+            <div className="bg-[color:var(--surface)] rounded-2xl p-6 border border-[color:var(--border)] shadow-2xs space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-500 uppercase">
+                <span className="text-xs font-bold text-[color:var(--muted)] uppercase">
                   {isAr ? 'الاستهلاك الشهري' : 'Monthly Allowance'}
                 </span>
-                <Package className="w-5 h-5 text-purple-500" />
+                <Package className="w-5 h-5 text-[color:var(--accent)]" />
               </div>
-              <div className="text-2xl font-black text-slate-900">
-                {wallet?.used_month ?? 0} / {wallet?.monthly_limit ?? 1000}
+              <div className="text-2xl font-black text-[color:var(--text)]">
+                {wallet?.used_month ?? 0} / {wallet?.monthly_limit ?? 0}
               </div>
-              <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+              <div className="w-full bg-[color:var(--hover-bg)] rounded-full h-2 overflow-hidden">
                 <div
-                  className="bg-purple-600 h-2 rounded-full"
+                  className="bg-[color:var(--accent)] h-2 rounded-full"
                   style={{
                     width: `${Math.min(
                       100,
-                      (((wallet?.used_month ?? 0) / (wallet?.monthly_limit || 1000)) * 100)
+                      (((wallet?.used_month ?? 0) / Math.max(1, wallet?.monthly_limit ?? 0)) * 100)
                     )}%`,
                   }}
                 />
@@ -1229,8 +1280,8 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
           </div>
 
           {/* Pricing Matrix */}
-          <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-2xs space-y-4">
-            <h3 className="text-sm font-black text-slate-900 uppercase tracking-wide">
+          <div className="bg-[color:var(--surface)] rounded-2xl p-6 border border-[color:var(--border)] shadow-2xs space-y-4">
+            <h3 className="text-sm font-black text-[color:var(--text)] uppercase tracking-wide">
               {isAr ? 'جدول تسعير ميزات مستشار النمو' : 'Feature Credit Pricing Schedule'}
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
@@ -1245,9 +1296,9 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                 { name: isAr ? 'كوبونات حملات إعادة الشراء' : 'Welcome & Retention Coupon Deployment', cost: '15' },
                 { name: isAr ? 'حملات الكاش باك في محفظة العميل' : '5% Wallet Cashback Campaign Activation', cost: '20' },
               ].map((item, i) => (
-                <div key={i} className="p-3 rounded-xl border border-slate-100 bg-slate-50/60 flex items-center justify-between">
-                  <span className="font-bold text-slate-800">{item.name}</span>
-                  <span className="px-2 py-0.5 rounded-full font-black bg-white border border-slate-200 text-slate-900">
+                <div key={i} className="p-3 rounded-xl border border-[color:var(--border)] bg-[color:color-mix(in_srgb,var(--muted)_8%,var(--surface))] flex items-center justify-between">
+                  <span className="font-bold text-[color:var(--text)]">{item.name}</span>
+                  <span className="px-2 py-0.5 rounded-full font-black bg-[color:var(--surface)] border border-[color:var(--border)] text-[color:var(--text)]">
                     {item.cost} {isAr ? 'رصيد' : 'Credits'}
                   </span>
                 </div>
@@ -1260,12 +1311,12 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
       {/* Settings & Execution Modes Tab */}
       {activeTab === 'settings' && (
         <div className="space-y-6">
-          <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-2xs space-y-6">
+          <div className="bg-[color:var(--surface)] rounded-2xl p-6 border border-[color:var(--border)] shadow-2xs space-y-6">
             <div>
-              <h2 className="text-base font-black text-slate-900">
+              <h2 className="text-base font-black text-[color:var(--text)]">
                 {isAr ? 'أوضاع تشغيل مستشار النمو المستقل' : 'Autonomous Advisor Execution Modes'}
               </h2>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-xs text-[color:var(--muted)] mt-1">
                 {isAr
                   ? 'اختر مستوى الاستقلالية الممنوح للذكاء الاصطناعي في تحسين متجرك.'
                   : 'Select the level of autonomy granted to the AI agent to optimize your store.'}
@@ -1308,19 +1359,19 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                     className={`p-5 rounded-2xl border-2 transition-all cursor-pointer space-y-3 ${
                       isSelected
                         ? 'border-emerald-600 bg-emerald-50/30 shadow-sm'
-                        : 'border-slate-200 hover:border-slate-300 bg-white'
+                        : 'border-[color:var(--border)] hover:border-[color:var(--accent)] bg-[color:var(--surface)]'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <Icon className={`w-5 h-5 ${isSelected ? 'text-emerald-600' : 'text-slate-400'}`} />
+                      <Icon className={`w-5 h-5 ${isSelected ? 'text-emerald-600' : 'text-[color:var(--muted)]'}`} />
                       {isSelected && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white">
                           {isAr ? 'مفعل حالياً' : 'Active'}
                         </span>
                       )}
                     </div>
-                    <div className="text-sm font-black text-slate-900">{mode.title}</div>
-                    <p className="text-xs text-slate-600 leading-relaxed font-medium">{mode.desc}</p>
+                    <div className="text-sm font-black text-[color:var(--text)]">{mode.title}</div>
+                    <p className="text-xs text-[color:var(--muted)] leading-relaxed font-medium">{mode.desc}</p>
                   </div>
                 );
               })}
@@ -1344,65 +1395,92 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
 
       {/* Step 5 Plan & Approval Modal */}
       {selectedRec && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: 'rgba(15, 23, 42, 0.55)', backdropFilter: 'blur(6px)' }}
+          onClick={() => {
+            if (!executing) setSelectedRec(null);
+          }}
+          role="presentation"
+        >
           <div
-            className="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200"
+            className="w-full max-w-xl overflow-hidden rounded-2xl border shadow-2xl animate-in fade-in zoom-in-95 duration-200"
+            style={{
+              borderColor: 'var(--border)',
+              background: 'var(--surface)',
+              boxShadow: '0 25px 50px -12px rgba(0,0,0,0.35)',
+            }}
             dir={isAr ? 'rtl' : 'ltr'}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={isAr ? 'خطة التنفيذ' : 'Execution plan'}
           >
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-black">
-                  <Wand2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-black text-slate-900">
-                    {isAr ? 'خطة التنفيذ والموافقة الصريحة' : 'Execution Plan & Merchant Approval'}
-                  </h3>
-                  <div className="text-[11px] text-slate-500">
-                    {isAr ? 'مستشار النمو الذكي &bull; منصة سوق' : 'Autonomous Store Advisor &bull; Souq Platform'}
-                  </div>
-                </div>
+            {/* High-contrast header + always-visible Close */}
+            <div
+              className="relative flex items-start gap-3 px-4 py-4 sm:px-5"
+              style={{ background: 'var(--portal-cta)' }}
+            >
+              <div
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color:var(--surface)]/20 text-white"
+                aria-hidden
+              >
+                <Wand2 className="h-5 w-5" />
               </div>
-
-              {!executing && (
+              <div className="min-w-0 flex-1 text-white">
+                <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-[color:var(--surface)]/20 px-2.5 py-0.5 text-[10px] font-black tracking-wide">
+                  <Bot className="h-3 w-3" />
+                  {isAr ? 'مستشار النمو · موافقة التاجر' : 'Growth Advisor · merchant approval'}
+                </div>
+                <h3 className="truncate text-base font-black leading-snug sm:text-lg">
+                  {isAr ? 'خطة التنفيذ والموافقة' : 'Execution plan & approval'}
+                </h3>
+                <p className="mt-0.5 truncate text-[11px] font-semibold text-white/80">
+                  {selectedRec.feature_name}
+                </p>
+              </div>
+              {!executing ? (
                 <button
                   type="button"
                   onClick={() => setSelectedRec(null)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                  aria-label={isAr ? 'إغلاق' : 'Close'}
+                  title={isAr ? 'إغلاق' : 'Close'}
+                  className="shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full border-2 border-white bg-[color:var(--surface)] shadow-md transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95 cursor-pointer"
+                  style={{ color: 'var(--portal-cta)' }}
                 >
-                  <X className="w-5 h-5" />
+                  <X className="h-5 w-5 stroke-[2.75]" aria-hidden />
                 </button>
-              )}
+              ) : null}
             </div>
 
             <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
               {loadingPlan ? (
                 <div className="p-8 text-center space-y-2">
                   <Loader2 className="w-6 h-6 animate-spin text-emerald-600 mx-auto" />
-                  <div className="text-xs font-bold text-slate-600">
+                  <div className="text-xs font-bold text-[color:var(--muted)]">
                     {isAr ? 'جاري فحص الصلاحيات والرصيد...' : 'Checking subscription & credits balance...'}
                   </div>
                 </div>
               ) : planData ? (
                 <>
                   <div className="space-y-1">
-                    <div className="text-xs font-bold text-slate-500 uppercase">
+                    <div className="text-xs font-bold text-[color:var(--muted)] uppercase">
                       {isAr ? 'الميزة المراد تطبيقها:' : 'Target Feature:'}
                     </div>
-                    <div className="text-base font-black text-slate-900">
+                    <div className="text-base font-black text-[color:var(--text)]">
                       {selectedRec.feature_name}
                     </div>
                   </div>
 
                   {/* Proposed Changes Diff */}
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                    <div className="text-[11px] font-bold text-slate-500 uppercase flex items-center justify-between">
+                  <div className="p-4 rounded-xl bg-[color:var(--bg)] border border-[color:var(--border)] space-y-2">
+                    <div className="text-[11px] font-bold text-[color:var(--muted)] uppercase flex items-center justify-between">
                       <span>{isAr ? 'التعديلات المقترحة في قاعدة البيانات' : 'Proposed Database Mutations'}</span>
                       <span className="font-mono text-[10px] text-emerald-600 font-bold">
                         {planData.proposed_changes.target}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-800 font-medium leading-relaxed">
+                    <p className="text-xs text-[color:var(--text)] font-medium leading-relaxed">
                       {planData.proposed_changes.action}
                     </p>
                   </div>
@@ -1435,17 +1513,17 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                   )}
 
                   {/* Credit Check Status */}
-                  <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200">
+                  <div className="flex items-center justify-between p-3.5 rounded-xl border border-[color:var(--border)]">
                     <div>
-                      <div className="text-[11px] font-bold text-slate-500">
+                      <div className="text-[11px] font-bold text-[color:var(--muted)]">
                         {isAr ? 'الرصيد المطلوب' : 'Credits Required'}
                       </div>
-                      <div className="text-sm font-black text-slate-900">
+                      <div className="text-sm font-black text-[color:var(--text)]">
                         {planData.required_credits} {isAr ? 'نقطة' : 'pts'}
                       </div>
                     </div>
                     <div className="text-right rtl:text-left">
-                      <div className="text-[11px] font-bold text-slate-500">
+                      <div className="text-[11px] font-bold text-[color:var(--muted)]">
                         {isAr ? 'رصيدك الحالي' : 'Your Balance'}
                       </div>
                       <div
@@ -1469,14 +1547,19 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
               ) : null}
             </div>
 
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
+            <div
+              className="flex flex-wrap items-center justify-end gap-2.5 border-t px-4 py-3.5"
+              style={{ borderColor: 'var(--border)', background: 'color-mix(in srgb, var(--bg) 80%, var(--surface))' }}
+            >
               <button
                 type="button"
                 onClick={() => setSelectedRec(null)}
                 disabled={executing}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border px-4 text-xs font-bold cursor-pointer disabled:opacity-50"
+                style={{ borderColor: 'var(--border)', color: 'var(--text)', background: 'var(--surface)' }}
               >
-                {isAr ? 'إلغاء' : 'Cancel'}
+                <X className="h-3.5 w-3.5" />
+                {isAr ? 'إغلاق' : 'Close'}
               </button>
 
               {planData?.has_enough_credits ? (
@@ -1484,7 +1567,7 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                   type="button"
                   onClick={handleExecute}
                   disabled={executing}
-                  className="unity-btn-primary px-5 py-2.5 rounded-xl text-xs font-black flex items-center gap-2 cursor-pointer disabled:opacity-50 hover:brightness-110 active:scale-95 transition-all"
+                  className="unity-btn-primary inline-flex h-10 items-center gap-2 rounded-xl px-5 text-xs font-black cursor-pointer disabled:opacity-50"
                 >
                   {executing ? (
                     <Loader2 className="w-4 h-4 animate-spin text-white" />
@@ -1500,7 +1583,8 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                     setSelectedRec(null);
                     setActiveTab('wallet');
                   }}
-                  className="px-4 py-2 rounded-xl text-xs font-black text-white bg-amber-600 hover:bg-amber-700 transition-all cursor-pointer"
+                  className="inline-flex h-10 items-center rounded-xl px-4 text-xs font-black text-white cursor-pointer"
+                  style={{ background: 'var(--accent)' }}
                 >
                   {isAr ? 'شراء رصيد' : 'Buy Credits'}
                 </button>
@@ -1512,56 +1596,80 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
 
       {/* Before / After Diff Viewer Modal */}
       {viewingDiffAction && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: 'rgba(15, 23, 42, 0.55)', backdropFilter: 'blur(6px)' }}
+          onClick={() => setViewingDiffAction(null)}
+          role="presentation"
+        >
           <div
-            className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in"
+            className="w-full max-w-2xl overflow-hidden rounded-2xl border shadow-2xl animate-in fade-in"
+            style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
             dir={isAr ? 'rtl' : 'ltr'}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
           >
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-black text-slate-900">
-                  {isAr ? 'معاينة الفروقات (قبل / بعد التعديل)' : 'Before & After Optimization State Diff'}
+            <div
+              className="flex items-start gap-3 px-4 py-4 sm:px-5"
+              style={{ background: 'var(--portal-cta)' }}
+            >
+              <div className="min-w-0 flex-1 text-white">
+                <h3 className="text-base font-black leading-snug">
+                  {isAr ? 'معاينة الفروقات (قبل / بعد)' : 'Before & after diff'}
                 </h3>
-                <div className="text-[11px] text-slate-500 font-mono">
-                  {viewingDiffAction.action_type} &bull; {viewingDiffAction.id}
+                <div className="mt-0.5 truncate font-mono text-[11px] text-white/80">
+                  {viewingDiffAction.action_type} · {viewingDiffAction.id}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setViewingDiffAction(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                aria-label={isAr ? 'إغلاق' : 'Close'}
+                title={isAr ? 'إغلاق' : 'Close'}
+                className="shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full border-2 border-white bg-[color:var(--surface)] shadow-md transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95 cursor-pointer"
+                style={{ color: 'var(--portal-cta)' }}
               >
-                <X className="w-5 h-5" />
+                <X className="h-5 w-5 stroke-[2.75]" aria-hidden />
               </button>
             </div>
 
             <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <div className="font-bold text-slate-500 uppercase text-[10px]">
+                  <div className="font-bold text-[color:var(--muted)] uppercase text-[10px]">
                     {isAr ? 'الحالة السابقة (قبل التعديل)' : 'Before State Snapshot'}
                   </div>
-                  <pre className="p-3 rounded-xl bg-slate-900 text-slate-200 font-mono text-[11px] overflow-x-auto max-h-60">
+                  <pre
+                    className="p-3 rounded-xl font-mono text-[11px] overflow-x-auto max-h-60 border"
+                    style={{ background: 'var(--bg)', color: 'var(--text)', borderColor: 'var(--border)' }}
+                  >
                     {JSON.stringify(viewingDiffAction.before_state, null, 2)}
                   </pre>
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="font-bold text-emerald-600 uppercase text-[10px]">
+                  <div className="font-bold uppercase text-[10px]" style={{ color: '#059669' }}>
                     {isAr ? 'الحالة الحالية (بعد التعديل)' : 'After State Snapshot'}
                   </div>
-                  <pre className="p-3 rounded-xl bg-slate-900 text-emerald-300 font-mono text-[11px] overflow-x-auto max-h-60">
+                  <pre
+                    className="p-3 rounded-xl font-mono text-[11px] overflow-x-auto max-h-60 border"
+                    style={{ background: 'var(--bg)', color: 'var(--text)', borderColor: 'color-mix(in srgb, #10b981 35%, var(--border))' }}
+                  >
                     {JSON.stringify(viewingDiffAction.after_state || viewingDiffAction.proposed_changes, null, 2)}
                   </pre>
                 </div>
               </div>
             </div>
 
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">
+            <div
+              className="p-4 border-t flex justify-end"
+              style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}
+            >
               <button
                 type="button"
                 onClick={() => setViewingDiffAction(null)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 cursor-pointer"
+                className="unity-btn-primary px-4 py-2 rounded-xl text-xs font-bold cursor-pointer hover:brightness-110"
               >
                 {isAr ? 'إغلاق' : 'Close'}
               </button>

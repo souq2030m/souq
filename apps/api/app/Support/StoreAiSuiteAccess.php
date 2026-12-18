@@ -41,60 +41,16 @@ final class StoreAiSuiteAccess
     }
 
     /**
-     * Payment packages — price-first sell ladder (Central AI blueprint).
-     * Free plan keeps 30 msgs / 3 imgs / 0 video until merchant buys.
+     * Payment packages — Master-editable Basic/Pro/Ultra ladder (AiApiPackageCatalog).
+     * Free plan keeps trial quotas until merchant buys.
      *
      * @return list<array<string, mixed>>
      */
     public static function paymentPackages(): array
     {
-        return [
-            [
-                'id' => 'ai_starter',
-                'level' => 'low',
-                'label_en' => 'AI Growth Pro',
-                'label_ar' => 'ذكاء النمو المتقدم',
-                'price_sar' => 199,
-                'includes_en' => '300 AI chat msgs/mo · 30 studio images · 0 videos · 100 automation Q&A · Bug report tools',
-                'includes_ar' => '٣٠٠ رسالة دردشة شهرياً · ٣٠ صورة استوديو · ٠ فيديو · ١٠٠ سؤال أتمتة · أدوات بلاغ الأخطاء',
-                'chat_messages' => 300,
-                'image_quota' => 30,
-                'video_quota' => 0,
-                'text_tokens' => 300000,
-                'auto_questions' => 100,
-                'calling_minutes' => 30,
-            ],
-            [
-                'id' => 'ai_pro',
-                'level' => 'medium',
-                'label_en' => 'AI Growth Plus',
-                'label_ar' => 'ذكاء النمو بلس',
-                'price_sar' => 249,
-                'includes_en' => '600 AI chat msgs/mo · 60 studio images · 0 videos · 200 automation Q&A · 60 voice min',
-                'includes_ar' => '٦٠٠ رسالة دردشة شهرياً · ٦٠ صورة استوديو · ٠ فيديو · ٢٠٠ سؤال أتمتة · ٦٠ دقيقة صوت',
-                'chat_messages' => 600,
-                'image_quota' => 60,
-                'video_quota' => 0,
-                'text_tokens' => 600000,
-                'auto_questions' => 200,
-                'calling_minutes' => 60,
-            ],
-            [
-                'id' => 'ai_enterprise',
-                'level' => 'high',
-                'label_en' => 'AI Premium Suite',
-                'label_ar' => 'باقة الذكاء المميزة',
-                'price_sar' => 499,
-                'includes_en' => '1,500 AI chat msgs/mo · 120 studio images · 3 promo videos · 500 automation Q&A · Priority support',
-                'includes_ar' => '١٬٥٠٠ رسالة دردشة شهرياً · ١٢٠ صورة استوديو · ٣ فيديوهات ترويج · ٥٠٠ سؤال أتمتة · دعم أولوية',
-                'chat_messages' => 1500,
-                'image_quota' => 120,
-                'video_quota' => 3,
-                'text_tokens' => 1500000,
-                'auto_questions' => 500,
-                'calling_minutes' => 120,
-            ],
-        ];
+        AiApiPackageCatalog::ensureSeeded();
+
+        return AiApiPackageCatalog::all(true);
     }
 
     /**
@@ -107,20 +63,6 @@ final class StoreAiSuiteAccess
         $id = trim((string) $packageId);
         if ($id === '') {
             return null;
-        }
-        foreach (self::paymentPackages() as $pkg) {
-            if ((string) ($pkg['id'] ?? '') === $id) {
-                return $pkg;
-            }
-        }
-        // Legacy UI ids
-        $legacy = [
-            'ai_low' => 'ai_starter',
-            'ai_medium' => 'ai_pro',
-            'ai_high' => 'ai_enterprise',
-        ];
-        if (isset($legacy[$id])) {
-            return self::resolvePackageById($legacy[$id]);
         }
         if ($id === 'addon-ai-credits-pack' || str_contains(strtolower($id), 'credits')) {
             return [
@@ -139,7 +81,7 @@ final class StoreAiSuiteAccess
             ];
         }
 
-        return null;
+        return AiApiPackageCatalog::findById($id);
     }
 
     /**

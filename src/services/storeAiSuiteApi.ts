@@ -70,12 +70,16 @@ export type AiPaymentPackage = {
   label_en: string;
   label_ar: string;
   price_sar: number;
+  list_price_sar?: number;
   includes_en: string;
   includes_ar: string;
   image_quota?: number;
   text_tokens?: number;
+  chat_messages?: number;
   auto_questions?: number;
   calling_minutes?: number;
+  feat_video_coming_soon?: boolean;
+  feat_voice_coming_soon?: boolean;
 };
 
 export type AiEngineModule = {
@@ -171,6 +175,7 @@ export async function runAiEngineModule(
   storeId: string,
   module: string,
   prompt: string,
+  opts?: { locale?: string; tone?: string },
 ): Promise<{
   ok: boolean;
   status?: string;
@@ -186,7 +191,12 @@ export async function runAiEngineModule(
     method: 'POST',
     storeId,
     timeoutMs: 90_000,
-    body: { module, prompt },
+    body: {
+      module,
+      prompt,
+      ...(opts?.locale ? { locale: opts.locale } : {}),
+      ...(opts?.tone ? { tone: opts.tone } : {}),
+    },
   });
 }
 

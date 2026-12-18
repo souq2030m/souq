@@ -17,16 +17,19 @@ class SouqAiPaymentCatalogTest extends TestCase
     {
         $packages = StoreAiSuiteAccess::paymentPackages();
         $this->assertCount(3, $packages);
-        $this->assertSame(199, $packages[0]['price_sar']);
-        $this->assertSame(249, $packages[1]['price_sar']);
-        $this->assertSame(499, $packages[2]['price_sar']);
-        $this->assertSame(30, (int) $packages[0]['image_quota']);
-        $this->assertSame(120, (int) $packages[2]['image_quota']);
-        $this->assertSame(3, (int) ($packages[2]['video_quota'] ?? 0));
+        $this->assertSame('ai_basic', $packages[0]['id']);
+        $this->assertSame(50.0, (float) $packages[0]['price_sar']);
+        $this->assertSame(120.0, (float) $packages[1]['price_sar']);
+        $this->assertSame(200.0, (float) $packages[2]['price_sar']);
+        $this->assertSame(230, (int) $packages[0]['image_quota']);
+        $this->assertSame(920, (int) $packages[2]['image_quota']);
+        $this->assertSame(0, (int) ($packages[2]['video_quota'] ?? 0));
+        $this->assertStringNotContainsString('bug', strtolower((string) ($packages[0]['includes_en'] ?? '')));
         $credits = StoreAiSuiteAccess::resolvePackageById('addon-ai-credits-pack');
         $this->assertNotNull($credits);
         $this->assertTrue((bool) ($credits['is_topup'] ?? false));
         $this->assertSame(50, (int) ($credits['image_quota'] ?? 0));
+        $this->assertSame('ai_basic', StoreAiSuiteAccess::resolvePackageById('ai_low')['id'] ?? null);
 
         $store = Store::query()->create([
             'id' => 'store-ai-pay',

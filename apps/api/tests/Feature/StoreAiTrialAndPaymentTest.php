@@ -23,27 +23,27 @@ class StoreAiTrialAndPaymentTest extends TestCase
         $this->assertNotEmpty($bank['beneficiary_name_ar']);
     }
 
-    public function test_payment_packages_have_starter_pro_enterprise_with_limits(): void
+    public function test_payment_packages_have_basic_pro_ultra_with_limits(): void
     {
         $packages = StoreAiSuiteAccess::paymentPackages();
         $this->assertCount(3, $packages);
 
-        $starter = $packages[0];
-        $this->assertSame('ai_starter', $starter['id']);
-        $this->assertSame(99, $starter['price_sar']);
-        $this->assertSame(50, $starter['image_quota']);
-        $this->assertSame(150000, $starter['text_tokens']);
+        $basic = $packages[0];
+        $this->assertSame('ai_basic', $basic['id']);
+        $this->assertSame(50.0, (float) $basic['price_sar']);
+        $this->assertSame(230, (int) $basic['image_quota']);
+        $this->assertSame(2500000, (int) $basic['text_tokens']);
 
         $pro = $packages[1];
         $this->assertSame('ai_pro', $pro['id']);
-        $this->assertSame(249, $pro['price_sar']);
-        $this->assertSame(200, $pro['image_quota']);
-        $this->assertSame(500000, $pro['text_tokens']);
+        $this->assertSame(120.0, (float) $pro['price_sar']);
+        $this->assertSame(550, (int) $pro['image_quota']);
+        $this->assertSame(6000000, (int) $pro['text_tokens']);
 
-        $enterprise = $packages[2];
-        $this->assertSame('ai_enterprise', $enterprise['id']);
-        $this->assertSame(499, $enterprise['price_sar']);
-        $this->assertSame(1000, $enterprise['image_quota']);
+        $ultra = $packages[2];
+        $this->assertSame('ai_ultra', $ultra['id']);
+        $this->assertSame(200.0, (float) $ultra['price_sar']);
+        $this->assertSame(920, (int) $ultra['image_quota']);
     }
 
     public function test_voice_partner_and_developer_diagnostics_available_in_catalog(): void

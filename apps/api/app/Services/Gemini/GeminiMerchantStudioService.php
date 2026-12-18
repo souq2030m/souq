@@ -2,6 +2,7 @@
 
 namespace App\Services\Gemini;
 
+use App\Models\AiCreditTransaction;
 use App\Models\AiGenerationHistory;
 use App\Models\AiMerchantLimit;
 use App\Models\AiModel;
@@ -126,15 +127,22 @@ class GeminiMerchantStudioService
             return ['ok' => false, 'code' => 'invalid_prompt', 'message' => 'Prompt must be at least 4 characters.'];
         }
 
-        $modelId = trim((string) ($input['model_id'] ?? $config->default_image_model));
-        // Verify model is active and enabled
+        // Merchant studio: Free Flash Image only — Lite / 3.1 / Pro = Coming Soon (UI + server).
+        $freeModelId = 'gemini-2.5-flash-image';
+        $requestedModel = trim((string) ($input['model_id'] ?? ''));
+        $modelId = $freeModelId;
+        if ($requestedModel !== '' && $requestedModel !== $freeModelId) {
+            // Ignore paid/pro picks until Master unlocks them for merchants.
+            $modelId = $freeModelId;
+        }
+
         $activeModel = AiModel::where('provider_id', GeminiSettingsService::PROVIDER_ID)
             ->where('model_id', $modelId)
             ->where('is_enabled', true)
             ->first();
 
         if (! $activeModel) {
-            $modelId = $config->default_image_model;
+            $modelId = $config->default_image_model ?: $freeModelId;
         }
 
         $aspect = trim((string) ($input['aspect_ratio'] ?? $config->default_aspect_ratio));
@@ -212,19 +220,23 @@ class GeminiMerchantStudioService
 
         $historyId = 'aigen-'.Str::lower(Str::random(12));
 
-        // Record credit transaction
-        AiCreditTransaction::create([
-            'id' => 'tx-'.Str::lower(Str::random(12)),
-            'store_id' => $store->id,
-            'merchant_id' => $limit->merchant_id,
-            'provider_id' => GeminiSettingsService::PROVIDER_ID,
-            'transaction_type' => 'deduction',
-            'amount' => -1,
-            'balance_after' => $limit->remaining_credits,
-            'reason' => 'Image generation via '.$modelId,
-            'reference_id' => $historyId,
-            'created_at' => now(),
-        ]);
+        // Record credit transaction (non-fatal — never block a successful image)
+        try {
+            AiCreditTransaction::create([
+                'id' => 'tx-'.Str::lower(Str::random(12)),
+                'store_id' => $store->id,
+                'merchant_id' => $limit->merchant_id,
+                'provider_id' => GeminiSettingsService::PROVIDER_ID,
+                'transaction_type' => 'deduction',
+                'amount' => -1,
+                'balance_after' => $limit->remaining_credits,
+                'reason' => 'Image generation via '.$modelId,
+                'reference_id' => $historyId,
+                'created_at' => now(),
+            ]);
+        } catch (\Throwable $e) {
+            // Table/import issues must not discard the generated image.
+        }
 
         // Save image to storage disk
         $mime = $result['mime'];

@@ -10,8 +10,8 @@
 
 | Field | Value |
 |-------|--------|
-| **NOW** | Owner **OTP E2E** / **P0-03** ⋮ / **P1-02** · UI deploy in flight (P0-06/07 + P1-05) · next **P2-03** only if Owner unlocks |
-| **Branch tip** | `fix/product-discount-types` @ **`5187d7f`** · pushed `souq` |
+| **NOW** | Owner **OTP E2E** / **P0-03** ⋮ / **P1-02** · next **P2-03** only if Owner unlocks |
+| **Branch tip** | `fix/product-discount-types` @ **`df2d2fb`** · live SPA `index-4OHPu6e2.js` |
 | **PRIMARY chat** | Owner “NEXT” chat · LOG is truth |
 | **Other chats** | Do not re-code same P0 id |
 | **Do NOT** | Parallel same task · `git add .` · locked look · deploy bina ask |

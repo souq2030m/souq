@@ -48,54 +48,102 @@ type Props = {
 
 type PayMethod = 'bank' | 'wallet' | 'card';
 
-/** Fallback only if API packages empty — IDs match live Hostinger catalog. */
+/** Fallback only if API packages empty — real Basic/Pro/Ultra offer prices. */
 const FALLBACK_PACKAGES: AiPaymentPackage[] = [
   {
-    id: 'ai_low',
+    id: 'ai_basic',
     level: 'low',
-    label_en: 'AI Starter Suite',
-    label_ar: 'باقة الذكاء الأساسية',
-    price_sar: 99,
-    includes_en: '50 Studio Images/mo · 150k Text Tokens · 50 Auto Q&A',
-    includes_ar: '٥٠ صورة استوديو شهرياً · ١٥٠ ألف رمز · ٥٠ سؤال أتمتة',
-    image_quota: 50,
-    text_tokens: 150000,
-    auto_questions: 50,
-    calling_minutes: 30,
+    label_en: 'AI Basic',
+    label_ar: 'الذكاء الأساسي',
+    list_price_sar: 70,
+    price_sar: 50,
+    includes_en: '230 images · 3000 support replies · Video/Voice Coming Soon',
+    includes_ar: '٢٣٠ صورة · ٣٠٠٠ رد دعم · فيديو/صوت قريباً',
+    image_quota: 230,
+    chat_messages: 3000,
+    text_tokens: 2500000,
+    auto_questions: 100,
+    calling_minutes: 0,
+    feat_video_coming_soon: true,
+    feat_voice_coming_soon: true,
   },
   {
-    id: 'ai_medium',
+    id: 'ai_pro',
     level: 'medium',
-    label_en: 'AI Growth Pro',
-    label_ar: 'باقة ذكاء النمو المتقدم',
-    price_sar: 249,
-    includes_en: '200 Studio Images/mo · 500k Text Tokens · 200 Auto Q&A',
-    includes_ar: '٢٠٠ صورة استوديو شهرياً · ٥٠٠ ألف رمز · ٢٠٠ سؤال أتمتة',
-    image_quota: 200,
-    text_tokens: 500000,
-    auto_questions: 200,
-    calling_minutes: 120,
+    label_en: 'AI Pro',
+    label_ar: 'الذكاء الاحترافي',
+    list_price_sar: 150,
+    price_sar: 120,
+    includes_en: '550 images · 7200 support replies · Support · Automation',
+    includes_ar: '٥٥٠ صورة · ٧٢٠٠ رد دعم · دعم عملاء · أتمتة',
+    image_quota: 550,
+    chat_messages: 7200,
+    text_tokens: 6000000,
+    auto_questions: 300,
+    calling_minutes: 0,
+    feat_video_coming_soon: true,
+    feat_voice_coming_soon: true,
   },
   {
-    id: 'ai_high',
+    id: 'ai_ultra',
     level: 'high',
-    label_en: 'AI Enterprise Unlimited',
-    label_ar: 'باقة المؤسسات اللامحدودة',
-    price_sar: 499,
-    includes_en: '1,000 Studio Images/mo · 2M Text Tokens · 1,000 Auto Q&A',
-    includes_ar: '١٬٠٠٠ صورة استوديو شهرياً · ٢ مليون رمز · ١٬٠٠٠ سؤال أتمتة',
-    image_quota: 1000,
-    text_tokens: 2000000,
-    auto_questions: 1000,
-    calling_minutes: 500,
+    label_en: 'AI Ultra',
+    label_ar: 'الذكاء الفائق',
+    list_price_sar: 250,
+    price_sar: 200,
+    includes_en: '920 images · 12000 support replies · Full tools',
+    includes_ar: '٩٢٠ صورة · ١٢٠٠٠ رد دعم · كل الأدوات',
+    image_quota: 920,
+    chat_messages: 12000,
+    text_tokens: 10000000,
+    auto_questions: 600,
+    calling_minutes: 0,
+    feat_video_coming_soon: true,
+    feat_voice_coming_soon: true,
   },
 ];
+
+/** Never show “bug / error / fix” words to merchants — store looks healthy. */
+function merchantSafeCopy(raw: string, isAr: boolean): string {
+  let s = String(raw || '');
+  s = s.replace(/chat\s*\+\s*bug\s*fix/gi, isAr ? 'ردود الدعم' : 'support replies');
+  s = s.replace(/bug\s*fix(?:\s*diagnostics)?/gi, isAr ? 'مساعد المتجر' : 'store assistant');
+  s = s.replace(/deep\s*code\s*patching/gi, isAr ? 'رعاية المتجر' : 'store care');
+  s = s.replace(/دردشة\s*\+\s*إصلاح/g, 'ردود الدعم');
+  s = s.replace(/إصلاح(?:\s*الأخطاء)?/g, 'مساعد المتجر');
+  return s.trim();
+}
+
+/**
+ * Holst global tokens (look rule) — ALL sections / buttons / text.
+ * No hardcoded brand hex; inherit portal light+dark.
+ */
+const HOLST = {
+  ink: 'var(--text)',
+  muted: 'var(--muted)',
+  soft: 'var(--accent)',
+  surface: 'var(--surface)',
+  tint: 'color-mix(in srgb, var(--accent) 12%, var(--surface))',
+  tintStrong: 'color-mix(in srgb, var(--accent) 20%, var(--surface))',
+  border: 'var(--border)',
+  borderAccent: 'color-mix(in srgb, var(--accent) 32%, var(--border))',
+  cta: 'var(--portal-600, var(--accent))',
+  ctaFill: 'var(--portal-cta)',
+  ctaSoft: 'color-mix(in srgb, var(--accent) 40%, var(--surface))',
+  warnBg: 'color-mix(in srgb, #f59e0b 16%, var(--surface))',
+  warnFg: '#92400e',
+  ok: '#059669',
+  okBg: 'color-mix(in srgb, #10b981 10%, var(--surface))',
+  danger: '#e11d48',
+  dangerBg: 'color-mix(in srgb, #f43f5e 12%, var(--surface))',
+} as const;
 
 function shellStyle(): React.CSSProperties {
   return {
     background: 'var(--surface)',
     color: 'var(--text)',
-    borderColor: 'var(--border)',
+    borderColor: HOLST.borderAccent,
+    fontFamily: 'var(--font-ui)',
   };
 }
 
@@ -103,7 +151,7 @@ function inputStyle(): React.CSSProperties {
   return {
     background: 'var(--surface)',
     color: 'var(--text)',
-    borderColor: 'var(--border)',
+    borderColor: HOLST.borderAccent,
   };
 }
 
@@ -341,40 +389,35 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
         style={shellStyle()}
         dir={isAr ? 'rtl' : 'ltr'}
       >
-        {/* Header */}
+        {/* Header — Holst CTA + high-contrast Close */}
         <div
-          className="px-5 sm:px-6 py-4 border-b flex items-center justify-between gap-3"
-          style={{
-            borderColor: 'var(--border)',
-            background: 'color-mix(in srgb, var(--accent) 8%, var(--surface))',
-          }}
+          className="px-5 sm:px-6 py-4 flex items-start justify-between gap-3"
+          style={{ background: 'var(--portal-cta)' }}
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <div
-              className="w-10 h-10 rounded-xl text-white flex items-center justify-center shrink-0"
-              style={{ background: 'var(--portal-cta)' }}
-            >
+          <div className="flex items-center gap-3 min-w-0 text-white">
+            <div className="w-11 h-11 rounded-xl bg-white/20 text-white flex items-center justify-center shrink-0">
               <Sparkles className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base font-black truncate" style={{ color: 'var(--text)' }}>
+              <h2 className="text-base sm:text-lg font-black truncate">
                 {isAr ? 'ترقية وكلاء الذكاء الاصطناعي' : 'Upgrade AI Agents'}
               </h2>
-              <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--muted)' }}>
+              <p className="text-xs mt-0.5 truncate text-white/85 font-semibold">
                 {isAr
-                  ? '1) التجربة المجانية · 2) القفل بعد الاستهلاك · 3) اختر الباقة وادفع بإيصال حقيقي'
-                  : '1) Free trial · 2) Lock when used up · 3) Pick a plan & pay with a real slip'}
+                  ? 'تجربة مجانية → اختر الباقة → ادفع بإيصال حقيقي'
+                  : 'Free trial → choose a plan → pay with a real slip'}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer"
-            style={{ borderColor: 'var(--border)', color: 'var(--muted)', background: 'var(--surface)' }}
+            className="shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full border-2 border-white bg-white shadow-md transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95 cursor-pointer"
+            style={{ color: 'var(--portal-600, var(--accent))' }}
             aria-label={isAr ? 'إغلاق' : 'Close'}
+            title={isAr ? 'إغلاق' : 'Close'}
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5 stroke-[2.75]" aria-hidden />
           </button>
         </div>
 
@@ -405,22 +448,26 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
               <section
                 className="rounded-xl border p-4"
                 style={{
-                  borderColor: 'var(--border)',
-                  background: isPaid
-                    ? 'color-mix(in srgb, #10b981 8%, var(--surface))'
+                  borderColor: isPaid
+                    ? 'color-mix(in srgb, #10b981 35%, var(--border))'
                     : isTrialActive
-                      ? 'color-mix(in srgb, var(--accent) 8%, var(--surface))'
-                      : 'color-mix(in srgb, #f59e0b 10%, var(--surface))',
+                      ? HOLST.borderAccent
+                      : 'color-mix(in srgb, #f59e0b 35%, var(--border))',
+                  background: isPaid
+                    ? HOLST.okBg
+                    : isTrialActive
+                      ? HOLST.tint
+                      : HOLST.warnBg,
                 }}
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0">
                     {isPaid ? (
-                      <ShieldCheck className="w-5 h-5 shrink-0" style={{ color: '#059669' }} />
+                      <ShieldCheck className="w-5 h-5 shrink-0" style={{ color: HOLST.ok }} />
                     ) : isTrialActive ? (
-                      <Gift className="w-5 h-5 shrink-0" style={{ color: 'var(--accent)' }} />
+                      <Gift className="w-5 h-5 shrink-0" style={{ color: HOLST.cta }} />
                     ) : (
-                      <Lock className="w-5 h-5 shrink-0" style={{ color: '#d97706' }} />
+                      <Lock className="w-5 h-5 shrink-0" style={{ color: HOLST.warnFg }} />
                     )}
                     <div className="min-w-0">
                       <div className="text-sm font-black" style={{ color: 'var(--text)' }}>
@@ -464,7 +511,7 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
                       className="h-full rounded-full"
                       style={{
                         width: `${Math.min(100, (trialUsed / Math.max(1, trialLimit)) * 100)}%`,
-                        background: isTrialExhausted ? '#f59e0b' : 'var(--accent)',
+                        background: isTrialExhausted ? HOLST.warnFg : HOLST.cta,
                       }}
                     />
                   </div>
@@ -486,84 +533,100 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   {displayPackages.map((pkg) => {
                     const active = activePkg?.id === pkg.id;
-                    const popular = pkg.level === 'medium' || Number(pkg.price_sar) === 249;
+                    const popular = pkg.level === 'medium' || Number(pkg.price_sar) === 120;
+                    const listPrice = Number(pkg.list_price_sar || 0);
+                    const price = Number(pkg.price_sar || 0);
+                    const onOffer = listPrice > price && price > 0;
+                    const replies = Number(pkg.chat_messages || pkg.auto_questions || 0);
                     return (
                       <button
                         key={pkg.id}
                         type="button"
                         onClick={() => setSelectedPkgId(pkg.id)}
-                        className="text-start rounded-xl p-4 border transition-all cursor-pointer relative"
+                        className="text-start rounded-2xl p-4 border-2 transition-all cursor-pointer relative"
                         style={{
-                          borderColor: active ? 'var(--accent)' : 'var(--border)',
-                          background: active
-                            ? 'color-mix(in srgb, var(--accent) 10%, var(--surface))'
-                            : 'var(--surface)',
-                          boxShadow: active ? '0 0 0 1px var(--accent)' : undefined,
+                          borderColor: active ? HOLST.cta : HOLST.borderAccent,
+                          background: active ? HOLST.tintStrong : HOLST.surface,
+                          boxShadow: active ? `0 0 0 2px ${HOLST.ctaSoft}` : undefined,
+                          color: HOLST.ink,
                         }}
                       >
-                        {popular && (
-                          <span
-                            className="absolute -top-2 end-3 px-2 py-0.5 rounded-full text-[9px] font-black text-white"
-                            style={{ background: 'var(--portal-cta)' }}
-                          >
-                            {isAr ? 'الأكثر طلباً' : 'Popular'}
-                          </span>
-                        )}
-                        <div className="flex items-start justify-between gap-2 mb-2">
-                          <div>
-                            <div className="text-xs font-black" style={{ color: 'var(--text)' }}>
-                              {isAr ? pkg.label_ar : pkg.label_en}
-                            </div>
-                            <div className="text-[10px] mt-0.5" style={{ color: 'var(--muted)' }}>
-                              {pkg.level === 'low'
-                                ? isAr
-                                  ? 'للمتاجر الجديدة'
-                                  : 'For new stores'
-                                : pkg.level === 'medium'
-                                  ? isAr
-                                    ? 'للمتاجر النامية'
-                                    : 'For growing stores'
-                                  : isAr
-                                    ? 'لحجم أعلى'
-                                    : 'For high volume'}
-                            </div>
-                          </div>
-                          <div className="text-end shrink-0">
-                            <span className="text-lg font-black" style={{ color: 'var(--accent)' }}>
-                              {pkg.price_sar}
+                        <div className="flex flex-wrap gap-1.5 mb-2">
+                          {onOffer ? (
+                            <span
+                              className="px-2 py-0.5 rounded-full text-[9px] font-black"
+                              style={{ background: HOLST.warnBg, color: HOLST.warnFg }}
+                            >
+                              {isAr ? 'عرض محدود' : 'Limited offer'}
                             </span>
-                            <span className="text-[10px] font-bold ms-1" style={{ color: 'var(--muted)' }}>
-                              {isAr ? 'ر.س/شهر' : 'SAR/mo'}
+                          ) : null}
+                          {popular ? (
+                            <span
+                              className="px-2 py-0.5 rounded-full text-[9px] font-black text-white"
+                              style={{
+                                background: HOLST.ctaFill,
+                                backgroundColor: HOLST.cta,
+                              }}
+                            >
+                              {isAr ? 'الأكثر طلباً' : 'Popular'}
                             </span>
-                          </div>
+                          ) : null}
                         </div>
-                        <ul className="space-y-1.5 text-[11px] pt-2 border-t" style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}>
+                        <div className="text-sm font-black mb-1" style={{ color: HOLST.ink }}>
+                          {isAr ? pkg.label_ar : pkg.label_en}
+                        </div>
+                        <div className="flex items-baseline gap-2 mb-3">
+                          {onOffer ? (
+                            <span className="text-xs font-bold line-through" style={{ color: HOLST.soft }}>
+                              {listPrice}
+                            </span>
+                          ) : null}
+                          <span className="text-2xl font-black" style={{ color: HOLST.cta }}>
+                            {price}
+                          </span>
+                          <span className="text-[11px] font-bold" style={{ color: HOLST.muted }}>
+                            {isAr ? 'ر.س / شهر' : 'SAR / mo'}
+                          </span>
+                        </div>
+                        <ul
+                          className="space-y-1.5 text-[11px] pt-2 border-t font-semibold"
+                          style={{ borderColor: HOLST.border, color: HOLST.muted }}
+                        >
                           <li className="flex items-center gap-1.5">
-                            <Check className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                            <Check className="w-3.5 h-3.5 shrink-0" style={{ color: HOLST.cta }} />
                             <span>
-                              <strong style={{ color: 'var(--text)' }}>{pkg.image_quota ?? '—'}</strong>{' '}
+                              <strong style={{ color: HOLST.ink }}>
+                                {(pkg.image_quota ?? 0).toLocaleString()}
+                              </strong>{' '}
                               {isAr ? 'صورة / شهر' : 'images / mo'}
                             </span>
                           </li>
                           <li className="flex items-center gap-1.5">
-                            <Check className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                            <Check className="w-3.5 h-3.5 shrink-0" style={{ color: HOLST.cta }} />
                             <span>
-                              <strong style={{ color: 'var(--text)' }}>
-                                {(pkg.text_tokens ?? 0).toLocaleString()}
+                              <strong style={{ color: HOLST.ink }}>
+                                {replies > 0 ? replies.toLocaleString() : '—'}
                               </strong>{' '}
-                              {isAr ? 'رمز نص' : 'text tokens'}
+                              {isAr ? 'رد دعم / شهر' : 'support replies / mo'}
                             </span>
                           </li>
                           <li className="flex items-center gap-1.5">
-                            <Check className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
-                            <span>
-                              <strong style={{ color: 'var(--text)' }}>{pkg.calling_minutes ?? '—'}</strong>{' '}
-                              {isAr ? 'دقيقة صوت' : 'voice minutes'}
+                            <Lock className="w-3.5 h-3.5 shrink-0" style={{ color: HOLST.warnFg }} />
+                            <span style={{ color: HOLST.warnFg }}>
+                              {isAr ? 'فيديو وصوت — قريباً' : 'Video & Voice — Coming Soon'}
                             </span>
                           </li>
                         </ul>
-                        <div className="mt-3 text-[11px] font-bold" style={{ color: active ? 'var(--accent)' : 'var(--muted)' }}>
-                          {active ? (isAr ? '✓ محددةقة المحددة' : '✓ Selected') : isAr ? 'اضغط للاختيار' : 'Click to select'}
+                        {(isAr ? pkg.includes_ar : pkg.includes_en) ? (
+                          <p className="mt-2 text-[10px] leading-relaxed line-clamp-2 font-semibold" style={{ color: HOLST.soft }}>
+                            {merchantSafeCopy(isAr ? pkg.includes_ar : pkg.includes_en, isAr)}
+                          </p>
+                        ) : null}
+                        <div
+                          className="mt-3 text-[11px] font-black"
+                          style={{ color: active ? HOLST.cta : HOLST.muted }}
+                        >
+                          {active ? (isAr ? '✓ الباقة المحددة' : '✓ Selected') : isAr ? 'اضغط للاختيار' : 'Click to select'}
                         </div>
                       </button>
                     );
@@ -579,63 +642,68 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
                 </label>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
-                  <button
-                    type="button"
-                    onClick={() => cardReady && setPayMethod('card')}
-                    disabled={!cardReady}
-                    className="px-3 py-3 rounded-xl border text-xs font-black flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                    style={{
-                      background: payMethod === 'card' ? 'var(--portal-cta)' : 'var(--surface)',
-                      color: payMethod === 'card' ? '#fff' : 'var(--text)',
-                      borderColor: 'var(--border)',
-                    }}
-                  >
-                    <CreditCard className="w-4 h-4" />
-                    {isAr ? 'بطاقة (مدى/فيزا)' : 'Card (Mada/Visa)'}
-                    {!cardReady && (
-                      <span className="text-[10px] font-semibold opacity-90">
-                        ({isAr ? 'غير متصل' : 'Not Connected'})
-                      </span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPayMethod('bank')}
-                    disabled={!bankReady}
-                    className="px-3 py-3 rounded-xl border text-xs font-black flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                    style={{
-                      background: payMethod === 'bank' ? 'var(--portal-cta)' : 'var(--surface)',
-                      color: payMethod === 'bank' ? '#fff' : 'var(--text)',
-                      borderColor: 'var(--border)',
-                    }}
-                  >
-                    <Building2 className="w-4 h-4" />
-                    {isAr ? 'تحويل بنكي' : 'Bank transfer'}
-                    {!bankReady && (
-                      <span className="text-[10px] font-semibold opacity-90">
-                        ({isAr ? 'غير مهيأ' : 'Not set'})
-                      </span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => walletReady && setPayMethod('wallet')}
-                    disabled={!walletReady}
-                    className="px-3 py-3 rounded-xl border text-xs font-black flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                    style={{
-                      background: payMethod === 'wallet' ? 'var(--portal-cta)' : 'var(--surface)',
-                      color: payMethod === 'wallet' ? '#fff' : 'var(--text)',
-                      borderColor: 'var(--border)',
-                    }}
-                  >
-                    <Wallet className="w-4 h-4" />
-                    STC Pay
-                    {!walletReady && (
-                      <span className="text-[10px] font-semibold opacity-90">
-                        ({isAr ? 'غير متصل' : 'Not Connected'})
-                      </span>
-                    )}
-                  </button>
+                  {(
+                    [
+                      {
+                        id: 'card' as const,
+                        ready: cardReady,
+                        onPick: () => cardReady && setPayMethod('card'),
+                        Icon: CreditCard,
+                        label: isAr ? 'بطاقة (مدى/فيزا)' : 'Card (Mada/Visa)',
+                        pending: isAr ? 'غير متصل' : 'Not Connected',
+                      },
+                      {
+                        id: 'bank' as const,
+                        ready: bankReady,
+                        onPick: () => setPayMethod('bank'),
+                        Icon: Building2,
+                        label: isAr ? 'تحويل بنكي' : 'Bank transfer',
+                        pending: isAr ? 'غير مهيأ' : 'Not set',
+                      },
+                      {
+                        id: 'wallet' as const,
+                        ready: walletReady,
+                        onPick: () => walletReady && setPayMethod('wallet'),
+                        Icon: Wallet,
+                        label: 'STC Pay',
+                        pending: isAr ? 'غير متصل' : 'Not Connected',
+                      },
+                    ] as const
+                  ).map((m) => {
+                    const selected = payMethod === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={m.onPick}
+                        disabled={!m.ready}
+                        className={`px-3 py-3 rounded-xl border-2 text-xs font-black flex flex-wrap items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed ${
+                          selected ? 'unity-btn-primary border-transparent text-white' : ''
+                        }`}
+                        style={
+                          selected
+                            ? { opacity: 1 }
+                            : {
+                                background: HOLST.surface,
+                                color: HOLST.ink,
+                                borderColor: HOLST.borderAccent,
+                                opacity: !m.ready ? 0.92 : 1,
+                              }
+                        }
+                      >
+                        <m.Icon className="w-4 h-4 shrink-0" />
+                        <span>{m.label}</span>
+                        {!m.ready && (
+                          <span
+                            className="text-[10px] font-bold w-full text-center"
+                            style={{ color: selected ? 'rgba(255,255,255,0.92)' : HOLST.muted }}
+                          >
+                            ({m.pending})
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {!cardReady && !bankReady && !walletReady && (
@@ -647,7 +715,7 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
                     <span className="font-semibold">
                       {isAr
                         ? 'لا توجد طريقة دفع مفعّلة بعد. الماستر يضبط ميسر أو بيانات التحويل البنكي الحقيقية.'
-                        : 'No payment method connected yet. Master must set Moyasar or real bank transfer details.'}
+                        : 'Online card and bank details are not ready yet. You can still save a plan once transfer details appear, or contact Souq support.'}
                     </span>
                   </div>
                 )}
@@ -655,7 +723,7 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
                 {payMethod === 'card' && cardReady && (
                   <div className="rounded-xl border p-4 space-y-3 mb-3" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
                     <div className="text-xs font-black" style={{ color: 'var(--text)' }}>
-                      {isAr ? 'دفع فوري عبر ميسر (مباشر)' : 'Instant Moyasar card payment'}
+                      {isAr ? 'دفع البطاقة عبر ميسر (بوابة متصلة)' : 'Moyasar card payment (gateway connected)'}
                     </div>
                     <input
                       value={cardName}
@@ -717,8 +785,8 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
                           <span
                             className="text-[10px] font-bold px-2 py-0.5 rounded-full"
                             style={{
-                              background: 'color-mix(in srgb, #10b981 12%, var(--surface))',
-                              color: '#059669',
+                              background: HOLST.okBg,
+                              color: HOLST.ok,
                             }}
                           >
                             {isAr ? 'من واجهة المتجر' : 'From store API'}
@@ -765,11 +833,11 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
                         </div>
                       </>
                     ) : (
-                      <div className="text-xs font-semibold flex items-center gap-2" style={{ color: '#d97706' }}>
+                      <div className="text-xs font-semibold flex items-center gap-2" style={{ color: HOLST.warnFg }}>
                         <Lock className="w-4 h-4" />
                         {isAr
                           ? 'بيانات البنك غير مهيأة من الماستر بعد'
-                          : 'Bank details not configured by Master yet'}
+                          : 'Bank transfer details are not published for this store yet'}
                       </div>
                     )}
                   </div>
@@ -801,7 +869,7 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
                         </button>
                       </div>
                     ) : (
-                      <div className="text-xs font-semibold" style={{ color: '#d97706' }}>
+                      <div className="text-xs font-semibold" style={{ color: HOLST.warnFg }}>
                         {isAr ? 'المحفظة غير متصلة' : 'Wallet Not Connected'}
                       </div>
                     )}
@@ -861,7 +929,7 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
                       {proofType === 'pdf' ? (
                         <div
                           className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
-                          style={{ background: 'color-mix(in srgb, #f43f5e 12%, var(--surface))', color: '#e11d48' }}
+                          style={{ background: HOLST.dangerBg, color: HOLST.danger }}
                         >
                           <FileText className="w-6 h-6" />
                         </div>
@@ -872,7 +940,7 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
                         <div className="text-xs font-black truncate" style={{ color: 'var(--text)' }}>
                           {proofFile?.name || (isAr ? 'إيصال مرفق' : 'Attached slip')}
                         </div>
-                        <div className="text-[10px] font-bold mt-0.5" style={{ color: '#059669' }}>
+                        <div className="text-[10px] font-bold mt-0.5" style={{ color: HOLST.ok }}>
                           {isAr ? 'جاهز للإرسال' : 'Ready to submit'}
                         </div>
                       </div>
@@ -897,11 +965,11 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
               {/* Footer */}
               <div
                 className="pt-4 border-t flex flex-col sm:flex-row items-center justify-between gap-3"
-                style={{ borderColor: 'var(--border)' }}
+                style={{ borderColor: HOLST.borderAccent }}
               >
                 <div className="text-xs" style={{ color: 'var(--muted)' }}>
                   {isAr ? 'المبلغ:' : 'Total:'}{' '}
-                  <strong className="text-base" style={{ color: 'var(--accent)' }}>
+                  <strong className="text-base" style={{ color: HOLST.cta }}>
                     {activePkg?.price_sar ?? '—'} {isAr ? 'ر.س' : 'SAR'}
                   </strong>
                 </div>
@@ -911,7 +979,7 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
                     onClick={onClose}
                     disabled={submitting}
                     className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer"
-                    style={{ borderColor: 'var(--border)', color: 'var(--muted)', background: 'var(--surface)' }}
+                    style={{ borderColor: HOLST.borderAccent, color: 'var(--muted)', background: 'var(--surface)' }}
                   >
                     {isAr ? 'إلغاء' : 'Cancel'}
                   </button>

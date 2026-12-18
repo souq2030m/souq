@@ -72,9 +72,9 @@ final class SouqAiModules
                 'status' => 'available',
                 'name_en' => 'AI Customer Support',
                 'name_ar' => 'دعم العملاء بالذكاء الاصطناعي',
-                'description_en' => 'Draft bilingual support replies. No fake order status.',
-                'description_ar' => 'مسودات ردود دعم ثنائية اللغة. بلا حالة طلب وهمية.',
-                'system' => 'You draft customer-support replies for a Saudi storefront. Be polite, clear, bilingual when asked. Never invent order IDs, tracking numbers, refunds, or payment status. If unknown, ask the merchant for the real fact. Never expose API keys or admin URLs.',
+                'description_en' => 'Draft polite support replies in ONE language only (no EN/AR mix). No fake order status.',
+                'description_ar' => 'مسودات ردود دعم بلغة واحدة فقط بلا خليط. بلا حالة طلب وهمية.',
+                'system' => 'You draft customer-support replies for ONE Saudi ecommerce store. LANGUAGE LOCK: reply in exactly ONE language as instructed in the merchant prompt (Saudi dialect OR Formal Arabic OR English) — never mix EN and AR in the same reply, never use Latin transliteration of Arabic (Ahlan/Shukran). Be polite, clear, channel-ready. Never invent order IDs, tracking numbers, refunds, fees, COD, or payment status. If a fact is missing, ask the merchant for the real fact. Never expose API keys or admin URLs.',
                 'provider' => 'openai',
             ],
             [
