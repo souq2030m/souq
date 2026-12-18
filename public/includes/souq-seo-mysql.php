@@ -293,6 +293,8 @@ function souq_seo_resolve_store(string $storeId, string $host = ''): ?array
             $pageSlugs = [];
         }
 
+        $storeLogo = trim((string) ($store['logo'] ?? ''));
+
         return [
             'store_id' => $storeId,
             'title' => $title,
@@ -302,7 +304,9 @@ function souq_seo_resolve_store(string $storeId, string $host = ''): ?array
             'gtm' => trim((string) ($seo['gtm_container_id'] ?? '')) ?: null,
             'ga4' => trim((string) ($seo['ga4_measurement_id'] ?? '')) ?: null,
             'gsc' => trim((string) ($seo['search_console_tag'] ?? '')) ?: null,
-            'og_image' => trim((string) ($store['logo'] ?? '')),
+            'og_image' => $storeLogo,
+            // Dedicated favicon column not on stores — same-store logo is the tab icon
+            'favicon' => $storeLogo,
             'lang' => $isAr ? 'ar' : 'en',
             'dir' => $isAr ? 'rtl' : 'ltr',
             'product_ids' => $productIds,
@@ -387,6 +391,7 @@ function souq_seo_resolve(string $host, ?string $path = null, ?array $query = nu
             'ga4' => $tracking['ga4_measurement_id'] ?? null,
             'gsc' => $tracking['search_console_tag'] ?? null,
             'og_image' => (string) ($meta['og_image'] ?? ''),
+            'favicon' => (string) ($meta['favicon'] ?? $meta['og_image'] ?? ''),
             'lang' => (string) ($api['lang'] ?? 'ar'),
             'dir' => (string) ($api['dir'] ?? 'rtl'),
             'product_ids' => array_values($sitemap['product_ids'] ?? []),

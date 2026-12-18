@@ -10,20 +10,35 @@ import {
   ArrowLeft,
   Package,
   MapPin,
+  Globe,
+  Building2,
+  Hash,
+  User,
+  Phone,
+  Mail,
+  NotebookPen,
+  X,
 } from 'lucide-react';
 import { usePrefs } from '../../../i18n/PrefsContext';
 import { useToast } from '../../common/ToastProvider';
 import { GlobalModal } from '../../common/GlobalModal';
+import { autoBilingualPair } from '../../../i18n/autoBilingual';
 import {
   archiveWarehouseApi,
   createWarehouseApi,
   listWarehousesApi,
   updateWarehouseApi,
+  warehouseDisplayName,
+  WAREHOUSE_NAME_PAIRS,
   type WarehouseRow,
   type WarehouseWritePayload,
 } from '../../../services/inventoryWarehousesApi';
 
 type DetailTab = 'overview' | 'inventory' | 'movements' | 'transfers' | 'settings';
+
+const INPUT_CLASS =
+  'w-full min-h-[40px] px-3 py-2.5 text-xs rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] outline-none focus:ring-2 focus:border-[color:var(--accent)] transition-shadow';
+const LABEL_CLASS = 'text-[11px] font-bold text-[color:var(--muted)] inline-flex items-center gap-1.5';
 
 const EMPTY_FORM: WarehouseWritePayload = {
   name: '',
@@ -43,9 +58,21 @@ const EMPTY_FORM: WarehouseWritePayload = {
   status: 'active',
 };
 
+/** Tiny KSA flag mark (emoji) — value stays ISO `SA` in API. */
+function KsaFlagMark({ className = '' }: { className?: string }) {
+  return (
+    <span
+      className={`inline-flex items-center justify-center leading-none select-none ${className}`}
+      aria-hidden
+      title="KSA"
+    >
+      🇸🇦
+    </span>
+  );
+}
+
 function locName(row: WarehouseRow, isAr: boolean): string {
-  if (isAr && row.name_ar) return row.name_ar;
-  return row.name || row.name_ar || '—';
+  return warehouseDisplayName(row, isAr);
 }
 
 function statusLabel(status: string, isAr: boolean): string {
@@ -148,12 +175,13 @@ export const InventoryWarehousesPanel: React.FC<{
       return;
     }
     setSaving(true);
+    const payload: WarehouseWritePayload = { ...form, country: 'SA' };
     try {
       if (editingId) {
-        await updateWarehouseApi(storeId, editingId, form);
+        await updateWarehouseApi(storeId, editingId, payload);
         toast(isAr ? 'تم تحديث المستودع' : 'Warehouse updated', 'success');
       } else {
-        await createWarehouseApi(storeId, form);
+        await createWarehouseApi(storeId, payload);
         toast(isAr ? 'تم إضافة المستودع' : 'Warehouse created', 'success');
       }
       setFormOpen(false);
@@ -206,19 +234,33 @@ export const InventoryWarehousesPanel: React.FC<{
     URL.revokeObjectURL(url);
   };
 
+  const setField = (key: keyof WarehouseWritePayload, value: string | number) => {
+    setForm((p) => ({ ...p, [key]: value }));
+  };
+
   const field = (
     label: string,
     key: keyof WarehouseWritePayload,
-    opts?: { type?: string; multiline?: boolean },
+    opts?: {
+      type?: string;
+      multiline?: boolean;
+      icon?: React.ReactNode;
+      placeholder?: string;
+      className?: string;
+    },
   ) => (
-    <label className="block space-y-1 min-w-0">
-      <span className="text-[11px] font-bold text-[color:var(--muted)]">{label}</span>
+    <label className={`block space-y-1.5 min-w-0 ${opts?.className || ''}`}>
+      <span className={LABEL_CLASS}>
+        {opts?.icon}
+        {label}
+      </span>
       {opts?.multiline ? (
         <textarea
           value={String(form[key] ?? '')}
-          onChange={(e) => setForm((p) => ({ ...p, [key]: e.target.value }))}
+          onChange={(e) => setField(key, e.target.value)}
           rows={3}
-          className="w-full px-3 py-2 text-xs rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] outline-none focus:ring-2"
+          placeholder={opts.placeholder}
+          className={`${INPUT_CLASS} resize-y min-h-[88px]`}
           style={{ ['--tw-ring-color' as string]: 'var(--accent)' }}
         />
       ) : (
@@ -226,16 +268,222 @@ export const InventoryWarehousesPanel: React.FC<{
           type={opts?.type || 'text'}
           value={String(form[key] ?? '')}
           onChange={(e) =>
-            setForm((p) => ({
-              ...p,
-              [key]: opts?.type === 'number' ? Number(e.target.value || 0) : e.target.value,
-            }))
+            setField(key, opts?.type === 'number' ? Number(e.target.value || 0) : e.target.value)
           }
-          className="w-full px-3 py-2 text-xs rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] outline-none focus:ring-2"
+          placeholder={opts?.placeholder}
+          className={INPUT_CLASS}
           style={{ ['--tw-ring-color' as string]: 'var(--accent)' }}
         />
       )}
     </label>
+  );
+
+  const warehouseTypeOptions = [
+    { value: 'main', label: isAr ? 'رئيسي' : 'Main' },
+    { value: 'branch', label: isAr ? 'فرع' : 'Branch' },
+    { value: 'returns', label: isAr ? 'مرتجعات' : 'Returns' },
+    { value: 'fulfillment', label: isAr ? 'تنفيذ الطلبات' : 'Fulfillment' },
+  ];
+
+  const renderWarehouseForm = () => (
+    <>
+      <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-3 border-b border-[color:var(--border)]">
+        <div className="min-w-0">
+          <h3 className="text-sm font-black text-[color:var(--text)] flex items-center gap-2">
+            <span
+              className="inline-flex w-8 h-8 rounded-xl items-center justify-center shrink-0"
+              style={{ background: 'color-mix(in srgb, var(--accent) 14%, transparent)', color: 'var(--accent)' }}
+            >
+              <Warehouse className="w-4 h-4" />
+            </span>
+            {editingId ? (isAr ? 'تعديل المستودع' : 'Edit Warehouse') : isAr ? 'إضافة مستودع' : 'Add Warehouse'}
+          </h3>
+          <p className="text-[11px] text-[color:var(--muted)] mt-1 ps-10">
+            {isAr ? 'بيانات الموقع والتخزين لهذا المتجر فقط' : 'Location & storage details for this store only'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setFormOpen(false)}
+          className="w-8 h-8 rounded-xl border border-[color:var(--border)] inline-flex items-center justify-center cursor-pointer shrink-0 text-[color:var(--muted)] hover:text-[color:var(--text)]"
+          aria-label={isAr ? 'إغلاق' : 'Close'}
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-3.5 px-5 py-4 max-h-[min(62vh,520px)] overflow-y-auto">
+        <label className="block space-y-1.5 min-w-0 sm:col-span-2">
+          <span className={LABEL_CLASS}>
+            <Building2 className="w-3 h-3" style={{ color: 'var(--accent)' }} />
+            {isAr ? 'اسم المستودع' : 'Warehouse Name'}
+          </span>
+          <input
+            value={isAr ? form.name_ar || form.name || '' : form.name || form.name_ar || ''}
+            onChange={(e) => {
+              const pair = autoBilingualPair(e.target.value, WAREHOUSE_NAME_PAIRS);
+              setForm((p) => ({ ...p, name: pair.en, name_ar: pair.ar }));
+            }}
+            placeholder={isAr ? 'مثال: المستودع الرئيسي' : 'e.g. Main Warehouse'}
+            className={INPUT_CLASS}
+            style={{ ['--tw-ring-color' as string]: 'var(--accent)' }}
+            dir="auto"
+          />
+          <span className="text-[10px] text-[color:var(--muted)]">
+            {isAr
+              ? 'حقل واحد — يُحفظ الاسم بالإنجليزية والعربية تلقائياً'
+              : 'One field — English and Arabic names are saved automatically'}
+          </span>
+        </label>
+        {field(isAr ? 'رمز المستودع' : 'Warehouse Code', 'code', {
+          icon: <Hash className="w-3 h-3" style={{ color: 'var(--accent)' }} />,
+          placeholder: 'WH-001',
+        })}
+
+        <label className="block space-y-1.5 min-w-0">
+          <span className={LABEL_CLASS}>
+            <Building2 className="w-3 h-3" style={{ color: 'var(--accent)' }} />
+            {isAr ? 'نوع المستودع' : 'Warehouse Type'}
+          </span>
+          <select
+            value={String(form.warehouse_type || 'main')}
+            onChange={(e) => setField('warehouse_type', e.target.value)}
+            className={`${INPUT_CLASS} cursor-pointer`}
+            style={{ ['--tw-ring-color' as string]: 'var(--accent)' }}
+          >
+            {warehouseTypeOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {/* Country — KSA flag + globe (API value stays SA) */}
+        <label className="block space-y-1.5 min-w-0">
+          <span className={LABEL_CLASS}>
+            <Globe className="w-3 h-3" style={{ color: 'var(--accent)' }} />
+            {isAr ? 'الدولة' : 'Country'}
+          </span>
+          <div
+            className={`${INPUT_CLASS} flex items-center gap-2.5 cursor-default`}
+            style={{ ['--tw-ring-color' as string]: 'var(--accent)' }}
+          >
+            <KsaFlagMark className="text-base shrink-0" />
+            <span className="font-bold text-[color:var(--text)] truncate">
+              {isAr ? 'المملكة العربية السعودية' : 'Saudi Arabia'}
+            </span>
+            <span className="ms-auto text-[10px] font-bold uppercase tracking-wide text-[color:var(--muted)] shrink-0">
+              KSA
+            </span>
+          </div>
+        </label>
+
+        {field(isAr ? 'المدينة' : 'City', 'city', {
+          icon: <MapPin className="w-3 h-3" style={{ color: 'var(--accent)' }} />,
+          placeholder: isAr ? 'مكة المكرمة' : 'Makkah',
+        })}
+
+        {/* Address full-width — postal on own row for modern alignment */}
+        {field(isAr ? 'العنوان' : 'Address', 'address', {
+          multiline: true,
+          className: 'sm:col-span-2',
+          icon: <MapPin className="w-3 h-3" style={{ color: 'var(--accent)' }} />,
+          placeholder: isAr ? 'الشارع، الحي، المعلم' : 'Street, district, landmark',
+        })}
+
+        {field(isAr ? 'الرمز البريدي' : 'Postal Code', 'postal_code', {
+          icon: <Hash className="w-3 h-3" style={{ color: 'var(--accent)' }} />,
+          placeholder: '24231',
+        })}
+        {field(isAr ? 'اسم جهة الاتصال' : 'Contact Person', 'contact_name', {
+          icon: <User className="w-3 h-3" style={{ color: 'var(--accent)' }} />,
+        })}
+
+        <label className="block space-y-1.5 min-w-0">
+          <span className={LABEL_CLASS}>
+            <Phone className="w-3 h-3" style={{ color: 'var(--accent)' }} />
+            {isAr ? 'رقم الجوال' : 'Phone'}
+          </span>
+          <div className="relative">
+            <span className="absolute start-3 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 pointer-events-none">
+              <KsaFlagMark className="text-sm" />
+              <span className="text-[10px] font-bold text-[color:var(--muted)]">+966</span>
+            </span>
+            <input
+              type="tel"
+              value={String(form.phone ?? '')}
+              onChange={(e) => setField('phone', e.target.value)}
+              placeholder="5xxxxxxxx"
+              className={`${INPUT_CLASS} ps-[4.75rem]`}
+              style={{ ['--tw-ring-color' as string]: 'var(--accent)' }}
+            />
+          </div>
+        </label>
+
+        {field(isAr ? 'البريد الإلكتروني' : 'Email', 'email', {
+          type: 'email',
+          icon: <Mail className="w-3 h-3" style={{ color: 'var(--accent)' }} />,
+        })}
+        {field(isAr ? 'مدير المستودع' : 'Warehouse Manager', 'manager_name', {
+          icon: <User className="w-3 h-3" style={{ color: 'var(--accent)' }} />,
+        })}
+        {field(isAr ? 'سعة التخزين' : 'Storage Capacity', 'storage_capacity', {
+          type: 'number',
+          icon: <Package className="w-3 h-3" style={{ color: 'var(--accent)' }} />,
+        })}
+
+        <label className="block space-y-1.5 min-w-0">
+          <span className={LABEL_CLASS}>{isAr ? 'الحالة' : 'Status'}</span>
+          <select
+            value={String(form.status || 'active')}
+            onChange={(e) => setField('status', e.target.value)}
+            className={`${INPUT_CLASS} cursor-pointer`}
+            style={{ ['--tw-ring-color' as string]: 'var(--accent)' }}
+          >
+            <option value="active">{isAr ? 'نشط' : 'Active'}</option>
+            <option value="inactive">{isAr ? 'غير نشط' : 'Inactive'}</option>
+            <option value="archived">{isAr ? 'مؤرشف' : 'Archived'}</option>
+          </select>
+        </label>
+
+        {field(isAr ? 'ملاحظات' : 'Notes', 'notes', {
+          multiline: true,
+          className: 'sm:col-span-2',
+          icon: <NotebookPen className="w-3 h-3" style={{ color: 'var(--accent)' }} />,
+        })}
+      </div>
+
+      <div className="flex flex-row flex-wrap justify-end gap-2 px-5 py-4 border-t border-[color:var(--border)] shrink-0">
+        <button
+          type="button"
+          onClick={() => setFormOpen(false)}
+          className="px-4 py-2.5 text-xs font-bold rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] cursor-pointer shrink-0 whitespace-nowrap"
+        >
+          {isAr ? 'إلغاء' : 'Cancel'}
+        </button>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void saveForm()}
+          className="unity-btn-primary px-5 py-2.5 text-xs font-bold rounded-xl cursor-pointer shrink-0 whitespace-nowrap"
+          aria-busy={saving}
+        >
+          {saving ? (isAr ? 'جاري الحفظ…' : 'Saving…') : isAr ? 'حفظ' : 'Save'}
+        </button>
+      </div>
+    </>
+  );
+
+  const formModalShell = (
+    <GlobalModal
+      isOpen={formOpen}
+      onClose={() => setFormOpen(false)}
+      aria-label={editingId ? (isAr ? 'تعديل المستودع' : 'Edit Warehouse') : isAr ? 'إضافة مستودع' : 'Add Warehouse'}
+      contentClassName="w-[min(600px,94vw)] rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] p-0 shadow-xl overflow-hidden"
+    >
+      {renderWarehouseForm()}
+    </GlobalModal>
   );
 
   if (selected) {
@@ -286,7 +534,10 @@ export const InventoryWarehousesPanel: React.FC<{
             </span>
             <span className="inline-flex items-center gap-1">
               <MapPin className="w-3 h-3" />
-              {[selected.city, selected.country].filter(Boolean).join(', ') || '—'}
+              {(selected.country === 'SA' || !selected.country) && <KsaFlagMark className="text-sm" />}
+              {[selected.city, selected.country === 'SA' || !selected.country ? (isAr ? 'السعودية' : 'KSA') : selected.country]
+                .filter(Boolean)
+                .join(', ') || '—'}
             </span>
             <span>
               {isAr ? 'المدير' : 'Manager'}: {selected.manager_name || '—'}
@@ -374,52 +625,7 @@ export const InventoryWarehousesPanel: React.FC<{
           </div>
         )}
 
-        <GlobalModal
-          isOpen={formOpen}
-          onClose={() => setFormOpen(false)}
-          aria-label={editingId ? (isAr ? 'تعديل المستودع' : 'Edit Warehouse') : isAr ? 'إضافة مستودع' : 'Add Warehouse'}
-          contentClassName="w-[min(560px,94vw)] rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] p-4 shadow-xl"
-        >
-          <h3 className="text-sm font-black text-[color:var(--text)] mb-3">
-            {editingId ? (isAr ? 'تعديل المستودع' : 'Edit Warehouse') : isAr ? 'إضافة مستودع' : 'Add Warehouse'}
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-1 max-h-[60vh] overflow-y-auto">
-            {field(isAr ? 'اسم المستودع' : 'Warehouse Name', 'name')}
-            {field(isAr ? 'الاسم بالعربي' : 'Arabic Name', 'name_ar')}
-            {field(isAr ? 'رمز المستودع' : 'Warehouse Code', 'code')}
-            {field(isAr ? 'نوع المستودع' : 'Warehouse Type', 'warehouse_type')}
-            {field(isAr ? 'الدولة' : 'Country', 'country')}
-            {field(isAr ? 'المدينة' : 'City', 'city')}
-            {field(isAr ? 'العنوان' : 'Address', 'address', { multiline: true })}
-            {field(isAr ? 'الرمز البريدي' : 'Postal Code', 'postal_code')}
-            {field(isAr ? 'اسم جهة الاتصال' : 'Contact Person', 'contact_name')}
-            {field(isAr ? 'رقم الجوال' : 'Phone', 'phone')}
-            {field(isAr ? 'البريد الإلكتروني' : 'Email', 'email')}
-            {field(isAr ? 'مدير المستودع' : 'Warehouse Manager', 'manager_name')}
-            {field(isAr ? 'سعة التخزين' : 'Storage Capacity', 'storage_capacity', { type: 'number' })}
-            {field(isAr ? 'ملاحظات' : 'Notes', 'notes', { multiline: true })}
-            <label className="block space-y-1">
-              <span className="text-[11px] font-bold text-[color:var(--muted)]">{isAr ? 'الحالة' : 'Status'}</span>
-              <select
-                value={String(form.status || 'active')}
-                onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)]"
-              >
-                <option value="active">{isAr ? 'نشط' : 'Active'}</option>
-                <option value="inactive">{isAr ? 'غير نشط' : 'Inactive'}</option>
-                <option value="archived">{isAr ? 'مؤرشف' : 'Archived'}</option>
-              </select>
-            </label>
-          </div>
-          <div className="flex flex-row flex-wrap justify-end gap-2 mt-4 shrink-0">
-            <button type="button" onClick={() => setFormOpen(false)} className="px-4 py-2 text-xs font-bold rounded-xl border border-[color:var(--border)] cursor-pointer shrink-0 whitespace-nowrap">
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </button>
-            <button type="button" disabled={saving} onClick={() => void saveForm()} className="unity-btn-primary px-4 py-2 text-xs font-bold rounded-xl cursor-pointer shrink-0 whitespace-nowrap" aria-busy={saving}>
-              {saving ? (isAr ? 'جاري الحفظ…' : 'Saving…') : isAr ? 'حفظ' : 'Save'}
-            </button>
-          </div>
-        </GlobalModal>
+        {formModalShell}
       </div>
     );
   }
@@ -530,7 +736,10 @@ export const InventoryWarehousesPanel: React.FC<{
                       <span className="block truncate whitespace-nowrap">{row.code || '—'}</span>
                     </td>
                     <td className="u-inv-td align-middle">
-                      <span className="u-inv-wrap">{[row.city, row.country].filter(Boolean).join(', ') || '—'}</span>
+                      <span className="u-inv-wrap inline-flex items-center gap-1.5">
+                        {(row.country === 'SA' || !row.country) && <KsaFlagMark className="text-sm" />}
+                        <span>{[row.city, row.country === 'SA' || !row.country ? (isAr ? 'السعودية' : 'KSA') : row.country].filter(Boolean).join(', ') || '—'}</span>
+                      </span>
                     </td>
                     <td className="u-inv-td align-middle">
                       <span className="u-inv-wrap">{row.manager_name || '—'}</span>
@@ -563,52 +772,7 @@ export const InventoryWarehousesPanel: React.FC<{
         </div>
       </div>
 
-      <GlobalModal
-        isOpen={formOpen}
-        onClose={() => setFormOpen(false)}
-        aria-label={editingId ? (isAr ? 'تعديل المستودع' : 'Edit Warehouse') : isAr ? 'إضافة مستودع' : 'Add Warehouse'}
-        contentClassName="w-[min(560px,94vw)] rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] p-4 shadow-xl"
-      >
-        <h3 className="text-sm font-black text-[color:var(--text)] mb-3">
-          {editingId ? (isAr ? 'تعديل المستودع' : 'Edit Warehouse') : isAr ? 'إضافة مستودع' : 'Add Warehouse'}
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-1 max-h-[60vh] overflow-y-auto">
-          {field(isAr ? 'اسم المستودع' : 'Warehouse Name', 'name')}
-          {field(isAr ? 'الاسم بالعربي' : 'Arabic Name', 'name_ar')}
-          {field(isAr ? 'رمز المستودع' : 'Warehouse Code', 'code')}
-          {field(isAr ? 'نوع المستودع' : 'Warehouse Type', 'warehouse_type')}
-          {field(isAr ? 'الدولة' : 'Country', 'country')}
-          {field(isAr ? 'المدينة' : 'City', 'city')}
-          {field(isAr ? 'العنوان' : 'Address', 'address', { multiline: true })}
-          {field(isAr ? 'الرمز البريدي' : 'Postal Code', 'postal_code')}
-          {field(isAr ? 'اسم جهة الاتصال' : 'Contact Person', 'contact_name')}
-          {field(isAr ? 'رقم الجوال' : 'Phone', 'phone')}
-          {field(isAr ? 'البريد الإلكتروني' : 'Email', 'email')}
-          {field(isAr ? 'مدير المستودع' : 'Warehouse Manager', 'manager_name')}
-          {field(isAr ? 'سعة التخزين' : 'Storage Capacity', 'storage_capacity', { type: 'number' })}
-          {field(isAr ? 'ملاحظات' : 'Notes', 'notes', { multiline: true })}
-          <label className="block space-y-1">
-            <span className="text-[11px] font-bold text-[color:var(--muted)]">{isAr ? 'الحالة' : 'Status'}</span>
-            <select
-              value={String(form.status || 'active')}
-              onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)]"
-            >
-              <option value="active">{isAr ? 'نشط' : 'Active'}</option>
-              <option value="inactive">{isAr ? 'غير نشط' : 'Inactive'}</option>
-              <option value="archived">{isAr ? 'مؤرشف' : 'Archived'}</option>
-            </select>
-          </label>
-        </div>
-        <div className="flex flex-row flex-wrap justify-end gap-2 mt-4 shrink-0">
-          <button type="button" onClick={() => setFormOpen(false)} className="px-4 py-2 text-xs font-bold rounded-xl border border-[color:var(--border)] cursor-pointer shrink-0 whitespace-nowrap">
-            {isAr ? 'إلغاء' : 'Cancel'}
-          </button>
-          <button type="button" disabled={saving} onClick={() => void saveForm()} className="unity-btn-primary px-4 py-2 text-xs font-bold rounded-xl cursor-pointer shrink-0 whitespace-nowrap" aria-busy={saving}>
-            {saving ? (isAr ? 'جاري الحفظ…' : 'Saving…') : isAr ? 'حفظ' : 'Save'}
-          </button>
-        </div>
-      </GlobalModal>
+      {formModalShell}
     </div>
   );
 };

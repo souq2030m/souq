@@ -14,14 +14,14 @@ use Illuminate\Support\Facades\Schema;
  */
 final class DefaultTheme
 {
-    /** CT-4: new stores default to Souq common retail (not flagship flora). */
-    public const CATALOG_ID = 'theme-souq-common-retail';
+    /** Unified platform default: Selia default theme for ALL new & existing stores. */
+    public const CATALOG_ID = 'theme-souq-selia-default';
 
-    public const NAME = 'Souq Common Retail';
+    public const NAME = 'Selia — Default Theme';
 
-    public const CATEGORY = 'General';
+    public const CATEGORY = 'Default';
 
-    public const PREVIEW_COLOR = '#0f766e';
+    public const PREVIEW_COLOR = '#593342';
 
     /**
      * @return array{mode: string, homepage_style: string, homepage_styles: list<string>, sections: list<string>, customizable: list<string>, branding: array<string, mixed>}
@@ -96,12 +96,12 @@ final class DefaultTheme
             'name' => self::NAME,
             'category' => self::CATEGORY,
             'preview_color' => self::PREVIEW_COLOR,
-            'tier' => 'basic',
+            'tier' => 'full',
             'is_default' => true,
         ];
         // Marketplace columns (CT-3) — safe when migration not yet applied
         if (\Illuminate\Support\Facades\Schema::hasColumn('themes_catalog', 'name_ar')) {
-            $attrs['name_ar'] = 'سوق المشترك — تجزئة';
+            $attrs['name_ar'] = 'سيليا — الثيم الافتراضي';
         }
         if (\Illuminate\Support\Facades\Schema::hasColumn('themes_catalog', 'price_sar')) {
             $attrs['price_sar'] = 0;

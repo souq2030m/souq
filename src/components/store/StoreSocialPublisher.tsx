@@ -50,6 +50,8 @@ import {
   type SocialPostRow,
   type SocialPlatform,
 } from '../../services/socialPublisherService';
+import { fetchSocialAiSettings } from '../../services/socialAiAgentsApi';
+import { SocialAiAgentsPanel } from './SocialAiAgentsPanel';
 
 export interface StoreSocialPublisherProps {
   onNavigateTab?: (tab: string) => void;
@@ -169,13 +171,14 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
   const isAr = locale === 'ar';
 
   // null = hub buttons only; set = that section's data
-  const [activeTab, setActiveTab] = useState<'accounts' | 'compose' | 'scheduled' | 'history' | 'platform_hub' | null>(null);
+  const [activeTab, setActiveTab] = useState<'accounts' | 'compose' | 'scheduled' | 'history' | 'platform_hub' | 'ai_agents' | null>(null);
   const [selectedPlatformHub, setSelectedPlatformHub] = useState<SocialPlatform>('instagram');
   const [platformSubTab, setPlatformSubTab] = useState<'insights' | 'compose' | 'posts'>('insights');
   const [accounts, setAccounts] = useState<SocialAccountPublic[]>(() => getInitialAccountsForStore());
   const [posts, setPosts] = useState<SocialPostRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [aiAgentsEnabled, setAiAgentsEnabled] = useState(false);
 
   // Real API Alert Popup — always alerts user when real API account is not connected or fails
   const [apiAlert, setApiAlert] = useState<{
@@ -250,6 +253,21 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const s = await fetchSocialAiSettings(activeStore.id);
+        if (!cancelled) setAiAgentsEnabled(Boolean(s.enabled));
+      } catch {
+        if (!cancelled) setAiAgentsEnabled(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStore.id]);
 
   // OAuth return (TikTok / Meta) — also closes popup via opener
   useEffect(() => {
@@ -1102,6 +1120,11 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
               />
             </div>
           </div>
+
+          {/* Section C: Social AI Agents (toggle + live research) */}
+          <div className="pt-2">
+            <SocialAiAgentsPanel enabled={aiAgentsEnabled} onEnabledChange={setAiAgentsEnabled} />
+          </div>
         </div>
       ) : (
         <div className="u-social-inner-nav flex items-center gap-2.5 flex-wrap">
@@ -1134,10 +1157,16 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                   ? (isAr ? 'الجدولة' : 'Scheduled')
                   : activeTab === 'history'
                     ? (isAr ? 'السجل' : 'History')
-                    : (isAr ? 'مركز المنصة' : 'Platform Hub')}
+                    : activeTab === 'ai_agents'
+                      ? (isAr ? 'وكلاء الذكاء' : 'AI Agents')
+                      : (isAr ? 'مركز المنصة' : 'Platform Hub')}
           </span>
         </div>
       )}
+
+      {activeTab === 'ai_agents' ? (
+        <SocialAiAgentsPanel enabled={aiAgentsEnabled} onEnabledChange={setAiAgentsEnabled} />
+      ) : null}
 
       {/* DEDICATED PLATFORM HUB (INSTAGRAM / FACEBOOK / TIKTOK / SNAPCHAT) */}
       {activeTab === 'platform_hub' && (() => {

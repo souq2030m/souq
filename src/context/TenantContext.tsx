@@ -39,7 +39,15 @@ import {
   centralSubdomainSlug,
 } from '../services/domainRoutingService';
 import { storeIdFromPublicLocation } from '../utils/storefrontLinks';
+import { isStorefrontPath } from '../utils/spaNavigationGuard';
 import { adminSlugFromStoreId, storeIdFromAdminSlug } from '../auth/storeTenantSlug';
+import {
+  MAX_THEME_COPIES,
+  canCopyTheme,
+  canDeleteTheme,
+  markThemeInstalledLocal,
+  unmarkThemeInstalledLocal,
+} from '../auth/themeCopyRules';
 import { 
   INITIAL_STORES, 
   INITIAL_CUSTOMERS, 
@@ -233,6 +241,7 @@ const PLACEHOLDER_STORE: Store = {
   ownerEmail: '',
   plan: 'free',
   masterGrantedPro: false,
+  appearanceCustomize: false,
   status: 'pending',
   productsCount: 0,
   ordersCount: 0,
@@ -278,6 +287,8 @@ interface TenantContextType {
   stores: Store[];
   createNewStore: (store: Omit<Store, 'id' | 'productsCount' | 'ordersCount' | 'revenue' | 'visitorsCount' | 'lastActivity' | 'createdAt'>) => void;
   toggleMasterGrant: (storeId: string) => void;
+  /** Master-only: unlock store Appearance customize (colors / fonts / borders). */
+  toggleAppearanceCustomize: (storeId: string) => void;
   toggleStoreStatus: (storeId: string) => void;
   updateStorePlan: (storeId: string, plan: PlanType) => void;
   updateCanvaTemplatesPerCategory: (storeId: string, limit: number | null) => void;
@@ -298,6 +309,10 @@ interface TenantContextType {
   activateDomain: (domainId: string) => void;
   toggleDomainSsl: (domainId: string) => void;
   addDomainRequest: (storeId: string, domainName: string, tier?: DomainRecord['hostingTier']) => void;
+  /** Master Admin: unlock merchant buy after reviewing the request. */
+  approveDomainPurchaseRequest: (domainId: string) => void;
+  /** Merchant: complete buy only after Master approved. */
+  completeDomainPurchaseAfterApproval: (domainId: string) => boolean;
   connectHostingerToStore: (storeId: string, config: { hostingId: string; plan: string; serverIp?: string }) => void;
   verifyDomainDns: (domainId: string) => void;
   deployStoreLive: (storeId: string, domainId?: string) => void;
@@ -320,7 +335,11 @@ interface TenantContextType {
   storeActiveTheme: Record<string, string>; // storeId -> themeId
   storeActiveHomepage: Record<string, string>; // storeId -> styleName
   /** localOnly: hydrate from MySQL without PUT (Incognito / first paint). */
-  setStoreTheme: (storeId: string, themeId: string, opts?: { localOnly?: boolean }) => void;
+  setStoreTheme: (
+    storeId: string,
+    themeId: string,
+    opts?: { localOnly?: boolean },
+  ) => void | Promise<void>;
   setStoreHomepageStyle: (storeId: string, style: string) => void;
   createStoreTheme: (storeId: string, theme: Omit<ThemeItem, 'id' | 'storeId'> & { id?: string }) => ThemeItem;
   updateStoreTheme: (storeId: string, themeId: string, updates: Partial<ThemeItem>) => void;
@@ -588,6 +607,7 @@ export function createFallbackTenantContext(): TenantContextType {
     stores: INITIAL_STORES,
     createNewStore: () => {},
     toggleMasterGrant: () => {},
+    toggleAppearanceCustomize: () => {},
     toggleStoreStatus: () => {},
     updateStorePlan: () => {},
     updateCanvaTemplatesPerCategory: () => {},
@@ -617,6 +637,8 @@ export function createFallbackTenantContext(): TenantContextType {
     activateDomain: () => {},
     toggleDomainSsl: () => {},
     addDomainRequest: () => {},
+    approveDomainPurchaseRequest: () => {},
+    completeDomainPurchaseAfterApproval: () => false,
     connectHostingerToStore: () => {},
     verifyDomainDns: () => {},
     deployStoreLive: () => {},
@@ -769,12 +791,8 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            // Live API: never heal/merge with INITIAL_STORES (fake KPIs / demo tenants).
-            if (API_MODE) {
-              return parsed as Store[];
-            }
             const parsedMap = new Map<string, Store>(parsed.map((s: Store) => [s.id, s]));
-            // Mock mode only: merge INITIAL_STORES master metadata
+            // Start with all INITIAL_STORES guaranteed to be present with fresh master metadata
             const merged: Store[] = INITIAL_STORES.map((initStore) => {
               const savedStore = parsedMap.get(initStore.id);
               if (savedStore) {
@@ -822,7 +840,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       }
     } catch {}
-    return API_MODE ? [] : INITIAL_STORES;
+    return INITIAL_STORES;
   });
   const [activeStoreId, setActiveStoreId] = useState<string>(() => {
     try {
@@ -1231,8 +1249,10 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Public catalog fills Products. Own this path alone — core tier must not
   // double-fetch. Defer slightly so /admin shell paints before Hostinger RTT.
+  // Public storefront catalog is owned by the storefrontOnly effect (skip duplicate 48).
   useEffect(() => {
     if (!API_MODE || !activeStoreId) return;
+    if (typeof window !== 'undefined' && isStorefrontPath(window.location.pathname)) return;
     let cancelled = false;
     const run = async () => {
       try {
@@ -1422,10 +1442,10 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const [storeActiveTheme, setStoreActiveTheme] = useState<Record<string, string>>(() => {
-    const defaults = {
-      'store-1': 'theme-flora-luxe',
-      'store-coffee': 'theme-coffee-artisan',
-      'store-bleco': 'theme-saudia-transport',
+    const defaults: Record<string, string> = {
+      'store-1': 'theme-souq-selia-default',
+      'store-coffee': 'theme-souq-selia-default',
+      'store-bleco': 'theme-souq-selia-default',
       'store-souq-default': 'theme-souq-selia-default',
       'store-ahadstore': 'theme-souq-selia-default',
     };
@@ -1434,39 +1454,19 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const saved = localStorage.getItem('unityteck_store_active_theme_map');
         if (saved) {
           const parsed = JSON.parse(saved) as Record<string, string>;
-          // Coffee: only official theme stays active (drop removed coffee skins)
-          const coffeeActive = parsed['store-coffee'];
-          if (
-            coffeeActive &&
-            coffeeActive !== 'theme-coffee-artisan' &&
-            coffeeActive !== 'theme-coffee' &&
-            (coffeeActive.includes('coffee') || coffeeActive.includes('hibrew'))
-          ) {
-            parsed['store-coffee'] = 'theme-coffee-artisan';
-          } else if (!coffeeActive) {
-            parsed['store-coffee'] = 'theme-coffee-artisan';
-          }
-          // Showcase template: Selia DEFULTTHMES (Owner 2026-12-01) — not foundation/common
-          const souqActive = parsed['store-souq-default'];
-          if (
-            !souqActive ||
-            souqActive === 'theme-souq-common-retail' ||
-            souqActive === 'theme-souq-common-catalog' ||
-            souqActive === 'theme-souq-common-services' ||
-            souqActive === 'theme-souq-common-boutique' ||
-            souqActive === 'theme-souq-global-foundation'
-          ) {
-            parsed['store-souq-default'] = 'theme-souq-selia-default';
-          }
-          const ahadActive = parsed['store-ahadstore'];
-          if (
-            !ahadActive ||
-            ahadActive === 'theme-souq-common-retail' ||
-            ahadActive === 'theme-flora-luxe' ||
-            ahadActive.includes('flora') ||
-            ahadActive.includes('mecca')
-          ) {
-            parsed['store-ahadstore'] = 'theme-souq-selia-default';
+          // Only rewrite retired / incomplete shells → Selia.
+          // NEVER rewrite live flagships (coffee-artisan / flora / bleco) — merchants switch those.
+          const retiredIds = new Set([
+            'theme-souq-global-foundation',
+            'theme-commerce-starter',
+            'souq-global-foundation',
+            'global-color-fonts',
+          ]);
+          for (const key of Object.keys(defaults)) {
+            const cur = parsed[key];
+            if (!cur || retiredIds.has(cur)) {
+              parsed[key] = 'theme-souq-selia-default';
+            }
           }
           try {
             localStorage.setItem('unityteck_store_active_theme_map', JSON.stringify(parsed));
@@ -1506,8 +1506,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Coupons & Shipping
   const [couponsMap, setCouponsMap] = useState<Record<string, CouponItem[]>>(() => {
-    // API_MODE (not only after Sanctum): never seed INITIAL_COUPONS on live path.
-    if (API_MODE) return {};
+    if (isLiveApiActive()) return {};
     try {
       if (typeof window !== 'undefined') {
         const stored = localStorage.getItem('unityteck_coupons_map');
@@ -1605,7 +1604,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               INITIAL_PRODUCTS[store.id] || [],
               currentList,
               store.logo,
-              store.nameAr || store.name
+              store.name || store.nameAr
             );
           });
           return merged;
@@ -1679,10 +1678,12 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         storeLoadedAtRef.current[storeId] = Date.now();
 
         // Catalog is owned by the dedicated activeStoreId effect (deduped).
-        // Dashboard boot always loads lean orders + customers when API mode is on.
-        // Guest-readable GETs work without Sanctum; do NOT gate on liveAuthed or
-        // KPIs stay at 0 while MySQL still has real rows (coffee/flowers).
+        // Dashboard boot loads lean orders + customers. Public storefront must NOT —
+        // coffee buy was waiting ~7s on orders+customers while painting PDP.
         if (!API_MODE && !liveAuthed) {
+          return;
+        }
+        if (typeof window !== 'undefined' && isStorefrontPath(window.location.pathname)) {
           return;
         }
 
@@ -1749,8 +1750,9 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           tenantApi.fetchPaymentTransactions(storeId, { per_page: '100' }),
           tenantApi.fetchDomainsApi(storeId),
           tenantApi.fetchCourierShipments(storeId),
+          tenantApi.fetchMedia(storeId),
         ]);
-        const [s3, s4, s5, s6, s7, s8, s9, s10, s11] = settled;
+        const [s3, s4, s5, s6, s7, s8, s9, s10, s11, s12] = settled;
         if (s3.status === 'fulfilled' && Array.isArray(s3.value)) {
           setCouponsMap((prev) => ({ ...prev, [storeId]: s3.value }));
         }
@@ -1783,6 +1785,10 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
         if (s11.status === 'fulfilled' && Array.isArray(s11.value)) {
           setShipmentsMap((prev) => ({ ...prev, [storeId]: s11.value }));
+        }
+        // Media library: Hostinger rows win (absolutized URLs). Empty [] = real empty.
+        if (s12.status === 'fulfilled' && Array.isArray(s12.value)) {
+          setMediaMap((prev) => ({ ...prev, [storeId]: s12.value }));
         }
       }
     })();
@@ -1893,8 +1899,13 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               const page = await tenantApi.fetchStorefrontCatalogPage(sid, 1, 24);
               applyProductsFromApi(sid, page.data, page.total);
               storeLoadedAtRef.current[sid] = Date.now();
-              // Still hydrate orders/customers via guest-readable GETs (Sanctum optional).
-              await loadStoreScopedData(sid, { tier: 'core' });
+              // Public storefront: catalog only. Admin soft-refresh still hydrates core KPIs.
+              if (
+                typeof window === 'undefined' ||
+                !isStorefrontPath(window.location.pathname)
+              ) {
+                await loadStoreScopedData(sid, { tier: 'core' });
+              }
             }
           } catch {
             /* keep last list */
@@ -2007,6 +2018,13 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           case 'seo': {
             const seo = await tenantApi.fetchSeo(storeId);
             setSeoConfigs((prev) => ({ ...prev, [storeId]: seo }));
+            break;
+          }
+          case 'media': {
+            const media = await tenantApi.fetchMedia(storeId);
+            if (Array.isArray(media)) {
+              setMediaMap((prev) => ({ ...prev, [storeId]: media }));
+            }
             break;
           }
           case 'platform': {
@@ -2443,17 +2461,22 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     if (!activeStoreId || !API_MODE) return;
 
-    const previewOnly =
+    const storefrontOnly =
       typeof window !== 'undefined' &&
       (() => {
         const q = new URLSearchParams(window.location.search);
-        return q.get('fullscreen') === '1' || q.get('preview') === '1' || q.get('tab') === 'storefront';
+        return (
+          isStorefrontPath(window.location.pathname) ||
+          q.get('fullscreen') === '1' ||
+          q.get('preview') === '1' ||
+          q.get('tab') === 'storefront'
+        );
       })();
 
     let cancelled = false;
 
-    if (previewOnly) {
-      // Storefront preview: catalog only — never spam admin commerce endpoints.
+    if (storefrontOnly) {
+      // Public storefront / preview: catalog only — never spam orders/customers (buy PDP hang).
       const recentlyLoaded = Date.now() - (storeLoadedAtRef.current[activeStoreId] || 0) < 45_000;
       if (!recentlyLoaded) {
         tenantApi.fetchStorefrontCatalogPage(activeStoreId, 1, 24).then((page) => {
@@ -2468,8 +2491,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
     }
 
-    // Lifetime: guest-readable products/orders/customers never wait on Sanctum PAT.
-    // Hostinger PHP gateway allows store-scoped GETs; empty dashboards were a frontend gate bug.
+    // Admin dashboard: guest-readable products/orders/customers never wait on Sanctum PAT.
     if (Date.now() - (storeLoadedAtRef.current[activeStoreId] || 0) < 12_000) {
       return;
     }
@@ -2650,7 +2672,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       storeProducts,
       baseList,
       storeObj?.logo,
-      storeObj?.nameAr || storeObj?.name
+      storeObj?.name || storeObj?.nameAr
     );
   }, [mediaMap, activeStoreId, productsMap, stores, cacheEpoch]);
 
@@ -3092,6 +3114,27 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   };
 
+  const toggleAppearanceCustomize = (storeId: string) => {
+    const target = stores.find((s) => s.id === storeId);
+    if (!target) return;
+    const next = !Boolean(target.appearanceCustomize);
+
+    setStores((prev) =>
+      prev.map((s) => (s.id === storeId ? { ...s, appearanceCustomize: next } : s)),
+    );
+
+    if (dataSourceRef.current === 'api') {
+      void tenantApi
+        .updateStore(storeId, { appearance_customize: next })
+        .then((updated) => {
+          setStores((prev) => prev.map((s) => (s.id === storeId ? updated : s)));
+        })
+        .catch((err) => {
+          setApiError(err instanceof Error ? err.message : 'Update appearance customize failed');
+        });
+    }
+  };
+
   const toggleStoreStatus = (storeId: string) => {
     const target = stores.find((s) => s.id === storeId);
     if (!target) return;
@@ -3491,14 +3534,42 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       monthlyFee: fee,
       paymentReceived: false,
       status: 'pending_payment',
-      nameservers: ['ns1.dns-parking.com', 'ns2.dns-parking.com'],
+      nameservers: [],
       registeredDate: new Date().toISOString().split('T')[0],
       hostingId: `hst-req-${Date.now().toString().slice(-4)}`,
-      deploymentStatus: 'pending',
+      deploymentStatus: 'awaiting_master',
       domainType: 'custom',
     };
     setDomains(prev => [newRecord, ...prev]);
   };
+
+  const approveDomainPurchaseRequest = useCallback((domainId: string) => {
+    setDomains((prev) =>
+      prev.map((d) =>
+        d.id === domainId && d.deploymentStatus === 'awaiting_master'
+          ? { ...d, deploymentStatus: 'approved_for_purchase' }
+          : d,
+      ),
+    );
+  }, []);
+
+  const completeDomainPurchaseAfterApproval = useCallback((domainId: string): boolean => {
+    let ok = false;
+    setDomains((prev) =>
+      prev.map((d) => {
+        if (d.id !== domainId) return d;
+        if (d.deploymentStatus !== 'approved_for_purchase' || d.paymentReceived) return d;
+        ok = true;
+        return {
+          ...d,
+          paymentReceived: true,
+          deploymentStatus: 'pending',
+          status: 'pending_payment',
+        };
+      }),
+    );
+    return ok;
+  }, []);
 
   // Central Updates Handlers (Per-store selective rollout!)
   const toggleStoreUpdate = (updateId: string, storeId: string) => {
@@ -3558,19 +3629,15 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
         if (typeof sessionStorage !== 'undefined') {
           sessionStorage.setItem(`unityteck_force_theme_${storeId}`, nextId);
+          if (!opts?.localOnly) {
+            sessionStorage.setItem(`unityteck_user_switched_theme_${storeId}`, nextId);
+          }
         }
       } catch {
         /* ignore */
       }
       return next;
     });
-
-    // Persist to MySQL (central failover). localOnly = hydrate boot only — never overwrite DB from domain presets.
-    if (!opts?.localOnly && isLiveApiActive()) {
-      tenantApi.updateThemeSettingsApi(storeId, { theme_id: nextId }).catch((err) => {
-        console.warn(`[TenantContext] Failed to sync active theme ${nextId} to backend:`, err);
-      });
-    }
 
     bumpStore(storeId, 'theme');
     if (typeof window !== 'undefined') {
@@ -3582,6 +3649,12 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           detail: { tag: storeTag(storeId, 'theme'), version: Date.now() },
         }),
       );
+    }
+
+    // Persist to MySQL. localOnly = hydrate boot only — never overwrite DB from presets.
+    // Await so Active badge + storefront match after Install/Activate.
+    if (!opts?.localOnly && isLiveApiActive()) {
+      return tenantApi.updateThemeSettingsApi(storeId, { theme_id: nextId }).then(() => undefined);
     }
   }, []);
 
@@ -3729,18 +3802,26 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const deleteStoreTheme = (storeId: string, themeId: string) => {
+    const existing = allStoreThemes[storeId] || [];
+    const target = existing.find((t) => t.id === themeId);
+    // Original / marketplace themes are protected — only custom copies may be deleted.
+    if (!canDeleteTheme(target || { id: themeId, isDefault: false })) return;
+
     setAllStoreThemes((prev) => {
-      const existing = prev[storeId] || [];
-      if (existing.length <= 1) return prev; // Always preserve at least 1 theme for the store
-      const updated = existing.filter((t) => t.id !== themeId);
+      const list = prev[storeId] || [];
+      const updated = list.filter((t) => t.id !== themeId);
       const next = { ...prev, [storeId]: updated };
       saveStoreThemesMap(next);
       return next;
     });
+    unmarkThemeInstalledLocal(storeId, themeId);
     setStoreActiveTheme((prev) => {
       if (prev[storeId] === themeId) {
         const remaining = (allStoreThemes[storeId] || []).filter((t) => t.id !== themeId);
-        const fallbackId = remaining[0]?.id || `theme-${storeId}-official`;
+        const fallbackId =
+          remaining.find((t) => !canDeleteTheme(t))?.id ||
+          remaining[0]?.id ||
+          `theme-${storeId}-official`;
         const next = { ...prev, [storeId]: fallbackId };
         try {
           if (typeof localStorage !== 'undefined') {
@@ -3755,13 +3836,27 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const duplicateStoreTheme = (storeId: string, themeId: string): ThemeItem => {
-    const existing = allStoreThemes[storeId] || createDefaultStoreThemes(activeStore);
-    const source = existing.find((t) => t.id === themeId) || existing[0];
-    const newThemeId = `${themeId}-copy-${Date.now().toString().slice(-4)}`;
+    const pooled = [
+      ...(allStoreThemes[storeId] || []),
+      ...themes,
+    ];
+    const source =
+      pooled.find((t) => t.id === themeId) ||
+      (allStoreThemes[storeId] || createDefaultStoreThemes(activeStore))[0];
+    if (!source) {
+      throw new Error('Theme not found');
+    }
+    const gate = canCopyTheme(pooled, source);
+    if (!gate.ok) {
+      throw new Error(`MAX_THEME_COPIES:${MAX_THEME_COPIES}`);
+    }
+    const baseId = gate.baseId;
+    const newThemeId = `${baseId}-copy-${Date.now().toString().slice(-4)}`;
     const clonedTheme: ThemeItem = {
       ...source,
       id: newThemeId,
       storeId,
+      parentThemeId: baseId,
       name: `${source.name} (نسخة مخصصة)`,
       nameAr: source.nameAr ? `${source.nameAr} (نسخة مخصصة)` : `${source.name} (نسخة مخصصة)`,
       nameEn: source.nameEn ? `${source.nameEn} (Custom Copy)` : `${source.name} (Custom Copy)`,
@@ -3774,7 +3869,22 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       saveStoreThemesMap(next);
       return next;
     });
+    markThemeInstalledLocal(storeId, newThemeId);
     bumpStore(storeId, 'theme');
+    // Isolate editable settings for the copy (storefront stays on Active until Activate).
+    void import('../themes/cloneThemeSettingsForCopy').then(({ cloneThemeSettingsForCopy }) =>
+      cloneThemeSettingsForCopy({
+        storeId,
+        sourceThemeId: source.id,
+        newThemeId,
+        storeFallback: {
+          name: activeStore.name,
+          ownerEmail: activeStore.ownerEmail,
+          logo: activeStore.logo,
+          accentColor: activeStore.accentColor,
+        },
+      }),
+    );
     return clonedTheme;
   };
 
@@ -3996,6 +4106,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           discount_fixed_price: prodData.discountFixedPrice ?? null,
           discount_buy_qty: prodData.discountBuyQty ?? null,
           discount_get_qty: prodData.discountGetQty ?? null,
+          discount_get_reward: prodData.discountGetReward ?? null,
           tax_rate: prodData.taxRate ?? null,
         })
         .then(async (created) => {
@@ -4244,6 +4355,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (patch.discountFixedPrice !== undefined) body.discount_fixed_price = patch.discountFixedPrice ?? null;
       if (patch.discountBuyQty !== undefined) body.discount_buy_qty = patch.discountBuyQty ?? null;
       if (patch.discountGetQty !== undefined) body.discount_get_qty = patch.discountGetQty ?? null;
+      if (patch.discountGetReward !== undefined) body.discount_get_reward = patch.discountGetReward ?? null;
       if (patch.taxRate !== undefined) body.tax_rate = patch.taxRate ?? null;
 
       void tenantApi
@@ -6428,7 +6540,10 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const previewUrl = String(fullAsset.originalUrl || '');
     const isLocalPreview =
       previewUrl.startsWith('blob:') || previewUrl.startsWith('data:image/');
-    if (isApiEnabled() && !isLocalPreview) {
+    const alreadyUploaded = Boolean(
+      (fullAsset.metadata as { serverId?: string } | undefined)?.serverId,
+    );
+    if (isApiEnabled() && !isLocalPreview && !alreadyUploaded) {
       tenantApi.createMedia(storeId, fullAsset).catch((err) => {
         console.warn('API createMedia sync failed:', err);
       });
@@ -6701,7 +6816,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           storeProducts,
           currentList,
           storeObj?.logo,
-          storeObj?.nameAr || storeObj?.name
+          storeObj?.name || storeObj?.nameAr
         );
         countAdded = merged.length - currentList.length;
         return {
@@ -6735,6 +6850,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         stores,
         createNewStore,
         toggleMasterGrant,
+        toggleAppearanceCustomize,
         toggleStoreStatus,
         updateStorePlan,
         updateCanvaTemplatesPerCategory,
@@ -6750,6 +6866,8 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         activateDomain,
         toggleDomainSsl,
         addDomainRequest,
+        approveDomainPurchaseRequest,
+        completeDomainPurchaseAfterApproval,
         connectHostingerToStore,
         verifyDomainDns,
         deployStoreLive,

@@ -14,9 +14,9 @@ import {
 import { usePrefs } from '../../i18n/PrefsContext';
 import { useToast } from '../common/ToastProvider';
 import { GlobalModal } from '../common/GlobalModal';
-import { listAvailableProductChannels } from '../../config/productChannels';
+import { getProductChannelLabel, listAvailableProductChannels } from '../../config/productChannels';
 import { listAvailableProductTypes } from '../../config/productTypes';
-import { getProductDisplayCategory } from '../../utils/storeLocalization';
+import { getBrandDisplayLabel, getProductDisplayCategory } from '../../utils/storeLocalization';
 
 export interface ProductFilterCriteria {
   channel: string;
@@ -42,7 +42,7 @@ export interface ProductFiltersPanelProps {
   onCriteriaChange: (updater: (prev: ProductFilterCriteria) => ProductFilterCriteria) => void;
   onApply: () => void;
   onClear: () => void;
-  availableBrands: { id: string; name: string }[];
+  availableBrands: { id: string; name: string; nameEn?: string; nameAr?: string }[];
   availableCategories: string[];
   showHeader?: boolean;
   onNavigateBack?: () => void;
@@ -403,11 +403,14 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                 style={fieldShellStyle}
               >
                 <option value="All">{isAr ? 'جميع العلامات التجارية' : 'All Brands'}</option>
-                {availableBrands.map((b) => (
-                  <option key={b.id} value={b.name}>
-                    {b.name}
-                  </option>
-                ))}
+                {availableBrands.map((b) => {
+                  const value = b.nameEn || b.name;
+                  return (
+                    <option key={b.id} value={value}>
+                      {getBrandDisplayLabel(value, locale, availableBrands)}
+                    </option>
+                  );
+                })}
               </select>
               <ChevronDown className={chevronCls} style={{ color: 'var(--muted)' }} />
             </div>
@@ -659,13 +662,17 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                     ? isAr
                       ? 'الكل'
                       : 'All'
-                    : criteria.channel}
+                    : getProductChannelLabel(criteria.channel, isAr)}
                 </span>
               </div>
               <div>
                 {isAr ? 'العلامة التجارية:' : 'Brand:'}{' '}
                 <span className="font-semibold text-slate-900 dark:text-white">
-                  {criteria.brand === 'All' ? (isAr ? 'الكل' : 'All') : criteria.brand}
+                  {criteria.brand === 'All'
+                    ? isAr
+                      ? 'الكل'
+                      : 'All'
+                    : getBrandDisplayLabel(criteria.brand, locale, availableBrands)}
                 </span>
               </div>
               <div>
@@ -825,7 +832,25 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                         </div>
                         <div className="text-[10px] text-slate-400">
                           {isAr
-                            ? `القناة:${p.criteria.channel}• العلامة:${p.criteria.brand}• الحالة:${p.criteria.status}`
+                            ? `القناة: ${
+                                p.criteria.channel === 'All'
+                                  ? 'الكل'
+                                  : getProductChannelLabel(p.criteria.channel, true)
+                              } • العلامة: ${
+                                p.criteria.brand === 'All'
+                                  ? 'الكل'
+                                  : getBrandDisplayLabel(p.criteria.brand, 'ar', availableBrands)
+                              } • الحالة: ${
+                                p.criteria.status === 'All'
+                                  ? 'الكل'
+                                  : p.criteria.status === 'Active'
+                                    ? 'نشط'
+                                    : p.criteria.status === 'Draft'
+                                      ? 'مسودة'
+                                      : p.criteria.status === 'Out of Stock'
+                                        ? 'نفد المخزون'
+                                        : p.criteria.status
+                              }`
                             : `Channel: ${p.criteria.channel} • Brand: ${p.criteria.brand} • Status: ${p.criteria.status}`}
                         </div>
                       </div>
@@ -928,9 +953,14 @@ export const ProductFiltersPanel: React.FC<ProductFiltersPanelProps> = ({
                   style={fieldShellStyle}
                 >
                   <option value="All">{isAr ? 'جميع العلامات' : 'All Brands'}</option>
-                  {availableBrands.map((b) => (
-                    <option key={b.id} value={b.name}>{b.name}</option>
-                  ))}
+                  {availableBrands.map((b) => {
+                    const value = b.nameEn || b.name;
+                    return (
+                      <option key={b.id} value={value}>
+                        {getBrandDisplayLabel(value, locale, availableBrands)}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 

@@ -58,6 +58,7 @@ export type SliderCatalogProduct = {
   taglineAr?: string;
   overview?: string;
   overviewAr?: string;
+  customFields?: Record<string, unknown> | null;
 };
 
 export function blankProductSliderItem(partial?: Partial<ProductSliderItem>): ProductSliderItem {

@@ -37,6 +37,11 @@ import {
 import type { CanvaMyTemplate } from '../../services/canvaMyTemplates';
 import { fetchDailyDesignTemplates } from '../../services/storeStudioDesigns';
 import { ensureReadableTextStyle, resolveCanvasApproxColor } from '../../services/canvaTextContrast';
+import { resolvePackThumbUrl } from '../../services/canvaPptxPackIndex';
+
+function myTplThumb(tpl: CanvaMyTemplate): string | undefined {
+  return resolvePackThumbUrl(tpl) || tpl.previewDataUrl || undefined;
+}
 
 function truncatePreviewLabel(raw: string, max = 26): string {
   const t = raw.replace(/\s+/g, ' ').trim();
@@ -782,11 +787,11 @@ export const CanvaTemplatesPanel: React.FC<CanvaTemplatesPanelProps> = ({
                     className="rounded-lg border border-slate-200 bg-white p-1.5 text-start cursor-pointer hover:border-[var(--accent,#1d8b94)]"
                   >
                     <div className="relative aspect-square rounded-md overflow-hidden bg-slate-100 mb-1">
-                      {tpl.previewDataUrl ? (
-                        <img src={tpl.previewDataUrl} alt="" className="w-full h-full object-contain" loading="lazy" />
+                      {myTplThumb(tpl) ? (
+                        <img src={myTplThumb(tpl)} alt="" className="w-full h-full object-cover" loading="lazy" />
                       ) : (
                         <span className="absolute inset-0 flex items-center justify-center text-[9px] font-bold text-slate-500">
-                          {tpl.layers.length} {isAr ? 'طبقة' : 'layers'}
+                          {tpl.layers.length || tpl.layerCount || 0} {isAr ? 'طبقة' : 'layers'}
                         </span>
                       )}
                     </div>
@@ -812,11 +817,11 @@ export const CanvaTemplatesPanel: React.FC<CanvaTemplatesPanelProps> = ({
                     className="rounded-lg border border-slate-200 bg-white p-1.5 text-start cursor-pointer hover:border-[var(--accent,#1d8b94)]"
                   >
                     <div className="relative aspect-square rounded-md overflow-hidden bg-slate-100 mb-1">
-                      {tpl.previewDataUrl ? (
-                        <img src={tpl.previewDataUrl} alt="" className="w-full h-full object-contain" loading="lazy" />
+                      {myTplThumb(tpl) ? (
+                        <img src={myTplThumb(tpl)} alt="" className="w-full h-full object-cover" loading="lazy" />
                       ) : (
                         <span className="absolute inset-0 flex items-center justify-center text-[9px] font-bold text-slate-500">
-                          {tpl.layers.length} {isAr ? 'طبقة' : 'layers'}
+                          {tpl.layers.length || tpl.layerCount || 0} {isAr ? 'طبقة' : 'layers'}
                         </span>
                       )}
                     </div>
@@ -862,16 +867,16 @@ export const CanvaTemplatesPanel: React.FC<CanvaTemplatesPanelProps> = ({
                     onClick={() => onApplyMyTemplate?.(tpl)}
                   >
                     <div className="relative w-full aspect-square overflow-hidden rounded-lg bg-[repeating-conic-gradient(#e2e8f0_0%_25%,#f8fafc_0%_50%)] bg-[length:12px_12px] border border-slate-200">
-                      {tpl.previewDataUrl ? (
+                      {myTplThumb(tpl) ? (
                         <img
-                          src={tpl.previewDataUrl}
+                          src={myTplThumb(tpl)}
                           alt=""
-                          className="absolute inset-0 w-full h-full object-contain"
+                          className="absolute inset-0 w-full h-full object-cover"
                           loading="lazy"
                         />
                       ) : (
                         <div className="absolute inset-0 flex items-center justify-center text-[9px] text-slate-500 font-bold">
-                          {tpl.layers.length} {isAr ? 'طبقة' : 'layers'}
+                          {tpl.layers.length || tpl.layerCount || 0} {isAr ? 'طبقة' : 'layers'}
                         </div>
                       )}
                       <span className="absolute top-1 start-1 text-[8px] font-black px-1.5 py-0.5 rounded bg-[var(--accent,#1d8b94)] text-white">
@@ -883,7 +888,7 @@ export const CanvaTemplatesPanel: React.FC<CanvaTemplatesPanelProps> = ({
                         {isAr ? tpl.nameAr || tpl.nameEn : tpl.nameEn}
                       </div>
                       <div className="text-[9px] text-slate-500">
-                        {tpl.width}×{tpl.height} · {tpl.layers.length}{' '}
+                        {tpl.width}×{tpl.height} · {tpl.layers.length || tpl.layerCount || 0}{' '}
                         {isAr ? 'طبقة' : 'layers'}
                       </div>
                     </div>
@@ -928,16 +933,16 @@ export const CanvaTemplatesPanel: React.FC<CanvaTemplatesPanelProps> = ({
                     onClick={() => onApplyMyTemplate?.(tpl)}
                   >
                     <div className="relative w-full aspect-square overflow-hidden rounded-lg bg-[repeating-conic-gradient(#e2e8f0_0%_25%,#f8fafc_0%_50%)] bg-[length:12px_12px] border border-slate-200">
-                      {tpl.previewDataUrl ? (
+                      {myTplThumb(tpl) ? (
                         <img
-                          src={tpl.previewDataUrl}
+                          src={myTplThumb(tpl)}
                           alt=""
-                          className="absolute inset-0 w-full h-full object-contain"
+                          className="absolute inset-0 w-full h-full object-cover"
                           loading="lazy"
                         />
                       ) : (
                         <div className="absolute inset-0 flex items-center justify-center text-[9px] text-slate-500 font-bold">
-                          {tpl.layers.length} {isAr ? 'طبقة' : 'layers'}
+                          {tpl.layers.length || tpl.layerCount || 0} {isAr ? 'طبقة' : 'layers'}
                         </div>
                       )}
                       <span className="absolute bottom-1 end-1 px-1.5 py-0.5 rounded text-[7px] font-bold bg-white/95 text-slate-800 border border-slate-200">
@@ -1070,9 +1075,9 @@ export const CanvaTemplatesPanel: React.FC<CanvaTemplatesPanelProps> = ({
             <button
               type="button"
               onClick={() => setNicheFilter('mine')}
-              className="text-[9px] font-bold text-[var(--accent,#1d8b94)] cursor-pointer"
+              className="cs-see-all-btn text-[9px] font-bold text-[var(--accent,#1d8b94)] cursor-pointer opacity-75 hover:opacity-100"
             >
-              {isAr ? 'عرض الكل' : 'View all'}
+              {isAr ? 'الكل' : 'All'}
             </button>
           </div>
           <div className="grid grid-cols-3 gap-1.5">
@@ -1088,11 +1093,11 @@ export const CanvaTemplatesPanel: React.FC<CanvaTemplatesPanelProps> = ({
                 }`}
                 title={isAr ? tpl.nameAr || tpl.nameEn : tpl.nameEn}
               >
-                {tpl.previewDataUrl && (
+                {myTplThumb(tpl) && (
                   <img
-                    src={tpl.previewDataUrl}
+                    src={myTplThumb(tpl)}
                     alt=""
-                    className="absolute inset-0 w-full h-full object-contain"
+                    className="absolute inset-0 w-full h-full object-cover"
                     loading="lazy"
                   />
                 )}

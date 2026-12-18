@@ -165,22 +165,22 @@ export const TrustArchCardsDesign: React.FC<TrustDesignProps> = ({
                 }}
               />
 
-              {/* Centered Minimalist White Icon + 2-Line Global Font Title */}
-              <div className="relative z-10 flex h-full flex-col items-center justify-end px-3 pb-5 sm:px-4 sm:pb-6 text-center">
+              {/* Centered Minimalist White Icon + Clean Readable Title (Mobile hides redundant meta line) */}
+              <div className="relative z-10 flex h-full flex-col items-center justify-end px-2.5 pb-4 sm:px-4 sm:pb-6 text-center">
                 <motion.div
                   whileHover={motionEnabled ? { scale: 1.12, y: -2 } : undefined}
                   transition={{ type: 'spring', stiffness: 320, damping: 18 }}
-                  className="mb-2.5 flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]"
+                  className="mb-2 sm:mb-2.5 flex h-9 w-9 sm:h-12 sm:w-12 items-center justify-center text-white"
                 >
-                  <Icon className="h-8 w-8 sm:h-9 sm:w-9 stroke-[1.65]" aria-hidden="true" />
+                  <Icon className="h-7 w-7 sm:h-9 sm:w-9 stroke-[1.65]" aria-hidden="true" />
                 </motion.div>
 
-                <h3 className="font-theme-display text-base sm:text-lg lg:text-[19px] font-semibold leading-tight tracking-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]">
+                <h3 className="font-theme-display text-sm sm:text-lg lg:text-[19px] font-semibold leading-snug tracking-tight text-white">
                   {item.title[locale]}
                 </h3>
 
                 {item.meta?.[locale] && (
-                  <p className="mt-1.5 font-theme-body text-[10px] sm:text-[11px] leading-snug text-white/75 line-clamp-1">
+                  <p className="hidden sm:block mt-1.5 font-theme-body text-[11px] leading-snug text-white/80 line-clamp-1">
                     {formatNumerals(item.meta[locale], config.general.useArabicNumerals)}
                   </p>
                 )}

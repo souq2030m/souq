@@ -49,6 +49,10 @@ import {
   updateMerchantLimit,
   adjustMerchantCredits,
   fetchPricingOverview,
+  fetchAiApiPackages,
+  updateAiApiPackage,
+  fetchAiApiStoreGates,
+  updateAiApiStoreGate,
   fetchAnalytics,
   fetchApiLogs,
   fetchMasterHistory,
@@ -57,6 +61,8 @@ import {
   type GeminiProviderConfig,
   type GeminiModelRow,
   type MerchantLimitRow,
+  type AiApiPackageRow,
+  type AiApiStoreGateRow,
   type PricingOverview,
   type AnalyticsOverview,
   type ApiLogRow,
@@ -69,10 +75,28 @@ export type GeminiSettingsTab =
   | 'models'
   | 'image_settings'
   | 'merchant_limits'
+  | 'packages'
   | 'pricing'
   | 'analytics'
   | 'logs'
   | 'advanced';
+
+const PACKAGE_FEATURE_TOGGLES: Array<{
+  key: keyof AiApiPackageRow;
+  en: string;
+  ar: string;
+}> = [
+  { key: 'feat_chat', en: 'Chat', ar: 'الدردشة' },
+  { key: 'feat_customer_support', en: 'Customer Support', ar: 'دعم العملاء' },
+  { key: 'feat_images', en: 'Images', ar: 'الصور' },
+  { key: 'feat_video', en: 'Video', ar: 'الفيديو' },
+  { key: 'feat_voice', en: 'Voice', ar: 'الصوت' },
+  { key: 'feat_video_coming_soon', en: 'Video Coming Soon', ar: 'فيديو قريباً' },
+  { key: 'feat_voice_coming_soon', en: 'Voice Coming Soon', ar: 'صوت قريباً' },
+  { key: 'feat_fix_assistant', en: 'Fix Assistant', ar: 'مساعد الإصلاح' },
+  { key: 'feat_automation', en: 'Automation', ar: 'الأتمتة' },
+  { key: 'feat_product_copy', en: 'Product Copy', ar: 'نصوص المنتجات' },
+];
 
 interface MasterGeminiSettingsProps {
   initialTab?: GeminiSettingsTab;
@@ -95,6 +119,10 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
   const [models, setModels] = useState<GeminiModelRow[]>([]);
   const [merchants, setMerchants] = useState<MerchantLimitRow[]>([]);
   const [pricing, setPricing] = useState<PricingOverview | null>(null);
+  const [packages, setPackages] = useState<AiApiPackageRow[]>([]);
+  const [storeGates, setStoreGates] = useState<AiApiStoreGateRow[]>([]);
+  const [savingPackageId, setSavingPackageId] = useState<string | null>(null);
+  const [savingGateStoreId, setSavingGateStoreId] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsOverview | null>(null);
   const [logs, setLogs] = useState<ApiLogRow[]>([]);
   const [logsTotal, setLogsTotal] = useState(0);
@@ -125,6 +153,7 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
       models: isAr ? 'نماذج الذكاء الاصطناعي' : 'AI Models',
       image_settings: isAr ? 'إعدادات توليد الصور' : 'Image Generation',
       merchant_limits: isAr ? 'حدود وأرصدة التجار' : 'Merchant Limits & Credits',
+      packages: isAr ? 'باقات API (أساسي / احترافي / فائق)' : 'API Packages (Basic / Pro / Ultra)',
       pricing: isAr ? 'الأسعار وإدارة التكلفة' : 'Pricing & Costs',
       analytics: isAr ? 'تحليلات الاستخدام' : 'Usage Analytics',
       logs: isAr ? 'سجلات النظام والأخطاء' : 'API Logs & Errors',
@@ -194,11 +223,13 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
     setLoading(true);
     setLoadError(null);
     try {
-      const [settingsRes, modelsRes, merchantsRes, pricingRes, analyticsRes] = await Promise.all([
+      const [settingsRes, modelsRes, merchantsRes, pricingRes, packagesRes, gatesRes, analyticsRes] = await Promise.all([
         fetchGeminiSettings(),
         fetchGeminiModels(),
         fetchMerchantLimits(),
         fetchPricingOverview(),
+        fetchAiApiPackages().catch(() => ({ ok: false, packages: [] as AiApiPackageRow[], count: 0 })),
+        fetchAiApiStoreGates().catch(() => ({ ok: false, gates: [] as AiApiStoreGateRow[], count: 0 })),
         fetchAnalytics({ period: analyticsPeriod }),
       ]);
 
@@ -224,6 +255,8 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
       setModels(modelsRes.models || []);
       setMerchants(merchantsRes.merchants || []);
       setPricing(pricingRes);
+      setPackages(packagesRes.packages?.length ? packagesRes.packages : pricingRes.packages || []);
+      setStoreGates(gatesRes.gates || []);
       setAnalytics(analyticsRes);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -527,12 +560,20 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
             descAr: 'حصص كل متجر والإيقاف والرصيد.',
           },
           {
+            id: 'packages',
+            icon: Layers,
+            labelEn: 'API Packages',
+            labelAr: 'باقات واجهة البرمجة',
+            descEn: 'Basic / Pro / Ultra — price, limits, feature toggles.',
+            descAr: 'أساسي / احترافي / فائق — السعر والحدود والميزات.',
+          },
+          {
             id: 'pricing',
             icon: DollarSign,
             labelEn: 'Pricing & Costs',
             labelAr: 'الأسعار وإدارة التكلفة',
-            descEn: 'Spend caps and model unit costs.',
-            descAr: 'حدود الإنفاق وتكلفة النماذج.',
+            descEn: 'Spend caps and editable model unit costs.',
+            descAr: 'حدود الإنفاق وأسعار النماذج القابلة للتعديل.',
           },
           {
             id: 'analytics',
@@ -1198,7 +1239,401 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
         </div>
       )}
 
-      {/* TAB 6: Pricing & Cost Management */}
+      {/* TAB: API Packages Basic / Pro / Ultra — Master editable */}
+      {activeTab === 'packages' && (
+        <div className="space-y-6">
+          <div className="p-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-sm text-emerald-100">
+            {isAr
+              ? 'مفتاح واجهة البرمجة لدى الماستر فقط. التجار يشترون الباقات؛ الحصص والميزات تُطبَّق حسب المتجر.'
+              : 'API key is Master-only. Merchants buy packages; quotas and feature toggles apply per store_id.'}
+          </div>
+
+          {packages.length === 0 ? (
+            <div className="p-8 rounded-2xl bg-slate-900/80 border border-slate-800 text-center text-slate-400">
+              {isAr ? 'لا توجد باقات — اضغط تحديث أو احفظ من الخادم.' : 'No packages loaded — refresh or seed from server.'}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+              {packages.map((pkg) => (
+                <div
+                  key={pkg.id}
+                  className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-purple-300 font-bold">
+                        {String(pkg.code || '').toUpperCase()}
+                      </div>
+                      <h3 className="text-lg font-bold text-white">
+                        {isAr ? pkg.label_ar : pkg.label_en}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !pkg.is_enabled;
+                        setPackages((prev) =>
+                          prev.map((p) => (p.id === pkg.id ? { ...p, is_enabled: next } : p)),
+                        );
+                      }}
+                      className={`text-xs px-2.5 py-1 rounded-full font-bold cursor-pointer ${
+                        pkg.is_enabled
+                          ? 'bg-emerald-500/20 text-emerald-400'
+                          : 'bg-slate-800 text-slate-500'
+                      }`}
+                    >
+                      {pkg.is_enabled ? (isAr ? 'مفعّل' : 'ON') : (isAr ? 'معطّل' : 'OFF')}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-slate-400">{isAr ? 'السعر الأصلي' : 'List price'}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={1}
+                        value={pkg.list_price_sar ?? pkg.price_sar}
+                        onChange={(e) => {
+                          const v = Number(e.target.value) || 0;
+                          setPackages((prev) =>
+                            prev.map((p) => (p.id === pkg.id ? { ...p, list_price_sar: v } : p)),
+                          );
+                        }}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-mono"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] text-amber-300/90">{isAr ? 'سعر العرض' : 'Offer price'}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={1}
+                        value={pkg.price_sar}
+                        onChange={(e) => {
+                          const v = Number(e.target.value) || 0;
+                          setPackages((prev) =>
+                            prev.map((p) => (p.id === pkg.id ? { ...p, price_sar: v } : p)),
+                          );
+                        }}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/40 text-amber-100 text-sm font-mono"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ['offer_enabled', isAr ? 'عرض مؤقت' : 'Timed offer'],
+                        ['payment_enabled', isAr ? 'الدفع' : 'Payment'],
+                        ['sales_enabled', isAr ? 'البيع' : 'Sales'],
+                      ] as const
+                    ).map(([field, label]) => {
+                      const on = Boolean(pkg[field] ?? true);
+                      return (
+                        <button
+                          key={field}
+                          type="button"
+                          onClick={() => {
+                            setPackages((prev) =>
+                              prev.map((p) => (p.id === pkg.id ? { ...p, [field]: !on } : p)),
+                            );
+                          }}
+                          className={`text-[10px] px-2 py-1 rounded-full font-bold cursor-pointer border ${
+                            on
+                              ? 'bg-amber-500/20 text-amber-200 border-amber-500/40'
+                              : 'bg-slate-800 text-slate-500 border-slate-700'
+                          }`}
+                        >
+                          {label}: {on ? 'ON' : 'OFF'}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-slate-400">{isAr ? 'ينتهي العرض في' : 'Offer ends at'}</span>
+                    <input
+                      type="datetime-local"
+                      value={
+                        pkg.offer_ends_at
+                          ? new Date(pkg.offer_ends_at).toISOString().slice(0, 16)
+                          : ''
+                      }
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const iso = raw ? new Date(raw).toISOString() : null;
+                        setPackages((prev) =>
+                          prev.map((p) => (p.id === pkg.id ? { ...p, offer_ends_at: iso } : p)),
+                        );
+                      }}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs font-mono"
+                    />
+                  </label>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        ['chat_messages', isAr ? 'رسائل' : 'Chat msgs'],
+                        ['image_quota', isAr ? 'صور' : 'Images'],
+                        ['video_quota', isAr ? 'فيديو' : 'Videos'],
+                        ['calling_minutes', isAr ? 'دقائق صوت' : 'Voice min'],
+                        ['auto_questions', isAr ? 'أتمتة' : 'Automation'],
+                        ['expiry_days', isAr ? 'أيام الصلاحية' : 'Expiry days'],
+                      ] as const
+                    ).map(([field, label]) => (
+                      <label key={field} className="block space-y-1">
+                        <span className="text-[10px] text-slate-500">{label}</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={Number(pkg[field] ?? 0)}
+                          onChange={(e) => {
+                            const v = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                            setPackages((prev) =>
+                              prev.map((p) => (p.id === pkg.id ? { ...p, [field]: v } : p)),
+                            );
+                          }}
+                          className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono"
+                        />
+                      </label>
+                    ))}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] text-slate-400 font-semibold">
+                      {isAr ? 'الميزات المتقدمة (تشغيل / إيقاف)' : 'Advanced features (ON / OFF)'}
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PACKAGE_FEATURE_TOGGLES.map((ft) => {
+                        const on = Boolean(pkg[ft.key]);
+                        return (
+                          <button
+                            key={ft.key}
+                            type="button"
+                            onClick={() => {
+                              setPackages((prev) =>
+                                prev.map((p) =>
+                                  p.id === pkg.id ? { ...p, [ft.key]: !on } : p,
+                                ),
+                              );
+                            }}
+                            className={`text-[10px] px-2 py-1 rounded-full font-bold cursor-pointer border transition-all ${
+                              on
+                                ? 'bg-[var(--portal-cta)]/20 text-teal-200 border-teal-500/40'
+                                : 'bg-slate-800 text-slate-500 border-slate-700'
+                            }`}
+                          >
+                            {isAr ? ft.ar : ft.en}: {on ? 'ON' : 'OFF'}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2">
+                    <label className="block space-y-1">
+                      <span className="text-[10px] text-slate-500">{isAr ? 'نموذج النص' : 'Text model'}</span>
+                      <input
+                        type="text"
+                        value={pkg.text_model || ''}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setPackages((prev) =>
+                            prev.map((p) => (p.id === pkg.id ? { ...p, text_model: v } : p)),
+                          );
+                        }}
+                        className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-purple-200 text-xs font-mono"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[10px] text-slate-500">{isAr ? 'نموذج الصورة' : 'Image model'}</span>
+                      <input
+                        type="text"
+                        value={pkg.image_model || ''}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setPackages((prev) =>
+                            prev.map((p) => (p.id === pkg.id ? { ...p, image_model: v } : p)),
+                          );
+                        }}
+                        className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-purple-200 text-xs font-mono"
+                      />
+                    </label>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={savingPackageId === pkg.id}
+                    onClick={async () => {
+                      setSavingPackageId(pkg.id);
+                      try {
+                        const res = await updateAiApiPackage(pkg.id, {
+                          label_en: pkg.label_en,
+                          label_ar: pkg.label_ar,
+                          list_price_sar: pkg.list_price_sar ?? pkg.price_sar,
+                          price_sar: pkg.price_sar,
+                          offer_enabled: pkg.offer_enabled ?? true,
+                          offer_ends_at: pkg.offer_ends_at ?? null,
+                          is_enabled: pkg.is_enabled,
+                          payment_enabled: pkg.payment_enabled ?? true,
+                          sales_enabled: pkg.sales_enabled ?? true,
+                          chat_messages: pkg.chat_messages,
+                          image_quota: pkg.image_quota,
+                          video_quota: pkg.video_quota,
+                          text_tokens: pkg.text_tokens,
+                          auto_questions: pkg.auto_questions,
+                          calling_minutes: pkg.calling_minutes,
+                          credits: pkg.credits,
+                          text_model: pkg.text_model,
+                          image_model: pkg.image_model,
+                          video_model: pkg.video_model,
+                          feat_chat: pkg.feat_chat,
+                          feat_customer_support: pkg.feat_customer_support,
+                          feat_images: pkg.feat_images,
+                          feat_video: pkg.feat_video,
+                          feat_voice: pkg.feat_voice,
+                          feat_video_coming_soon: pkg.feat_video_coming_soon ?? true,
+                          feat_voice_coming_soon: pkg.feat_voice_coming_soon ?? true,
+                          feat_fix_assistant: pkg.feat_fix_assistant,
+                          feat_automation: pkg.feat_automation,
+                          feat_product_copy: pkg.feat_product_copy,
+                          expiry_days: pkg.expiry_days,
+                        });
+                        setPackages((prev) =>
+                          prev.map((p) => (p.id === pkg.id ? { ...p, ...res.package } : p)),
+                        );
+                        toast(isAr ? 'تم حفظ الباقة.' : 'Package saved.', 'success');
+                      } catch (err) {
+                        toast(err instanceof Error ? err.message : String(err), 'error');
+                      } finally {
+                        setSavingPackageId(null);
+                      }
+                    }}
+                    className="w-full unity-btn-primary py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  >
+                    <Save className="w-4 h-4" />
+                    {savingPackageId === pkg.id
+                      ? t.saving
+                      : isAr
+                        ? 'حفظ هذه الباقة'
+                        : 'Save this package'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Per-store gates: packages / payment / AI usage off for any store */}
+          <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
+            <h3 className="text-base font-bold text-white">
+              {isAr ? 'بوابات المتاجر (تشغيل / إيقاف)' : 'Store gates (ON / OFF)'}
+            </h3>
+            <p className="text-xs text-slate-400">
+              {isAr
+                ? 'أوقف الباقات أو الدفع أو الاستخدام لمتجر واحد — حتى لو الباقة مفعّلة عالمياً.'
+                : 'Turn off packages, payment, or AI usage for one store — even if the package is globally ON.'}
+            </p>
+            {storeGates.length === 0 ? (
+              <div className="text-sm text-slate-500">
+                {isAr ? 'لا متاجر أو فشل التحميل.' : 'No stores or failed to load.'}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-[11px] text-slate-500 border-b border-slate-800">
+                      <th className="py-2 pe-3">{isAr ? 'المتجر' : 'Store'}</th>
+                      <th className="py-2 px-2">{isAr ? 'الباقات' : 'Packages'}</th>
+                      <th className="py-2 px-2">{isAr ? 'الدفع' : 'Payment'}</th>
+                      <th className="py-2 px-2">{isAr ? 'الاستخدام' : 'Usage'}</th>
+                      <th className="py-2 ps-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {storeGates.map((g) => (
+                      <tr key={g.store_id} className="border-b border-slate-800/80">
+                        <td className="py-2 pe-3">
+                          <div className="font-semibold text-white">{g.store_name || g.store_id}</div>
+                          <div className="text-[10px] text-slate-500 font-mono">{g.store_id}</div>
+                        </td>
+                        {(
+                          [
+                            'packages_enabled',
+                            'payment_enabled',
+                            'ai_usage_enabled',
+                          ] as const
+                        ).map((field) => (
+                          <td key={field} className="py-2 px-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStoreGates((prev) =>
+                                  prev.map((row) =>
+                                    row.store_id === g.store_id
+                                      ? { ...row, [field]: !row[field] }
+                                      : row,
+                                  ),
+                                );
+                              }}
+                              className={`text-[10px] px-2 py-1 rounded-full font-bold cursor-pointer ${
+                                g[field]
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : 'bg-rose-500/20 text-rose-300'
+                              }`}
+                            >
+                              {g[field] ? 'ON' : 'OFF'}
+                            </button>
+                          </td>
+                        ))}
+                        <td className="py-2 ps-2">
+                          <button
+                            type="button"
+                            disabled={savingGateStoreId === g.store_id}
+                            onClick={async () => {
+                              setSavingGateStoreId(g.store_id);
+                              try {
+                                const res = await updateAiApiStoreGate({
+                                  store_id: g.store_id,
+                                  packages_enabled: g.packages_enabled,
+                                  payment_enabled: g.payment_enabled,
+                                  ai_usage_enabled: g.ai_usage_enabled,
+                                  disabled_reason: g.disabled_reason ?? null,
+                                });
+                                setStoreGates((prev) =>
+                                  prev.map((row) =>
+                                    row.store_id === g.store_id
+                                      ? { ...row, ...res.gate, store_name: row.store_name }
+                                      : row,
+                                  ),
+                                );
+                                toast(isAr ? 'تم حفظ بوابة المتجر.' : 'Store gate saved.', 'success');
+                              } catch (err) {
+                                toast(err instanceof Error ? err.message : String(err), 'error');
+                              } finally {
+                                setSavingGateStoreId(null);
+                              }
+                            }}
+                            className="text-xs px-3 py-1.5 rounded-lg unity-btn-primary cursor-pointer disabled:opacity-60"
+                          >
+                            {savingGateStoreId === g.store_id
+                              ? t.saving
+                              : isAr
+                                ? 'حفظ'
+                                : 'Save'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 6: Pricing & Cost Management — editable model unit prices */}
       {activeTab === 'pricing' && pricing && (
         <div className="space-y-6">
           {/* Spend Summary Cards */}
@@ -1227,11 +1662,11 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
             </div>
           </div>
 
-          {/* Official Google Pricing Table */}
+          {/* Editable model pricing (Master) */}
           <div className="p-5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
             <h2 className="text-base font-bold text-white flex items-center gap-2">
               <DollarSign className="w-4 h-4 text-purple-400" />
-              {isAr ? 'أسعار Google Gemini الرسمية الموثقة' : 'Official Google Gemini Verified Pricing'}
+              {isAr ? 'أسعار النماذج (قابلة للتعديل من الماستر)' : 'Model unit prices (Master editable)'}
             </h2>
 
             <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60">
@@ -1239,10 +1674,10 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
                 <thead className="bg-slate-900 text-slate-400 border-b border-slate-800">
                   <tr>
                     <th className="px-4 py-3 text-start font-semibold">{isAr ? 'النموذج' : 'Model'}</th>
-                    <th className="px-4 py-3 text-start font-semibold">{isAr ? 'تكلفة توليد الصورة' : 'Image Generation Cost'}</th>
-                    <th className="px-4 py-3 text-start font-semibold">{isAr ? 'سعر مدخلات النص (لكل 1M)' : 'Input Tokens (per 1M)'}</th>
-                    <th className="px-4 py-3 text-start font-semibold">{isAr ? 'سعر مخرجات النص (لكل 1M)' : 'Output Tokens (per 1M)'}</th>
-                    <th className="px-4 py-3 text-start font-semibold">{isAr ? 'العملة' : 'Currency'}</th>
+                    <th className="px-4 py-3 text-start font-semibold">{isAr ? 'تكلفة الصورة USD' : 'Image $'}</th>
+                    <th className="px-4 py-3 text-start font-semibold">{isAr ? 'مدخلات / 1M' : 'Input / 1M'}</th>
+                    <th className="px-4 py-3 text-start font-semibold">{isAr ? 'مخرجات / 1M' : 'Output / 1M'}</th>
+                    <th className="px-4 py-3 text-start font-semibold">{isAr ? 'حفظ' : 'Save'}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 text-slate-300">
@@ -1251,17 +1686,92 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
                       <td className="px-4 py-3 font-semibold text-white">
                         {isAr ? m.name_ar : m.name_en}
                       </td>
-                      <td className="px-4 py-3 font-mono text-purple-400">
-                        {m.supports_image_generation ? `$${m.image_generation_price_usd}` : '-'}
+                      <td className="px-4 py-3">
+                        <input
+                          type="number"
+                          min={0}
+                          step={0.000001}
+                          disabled={!m.supports_image_generation}
+                          value={m.image_generation_price_usd}
+                          onChange={(e) => {
+                            const v = Number(e.target.value) || 0;
+                            setPricing((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    models: prev.models.map((x) =>
+                                      x.id === m.id ? { ...x, image_generation_price_usd: v } : x,
+                                    ),
+                                  }
+                                : prev,
+                            );
+                          }}
+                          className="w-24 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-purple-300 font-mono text-xs disabled:opacity-40"
+                        />
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-300">
-                        ${m.input_token_price_per_1m_usd}
+                      <td className="px-4 py-3">
+                        <input
+                          type="number"
+                          min={0}
+                          step={0.000001}
+                          value={m.input_token_price_per_1m_usd}
+                          onChange={(e) => {
+                            const v = Number(e.target.value) || 0;
+                            setPricing((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    models: prev.models.map((x) =>
+                                      x.id === m.id ? { ...x, input_token_price_per_1m_usd: v } : x,
+                                    ),
+                                  }
+                                : prev,
+                            );
+                          }}
+                          className="w-24 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-mono text-xs"
+                        />
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-300">
-                        ${m.output_token_price_per_1m_usd}
+                      <td className="px-4 py-3">
+                        <input
+                          type="number"
+                          min={0}
+                          step={0.000001}
+                          value={m.output_token_price_per_1m_usd}
+                          onChange={(e) => {
+                            const v = Number(e.target.value) || 0;
+                            setPricing((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    models: prev.models.map((x) =>
+                                      x.id === m.id ? { ...x, output_token_price_per_1m_usd: v } : x,
+                                    ),
+                                  }
+                                : prev,
+                            );
+                          }}
+                          className="w-24 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-mono text-xs"
+                        />
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-400">
-                        USD (Official Google API)
+                      <td className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await updateGeminiModel(m.id, {
+                                image_generation_price_usd: m.image_generation_price_usd,
+                                input_token_price_per_1m_usd: m.input_token_price_per_1m_usd,
+                                output_token_price_per_1m_usd: m.output_token_price_per_1m_usd,
+                              });
+                              toast(isAr ? 'تم حفظ سعر النموذج.' : 'Model pricing saved.', 'success');
+                            } catch (err) {
+                              toast(err instanceof Error ? err.message : String(err), 'error');
+                            }
+                          }}
+                          className="text-xs px-2.5 py-1 rounded-lg bg-teal-600/30 text-teal-200 border border-teal-500/40 font-bold cursor-pointer hover:bg-teal-600/50"
+                        >
+                          {isAr ? 'حفظ' : 'Save'}
+                        </button>
                       </td>
                     </tr>
                   ))}

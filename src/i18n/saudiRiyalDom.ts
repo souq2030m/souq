@@ -6,6 +6,7 @@ import { SAUDI_RIYAL_SIGN } from './saudiRiyal';
 
 const SAR_CHAR = SAUDI_RIYAL_SIGN;
 const ATTR = 'data-sar-glyph';
+const PART = 'data-sar-part';
 
 const SVG_HTML =
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1124.14 1256.39" width="1em" height="1.12em" aria-hidden="true" focusable="false" style="display:inline-block;vertical-align:-0.15em;fill:currentColor">` +
@@ -26,20 +27,42 @@ function makeGlyph(): HTMLElement {
   return span;
 }
 
+function clearInjectedAfter(node: Text): void {
+  let next = node.nextSibling;
+  while (next) {
+    const el = next.nodeType === Node.ELEMENT_NODE ? (next as Element) : null;
+    if (!el || (!el.hasAttribute(ATTR) && !el.hasAttribute(PART))) break;
+    const drop = next;
+    next = next.nextSibling;
+    drop.parentNode?.removeChild(drop);
+  }
+}
+
 function replaceInTextNode(node: Text): void {
   const text = node.nodeValue;
   if (!text || !text.includes(SAR_CHAR)) return;
   const parent = node.parentElement;
-  if (!parent || parent.closest(`[${ATTR}]`)) return;
+  if (!parent || parent.closest(`[${ATTR}]`) || parent.closest(`[${PART}]`)) return;
   if (SKIP.has(parent.tagName)) return;
 
+  // Keep the React-owned text node in place so later price updates still paint.
+  clearInjectedAfter(node);
   const parts = text.split(SAR_CHAR);
-  const frag = document.createDocumentFragment();
+  node.nodeValue = parts[0] || '';
+  let anchor: ChildNode = node;
   parts.forEach((part, i) => {
-    if (part) frag.appendChild(document.createTextNode(part));
-    if (i < parts.length - 1) frag.appendChild(makeGlyph());
+    if (i === 0) return;
+    const glyph = makeGlyph();
+    parent.insertBefore(glyph, anchor.nextSibling);
+    anchor = glyph;
+    if (part) {
+      const wrap = document.createElement('span');
+      wrap.setAttribute(PART, '1');
+      wrap.textContent = part;
+      parent.insertBefore(wrap, anchor.nextSibling);
+      anchor = wrap;
+    }
   });
-  parent.replaceChild(frag, node);
 }
 
 function walk(root: Node): void {

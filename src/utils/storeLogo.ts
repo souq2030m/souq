@@ -3,6 +3,8 @@
  * so Master/Store avatars never render a broken blank circle.
  */
 
+import { SOUQ_POINT_BRAND } from '../brand/souqPointBrand';
+
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)(\?.*)?$/i;
 
 /** True when value is a real usable image URL/path (not emoji / keyword placeholders). */
@@ -20,10 +22,24 @@ export function isUsableStoreLogoUrl(value: unknown): value is string {
   return false;
 }
 
-/** Normalize API/store logo for <img src>. Empty string → caller should use icon fallback. */
+/** Normalize API/store logo for <img src>. Empty → official Souq Point PNG (all stores). */
 export function resolveStoreLogoSrc(value: unknown): string {
-  if (!isUsableStoreLogoUrl(value)) return '';
+  if (!isUsableStoreLogoUrl(value)) return SOUQ_POINT_BRAND.logoUrl;
   return value.trim();
+}
+
+/**
+ * Per-store browser tab icon: dedicated favicon first, else same store logo.
+ * Never invents another tenant’s asset — empty → null (caller may use platform default).
+ */
+export function resolveStoreFaviconHref(
+  ...candidates: Array<string | null | undefined>
+): string | null {
+  for (const c of candidates) {
+    const t = String(c || '').trim();
+    if (isUsableStoreLogoUrl(t)) return t.trim();
+  }
+  return null;
 }
 
 /** Bust CDN/browser cache after logo replace (same path overwritten). */

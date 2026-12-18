@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AiApiPackage;
 use App\Models\AiGenerationHistory;
 use App\Models\AiMerchantLimit;
 use App\Models\AiModel;
 use App\Models\AiUsageLog;
 use App\Models\Store;
 use App\Services\Gemini\GeminiSettingsService;
+use App\Support\AiApiPackageCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -547,6 +549,182 @@ class MasterGeminiController extends Controller
             'current_page' => $history->currentPage(),
             'last_page' => $history->lastPage(),
             'total' => $history->total(),
+        ]);
+    }
+
+    /**
+     * Master-only: AI API sell packages (Basic / Pro / Ultra).
+     */
+    public function packages(Request $request): JsonResponse
+    {
+        if ($deny = $this->assertMaster($request)) {
+            return $deny;
+        }
+
+        AiApiPackageCatalog::ensureSeeded();
+
+        return response()->json([
+            'ok' => true,
+            'packages' => AiApiPackageCatalog::all(false),
+            'count' => count(AiApiPackageCatalog::all(false)),
+            'master_only' => true,
+            'note' => 'API key stays on Master. Merchants buy packages; quotas + feature toggles apply per store_id.',
+        ]);
+    }
+
+    /**
+     * Master-only: update one package (price, quotas, feature toggles, models).
+     */
+    public function updatePackage(Request $request, string $id): JsonResponse
+    {
+        if ($deny = $this->assertMaster($request)) {
+            return $deny;
+        }
+
+        AiApiPackageCatalog::ensureSeeded();
+
+        $pkg = AiApiPackage::query()
+            ->where(function ($q) use ($id) {
+                $q->where('id', $id)->orWhere('code', $id);
+            })
+            ->first();
+
+        if (! $pkg) {
+            // Allow creating missing row from defaults
+            $defaults = AiApiPackageCatalog::findById($id);
+            if (! $defaults) {
+                return response()->json(['message' => 'Package not found. Use ai_basic, ai_pro, or ai_ultra.'], 404);
+            }
+            $pkg = AiApiPackage::query()->create([
+                'id' => $defaults['id'],
+                'code' => $defaults['code'],
+                'sort_order' => $defaults['sort_order'] ?? 1,
+                'label_en' => $defaults['label_en'],
+                'label_ar' => $defaults['label_ar'],
+                'includes_en' => $defaults['includes_en'] ?? null,
+                'includes_ar' => $defaults['includes_ar'] ?? null,
+                'list_price_sar' => $defaults['list_price_sar'] ?? $defaults['price_sar'],
+                'price_sar' => $defaults['price_sar'],
+                'offer_enabled' => $defaults['offer_enabled'] ?? true,
+                'billing' => $defaults['billing'] ?? 'monthly',
+                'currency' => 'SAR',
+                'is_enabled' => true,
+                'payment_enabled' => true,
+                'sales_enabled' => true,
+                'chat_messages' => $defaults['chat_messages'],
+                'image_quota' => $defaults['image_quota'],
+                'video_quota' => $defaults['video_quota'],
+                'text_tokens' => $defaults['text_tokens'],
+                'auto_questions' => $defaults['auto_questions'],
+                'calling_minutes' => $defaults['calling_minutes'],
+                'credits' => $defaults['credits'] ?? 0,
+                'text_model' => $defaults['text_model'] ?? null,
+                'image_model' => $defaults['image_model'] ?? null,
+                'video_model' => $defaults['video_model'] ?? null,
+                'feat_chat' => $defaults['feat_chat'] ?? true,
+                'feat_customer_support' => $defaults['feat_customer_support'] ?? false,
+                'feat_images' => $defaults['feat_images'] ?? true,
+                'feat_video' => $defaults['feat_video'] ?? false,
+                'feat_voice' => $defaults['feat_voice'] ?? false,
+                'feat_video_coming_soon' => $defaults['feat_video_coming_soon'] ?? true,
+                'feat_voice_coming_soon' => $defaults['feat_voice_coming_soon'] ?? true,
+                'feat_fix_assistant' => $defaults['feat_fix_assistant'] ?? false,
+                'feat_automation' => $defaults['feat_automation'] ?? false,
+                'feat_product_copy' => $defaults['feat_product_copy'] ?? false,
+                'expiry_days' => $defaults['expiry_days'] ?? 30,
+            ]);
+        }
+
+        $validated = $request->validate([
+            'label_en' => ['sometimes', 'string', 'max:120'],
+            'label_ar' => ['sometimes', 'string', 'max:120'],
+            'includes_en' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'includes_ar' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'list_price_sar' => ['sometimes', 'numeric', 'min:0', 'max:99999'],
+            'price_sar' => ['sometimes', 'numeric', 'min:0', 'max:99999'],
+            'offer_enabled' => ['sometimes', 'boolean'],
+            'offer_ends_at' => ['sometimes', 'nullable', 'date'],
+            'billing' => ['sometimes', 'string', 'in:monthly,one_time'],
+            'is_enabled' => ['sometimes', 'boolean'],
+            'payment_enabled' => ['sometimes', 'boolean'],
+            'sales_enabled' => ['sometimes', 'boolean'],
+            'chat_messages' => ['sometimes', 'integer', 'min:0', 'max:100000'],
+            'image_quota' => ['sometimes', 'integer', 'min:0', 'max:100000'],
+            'video_quota' => ['sometimes', 'integer', 'min:0', 'max:10000'],
+            'text_tokens' => ['sometimes', 'integer', 'min:0'],
+            'auto_questions' => ['sometimes', 'integer', 'min:0', 'max:100000'],
+            'calling_minutes' => ['sometimes', 'integer', 'min:0', 'max:100000'],
+            'credits' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
+            'text_model' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'image_model' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'video_model' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'feat_chat' => ['sometimes', 'boolean'],
+            'feat_customer_support' => ['sometimes', 'boolean'],
+            'feat_images' => ['sometimes', 'boolean'],
+            'feat_video' => ['sometimes', 'boolean'],
+            'feat_voice' => ['sometimes', 'boolean'],
+            'feat_video_coming_soon' => ['sometimes', 'boolean'],
+            'feat_voice_coming_soon' => ['sometimes', 'boolean'],
+            'feat_fix_assistant' => ['sometimes', 'boolean'],
+            'feat_automation' => ['sometimes', 'boolean'],
+            'feat_product_copy' => ['sometimes', 'boolean'],
+            'expiry_days' => ['sometimes', 'integer', 'min:1', 'max:365'],
+            'sort_order' => ['sometimes', 'integer', 'min:1', 'max:10'],
+        ]);
+
+        $pkg->fill($validated);
+        $pkg->save();
+
+        return response()->json([
+            'ok' => true,
+            'message' => "Package {$pkg->code} updated.",
+            'package' => $pkg->fresh()->toSuiteArray(),
+        ]);
+    }
+
+    /**
+     * Master: per-store AI package/payment/usage gates.
+     */
+    public function storeGates(Request $request): JsonResponse
+    {
+        if ($deny = $this->assertMaster($request)) {
+            return $deny;
+        }
+
+        $stores = Store::orderBy('name')->get(['id', 'name']);
+        $rows = [];
+        foreach ($stores as $store) {
+            $gate = AiApiPackageCatalog::storeGate((string) $store->id);
+            $rows[] = array_merge(['store_id' => $store->id, 'store_name' => $store->name], $gate);
+        }
+
+        return response()->json(['ok' => true, 'gates' => $rows, 'count' => count($rows)]);
+    }
+
+    public function updateStoreGate(Request $request): JsonResponse
+    {
+        if ($deny = $this->assertMaster($request)) {
+            return $deny;
+        }
+
+        $validated = $request->validate([
+            'store_id' => ['required', 'string', 'exists:stores,id'],
+            'packages_enabled' => ['sometimes', 'boolean'],
+            'payment_enabled' => ['sometimes', 'boolean'],
+            'ai_usage_enabled' => ['sometimes', 'boolean'],
+            'disabled_reason' => ['sometimes', 'nullable', 'string', 'max:255'],
+        ]);
+
+        $gate = AiApiPackageCatalog::upsertStoreGate(
+            $validated['store_id'],
+            $validated,
+            $request->user()?->id
+        );
+
+        return response()->json([
+            'ok' => true,
+            'message' => 'Store AI gate updated.',
+            'gate' => $gate,
         ]);
     }
 }

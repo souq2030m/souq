@@ -113,6 +113,10 @@ export interface Product {
   specComparisonImage?: string;
   specComparisonImageAr?: string;
   videoUrl?: string;
+  shippingMode?: 'store_default' | 'own_delivery' | 'shipping_company' | null;
+  allowOwnDelivery?: boolean;
+  allowShippingCompany?: boolean;
+  shippingPaymentOptions?: Array<'cod' | 'online' | 'bank_transfer'> | null;
   customFields?: Array<{
     id?: string;
     name?: string;
@@ -230,6 +234,7 @@ export interface CartItem {
   id: string;
   productId: string;
   productName: string;
+  productNameAr?: string;
   unitPrice: number;
   quantity: number;
   image: string;
@@ -242,6 +247,12 @@ export interface CartItem {
   purchaseNotes?: string[];
   variationId?: string | null;
   selectedOptions?: Record<string, string> | null;
+  /** Dashboard product shipping flags (cart → checkout). */
+  shippingMode?: 'store_default' | 'own_delivery' | 'shipping_company' | null;
+  allowPickup?: boolean;
+  allowOwnDelivery?: boolean;
+  allowShippingCompany?: boolean;
+  shippingPaymentOptions?: Array<'cod' | 'online' | 'bank_transfer'> | null;
 }
 
 export interface HonorBannerEvent {

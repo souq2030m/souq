@@ -30,6 +30,7 @@ import {
   ChevronRight,
   Package,
   ShoppingBag,
+  BookOpen,
   type LucideIcon,
 } from 'lucide-react';
 import { BrandingPanel } from '../common/BrandingPanel';
@@ -42,6 +43,7 @@ import { MasterControlCenter } from './MasterControlCenter';
 import { MasterKpiGrid, MasterLuxePanel } from './MasterUiKit';
 import { OverviewStatCard } from '../common/OverviewStatCard';
 import { MasterHubTabs } from './MasterHubTabs';
+import { MasterHelpKnowledgeBasePanel } from './MasterHelpKnowledgeBasePanel';
 
 type OpsLink = {
   id: string;
@@ -52,7 +54,14 @@ type OpsLink = {
   badge?: string | number | null;
 };
 
-type MasterSettingsTab = 'controls' | 'platform' | 'localization' | 'appearance' | 'social' | 'database';
+type MasterSettingsTab =
+  | 'controls'
+  | 'platform'
+  | 'localization'
+  | 'appearance'
+  | 'social'
+  | 'help-kb'
+  | 'database';
 
 type MasterSettingsProps = {
   onNavigateTab?: (tab: string) => void;
@@ -246,8 +255,8 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
   const [activeTab, setActiveTab] = useState<MasterSettingsTab>('platform');
 
   // Platform details — dual EN/AR kept always for real testing
-  const [platformNameEn, setPlatformNameEn] = useState('Souq Platform');
-  const [platformNameAr, setPlatformNameAr] = useState('منصة سوق');
+  const [platformNameEn, setPlatformNameEn] = useState('Souq Point');
+  const [platformNameAr, setPlatformNameAr] = useState('سوق بوينت');
   const [platformTaglineEn, setPlatformTaglineEn] = useState('');
   const [platformTaglineAr, setPlatformTaglineAr] = useState('');
   const [platformLogo, setPlatformLogo] = useState('/favicon.svg');
@@ -322,8 +331,8 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
     setPlatformSaving(true);
     try {
       await updatePlatformSettings({
-        platformName: platformNameEn.trim() || 'Souq Platform',
-        platformNameAr: platformNameAr.trim() || 'منصة سوق',
+        platformName: platformNameEn.trim() || 'Souq Point',
+        platformNameAr: platformNameAr.trim() || 'سوق بوينت',
         platformTagline: platformTaglineEn,
         platformTaglineAr: platformTaglineAr,
         platformLogo,
@@ -404,6 +413,14 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
       descEn: 'Support channels and WhatsApp links.',
       descAr: 'قنوات الدعم وروابط واتساب.',
       icon: MessageSquare,
+    },
+    {
+      id: 'help-kb' as const,
+      labelEn: 'Help Knowledge Base',
+      labelAr: 'قاعدة معرفة المساعدة',
+      descEn: 'FAQ & AI articles — platform default + store isolated.',
+      descAr: 'مقالات الأسئلة والذكاء الاصطناعي — افتراضي المنصة + عزل المتجر.',
+      icon: BookOpen,
     },
     {
       id: 'database' as const,
@@ -648,13 +665,13 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
               </h3>
               <div className="flex items-center gap-4">
                 <div
-                  className="w-16 h-16 rounded-2xl border p-2 flex items-center justify-center shrink-0"
+                  className="w-16 h-16 rounded-2xl border flex items-center justify-center shrink-0 overflow-hidden"
                   style={{
                     background: 'color-mix(in srgb, var(--accent) 8%, var(--surface))',
                     borderColor: 'color-mix(in srgb, var(--accent) 22%, var(--border))',
                   }}
                 >
-                  <img src={platformLogo} alt="" className="w-10 h-10 object-contain" />
+                  <img src={platformLogo} alt="" className="w-full h-full object-cover" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <label className="block text-xs font-bold mb-1.5 u-settings-luxe__muted">
@@ -694,7 +711,7 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
                     onChange={(e) => setPlatformNameEn(e.target.value)}
                     dir="ltr"
                     className="w-full px-3 py-2 text-xs rounded-xl border"
-                    placeholder="Souq Platform"
+                    placeholder="Souq Point"
                   />
                 </div>
                 <div>
@@ -707,7 +724,7 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
                     onChange={(e) => setPlatformNameAr(e.target.value)}
                     dir="rtl"
                     className="w-full px-3 py-2 text-xs rounded-xl border"
-                    placeholder="منصة سوق"
+                    placeholder="سوق بوينت"
                   />
                 </div>
                 <div>
@@ -1038,6 +1055,9 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
           <SkeletonSettingsCard />
         </div>
       )}
+
+      {/* ── Help Knowledge Base (FAQ + AI context) ── */}
+      {activeTab === 'help-kb' && <MasterHelpKnowledgeBasePanel />}
 
       {/* ── TAB 4: WhatsApp & Social ── */}
       {activeTab === 'social' && (

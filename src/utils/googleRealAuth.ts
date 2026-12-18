@@ -49,7 +49,7 @@ export interface GoogleConnectedState {
   lastSyncedAt: string | null;
 }
 
-// Scopes required for Site-Kit style integration (must match API GoogleService::SCOPES)
+// Scopes required for Site-Kit + Calendar e-commerce (must match API GoogleService::SCOPES)
 export const GOOGLE_OAUTH_SCOPES = [
   'openid',
   'https://www.googleapis.com/auth/userinfo.email',
@@ -59,6 +59,8 @@ export const GOOGLE_OAUTH_SCOPES = [
   'https://www.googleapis.com/auth/tagmanager.readonly',
   'https://www.googleapis.com/auth/adwords',
   'https://www.googleapis.com/auth/indexing',
+  'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/calendar.readonly',
 ].join(' ');
 
 // Storage Keys

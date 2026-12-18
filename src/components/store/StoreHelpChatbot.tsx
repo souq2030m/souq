@@ -1,17 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Headphones,
   ImagePlus,
   Loader2,
-  Mic,
-  MicOff,
   Paperclip,
   Send,
   ThumbsDown,
   ThumbsUp,
   Volume2,
   X,
-  Wrench,
   Sparkles,
   ChevronDown,
   ChevronUp,
@@ -36,25 +34,6 @@ import {
   type HelpChatSettings,
   type HelpKbArticle,
 } from '../../api/tenantApi';
-
-type SpeechRecognitionLike = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  start: () => void;
-  stop: () => void;
-  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-};
-
-function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
-  const w = window as unknown as {
-    SpeechRecognition?: new () => SpeechRecognitionLike;
-    webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-  };
-  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
-}
 
 async function uploadHelpAttachment(
   storeId: string,
@@ -111,7 +90,6 @@ export const StoreHelpChatbot: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
-  const [listening, setListening] = useState(false);
   const [draft, setDraft] = useState('');
   const [pendingFile, setPendingFile] = useState<{ dataUrl: string; name: string; type: string } | null>(
     null,
@@ -127,7 +105,6 @@ export const StoreHelpChatbot: React.FC = () => {
 
   const listRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const pollRef = useRef<number | null>(null);
   const intentRef = useRef<HelpChatIntent>(intent);
   const entitlementRef = useRef<HelpChatEntitlement | null>(null);
@@ -145,11 +122,16 @@ export const StoreHelpChatbot: React.FC = () => {
   const imageOn = settings?.image_enabled !== 0 && settings?.image_enabled !== false;
   const handoffOn =
     settings?.human_handoff_enabled !== 0 && settings?.human_handoff_enabled !== false;
-  const aiAllowed = Boolean(entitlement?.ai_enabled);
+  // Help AI is free for all merchants (Owner) — always show Ask AI.
+  const aiAllowed = true;
   const humanAllowed = entitlement?.human_enabled !== false;
   const humanMode = ['waiting_human', 'human_active'].includes(String(session?.status || ''));
   const waitingMaster = humanMode && !messages.some((m) => m.role === 'human');
-  const accent = settings?.primary_color || 'var(--portal-cta)';
+  const accent = settings?.primary_color || 'var(--accent, #1d8b94)';
+  const headerFill =
+    settings?.primary_color && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(settings.primary_color.trim())
+      ? settings.primary_color.trim()
+      : 'var(--accent, #1d8b94)';
 
   const scrollBottom = useCallback(() => {
     requestAnimationFrame(() => {
@@ -173,14 +155,13 @@ export const StoreHelpChatbot: React.FC = () => {
             entitlementRef.current = pre.entitlement;
           }
         }
-        const planAllowsAi = Boolean(ent?.ai_enabled);
+        const planAllowsAi = ent ? ent.ai_enabled !== false : true;
         let useIntent = forceIntent || intentRef.current;
-        // Free → Master human path only. Paid → keep Ask AI / Fix / Human as chosen.
+        // AI free for all plans — keep chosen Ask AI / Human intent.
         if (!planAllowsAi) {
           useIntent = 'contact_human';
           setIntent('contact_human');
-        } else if (!forceIntent && useIntent === 'contact_human' && !session?.id) {
-          // Fresh paid open defaults to automated Ask AI (still Master-branded welcome).
+        } else if (!forceIntent && !session?.id && useIntent !== 'contact_human') {
           useIntent = 'ask_ai';
           setIntent('ask_ai');
         }
@@ -220,15 +201,34 @@ export const StoreHelpChatbot: React.FC = () => {
   useEffect(() => {
     const onOpen = (ev: Event) => {
       const detail = (ev as CustomEvent<{ intent?: HelpChatIntent }>).detail;
-      if (detail?.intent) setIntent(detail.intent);
+      const next = detail?.intent;
+      if (next) {
+        setIntent(next);
+        intentRef.current = next;
+      }
+      setSession(null);
+      setMessages([]);
       setOpen(true);
     };
+    const onClose = () => setOpen(false);
     window.addEventListener('souq-open-help-center', onOpen as EventListener);
-    return () => window.removeEventListener('souq-open-help-center', onOpen as EventListener);
+    window.addEventListener('souq-close-help-center', onClose as EventListener);
+    return () => {
+      window.removeEventListener('souq-open-help-center', onOpen as EventListener);
+      window.removeEventListener('souq-close-help-center', onClose as EventListener);
+    };
   }, []);
 
-  // Per-store isolation: switching merchant store resets this chat session.
+  // Never keep Help glued open across admin tabs (e.g. Growth Advisor).
   useEffect(() => {
+    const onTab = () => setOpen(false);
+    window.addEventListener('unityteck-open-store-tab', onTab as EventListener);
+    return () => window.removeEventListener('unityteck-open-store-tab', onTab as EventListener);
+  }, []);
+
+  // Per-store isolation: switching merchant store resets + closes this chat.
+  useEffect(() => {
+    setOpen(false);
     setSession(null);
     setMessages([]);
     setSettings(null);
@@ -240,56 +240,61 @@ export const StoreHelpChatbot: React.FC = () => {
     setFaqOpenId(null);
     setShowFaq(false);
     setIntent('ask_ai');
+    intentRef.current = 'ask_ai';
   }, [storeId]);
 
   useEffect(() => {
-    if (entitlement && !entitlement.ai_enabled && intent !== 'contact_human') {
-      setIntent('contact_human');
-    }
-  }, [entitlement, intent]);
-
-  useEffect(() => {
-    if (open && storeId && !session) void ensureSession();
+    if (open && storeId && !session) void ensureSession(intentRef.current);
   }, [open, storeId, session, ensureSession]);
 
   useEffect(() => {
     scrollBottom();
   }, [messages, scrollBottom]);
 
-  // Poll while waiting for Master human (Free + paid handoff).
+  // Live sync: Master dashboard replies + AI must appear without refresh.
   useEffect(() => {
-    if (!open || !storeId || !session?.id || !humanMode) {
+    if (!open || !storeId || !session?.id) {
       if (pollRef.current) {
         window.clearInterval(pollRef.current);
         pollRef.current = null;
       }
       return;
     }
-    pollRef.current = window.setInterval(() => {
+    const refresh = () => {
       void fetchHelpChatSession(storeId, session.id)
         .then((res) => {
           setSession(res.data.session);
-          setMessages(Array.isArray(res.data.messages) ? res.data.messages : []);
+          const next = Array.isArray(res.data.messages) ? res.data.messages : [];
+          setMessages(next);
+          const sessIntent = String(res.data.session?.intent || '');
+          if (sessIntent === 'ask_ai' || sessIntent === 'contact_human') {
+            setIntent(sessIntent as HelpChatIntent);
+            intentRef.current = sessIntent as HelpChatIntent;
+          } else if (sessIntent === 'fix_problem') {
+            // Fix mode retired in UI — treat legacy sessions as Ask AI.
+            setIntent('ask_ai');
+            intentRef.current = 'ask_ai';
+          }
         })
         .catch(() => undefined);
-    }, 4000);
+    };
+    refresh();
+    pollRef.current = window.setInterval(refresh, 2500);
+    const onFocus = () => refresh();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
     return () => {
       if (pollRef.current) {
         window.clearInterval(pollRef.current);
         pollRef.current = null;
       }
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
     };
-  }, [open, storeId, session?.id, humanMode]);
-
-  useEffect(() => {
-    return () => {
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        /* ignore */
-      }
-    };
-  }, []);
+  }, [open, storeId, session?.id]);
 
   const speak = (text: string) => {
     if (!voiceOn || !text || typeof window === 'undefined' || !window.speechSynthesis) return;
@@ -304,60 +309,15 @@ export const StoreHelpChatbot: React.FC = () => {
   };
 
   const switchIntent = async (next: HelpChatIntent) => {
-    if ((next === 'ask_ai' || next === 'fix_problem') && !aiAllowed) {
-      toast(
-        isAr
-          ? 'الذكاء الاصطناعي غير متاح على الخطة المجانية. اكتب مشكلتك وانتظر رد الإدارة.'
-          : 'AI is not on Free. Leave your problem and wait for Master Admin.',
-        'error',
-      );
-      setIntent('contact_human');
-      return;
-    }
     if (next === 'contact_human' && !humanAllowed) {
       toast(isAr ? 'الدعم البشري غير متاح' : 'Human support not available', 'error');
       return;
     }
     setIntent(next);
-    setSession(null);
-    setMessages([]);
+    intentRef.current = next;
     setOpen(true);
-    await ensureSession(next, true);
-  };
-
-  const toggleMic = () => {
-    if (!voiceOn) return;
-    const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor) {
-      toast(isAr ? 'المتصفح لا يدعم الإدخال الصوتي' : 'Browser does not support voice input', 'error');
-      return;
-    }
-    if (listening) {
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        /* ignore */
-      }
-      setListening(false);
-      return;
-    }
-    const rec = new Ctor();
-    recognitionRef.current = rec;
-    rec.lang = isAr ? 'ar-SA' : 'en-US';
-    rec.continuous = false;
-    rec.interimResults = false;
-    rec.onresult = (ev) => {
-      const transcript = ev.results?.[0]?.[0]?.transcript || '';
-      if (transcript) setDraft((prev) => (prev ? `${prev} ${transcript}` : transcript));
-    };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
-    try {
-      rec.start();
-      setListening(true);
-    } catch {
-      setListening(false);
-    }
+    // Same thread — keep Q&A history so Master dashboard replies stay visible.
+    await ensureSession(next, false);
   };
 
   const onPickFile = async (file: File | null) => {
@@ -430,7 +390,12 @@ export const StoreHelpChatbot: React.FC = () => {
         reason: verdict === 'unsatisfied' ? draft.trim() || undefined : undefined,
       });
       setSession(res.data.session);
+      if (verdict === 'unsatisfied') {
+        setIntent('contact_human');
+        intentRef.current = 'contact_human';
+      }
       const refreshed = await fetchHelpChatSession(storeId, session.id);
+      setSession(refreshed.data.session);
       setMessages(Array.isArray(refreshed.data.messages) ? refreshed.data.messages : []);
       toast(
         verdict === 'satisfied'
@@ -438,8 +403,8 @@ export const StoreHelpChatbot: React.FC = () => {
             ? 'شكراً لتقييمك'
             : 'Thanks for your feedback'
           : isAr
-            ? 'تم إرسال سؤالك للإدارة'
-            : 'Your question was sent to Master Admin',
+            ? 'تم تحويل سؤالك إلى الدعم البشري'
+            : 'Your question was sent to human support',
         'success',
       );
     } catch {
@@ -454,46 +419,53 @@ export const StoreHelpChatbot: React.FC = () => {
 
   if (!storeId || !isApiEnabled()) return null;
   if (!open) return null;
+  if (typeof document === 'undefined') return null;
 
   const dockSide = isAr ? 'left' : 'right';
   const statusLine = humanMode
     ? waitingMaster
       ? isAr
-        ? 'في انتظار رد الإدارة… اترك مشكلتك هنا'
-        : 'Waiting for Master… leave your problem here'
+        ? 'في انتظار الدعم البشري… اترك سؤالك هنا'
+        : 'Waiting for human support… leave your question here'
       : isAr
-        ? 'الإدارة ترد الآن'
-        : 'Master Admin is replying'
-    : aiAllowed
-      ? isAr
-        ? 'ردود آلية مفعّلة'
-        : 'Automated replies on'
-      : isAr
-        ? 'دعم بشري'
-        : 'Human support';
+        ? 'الدعم البشري يرد الآن'
+        : 'Human support is replying'
+    : isAr
+      ? 'اسأل الذكاء الاصطناعي'
+      : 'Ask AI';
 
-  return (
+  // Dock on the inline-end (away from sidebar) — never cover nav / page chrome.
+  const edgePad = 'max(0.75rem, env(safe-area-inset-inline-end, 0px))';
+
+  return createPortal(
     <>
+      {/* Invisible hit target only — no black wash over dashboard (Owner overlap fix). */}
       <button
         type="button"
-        className="fixed inset-0 z-[79] bg-black/35 sm:hidden"
+        className="souq-help-chat-backdrop fixed inset-0 z-[100] bg-transparent max-sm:bg-black/20"
         aria-label={isAr ? 'إغلاق' : 'Close'}
         onClick={() => setOpen(false)}
       />
       <div
-        className="souq-help-chat fixed z-[80] flex flex-col overflow-hidden rounded-2xl border shadow-2xl"
+        className="souq-help-chat fixed z-[101] flex flex-col overflow-hidden rounded-2xl border shadow-2xl"
         style={{
           width: 'min(23rem, calc(100vw - 1.5rem))',
           maxWidth: '23rem',
           height: 'min(34rem, calc(100dvh - 5rem))',
           maxHeight: 'min(34rem, calc(100dvh - 5rem))',
           bottom: 'max(0.75rem, env(safe-area-inset-bottom))',
-          [dockSide]: `max(0.75rem, env(safe-area-inset-${dockSide}))`,
-          background: 'var(--surface)',
+          left: dockSide === 'left' ? edgePad : 'auto',
+          right: dockSide === 'right' ? edgePad : 'auto',
+          // Solid opaque — no glass bleed through mountain wallpaper / page
+          background: 'var(--surface, #ffffff)',
           borderColor: 'var(--border)',
           color: 'var(--text)',
           fontFamily: 'var(--font-ui)',
           boxShadow: '0 22px 56px rgba(15, 23, 42, 0.32)',
+          isolation: 'isolate',
+          backdropFilter: 'none',
+          WebkitBackdropFilter: 'none',
+          opacity: 1,
         }}
         dir={isAr ? 'rtl' : 'ltr'}
         role="dialog"
@@ -503,7 +475,7 @@ export const StoreHelpChatbot: React.FC = () => {
         <header
           className="relative flex items-center justify-between gap-2 px-3 py-3 text-white shrink-0 overflow-hidden"
           style={{
-            background: `linear-gradient(135deg, ${accent} 0%, color-mix(in srgb, ${accent} 72%, #04222B) 100%)`,
+            background: headerFill,
           }}
         >
           <div className="pointer-events-none absolute inset-0 opacity-30" style={{ background: 'radial-gradient(circle at 20% 20%, #fff6, transparent 55%)' }} />
@@ -526,72 +498,62 @@ export const StoreHelpChatbot: React.FC = () => {
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="relative p-1.5 rounded-lg hover:bg-white/15 shrink-0"
-            aria-label={isAr ? 'إغلاق' : 'Close'}
+            className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30 shrink-0"
+            aria-label={isAr ? 'إغلاق المحادثة' : 'Close chat'}
           >
             <X className="w-4 h-4" />
           </button>
         </header>
 
-        <div className="flex gap-1 px-2 py-1.5 border-b overflow-x-auto shrink-0 scrollbar-thin" style={{ borderColor: 'var(--border)' }}>
-          {aiAllowed ? (
-            <>
-              <button
-                type="button"
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] sm:text-xs font-bold shrink-0 ${intent === 'ask_ai' && !humanMode ? 'unity-btn-primary text-white' : ''}`}
-                style={intent === 'ask_ai' && !humanMode ? undefined : { border: '1px solid var(--border)', color: 'var(--muted)' }}
-                onClick={() => void switchIntent('ask_ai')}
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                {isAr ? 'ذكاء اصطناعي' : 'Ask AI'}
-              </button>
-              <button
-                type="button"
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] sm:text-xs font-bold shrink-0 ${intent === 'fix_problem' && !humanMode ? 'unity-btn-primary text-white' : ''}`}
-                style={intent === 'fix_problem' && !humanMode ? undefined : { border: '1px solid var(--border)', color: 'var(--muted)' }}
-                onClick={() => void switchIntent('fix_problem')}
-              >
-                <Wrench className="w-3.5 h-3.5" />
-                {isAr ? 'إصلاح' : 'Fix'}
-              </button>
-            </>
-          ) : null}
+        <div
+          className="grid grid-cols-2 gap-1.5 px-2 py-1.5 border-b shrink-0"
+          style={{ borderColor: 'var(--border)' }}
+          role="tablist"
+          aria-label={isAr ? 'أوضاع المساعدة' : 'Help modes'}
+        >
           <button
             type="button"
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] sm:text-xs font-bold shrink-0 ${intent === 'contact_human' || humanMode || !aiAllowed ? 'unity-btn-primary text-white' : ''}`}
-            style={intent === 'contact_human' || humanMode || !aiAllowed ? undefined : { border: '1px solid var(--border)', color: 'var(--muted)' }}
+            role="tab"
+            aria-selected={intent === 'ask_ai' && !humanMode}
+            className={`inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 px-1.5 py-1.5 rounded-xl text-[10px] sm:text-[11px] font-bold min-h-[2.35rem] leading-tight ${
+              intent === 'ask_ai' && !humanMode ? 'unity-btn-primary text-white shadow-sm' : ''
+            }`}
+            style={
+              intent === 'ask_ai' && !humanMode
+                ? undefined
+                : {
+                    border: '1px solid color-mix(in srgb, var(--accent) 35%, var(--border))',
+                    color: 'var(--accent)',
+                    background: 'color-mix(in srgb, var(--accent) 8%, var(--surface))',
+                  }
+            }
+            onClick={() => void switchIntent('ask_ai')}
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span className="text-center">{isAr ? 'ذكاء اصطناعي' : 'Ask AI'}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={intent === 'contact_human' || humanMode}
+            className={`inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 px-1.5 py-1.5 rounded-xl text-[10px] sm:text-[11px] font-bold min-h-[2.35rem] leading-tight ${
+              intent === 'contact_human' || humanMode ? 'unity-btn-primary text-white shadow-sm' : ''
+            }`}
+            style={
+              intent === 'contact_human' || humanMode
+                ? undefined
+                : {
+                    border: '1px solid var(--border)',
+                    color: 'var(--text)',
+                    background: 'var(--surface)',
+                  }
+            }
             onClick={() => void switchIntent('contact_human')}
           >
-            <Headphones className="w-3.5 h-3.5" />
-            {isAr ? 'الإدارة' : 'Master'}
+            <Headphones className="w-3.5 h-3.5 shrink-0" />
+            <span className="text-center">{isAr ? 'دعم بشري' : 'Human'}</span>
           </button>
         </div>
-
-        {entitlement ? (
-          <div
-            className="px-2.5 py-1.5 text-[11px] border-b flex flex-wrap items-center gap-x-2 gap-y-1 shrink-0 leading-snug"
-            style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
-          >
-            <span
-              className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide"
-              style={{
-                background: aiAllowed ? 'color-mix(in srgb, var(--accent) 18%, var(--surface))' : 'color-mix(in srgb, var(--muted) 16%, var(--surface))',
-                color: 'var(--text)',
-              }}
-            >
-              {entitlement.plan_code || 'free'}
-            </span>
-            <span>
-              {aiAllowed
-                ? isAr
-                  ? `ذكاء اصطناعي: ${entitlement.remaining ?? 0}/${entitlement.limit ?? 0}`
-                  : `AI: ${entitlement.remaining ?? 0}/${entitlement.limit ?? 0}`
-                : isAr
-                  ? 'مجاني · رد بشري من الإدارة'
-                  : 'Free · Master human reply'}
-            </span>
-          </div>
-        ) : null}
 
         {faq.length > 0 ? (
           showFaq ? (
@@ -678,35 +640,73 @@ export const StoreHelpChatbot: React.FC = () => {
             const masterSide = !mine && !system;
             const label = human
               ? isAr
-                ? 'إدارة سوق الرئيسية'
-                : 'Souq Master Admin'
+                ? 'الدعم البشري · إدارة سوق'
+                : 'Human Support · Souq Master'
               : m.role === 'assistant'
                 ? masterLabel(isAr, m, settings)
-                : null;
+                : mine
+                  ? isAr
+                    ? 'أنت'
+                    : 'You'
+                  : null;
+            const timeLabel = m.created_at
+              ? (() => {
+                  try {
+                    return new Date(m.created_at).toLocaleString(isAr ? 'ar-SA' : 'en-GB', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      day: '2-digit',
+                      month: 'short',
+                    });
+                  } catch {
+                    return '';
+                  }
+                })()
+              : '';
             return (
               <div
                 key={m.id}
                 className={`flex ${mine ? (isAr ? 'justify-start' : 'justify-end') : isAr ? 'justify-end' : 'justify-start'}`}
+                data-role={m.role}
               >
                 <div
-                  className={`max-w-[88%] rounded-2xl px-3 py-2 text-[13px] sm:text-sm leading-relaxed shadow-sm ${system ? 'w-full text-center text-[12px] shadow-none' : ''}`}
+                  className={`max-w-[92%] rounded-2xl px-3 py-2 text-[13px] sm:text-sm leading-relaxed shadow-sm ${system ? 'w-full text-center text-[12px] shadow-none' : ''}`}
                   style={{
                     background: mine
                       ? accent
                       : human
-                        ? 'color-mix(in srgb, var(--accent) 16%, var(--surface))'
+                        ? 'color-mix(in srgb, var(--accent) 18%, var(--surface))'
                         : system
                           ? 'transparent'
                           : 'color-mix(in srgb, var(--border) 55%, var(--surface))',
                     color: mine ? '#fff' : 'var(--text)',
                     opacity: system ? 0.88 : 1,
-                    border: masterSide && !system ? '1px solid color-mix(in srgb, var(--accent) 22%, var(--border))' : undefined,
+                    border: human
+                      ? '1.5px solid color-mix(in srgb, var(--accent) 45%, var(--border))'
+                      : masterSide && !system
+                        ? '1px solid color-mix(in srgb, var(--accent) 28%, var(--border))'
+                        : undefined,
+                    boxShadow: human ? '0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent)' : undefined,
                   }}
                 >
                   {label ? (
-                    <div className="text-[11px] font-bold mb-1 flex items-center gap-1" style={{ color: mine ? '#fff' : 'var(--accent)' }}>
-                      <ShieldCheck className="w-3 h-3" />
-                      {label}
+                    <div
+                      className="text-[11px] font-bold mb-1 flex items-center gap-1 flex-wrap"
+                      style={{ color: mine ? '#fff' : 'var(--accent)' }}
+                    >
+                      {human || m.role === 'assistant' ? <ShieldCheck className="w-3 h-3 shrink-0" /> : null}
+                      <span>{label}</span>
+                      {human ? (
+                        <span
+                          className="ms-auto text-[9px] font-semibold px-1.5 py-0.5 rounded-full"
+                          style={{
+                            background: 'color-mix(in srgb, var(--accent) 22%, transparent)',
+                            color: 'var(--accent)',
+                          }}
+                        >
+                          {isAr ? 'بشري' : 'Human'}
+                        </span>
+                      ) : null}
                     </div>
                   ) : null}
                   <div className="whitespace-pre-wrap break-words">{m.body}</div>
@@ -719,16 +719,22 @@ export const StoreHelpChatbot: React.FC = () => {
                       )}
                     </a>
                   ) : null}
-                  {m.role === 'assistant' && voiceOn ? (
-                    <button
-                      type="button"
-                      className="mt-1.5 inline-flex items-center gap-1 text-[11px] opacity-80"
-                      onClick={() => speak(m.body)}
-                    >
-                      <Volume2 className="w-3 h-3" />
-                      {isAr ? 'استماع' : 'Listen'}
-                    </button>
-                  ) : null}
+                  <div
+                    className="mt-1.5 flex items-center justify-between gap-2 flex-wrap"
+                    style={{ color: mine ? 'rgba(255,255,255,0.75)' : 'var(--muted)' }}
+                  >
+                    {timeLabel ? <span className="text-[10px]">{timeLabel}</span> : <span />}
+                    {(m.role === 'assistant' || human) && voiceOn && m.body ? (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 text-[11px] opacity-90"
+                        onClick={() => speak(m.body)}
+                      >
+                        <Volume2 className="w-3 h-3" />
+                        {isAr ? 'استماع' : 'Listen'}
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             );
@@ -781,7 +787,7 @@ export const StoreHelpChatbot: React.FC = () => {
                 onClick={() => void onFeedback('unsatisfied')}
               >
                 <ThumbsDown className="w-3 h-3" />
-                {isAr ? 'إنسان' : 'Human'}
+                {isAr ? 'تواصل مع الدعم البشري' : 'Contact Human'}
               </button>
             ) : null}
           </div>
@@ -839,18 +845,6 @@ export const StoreHelpChatbot: React.FC = () => {
               </button>
             </>
           ) : null}
-          {voiceOn ? (
-            <button
-              type="button"
-              className={`p-2 rounded-xl border shrink-0 ${listening ? 'ring-2 ring-[var(--accent)]' : ''}`}
-              style={{ borderColor: 'var(--border)', color: listening ? 'var(--accent)' : 'var(--muted)' }}
-              onClick={toggleMic}
-              aria-label={isAr ? 'رسالة صوتية' : 'Voice message'}
-              title={isAr ? 'صوت' : 'Voice'}
-            >
-              {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-            </button>
-          ) : null}
           <textarea
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -872,11 +866,11 @@ export const StoreHelpChatbot: React.FC = () => {
             placeholder={
               humanMode
                 ? isAr
-                  ? 'اكتب مشكلتك للإدارة…'
-                  : 'Leave your problem for Master…'
+                  ? 'اكتب سؤالك للدعم البشري…'
+                  : 'Write your question for human support…'
                 : isAr
-                  ? 'اكتب سؤالك…'
-                  : 'Type your message…'
+                  ? 'اسأل الذكاء الاصطناعي…'
+                  : 'Ask AI anything…'
             }
             className="flex-1 resize-none rounded-xl border px-2.5 py-2 text-[13px] sm:text-sm outline-none max-h-24 leading-snug"
             style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
@@ -894,7 +888,8 @@ export const StoreHelpChatbot: React.FC = () => {
           </button>
         </footer>
       </div>
-    </>
+    </>,
+    document.body,
   );
 };
 

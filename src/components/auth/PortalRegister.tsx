@@ -96,7 +96,7 @@ const SOUQ_PLANS: Array<{
   },
   {
     id: 'premium',
-    priceSar: 500,
+    priceSar: 600,
     nameEn: 'Premium',
     nameAr: 'مميز',
     badgeEn: 'Full pack',

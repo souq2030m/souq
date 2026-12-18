@@ -8,7 +8,8 @@ import { CanvaStudioHome, type CanvaHomeOpenTarget } from '../CanvaStudioHome';
 import { useTenant } from '../../../context/TenantContext';
 import { usePrefs } from '../../../i18n/PrefsContext';
 import { useToast } from '../../common/ToastProvider';
-import { saveMyCanvaTemplate } from '../../../services/canvaMyTemplates';
+import { getMyCanvaTemplate, saveMyCanvaTemplate } from '../../../services/canvaMyTemplates';
+import { optimizeCanvaThumb } from '../../../services/canvaStudioPreview';
 import { saveStudioDesign, type StudioEditorType } from '../../../services/storeStudioDesigns';
 import { isApiEnabled } from '../../../api/client';
 
@@ -30,6 +31,7 @@ export const SharedCanvaEditorPage: React.FC<Props> = ({ editorKind, onNavigateT
   const isAr = locale === 'ar';
   const [view, setView] = useState<'home' | 'editor'>('home');
   const [homeLaunch, setHomeLaunch] = useState<CanvaHomeLaunch | null>(null);
+  const [homeRefreshNonce, setHomeRefreshNonce] = useState(0);
 
   // Background idle prefetch: download editor chunk while user browses templates
   React.useEffect(() => {
@@ -69,11 +71,20 @@ export const SharedCanvaEditorPage: React.FC<Props> = ({ editorKind, onNavigateT
     );
   }
 
-  const saveToThisStoreOnly = async (payload: CanvaSavePayload) => {
+  const saveToThisStoreOnly = async (payload: CanvaSavePayload): Promise<string | undefined> => {
     const slug =
       payload.title.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/gi, '-').replace(/^-+|-+$/g, '') ||
       'studio-design';
-    const thumb = payload.previewDataUrl || payload.dataUrl;
+    // Prefer the canvas composite already built in the editor (icons + text + images).
+    const thumb =
+      payload.previewDataUrl ||
+      (await optimizeCanvaThumb(payload.dataUrl, {
+        forHome: true,
+        maxSide: 720,
+        format: 'image/jpeg',
+        quality: 0.94,
+      })) ||
+      payload.dataUrl;
     addMediaAsset({
       fileName: `${slug}.png`,
       originalUrl: payload.dataUrl,
@@ -97,18 +108,27 @@ export const SharedCanvaEditorPage: React.FC<Props> = ({ editorKind, onNavigateT
       source: 'upload',
     });
 
+    let savedTemplateId: string | undefined;
     try {
-      await saveMyCanvaTemplate({
+      const existing = payload.id ? await getMyCanvaTemplate(activeStore.id, payload.id) : null;
+      const keepCover = Boolean(existing?.customCover && existing.previewDataUrl);
+      // Always persist as studio — Continue designing shows full composite thumb.
+      const row = await saveMyCanvaTemplate({
+        id: payload.id,
         storeId: activeStore.id,
         category: payload.category,
         nameEn: payload.title || 'My design',
         nameAr: payload.title || 'تصميمي',
         width: payload.width,
         height: payload.height,
-        source: payload.source || 'studio',
+        source: 'studio',
         layers: payload.layers,
-        previewDataUrl: thumb,
+        layerCount: payload.layers?.length || undefined,
+        previewDataUrl: keepCover ? existing?.previewDataUrl : thumb,
+        customCover: keepCover || undefined,
       });
+      savedTemplateId = row.id;
+      setHomeRefreshNonce((n) => n + 1);
     } catch {
       /* Media still saved; template quota may be full */
     }
@@ -123,14 +143,14 @@ export const SharedCanvaEditorPage: React.FC<Props> = ({ editorKind, onNavigateT
               ? 'product_card'
               : 'banner');
         await saveStudioDesign(activeStore.id, {
-          id: payload.id || undefined,
+          id: savedTemplateId || payload.id || undefined,
           editor_type: editorType,
           category: payload.category,
           title: payload.title || 'Design',
           width: payload.width,
           height: payload.height,
           design_json: payload.designJson,
-          source: payload.source || 'studio',
+          source: 'studio',
         });
       } catch {
         /* local media + template still count */
@@ -143,6 +163,7 @@ export const SharedCanvaEditorPage: React.FC<Props> = ({ editorKind, onNavigateT
         : 'Saved to Media + Canva library for this store only.',
       'success',
     );
+    return savedTemplateId;
   };
 
   const openFromHome = (target: CanvaHomeOpenTarget) => {
@@ -196,6 +217,7 @@ export const SharedCanvaEditorPage: React.FC<Props> = ({ editorKind, onNavigateT
         activeImageUrl={activeImageUrl || undefined}
         previewProduct={previewProduct}
         onOpenEditor={openFromHome}
+        refreshNonce={homeRefreshNonce}
       />
     );
   }
@@ -241,7 +263,8 @@ export const SharedCanvaEditorPage: React.FC<Props> = ({ editorKind, onNavigateT
               source: 'studio',
             });
           }}
-          onSaveDesignPayload={(payload) => void saveToThisStoreOnly(payload)}
+          onSaveDesignPayload={(payload) => saveToThisStoreOnly(payload)}
+          onSaveComplete={() => setHomeRefreshNonce((n) => n + 1)}
         />
       </React.Suspense>
     </div>

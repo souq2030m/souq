@@ -20,11 +20,13 @@ export function trackingStepsFromApi(data: StorefrontTrackOrderResult, isAr: boo
   const isShipped = isDelivered || s === 'shipped' || s === 'out_for_delivery';
   const isProcessing = isShipped || s === 'processing' || s === 'preparing' || s === 'pending';
   const dateLabel = data.order_date || (isAr ? 'اليوم' : 'Today');
+  const pay = String(data.payment_status || '').toLowerCase();
+  const paid = pay === 'paid' || pay === 'completed' || pay === 'captured';
 
   return [
     {
-      titleAr: 'تم تأكيد الطلب وسداد القيمة',
-      titleEn: 'Order Confirmed & Paid',
+      titleAr: paid ? 'تم تأكيد الطلب وسداد القيمة' : 'تم استلام الطلب',
+      titleEn: paid ? 'Order Confirmed & Paid' : 'Order Received',
       date: dateLabel,
       done: true,
     },
@@ -99,6 +101,7 @@ export function customerOrderStatusLabel(status: string, isAr: boolean): string 
   if (isAr) {
     if (s === 'delivered' || s === 'completed') return 'تم التسليم';
     if (s === 'shipped' || s === 'out_for_delivery') return 'في الطريق';
+    if (s === 'approved') return 'تم الاعتماد';
     if (s === 'processing' || s === 'preparing') return 'قيد التجهيز';
     if (s === 'cancelled') return 'ملغى';
     if (s === 'returned' || s === 'refunded') return 'مرتجع';
@@ -107,6 +110,7 @@ export function customerOrderStatusLabel(status: string, isAr: boolean): string 
   }
   if (s === 'delivered' || s === 'completed') return 'Delivered';
   if (s === 'shipped' || s === 'out_for_delivery') return 'In transit';
+  if (s === 'approved') return 'Approved';
   if (s === 'processing' || s === 'preparing') return 'Processing';
   if (s === 'cancelled') return 'Cancelled';
   if (s === 'returned' || s === 'refunded') return 'Returned';

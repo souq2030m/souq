@@ -105,7 +105,8 @@ const ORDER_STATUS_LABEL: Record<string, { en: string; ar: string }> = {
   pending: { en: 'Pending Payment', ar: 'بانتظار الدفع' },
   partially_paid: { en: 'Partially Paid', ar: 'مدفوع جزئياً' },
   pending_review: { en: 'Pending Review', ar: 'بانتظار المراجعة' },
-  processing: { en: 'Processing', ar: 'قيد التنفيذ' },
+  approved: { en: 'Approved', ar: 'تم الاعتماد' },
+  processing: { en: 'Processing', ar: 'قيد المعالجة' },
   completed: { en: 'Completed', ar: 'تم التنفيذ' },
   out_for_delivery: { en: 'Out for Delivery', ar: 'جاري التوصيل' },
   delivered: { en: 'Delivered', ar: 'تم التوصيل' },
@@ -122,6 +123,7 @@ const ORDER_STATUS_STYLE: Record<string, string> = {
   pending: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
   partially_paid: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
   pending_review: 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
+  approved: 'bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300',
   processing: 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
   shipped: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300',
   out_for_delivery: 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
@@ -1369,8 +1371,9 @@ export const MasterGeneralView: React.FC<MasterGeneralViewProps> = ({
     const CATALOG_PRICE_SAR: Record<string, number | null> = {
       free: 0,
       paid: null,
+      starter: 100,
       pro: 300,
-      premium: 500,
+      premium: 600,
       custom: null,
     };
     const realGmv = globalOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
@@ -1477,8 +1480,8 @@ export const MasterGeneralView: React.FC<MasterGeneralViewProps> = ({
               </div>
               <p className="text-xs text-slate-500 leading-relaxed">
                 {isAr
-                  ? `الباقة المميزة: ${premiumStoresCount} متجر (${money(500)}/شهريًا) · السعر من كتالوج الباقات فقط`
-                  : `Premium: ${premiumStoresCount} stores (${money(500)}/mo) · price from plans catalog only`}
+                  ? `الباقة المميزة: ${premiumStoresCount} متجر (${money(600)}/شهريًا) · السعر من كتالوج الباقات فقط`
+                  : `Premium: ${premiumStoresCount} stores (${money(600)}/mo) · price from plans catalog only`}
               </p>
             </div>
 
@@ -1990,8 +1993,8 @@ export const MasterGeneralView: React.FC<MasterGeneralViewProps> = ({
                 <span className="font-bold text-slate-900 block mb-1">{isAr ? 'العملة الافتراضية للمنصة: الريال السعودي ⃁' : 'Default Platform Currency: Saudi Riyal (\u20C1)'}</span>
                 <p className="text-[11px] text-slate-500">
                   {isAr
-                    ? 'يمكن للمتاجر عرض عملات خليجية بديلة (الدرهم، الدينار الكويتي، الدينار البحريني) بأسعار صرف ساما اللحظية.'
-                    : 'Stores can display alternate GCC currencies (AED, KWD, BHD) with real-time SAMA exchange rates.'}
+                    ? 'المنصة تعرض الأسعار بالريال السعودي فقط.'
+                    : 'The platform displays prices in Saudi Riyal only.'}
                 </p>
               </div>
 
@@ -2107,8 +2110,8 @@ export const MasterGeneralView: React.FC<MasterGeneralViewProps> = ({
         </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400">
           {isAr
-            ? 'مراقبة مركزية لقنوات الدفع المتوافقة مع البنك المركزي السعودي (ساما)'
-            : 'Master monitoring of Saudi Central Bank (SAMA) compliant payment rails'}
+            ? 'مراقبة مركزية لبوابات الدفع المتصلة لكل متجر'
+            : 'Master monitoring of each store’s connected payment gateways'}
         </p>
       </div>
 

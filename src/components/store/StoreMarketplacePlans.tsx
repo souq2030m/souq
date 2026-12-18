@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Lock, RefreshCw, Sparkles, Crown, Server } from 'lucide-react';
+import { RefreshCw, Crown, Server, ShoppingBag } from 'lucide-react';
 import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { useToast } from '../common/ToastProvider';
@@ -10,18 +10,6 @@ type Period = {
   discount_pct: number;
   total_sar: number;
   monthly_effective_sar: number;
-};
-
-type AddonRow = {
-  id: string;
-  name_en: string;
-  name_ar: string;
-  price_sar: number;
-  unlocked?: boolean;
-  lock_reason?: string | null;
-  billing_periods?: Period[];
-  description_en?: string;
-  description_ar?: string;
 };
 
 type PlanRow = {
@@ -35,17 +23,20 @@ type PlanRow = {
   free_hosting_note_ar?: string | null;
 };
 
+type StoreMarketplacePlansProps = {
+  onOpenAppStore?: () => void;
+};
+
 /**
- * Store dashboard — price-first plans / AI add-ons / hosting (locked until Master unlock).
+ * Store dashboard — subscription plans only. Add-on SAR prices live in App Store.
  */
-export const StoreMarketplacePlans: React.FC = () => {
+export const StoreMarketplacePlans: React.FC<StoreMarketplacePlansProps> = ({ onOpenAppStore }) => {
   const { activeStore } = useTenant();
   const { locale } = usePrefs();
   const { toast } = useToast();
   const isAr = locale === 'ar';
   const [busy, setBusy] = useState(true);
   const [plans, setPlans] = useState<PlanRow[]>([]);
-  const [addons, setAddons] = useState<AddonRow[]>([]);
   const [inactivity, setInactivity] = useState<{
     status: string;
     days_inactive: number;
@@ -59,14 +50,26 @@ export const StoreMarketplacePlans: React.FC = () => {
     setBusy(true);
     try {
       const res = await apiFetch<{
-        data: AddonRow[];
         plans?: PlanRow[];
         inactivity?: typeof inactivity;
         free_hosting_slots_remaining?: number;
         plan_code?: string;
       }>('/marketplace/addons', { storeId: activeStore.id });
-      setAddons(Array.isArray(res.data) ? res.data : []);
-      setPlans(Array.isArray(res.plans) ? res.plans : []);
+      setPlans(
+        Array.isArray(res.plans)
+          ? res.plans.map((p) => {
+              if (p.code !== 'premium' || Number(p.price_sar) !== 500) return p;
+              const periods = (p.billing_periods || []).map((bp) => {
+                const monthly = 600;
+                const pct = Number(bp.discount_pct) || 0;
+                const months = Number(bp.months) || 1;
+                const total = Math.round(monthly * months * (1 - pct / 100));
+                return { ...bp, total_sar: total, monthly_effective_sar: months > 0 ? Math.round((total / months) * 100) / 100 : monthly };
+              });
+              return { ...p, price_sar: 600, billing_periods: periods };
+            })
+          : [],
+      );
       setInactivity(res.inactivity || null);
       setSlots(
         typeof res.free_hosting_slots_remaining === 'number'
@@ -97,12 +100,12 @@ export const StoreMarketplacePlans: React.FC = () => {
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-lg font-black" style={{ color: 'var(--text)' }}>
-            {isAr ? 'الباقات والإضافات' : 'Plans & Add-ons'}
+            {isAr ? 'باقات الاشتراك' : 'Subscription plans'}
           </h1>
           <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
             {isAr
-              ? 'الأسعار ظاهرة أولاً. الدفع ثم موافقة الماستر لفتح القفل. ١ / ٦ / ١٢ شهراً مع خصم.'
-              : 'Prices show first. Pay then Master unlocks. 1 / 6 / 12 months with discounts.'}
+              ? 'باقات المتجر فقط. أسعار الإضافات في متجر التطبيقات. ١ / ٦ / ١٢ شهراً مع خصم.'
+              : 'Store subscription only. Add-on prices are in the App Store. 1 / 6 / 12 months with discounts.'}
           </p>
         </div>
         <button
@@ -203,74 +206,29 @@ export const StoreMarketplacePlans: React.FC = () => {
         </div>
       </section>
 
-      <section>
-        <h2 className="text-sm font-black mb-3 flex items-center gap-2" style={{ color: 'var(--text)' }}>
-          <Sparkles className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-          {isAr ? 'إضافات الذكاء والأتمتة' : 'AI & automation add-ons'}
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {busy && addons.length === 0 ? (
-            <p className="text-sm" style={{ color: 'var(--muted)' }}>
-              {isAr ? 'جاري التحميل…' : 'Loading…'}
-            </p>
-          ) : addons.length === 0 ? (
-            <p className="text-sm" style={{ color: 'var(--muted)' }}>
-              {isAr ? 'لا توجد سجلات' : 'No records found'}
-            </p>
-          ) : (
-            addons.map((a) => {
-              const unlocked = Boolean(a.unlocked);
-              return (
-                <article
-                  key={a.id}
-                  className="rounded-2xl border p-4 flex gap-3"
-                  style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
-                >
-                  <div
-                    className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                    style={{
-                      background: unlocked
-                        ? 'color-mix(in srgb, var(--accent) 18%, transparent)'
-                        : 'color-mix(in srgb, #f59e0b 16%, transparent)',
-                    }}
-                  >
-                    {unlocked ? (
-                      <Sparkles className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-                    ) : (
-                      <Lock className="w-4 h-4 text-amber-700" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-sm font-black" style={{ color: 'var(--text)' }}>
-                        {isAr ? a.name_ar : a.name_en}
-                      </h3>
-                      <span className="text-sm font-black shrink-0" style={{ color: 'var(--text)' }}>
-                        {a.price_sar} {isAr ? 'ر.س' : 'SAR'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] mt-1" style={{ color: 'var(--muted)' }}>
-                      {isAr ? a.description_ar : a.description_en}
-                    </p>
-                    <p className="text-[10px] mt-2 font-bold" style={{ color: unlocked ? 'var(--accent)' : '#b45309' }}>
-                      {unlocked
-                        ? isAr
-                          ? 'مفتوح'
-                          : 'Unlocked'
-                        : isAr
-                          ? 'مقفل — ادفع ثم موافقة الماستر'
-                          : 'Locked — pay then Master approve'}
-                    </p>
-                    {(a.billing_periods || []).length > 0 ? (
-                      <p className="text-[10px] mt-1" style={{ color: 'var(--muted)' }}>
-                        {a.billing_periods!.map((bp) => `${bp.months}m:${bp.total_sar}`).join(' · ')}
-                      </p>
-                    ) : null}
-                  </div>
-                </article>
-              );
-            })
-          )}
+      <section
+        className="rounded-2xl border p-4 flex gap-3 items-start"
+        style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+      >
+        <ShoppingBag className="w-5 h-5 shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-black" style={{ color: 'var(--text)' }}>
+            {isAr ? 'أسعار الإضافات في متجر التطبيقات' : 'Add-on prices are in the App Store'}
+          </h2>
+          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
+            {isAr
+              ? 'وكلاء الذكاء والأتمتة والرصيد تظهر بأسعار الريال في متجر التطبيقات. الدفع ثم موافقة الماستر لفتح القفل.'
+              : 'AI, automation, and credit add-ons show SAR prices in the App Store. Pay then Master unlocks.'}
+          </p>
+          {onOpenAppStore ? (
+            <button
+              type="button"
+              className="unity-btn-primary text-xs px-3 py-2 rounded-xl mt-3"
+              onClick={onOpenAppStore}
+            >
+              {isAr ? 'فتح متجر التطبيقات' : 'Open App Store'}
+            </button>
+          ) : null}
         </div>
       </section>
 
@@ -285,8 +243,8 @@ export const StoreMarketplacePlans: React.FC = () => {
           </h2>
           <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
             {isAr
-              ? 'اشترِ هوستنجر والنطاق من لوحة الإعدادات ← الاستضافة. الباقة المميزة (٥٠٠ ر.س): مجاناً لأول ٢٠ متجراً بعد موافقة الماستر.'
-              : 'Buy Hostinger + domain under Settings → Hosting. Premium (500 SAR): free for first 20 stores after Master approval.'}
+              ? 'اشترِ هوستنجر والنطاق من لوحة الإعدادات ← الاستضافة. الباقة المميزة (٦٠٠ ر.س): مجاناً لأول ٢٠ متجراً بعد موافقة الماستر.'
+              : 'Buy Hostinger + domain under Settings → Hosting. Premium (600 SAR): free for first 20 stores after Master approval.'}
           </p>
         </div>
       </section>

@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { TrendingUp } from 'lucide-react';
+import { Eye, EyeOff, TrendingUp } from 'lucide-react';
 import { usePrefs } from '../../../i18n/PrefsContext';
+import { SaudiRiyalSymbol } from '../../common/SaudiRiyalSymbol';
 
 export interface DailySalesProfitPoint {
   date: string;
@@ -12,6 +13,14 @@ export interface DailySalesProfitPoint {
 interface SalesVsProfitChartProps {
   data?: DailySalesProfitPoint[];
   liveOrdersTotal?: number;
+  /** Mask sales bars/tooltip until eye opens (default closed). */
+  hideSales?: boolean;
+  /** Mask profit bars/tooltip until eye opens (default closed). */
+  hideProfit?: boolean;
+  salesVisible?: boolean;
+  onSalesVisibleChange?: (visible: boolean) => void;
+  profitVisible?: boolean;
+  onProfitVisibleChange?: (visible: boolean) => void;
 }
 
 const CHART_HEIGHT = 150;
@@ -40,15 +49,51 @@ type BarLayout = {
  */
 export const SalesVsProfitChart: React.FC<SalesVsProfitChartProps> = React.memo(({
   data = [],
+  hideSales: hideSalesProp,
+  hideProfit: hideProfitProp,
+  salesVisible: salesVisibleProp,
+  onSalesVisibleChange,
+  profitVisible: profitVisibleProp,
+  onProfitVisibleChange,
 }) => {
-  const { locale, money } = usePrefs();
+  const { locale, amount, currency, money } = usePrefs();
   const isAr = locale === 'ar';
+  const isSar = currency === 'SAR';
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const hoverRef = useRef<number | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  // Default closed — eyes open to reveal (controlled or local)
+  const [salesOpenLocal, setSalesOpenLocal] = useState(false);
+  const [profitOpenLocal, setProfitOpenLocal] = useState(false);
+  const salesOpen = salesVisibleProp ?? salesOpenLocal;
+  const profitOpen = profitVisibleProp ?? profitOpenLocal;
+  const hideSales = hideSalesProp === true || !salesOpen;
+  const hideProfit = hideProfitProp === true || !profitOpen;
+
+  const toggleSales = () => {
+    if (hideSalesProp === true && !salesOpen) return;
+    const next = !salesOpen;
+    onSalesVisibleChange?.(next);
+    if (salesVisibleProp === undefined) setSalesOpenLocal(next);
+  };
+  const toggleProfit = () => {
+    if (hideProfitProp === true && !profitOpen) return;
+    const next = !profitOpen;
+    onProfitVisibleChange?.(next);
+    if (profitVisibleProp === undefined) setProfitOpenLocal(next);
+  };
+
+  const points = useMemo(
+    () =>
+      (data || []).map((p) => ({
+        ...p,
+        sales: hideSales ? 0 : Number(p.sales || 0),
+        profit: hideProfit ? 0 : Number(p.profit || 0),
+      })),
+    [data, hideSales, hideProfit],
+  );
   const gradId = React.useId().replace(/:/g, '');
 
-  const points = data;
   const barWidth = points.length > 10 ? 8 : points.length > 6 ? 11 : 14;
   const barGap = 3;
 
@@ -140,18 +185,27 @@ export const SalesVsProfitChart: React.FC<SalesVsProfitChartProps> = React.memo(
     if (hoveredIndex === null) return null;
     const layout = layouts[hoveredIndex];
     if (!layout) return null;
+    // Align to bar group; keep tip at chart top so tall bars never slice through it
     const leftPercent = (layout.barCenterX / CHART_WIDTH) * 100;
-    const topBarY = CHART_HEIGHT - Math.max(layout.salesH, layout.profitH) + 10;
-    const topPercent = (topBarY / (CHART_HEIGHT + 35)) * 100;
     return {
       leftPercent,
-      topPercent,
-      placeBelow: topPercent < 30,
       date: layout.date,
       sales: layout.sales,
       profit: layout.profit,
     };
   }, [hoveredIndex, layouts]);
+
+  const formatTipMoney = (value: number) => {
+    if (isSar) {
+      return (
+        <span className="font-black text-white tabular-nums inline-flex items-center gap-1 dir-ltr">
+          <SaudiRiyalSymbol decorative isAr={isAr} className="inline-block w-3 h-3.5 shrink-0 text-white" />
+          <span>{amount(value)}</span>
+        </span>
+      );
+    }
+    return <span className="font-black text-white tabular-nums dir-ltr">{money(value)}</span>;
+  };
 
   const salesGrad = `salesPeakGrad-${gradId}`;
   const salesNormGrad = `salesNormGrad-${gradId}`;
@@ -179,7 +233,7 @@ export const SalesVsProfitChart: React.FC<SalesVsProfitChartProps> = React.memo(
           </div>
         </div>
 
-        <div className="flex items-center gap-4 text-xs font-bold">
+        <div className="flex items-center gap-3 sm:gap-4 text-xs font-bold flex-wrap">
           <div className="flex items-center gap-1.5">
             <span
               className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -188,6 +242,17 @@ export const SalesVsProfitChart: React.FC<SalesVsProfitChartProps> = React.memo(
             <span className="font-bold" style={{ color: 'var(--text)' }}>
               {isAr ? 'المبيعات' : 'Sales'}
             </span>
+            <button
+              type="button"
+              onClick={toggleSales}
+              title={hideSales ? (isAr ? 'إظهار المبيعات' : 'Show sales') : (isAr ? 'إخفاء المبيعات' : 'Hide sales')}
+              aria-label={hideSales ? (isAr ? 'إظهار المبيعات' : 'Show sales') : (isAr ? 'إخفاء المبيعات' : 'Hide sales')}
+              aria-pressed={!hideSales}
+              className="p-0.5 rounded-md transition-colors hover:opacity-80"
+              style={{ color: hideSales ? 'var(--muted)' : 'var(--accent)' }}
+            >
+              {hideSales ? <EyeOff className="w-3.5 h-3.5" strokeWidth={1.75} /> : <Eye className="w-3.5 h-3.5" strokeWidth={1.75} />}
+            </button>
           </div>
           <div className="flex items-center gap-1.5">
             <span
@@ -197,6 +262,17 @@ export const SalesVsProfitChart: React.FC<SalesVsProfitChartProps> = React.memo(
             <span className="font-bold" style={{ color: 'var(--text)' }}>
               {isAr ? 'الأرباح التقديرية' : 'Estimated Profit'}
             </span>
+            <button
+              type="button"
+              onClick={toggleProfit}
+              title={hideProfit ? (isAr ? 'إظهار الأرباح' : 'Show profit') : (isAr ? 'إخفاء الأرباح' : 'Hide profit')}
+              aria-label={hideProfit ? (isAr ? 'إظهار الأرباح' : 'Show profit') : (isAr ? 'إخفاء الأرباح' : 'Hide profit')}
+              aria-pressed={!hideProfit}
+              className="p-0.5 rounded-md transition-colors hover:opacity-80"
+              style={{ color: hideProfit ? 'var(--muted)' : 'var(--accent)' }}
+            >
+              {hideProfit ? <EyeOff className="w-3.5 h-3.5" strokeWidth={1.75} /> : <Eye className="w-3.5 h-3.5" strokeWidth={1.75} />}
+            </button>
           </div>
         </div>
       </div>
@@ -216,49 +292,11 @@ export const SalesVsProfitChart: React.FC<SalesVsProfitChartProps> = React.memo(
           </p>
         </div>
       ) : (
-        <div className="relative w-full overflow-hidden pt-1">
-          {tooltipInfo && (
-            <div
-              dir={isAr ? 'rtl' : 'ltr'}
-              className="absolute pointer-events-none z-30"
-              style={{
-                left: `${tooltipInfo.leftPercent}%`,
-                top: `${tooltipInfo.topPercent}%`,
-                transform: `translate(${
-                  tooltipInfo.leftPercent < 22
-                    ? '0%'
-                    : tooltipInfo.leftPercent > 78
-                      ? '-100%'
-                      : '-50%'
-                }, ${tooltipInfo.placeBelow ? '14px' : '-100%'})`,
-                marginTop: tooltipInfo.placeBelow ? '0px' : '-10px',
-              }}
-            >
-              <div className="bg-slate-950/95 text-white p-3 rounded-2xl shadow-2xl border border-slate-700/80 w-max min-w-[170px] max-w-[min(260px,70vw)]">
-                <div className="text-[11px] font-bold text-slate-300 pb-2 mb-2 border-b border-slate-700/70 flex items-center justify-between gap-3">
-                  <span>{isAr ? 'التاريخ' : 'Date'}</span>
-                  <span className="font-mono text-white text-[11px] font-extrabold dir-ltr">
-                    {tooltipInfo.date}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-3 text-xs mb-1.5">
-                  <span className="font-bold text-slate-200">{isAr ? 'المبيعات' : 'Sales'}:</span>
-                  <span className="font-black text-white tabular-nums">{money(tooltipInfo.sales)}</span>
-                </div>
-                <div className="flex items-center justify-between gap-3 text-xs">
-                  <span className="font-bold text-slate-200">
-                    {isAr ? 'الأرباح التقديرية' : 'Estimated Profit'}:
-                  </span>
-                  <span className="font-black text-white tabular-nums">{money(tooltipInfo.profit)}</span>
-                </div>
-              </div>
-            </div>
-          )}
-
+        <div className="relative w-full overflow-visible pt-1">
           <svg
             ref={svgRef}
             viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT + 35}`}
-            className="w-full h-auto overflow-visible touch-none block"
+            className="relative z-0 w-full h-auto overflow-visible touch-none block"
             preserveAspectRatio="xMidYMid meet"
             role="img"
             aria-label={isAr ? 'المبيعات مقابل الأرباح التقديرية' : 'Sales vs Estimated Profit'}
@@ -378,6 +416,51 @@ export const SalesVsProfitChart: React.FC<SalesVsProfitChartProps> = React.memo(
               );
             })}
           </svg>
+
+          {/* After SVG so bars never paint over tooltip; no overflow clip */}
+          {tooltipInfo && (
+            <div
+              dir={isAr ? 'rtl' : 'ltr'}
+              className="absolute top-0 pointer-events-none z-30"
+              style={{
+                left: `${tooltipInfo.leftPercent}%`,
+                transform: `translateX(${
+                  tooltipInfo.leftPercent < 22
+                    ? '0%'
+                    : tooltipInfo.leftPercent > 78
+                      ? '-100%'
+                      : '-50%'
+                })`,
+              }}
+            >
+              <div className="bg-slate-950 text-white p-3 rounded-2xl shadow-2xl border border-slate-700/80 w-max min-w-[170px] max-w-[min(260px,70vw)]">
+                <div className="text-[11px] font-bold text-slate-300 pb-2 mb-2 border-b border-slate-700/70 flex items-center justify-between gap-3">
+                  <span>{isAr ? 'التاريخ' : 'Date'}</span>
+                  <span className="font-mono text-white text-[11px] font-extrabold dir-ltr">
+                    {tooltipInfo.date}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 text-xs mb-1.5">
+                  <span className="font-bold text-slate-200">{isAr ? 'المبيعات' : 'Sales'}:</span>
+                  {hideSales ? (
+                    <span className="font-black text-white tabular-nums">••••</span>
+                  ) : (
+                    formatTipMoney(tooltipInfo.sales)
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="font-bold text-slate-200">
+                    {isAr ? 'الأرباح التقديرية' : 'Estimated Profit'}:
+                  </span>
+                  {hideProfit ? (
+                    <span className="font-black text-white tabular-nums">••••</span>
+                  ) : (
+                    formatTipMoney(tooltipInfo.profit)
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

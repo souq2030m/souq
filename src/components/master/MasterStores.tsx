@@ -139,7 +139,7 @@ const StoreAvatar: React.FC<{
   if (logoSrc && !logoFailed) {
     return (
       <div
-        className={`${dim} rounded-xl border p-0.5 flex items-center justify-center shrink-0 overflow-hidden`}
+        className={`${dim} rounded-xl border flex items-center justify-center shrink-0 overflow-hidden`}
         style={{
           background: 'color-mix(in srgb, var(--accent) 6%, var(--surface))',
           borderColor: 'var(--border)',
@@ -148,7 +148,7 @@ const StoreAvatar: React.FC<{
         <img
           src={logoSrc}
           alt={name}
-          className="w-full h-full object-contain"
+          className="w-full h-full object-cover"
           onError={() => setLogoFailed(true)}
         />
       </div>
@@ -180,6 +180,7 @@ export const MasterStores: React.FC<MasterStoresProps> = ({ onOpenCreateStore })
     stores,
     switchToStore,
     toggleMasterGrant,
+    toggleAppearanceCustomize,
     toggleStoreStatus,
     updateCanvaTemplatesPerCategory,
     updateStoreLanguages,
@@ -1091,6 +1092,56 @@ export const MasterStores: React.FC<MasterStoresProps> = ({ onOpenCreateStore })
                 : isAr
                   ? 'منح الباقة الاحترافية'
                   : 'Grant Pro'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !Boolean(store.appearanceCustomize);
+                toggleAppearanceCustomize(store.id);
+                addAuditLog({
+                  adminId: 'master-admin-01',
+                  adminName: 'Souq Platform SuperAdmin',
+                  storeId: store.id,
+                  action: 'settings_update',
+                  resource: `Store: ${storeDisplayName}`,
+                  details: `Appearance customize ${next ? 'ON' : 'OFF'}`,
+                  status: 'success',
+                  ipAddress: 'master-console',
+                });
+                toast(
+                  next
+                    ? isAr
+                      ? `فُتح تخصيص المظهر لـ «${storeDisplayName}»`
+                      : `Appearance customize ON for ${storeDisplayName}`
+                    : isAr
+                      ? `أُغلق تخصيص المظهر لـ «${storeDisplayName}» — الافتراضي هولست`
+                      : `Appearance customize OFF for ${storeDisplayName} — Holst defaults`,
+                  'success',
+                );
+              }}
+              className="px-3 py-1.5 text-xs font-semibold rounded-xl border cursor-pointer whitespace-nowrap"
+              style={
+                store.appearanceCustomize
+                  ? {
+                      background: 'color-mix(in srgb, var(--accent) 14%, var(--surface))',
+                      color: 'var(--accent)',
+                      borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))',
+                    }
+                  : {
+                      background: 'var(--surface)',
+                      color: 'var(--muted)',
+                      borderColor: 'var(--border)',
+                    }
+              }
+            >
+              {store.appearanceCustomize
+                ? isAr
+                  ? 'تخصيص المظهر: مفعّل'
+                  : 'Appearance: ON'
+                : isAr
+                  ? 'تخصيص المظهر: مغلق'
+                  : 'Appearance: OFF'}
             </button>
 
             <label

@@ -9,12 +9,18 @@ export type ProductDiscountType =
   | 'fixed_price'
   | 'quantity_offer';
 
+export type ProductQuantityReward = 'free' | 'amount' | 'percent';
+
 export const PRODUCT_DISCOUNT_TYPES: ProductDiscountType[] = [
   'percentage',
   'fixed_amount',
   'fixed_price',
   'quantity_offer',
 ];
+
+export function isProductQuantityReward(v: unknown): v is ProductQuantityReward {
+  return v === 'free' || v === 'amount' || v === 'percent';
+}
 
 export function isProductDiscountType(v: unknown): v is ProductDiscountType {
   return (

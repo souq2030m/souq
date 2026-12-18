@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import {
   Image as ImageIcon,
   Film,
@@ -21,17 +21,17 @@ import {
   Folder,
   Layers,
   Sparkles,
-  Info,
   ArrowUpDown,
   Plus,
   Eye,
   CheckCircle2,
   X,
   Maximize2,
-  Code,
   ShieldAlert,
-  Zap,
-  Boxes
+  Boxes,
+  ArrowLeft,
+  Wand2,
+  Video,
 } from 'lucide-react';
 import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
@@ -45,10 +45,11 @@ import {
   detectMediaType,
   optimizeImageFile,
   extractVideoMetadata,
-  parseGoogleDriveUrl,
   getCacheBustedUrl
 } from '../../utils/mediaOptimizer';
+import { absolutizeMediaUrl, resolveMediaAssetUrl, resolveMediaThumbUrl } from '../../utils/mediaUrl';
 import { ConnectedWorkspaceBanner } from '../common/ConnectedWorkspaceBanner';
+import { ModernSegmentedTabs } from '../common/ModernSegmentedTabs';
 import { isApiEnabled } from '../../api/client';
 import { uploadMediaFile, replaceMediaWithFile } from '../../api/tenantApi';
 import { CanvaImageStudioModal } from './CanvaImageStudioModal';
@@ -58,34 +59,187 @@ import {
   useAdvanceFeatures,
   type AdvanceFeatureConfig,
 } from '../../services/advanceFeaturesService';
+import { guardUploadFile, uploadGuardMessage } from '../../utils/uploadFileGuard';
+import { isStoreControlEnabled } from '../../services/storeControlService';
+
+const StoreAiStudio = lazy(() =>
+  import('./StoreAiStudio').then((m) => ({ default: m.StoreAiStudio })),
+);
+const StoreAiMediaGenerator = lazy(() =>
+  import('./StoreAiMediaGenerator').then((m) => ({ default: m.StoreAiMediaGenerator })),
+);
+const StoreAiPaymentModal = lazy(() =>
+  import('./StoreAiPaymentModal').then((m) => ({ default: m.StoreAiPaymentModal })),
+);
 
 type ViewMode = 'grid' | 'list';
 type SortOption = 'newest' | 'oldest' | 'largest' | 'smallest' | 'most_used' | 'name';
+type MediaAiTool = 'studio' | 'image' | 'video';
+type MediaGridCols = 4 | 6 | 8 | 10;
+
+function mediaGridClass(cols: MediaGridCols): string {
+  if (cols === 10) return 'grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10';
+  if (cols === 8) return 'grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8';
+  if (cols === 4) return 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4';
+  return 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6';
+}
 
 export const StoreMediaLibrary: React.FC = () => {
   const {
     activeStore,
     currentMedia,
+    currentProducts,
     addMediaAsset,
     updateMediaAsset,
     deleteMediaAsset,
     replaceMediaAsset,
     getMediaUsages,
     syncProductImagesToMedia,
+    revalidateResource,
   } = useTenant();
   const { locale, t } = usePrefs();
   const { toast } = useToast();
   const isAr = locale === 'ar';
-  const [isSyncing, setIsSyncing] = useState(false);
+
+  const hasArabicScript = (value: string) => /[\u0600-\u06FF]/.test(value);
+  const hasLatinScript = (value: string) => /[A-Za-z]/.test(value);
+
+  /** Locale-pure card/list title — no EN+AR mash in one string. */
+  const mediaDisplayTitle = useCallback(
+    (asset: MediaAsset): string => {
+      const meta = (asset.metadata || {}) as {
+        productId?: string;
+        context?: string;
+      };
+      const productId = meta.productId ? String(meta.productId) : '';
+      if (productId) {
+        const prod = currentProducts.find((p) => p.id === productId);
+        if (prod) {
+          const base = (
+            isAr ? prod.nameAr || prod.name : prod.name || prod.nameAr || prod.sku || ''
+          ).trim();
+          if (base) {
+            const ctx = String(meta.context || '');
+            if (ctx.startsWith('gallery')) {
+              const n = Number(ctx.replace(/\D/g, '')) || 0;
+              if (n > 1) {
+                return isAr ? `${base} (صورة ${n})` : `${base} (image ${n})`;
+              }
+            }
+            return base;
+          }
+        }
+      }
+
+      let title = String(asset.title || '').trim();
+      // Strip legacy bilingual mash from older sync seeds
+      title = title
+        .replace(/\s*\/\s*الشعار الرسمي\s*/g, '')
+        .replace(/\s*\(صورة إضافية\s*\d+\)\s*/g, '')
+        .trim();
+
+      const fromFile = String(asset.fileName || '')
+        .replace(/\.[^.]+$/, '')
+        .replace(/[-_]+/g, ' ')
+        .trim();
+
+      if (isAr) {
+        if (title && hasArabicScript(title)) return title;
+        return title || fromFile || asset.fileName || '';
+      }
+
+      // EN chrome: never show Arabic-only title when Latin alternative exists
+      if (title && hasLatinScript(title) && !hasArabicScript(title)) return title;
+      if (title && hasLatinScript(title) && hasArabicScript(title)) {
+        const parts = title.split(/\s*[\/|]\s*/).map((p) => p.trim()).filter(Boolean);
+        const latinOnly = parts.find((p) => hasLatinScript(p) && !hasArabicScript(p));
+        if (latinOnly) return latinOnly;
+      }
+      if (fromFile && hasLatinScript(fromFile)) return fromFile;
+      return title || fromFile || asset.fileName || '';
+    },
+    [currentProducts, isAr],
+  );
+
+  const linkedProductForAsset = useCallback(
+    (asset: MediaAsset) => {
+      const meta = (asset.metadata || {}) as { productId?: string };
+      const metaId = meta.productId ? String(meta.productId) : '';
+      if (metaId) {
+        const byMeta = currentProducts.find((p) => p.id === metaId);
+        if (byMeta) return byMeta;
+      }
+      const usages = getMediaUsages(asset.id, activeStore.id);
+      const usage = usages.find(
+        (u) =>
+          (u.type === 'product_image' ||
+            u.type === 'product_gallery' ||
+            u.type === 'product_variant') &&
+          u.referenceId,
+      );
+      if (usage?.referenceId) {
+        return currentProducts.find((p) => p.id === usage.referenceId) || null;
+      }
+      return null;
+    },
+    [activeStore.id, currentProducts, getMediaUsages],
+  );
+
+  const productSkuLabel = useCallback(
+    (asset: MediaAsset): { sku: string; productName: string } | null => {
+      const prod = linkedProductForAsset(asset);
+      if (!prod) return null;
+      const sku = String(prod.sku || '').trim();
+      const productName = (
+        isAr ? prod.nameAr || prod.name : prod.name || prod.nameAr || ''
+      ).trim();
+      if (!sku && !productName) return null;
+      return { sku, productName };
+    },
+    [isAr, linkedProductForAsset],
+  );
+
+  const mediaTypeLabel = (fileType: string) => {
+    if (fileType === 'video') return isAr ? 'فيديو' : 'Video';
+    if (fileType === 'gif') return isAr ? 'صورة متحركة' : 'GIF';
+    if (fileType === 'svg') return isAr ? 'رسم' : 'SVG';
+    return isAr ? 'صورة' : 'Image';
+  };
+  const [mediaLoading, setMediaLoading] = useState(false);
+
+  // Live Hostinger media list (fixes blank grid from stale localStorage-only rows)
+  useEffect(() => {
+    if (!isApiEnabled() || !activeStore?.id) return;
+    let cancelled = false;
+    setMediaLoading(true);
+    void revalidateResource(activeStore.id, 'media')
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setMediaLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStore.id, revalidateResource]);
 
   // Layout & Filtering State
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [gridCols, setGridCols] = useState<MediaGridCols>(6);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState<string>('all');
   const [selectedFolder, setSelectedFolder] = useState<string>('all');
   const [customFolders, setCustomFolders] = useState<MediaFolderRecord[]>([]);
   const [newFolderName, setNewFolderName] = useState('');
   const [folderSaving, setFolderSaving] = useState(false);
+  const [editingFolderSlug, setEditingFolderSlug] = useState<string | null>(null);
+  const [editFolderDraft, setEditFolderDraft] = useState('');
+  const [folderApplying, setFolderApplying] = useState(false);
+  const [selectedAsset, setSelectedAsset] = useState<MediaAsset | null>(null);
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const systemFolderSlugs = useMemo(
+    () => new Set<string>(SYSTEM_MEDIA_FOLDERS.map((f) => f.slug)),
+    [],
+  );
 
   const allFolderSlugs = useMemo(() => {
     const slugs = new Set<string>(SYSTEM_MEDIA_FOLDERS.map((f) => f.slug));
@@ -153,6 +307,10 @@ export const StoreMediaLibrary: React.FC = () => {
       await tenantApi.deleteMediaFolder(activeStore.id, folder.id, true);
       setCustomFolders((prev) => prev.filter((f) => f.id !== folder.id));
       if (selectedFolder === folder.slug) setSelectedFolder('all');
+      if (editingFolderSlug === folder.slug) {
+        setEditingFolderSlug(null);
+        setEditFolderDraft('');
+      }
       toast(isAr ? 'تم حذف المجلد ونقل الملفات إلى عام' : 'Folder deleted; assets moved to General', 'success');
       currentMedia
         .filter((m) => m.folder === folder.slug)
@@ -161,12 +319,74 @@ export const StoreMediaLibrary: React.FC = () => {
       toast(err instanceof Error ? err.message : 'Delete folder failed', 'error');
     }
   };
+
+  const startEditFolder = (slug: string, currentLabel: string) => {
+    setEditingFolderSlug(slug);
+    setEditFolderDraft(currentLabel);
+  };
+
+  const cancelEditFolder = () => {
+    setEditingFolderSlug(null);
+    setEditFolderDraft('');
+  };
+
+  const applyFolderEdit = async () => {
+    const slug = editingFolderSlug;
+    const name = editFolderDraft.trim();
+    if (!slug || !name) return;
+    if (!isApiEnabled()) {
+      toast(isAr ? 'يتطلب اتصال واجهة البرمجة' : 'API connection required', 'error');
+      return;
+    }
+
+    const existing = customFolders.find((f) => f.slug === slug);
+    const currentLabel = existing ? existing.name : mediaFolderLabel(slug, isAr);
+    if (currentLabel.trim() === name) {
+      cancelEditFolder();
+      return;
+    }
+
+    setFolderApplying(true);
+    try {
+      if (existing) {
+        // Rename only — keep slug so media paths stay stable
+        const updated = await tenantApi.updateMediaFolder(activeStore.id, existing.id, { name });
+        setCustomFolders((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+        if (selectedFolder === slug && updated.slug !== slug) {
+          setSelectedFolder(updated.slug);
+        }
+        if (updated.slug !== slug) {
+          currentMedia
+            .filter((m) => m.folder === slug)
+            .forEach((m) => updateMediaAsset(m.id, { folder: updated.slug }));
+          if (selectedAsset?.folder === slug) {
+            setSelectedAsset({ ...selectedAsset, folder: updated.slug });
+          }
+        }
+      } else {
+        // System / orphan slug: save display-name override with SAME slug
+        const created = await tenantApi.createMediaFolder(activeStore.id, { name, slug });
+        setCustomFolders((prev) => [...prev, created]);
+        if (created.slug !== slug) {
+          currentMedia
+            .filter((m) => (m.folder || 'general') === slug)
+            .forEach((m) => updateMediaAsset(m.id, { folder: created.slug }));
+          if (selectedFolder === slug) setSelectedFolder(created.slug);
+          if (selectedAsset?.folder === slug) {
+            setSelectedAsset({ ...selectedAsset, folder: created.slug });
+          }
+        }
+      }
+      cancelEditFolder();
+      toast(isAr ? 'تم تطبيق تعديل المجلد' : 'Folder changes applied', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Folder update failed', 'error');
+    } finally {
+      setFolderApplying(false);
+    }
+  };
   const [sortBy, setSortBy] = useState<SortOption>('newest');
   const [showOnlyUnused, setShowOnlyUnused] = useState(false);
-
-  // Active Inspector / Drawer Asset
-  const [selectedAsset, setSelectedAsset] = useState<MediaAsset | null>(null);
-  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
 
   // Canva-Style AI Image Studio Modal State
   const [isCanvaStudioOpen, setIsCanvaStudioOpen] = useState(false);
@@ -177,6 +397,91 @@ export const StoreMediaLibrary: React.FC = () => {
   const isCanvaHidden = canvaFeat?.mode === 'hidden';
   const isCanvaSoon = canvaFeat?.mode === 'coming_soon';
   const studioQuota = getStudioQuota(activeStore.id);
+
+  /** Media edit pencil → Design Studio (same asset). */
+  const openAssetInDesignStudio = (asset?: MediaAsset | null) => {
+    const target =
+      asset?.fileType === 'image'
+        ? asset
+        : selectedAsset?.fileType === 'image'
+          ? selectedAsset
+          : currentMedia.find((m) => m.fileType === 'image') || null;
+
+    if (!target) {
+      toast(
+        isAr ? 'لا توجد صورة لفتحها في استوديو التصميم' : 'No image available for Design Studio',
+        'error',
+      );
+      return;
+    }
+    if (isCanvaHidden) {
+      toast(
+        isAr ? 'استوديو التصميم غير متاح لهذه الباقة' : 'Design Studio is not available on this plan',
+        'error',
+      );
+      return;
+    }
+    if (isCanvaSoon && canvaFeat) {
+      setComingSoonModalFeature(canvaFeat);
+      return;
+    }
+    setIsDetailsOpen(false);
+    setCanvaTargetAsset(target);
+    setIsCanvaStudioOpen(true);
+  };
+
+  const openDesignStudio = () => openAssetInDesignStudio(selectedAsset);
+
+  const [aiTool, setAiTool] = useState<MediaAiTool | null>(null);
+  const [aiPayOpen, setAiPayOpen] = useState(false);
+  const [aiPayPackages, setAiPayPackages] = useState<
+    import('../../services/storeAiSuiteApi').AiPaymentPackage[]
+  >([]);
+  const [aiPayBank, setAiPayBank] = useState<
+    import('../../services/storeAiSuiteApi').BankTransferDetails | null
+  >(null);
+  const [aiPayOnline, setAiPayOnline] = useState<{
+    ready?: boolean;
+    gateway?: string;
+    methods?: string[];
+    status?: string;
+  } | null>(null);
+  const [aiPayTrial, setAiPayTrial] = useState<
+    import('../../services/storeAiSuiteApi').AiTrialStatus | null
+  >(null);
+  const aiToolsEnabled = isStoreControlEnabled(activeStore.id, 'ai-media');
+
+  const openAiPaymentModal = useCallback(async () => {
+    setAiPayOpen(true);
+    try {
+      const { fetchAiSuiteStatus } = await import('../../services/storeAiSuiteApi');
+      const status = await fetchAiSuiteStatus(activeStore.id);
+      setAiPayPackages(status.payment_packages || []);
+      setAiPayBank(status.bank_transfer_details || null);
+      setAiPayOnline(status.online_payment || null);
+      setAiPayTrial(status.trial || null);
+    } catch {
+      /* modal still opens with empty packages → fallback inside modal */
+    }
+  }, [activeStore.id]);
+
+  const openAiTool = (tool: MediaAiTool) => {
+    if (!aiToolsEnabled) {
+      toast(
+        isAr
+          ? 'أدوات الذكاء الاصطناعي غير متاحة لهذا المتجر'
+          : 'AI tools are not available for this store',
+        'error',
+      );
+      return;
+    }
+    setAiTool(tool);
+  };
+
+  const closeAiTool = () => {
+    setAiTool(null);
+    void revalidateResource(activeStore.id, 'media');
+  };
 
   // Sync product catalog images once when Media Library opens
   React.useEffect(() => {
@@ -191,14 +496,6 @@ export const StoreMediaLibrary: React.FC = () => {
   const [deleteTargetAsset, setDeleteTargetAsset] = useState<MediaAsset | null>(null);
   const [deleteUsages, setDeleteUsages] = useState<MediaUsage[]>([]);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-
-  // Google Drive Modal
-  const [isGdriveModalOpen, setIsGdriveModalOpen] = useState(false);
-  const [gdriveUrl, setGdriveUrl] = useState('');
-  const [gdriveName, setGdriveName] = useState('');
-  const [gdriveType, setGdriveType] = useState<MediaType>('image');
-  const [gdriveFolder, setGdriveFolder] = useState('general');
-  const [gdriveLoading, setGdriveLoading] = useState(false);
 
   // Upload Dropzone & Queue
   const [uploadQueue, setUploadQueue] = useState<
@@ -248,7 +545,13 @@ export const StoreMediaLibrary: React.FC = () => {
 
   // Filtered & Sorted media
   const processedMedia = useMemo(() => {
-    let list = [...currentMedia];
+    const seen = new Set<string>();
+    let list = currentMedia.filter((item) => {
+      const id = String(item.id || '');
+      if (!id || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
 
     // Filter by type
     if (selectedType !== 'all') {
@@ -271,14 +574,34 @@ export const StoreMediaLibrary: React.FC = () => {
     // Search
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      list = list.filter(
-        (m) =>
+      list = list.filter((m) => {
+        const linked = linkedProductForAsset(m);
+        const skuHit =
+          String(linked?.sku || '')
+            .toLowerCase()
+            .includes(q) ||
+          (linked?.variations || []).some((v) =>
+            String(v.sku || '')
+              .toLowerCase()
+              .includes(q),
+          );
+        const nameHit =
+          String(linked?.name || '')
+            .toLowerCase()
+            .includes(q) ||
+          String(linked?.nameAr || '')
+            .toLowerCase()
+            .includes(q);
+        return (
           m.fileName.toLowerCase().includes(q) ||
           m.title?.toLowerCase().includes(q) ||
           m.altText?.toLowerCase().includes(q) ||
           m.caption?.toLowerCase().includes(q) ||
-          m.tags?.some((t) => t.toLowerCase().includes(q)),
-      );
+          m.tags?.some((t) => t.toLowerCase().includes(q)) ||
+          skuHit ||
+          nameHit
+        );
+      });
     }
 
     // Sort
@@ -316,6 +639,7 @@ export const StoreMediaLibrary: React.FC = () => {
     sortBy,
     getMediaUsages,
     activeStore.id,
+    linkedProductForAsset,
   ]);
 
   // Upload handler with client-side WebP compression & poster generation
@@ -323,7 +647,18 @@ export const StoreMediaLibrary: React.FC = () => {
     const fileArray = Array.from(files);
     if (fileArray.length === 0) return;
 
-    const newQueueItems = fileArray.map((file, idx) => ({
+    const allowed: File[] = [];
+    for (const file of fileArray) {
+      const checked = guardUploadFile(file, 'media_library', { maxBytes: 35 * 1024 * 1024 });
+      if (!checked.ok) {
+        toast(uploadGuardMessage(checked, isAr), 'error');
+        continue;
+      }
+      allowed.push(checked.file);
+    }
+    if (allowed.length === 0) return;
+
+    const newQueueItems = allowed.map((file, idx) => ({
       id: `queue-${Date.now()}-${idx}`,
       name: file.name,
       size: file.size,
@@ -332,8 +667,8 @@ export const StoreMediaLibrary: React.FC = () => {
     }));
     setUploadQueue((prev) => [...newQueueItems, ...prev]);
 
-    for (let i = 0; i < fileArray.length; i++) {
-      const file = fileArray[i];
+    for (let i = 0; i < allowed.length; i++) {
+      const file = allowed[i];
       const qId = newQueueItems[i].id;
       const type = detectMediaType(file.type, file.name);
 
@@ -389,6 +724,23 @@ export const StoreMediaLibrary: React.FC = () => {
             }
           }
 
+          const localThumb = optimizedResult.thumbnailDataUrl || optimizedResult.dataUrl;
+          const serverOriginal = serverAsset?.originalUrl
+            ? absolutizeMediaUrl(serverAsset.originalUrl, activeStore.id)
+            : '';
+          const serverThumb = serverAsset?.thumbnailUrl
+            ? absolutizeMediaUrl(serverAsset.thumbnailUrl, activeStore.id)
+            : '';
+          // Prefer local thumb so grid never goes blank if /storage is slow/404 on Vite.
+          const displayThumb = localThumb || serverThumb || serverOriginal;
+          const displayOriginal = serverOriginal || optimizedResult.dataUrl;
+          const displayOptimized =
+            (serverAsset?.optimizedUrl
+              ? absolutizeMediaUrl(serverAsset.optimizedUrl, activeStore.id)
+              : '') ||
+            optimizedResult.webpUrl ||
+            displayOriginal;
+
           setUploadQueue((prev) =>
             prev.map((item) =>
               item.id === qId
@@ -400,7 +752,7 @@ export const StoreMediaLibrary: React.FC = () => {
                       optimizedResult.savingsPct > 0
                         ? `-${optimizedResult.savingsPct}% WebP`
                         : 'WebP',
-                    thumb: serverAsset?.thumbnailUrl || optimizedResult.thumbnailDataUrl,
+                    thumb: displayThumb,
                   }
                 : item,
             ),
@@ -410,14 +762,19 @@ export const StoreMediaLibrary: React.FC = () => {
             fileName: file.name,
             title: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '),
             fileType: type,
-            mimeType: file.type || 'image/jpeg',
+            mimeType: serverAsset?.mimeType || file.type || 'image/jpeg',
             fileSize: serverAsset?.fileSize || optimizedResult.compressedSize,
             width: serverAsset?.width || optimizedResult.width,
             height: serverAsset?.height || optimizedResult.height,
-            originalUrl: serverAsset?.originalUrl || optimizedResult.dataUrl,
-            optimizedUrl: serverAsset?.optimizedUrl || optimizedResult.webpUrl,
-            webpUrl: serverAsset?.webpUrl || optimizedResult.webpUrl,
-            thumbnailUrl: serverAsset?.thumbnailUrl || optimizedResult.thumbnailDataUrl,
+            originalUrl: displayOriginal,
+            optimizedUrl: displayOptimized,
+            webpUrl:
+              (serverAsset?.webpUrl
+                ? absolutizeMediaUrl(serverAsset.webpUrl, activeStore.id)
+                : '') ||
+              optimizedResult.webpUrl ||
+              displayOptimized,
+            thumbnailUrl: displayThumb,
             folder: selectedFolder !== 'all' ? selectedFolder : 'general',
             tags: [type, activeStore.category?.toLowerCase() || 'general'],
             processingStatus: 'ready',
@@ -426,6 +783,7 @@ export const StoreMediaLibrary: React.FC = () => {
             metadata: {
               originalSize: file.size,
               compressionRatio: `${optimizedResult.savingsPct}% saved`,
+              serverId: serverAsset?.id,
             },
           });
 
@@ -443,11 +801,23 @@ export const StoreMediaLibrary: React.FC = () => {
             }
           }
 
-          const dataUrl = serverAsset?.originalUrl || (await new Promise<string>((res) => {
+          const localDataUrl = await new Promise<string>((res) => {
             const reader = new FileReader();
             reader.onload = (e) => res(e.target?.result as string);
             reader.readAsDataURL(file);
-          }));
+          });
+          const serverOriginal = serverAsset?.originalUrl
+            ? absolutizeMediaUrl(serverAsset.originalUrl, activeStore.id)
+            : '';
+          const dataUrl = serverOriginal || localDataUrl;
+          const poster =
+            videoMeta.posterUrl ||
+            (serverAsset?.posterUrl
+              ? absolutizeMediaUrl(serverAsset.posterUrl, activeStore.id)
+              : '') ||
+            (serverAsset?.thumbnailUrl
+              ? absolutizeMediaUrl(serverAsset.thumbnailUrl, activeStore.id)
+              : '');
 
           setUploadQueue((prev) =>
             prev.map((item) =>
@@ -457,7 +827,7 @@ export const StoreMediaLibrary: React.FC = () => {
                     progress: 100,
                     status: 'ready',
                     savings: 'Web Streaming',
-                    thumb: serverAsset?.thumbnailUrl || videoMeta.posterUrl,
+                    thumb: poster || dataUrl,
                   }
                 : item,
             ),
@@ -467,20 +837,24 @@ export const StoreMediaLibrary: React.FC = () => {
             fileName: file.name,
             title: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '),
             fileType: 'video',
-            mimeType: file.type || 'video/mp4',
+            mimeType: serverAsset?.mimeType || file.type || 'video/mp4',
             fileSize: serverAsset?.fileSize || file.size,
             width: serverAsset?.width || videoMeta.width,
             height: serverAsset?.height || videoMeta.height,
             duration: videoMeta.duration,
-            originalUrl: serverAsset?.originalUrl || dataUrl,
-            optimizedUrl: serverAsset?.optimizedUrl || dataUrl,
-            posterUrl: serverAsset?.posterUrl || videoMeta.posterUrl,
-            thumbnailUrl: serverAsset?.thumbnailUrl || videoMeta.posterUrl,
+            originalUrl: dataUrl,
+            optimizedUrl:
+              (serverAsset?.optimizedUrl
+                ? absolutizeMediaUrl(serverAsset.optimizedUrl, activeStore.id)
+                : '') || dataUrl,
+            posterUrl: poster,
+            thumbnailUrl: poster || dataUrl,
             folder: selectedFolder !== 'all' ? selectedFolder : 'marketing',
             tags: ['video', 'marketing'],
             processingStatus: 'ready',
             optimizationStatus: 'optimized',
             source: 'upload',
+            metadata: { serverId: serverAsset?.id },
           });
 
           setSelectedAsset(newAsset);
@@ -502,72 +876,6 @@ export const StoreMediaLibrary: React.FC = () => {
     );
   };
 
-  // Google Drive Import
-  const handleGoogleDriveImport = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!gdriveUrl.trim()) return;
-
-    setGdriveLoading(true);
-    const parsed = parseGoogleDriveUrl(gdriveUrl);
-
-    setTimeout(() => {
-      setGdriveLoading(false);
-      setIsGdriveModalOpen(false);
-      const urlToUse = parsed.directUrl || gdriveUrl.trim();
-      const fileName =
-        gdriveName.trim() ||
-        (parsed.fileId ? `gdrive-file-${parsed.fileId.slice(0, 8)}.jpg` : 'gdrive-media.jpg');
-
-      const newAsset = addMediaAsset({
-        fileName,
-        title: gdriveName.trim() || 'Imported Google Drive Media',
-        fileType: gdriveType,
-        mimeType: gdriveType === 'video' ? 'video/mp4' : 'image/jpeg',
-        fileSize: 1024 * 380,
-        width: 1200,
-        height: 1200,
-        originalUrl: urlToUse,
-        optimizedUrl: urlToUse,
-        webpUrl: urlToUse,
-        thumbnailUrl: parsed.thumbnailUrl || urlToUse,
-        folder: gdriveFolder,
-        tags: ['gdrive', 'imported'],
-        processingStatus: 'ready',
-        optimizationStatus: 'optimized',
-        source: 'gdrive',
-        metadata: {
-          gdriveFileId: parsed.fileId,
-        },
-      });
-
-      setSelectedAsset(newAsset);
-      setIsDetailsOpen(true);
-      setGdriveUrl('');
-      setGdriveName('');
-
-      toast(
-        isAr
-          ? 'تم استيراد الملف من جوجل Drive وحفظه في المكتبة'
-          : 'File imported from Google Drive & ready for use across store',
-        'success',
-      );
-    }, 500);
-  };
-
-  const handleSyncProductImages = () => {
-    setIsSyncing(true);
-    const added = syncProductImagesToMedia();
-    setTimeout(() => {
-      setIsSyncing(false);
-      toast(
-        isAr
-          ? `تم فحص ومزامنة صور المنتجات بنجاح (${added > 0 ?`تم إضافة ${added} صورة جديدة للمكتبة` : 'جميع صور منتجات المتجر محدثة وموجودة بالمكتبة'})`
-          : `Catalog images synchronized successfully (${added > 0 ? `${added} new images indexed` : 'All product images are already in library'})`,
-        'success',
-      );
-    }, 350);
-  };
-
   // Replace Asset Flow
   const handleTriggerReplace = (asset: MediaAsset) => {
     setReplaceTargetAsset(asset);
@@ -577,14 +885,21 @@ export const StoreMediaLibrary: React.FC = () => {
   const handleExecuteReplace = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !replaceTargetAsset) return;
+    const checked = guardUploadFile(file, 'media_library', { maxBytes: 35 * 1024 * 1024 });
+    if (!checked.ok) {
+      toast(uploadGuardMessage(checked, isAr), 'error');
+      e.target.value = '';
+      return;
+    }
+    const safeFile = checked.file;
 
-    const type = detectMediaType(file.type, file.name);
+    const type = detectMediaType(safeFile.type, safeFile.name);
 
     let optResult: any = null;
-    let targetUploadFile = file;
+    let targetUploadFile = safeFile;
 
     if (type === 'image') {
-      optResult = await optimizeImageFile(file);
+      optResult = await optimizeImageFile(safeFile);
       targetUploadFile = optResult.file;
     }
 
@@ -680,13 +995,132 @@ export const StoreMediaLibrary: React.FC = () => {
     setDeleteTargetAsset(null);
   };
 
-  // Quick Copy Helper
+  // Quick Copy Helper — copies image/file URL for paste (Ctrl+V) elsewhere
   const copyToClipboard = (text: string, key: string) => {
-    navigator.clipboard.writeText(text);
+    const value = String(text || '').trim();
+    if (!value) {
+      toast(isAr ? 'لا يوجد رابط للنسخ' : 'No link to copy', 'error');
+      return;
+    }
+    void navigator.clipboard.writeText(value);
     setCopiedKey(key);
     setTimeout(() => setCopiedKey(null), 2000);
-    toast(isAr ? 'تم النسخ إلى الحافظة' : 'Copied to clipboard', 'success');
+    toast(
+      isAr
+        ? 'تم نسخ رابط الصورة — الصقه بـ Ctrl+V في المنتج أو البانر أو الواتساب'
+        : 'Image URL copied — paste with Ctrl+V in product, banner, or WhatsApp',
+      'success',
+    );
   };
+
+  const copyAssetUrl = (asset: MediaAsset) => {
+    const url =
+      resolveMediaAssetUrl(asset) ||
+      absolutizeMediaUrl(asset.originalUrl || '', asset.storeId) ||
+      asset.originalUrl;
+    copyToClipboard(url, `url-${asset.id}`);
+  };
+
+  if (aiTool) {
+    const toolTitle =
+      aiTool === 'studio'
+        ? isAr
+          ? 'استوديو الصور'
+          : 'Image Studio'
+        : aiTool === 'video'
+          ? isAr
+            ? 'مولّد الفيديو بالذكاء الاصطناعي'
+            : 'AI Video Generator'
+          : isAr
+            ? 'مولّد الصور بالذكاء الاصطناعي'
+            : 'AI Image Generator';
+
+    return (
+      <div
+        className="u-page p-4 sm:p-6 space-y-4 max-w-[1600px] mx-auto min-w-0 w-full"
+        style={{ color: 'var(--text)', fontFamily: 'var(--font-ui)' }}
+        dir={isAr ? 'rtl' : 'ltr'}
+      >
+        <div
+          className="flex items-center justify-between gap-3 p-3 rounded-2xl border"
+          style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+        >
+          <button
+            type="button"
+            onClick={closeAiTool}
+            className="inline-flex items-center gap-1.5 text-xs font-black cursor-pointer hover:underline"
+            style={{ color: 'var(--accent)' }}
+          >
+            <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
+            {isAr ? 'العودة لمكتبة الوسائط' : 'Back to Media Library'}
+          </button>
+          <span className="text-xs font-black flex items-center gap-1.5 min-w-0" style={{ color: 'var(--text)' }}>
+            {aiTool === 'video' ? (
+              <Video className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+            ) : aiTool === 'studio' ? (
+              <ImageIcon className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+            ) : (
+              <Wand2 className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+            )}
+            <span className="truncate">{toolTitle}</span>
+          </span>
+        </div>
+        <ModernSegmentedTabs
+          value={aiTool}
+          onChange={(id) => openAiTool(id as MediaAiTool)}
+          aria-label={isAr ? 'أدوات الوسائط' : 'Media tools'}
+          items={[
+            { id: 'studio', label: isAr ? 'استوديو الصور' : 'Image Studio', icon: ImageIcon },
+            { id: 'image', label: isAr ? 'مولّد الصور' : 'AI Image Generator', icon: Wand2 },
+            { id: 'video', label: isAr ? 'مولّد الفيديو' : 'AI Video Generator', icon: Video },
+          ]}
+        />
+        <Suspense
+          fallback={
+            <div className="flex flex-col items-center justify-center min-h-[320px] gap-3">
+              <RefreshCw className="w-8 h-8 animate-spin" style={{ color: 'var(--accent)' }} />
+              <span className="text-sm font-medium" style={{ color: 'var(--muted)' }}>
+                {isAr ? 'جاري فتح الأداة...' : 'Opening tool...'}
+              </span>
+            </div>
+          }
+        >
+          {aiTool === 'studio' ? (
+            <StoreAiStudio />
+          ) : (
+            <StoreAiMediaGenerator
+              key={aiTool}
+              initialKind={aiTool === 'video' ? 'video' : 'image'}
+              onPaymentRequired={() => {
+                void openAiPaymentModal();
+              }}
+            />
+          )}
+        </Suspense>
+        {aiPayOpen ? (
+          <Suspense fallback={null}>
+            <StoreAiPaymentModal
+              isOpen={aiPayOpen}
+              onClose={() => setAiPayOpen(false)}
+              isAr={isAr}
+              storeId={activeStore.id}
+              packages={aiPayPackages}
+              bankDetails={aiPayBank}
+              onlinePayment={aiPayOnline}
+              trial={aiPayTrial}
+              onPaymentSuccess={() => {
+                setAiPayOpen(false);
+                toast(
+                  isAr ? 'تم إرسال طلب الدفع — بانتظار المراجعة' : 'Payment submitted — awaiting review',
+                  'success',
+                );
+              }}
+            />
+          </Suspense>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -715,10 +1149,17 @@ export const StoreMediaLibrary: React.FC = () => {
         className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4"
         style={{ borderColor: 'var(--border)' }}
       >
-        <div className="space-y-1">
+        <div className="space-y-1" data-page-title-block>
           <div className="flex items-center gap-2">
-            <span className="w-8 h-8 rounded-xl unity-icon-box text-white flex items-center justify-center shadow-xs">
-              <ImageIcon className="w-4 h-4" />
+            <span
+              className="w-8 h-8 rounded-xl flex items-center justify-center shadow-xs border"
+              style={{
+                background: 'color-mix(in srgb, var(--accent) 14%, var(--surface))',
+                borderColor: 'color-mix(in srgb, var(--accent) 28%, var(--border))',
+                color: 'var(--accent)',
+              }}
+            >
+              <ImageIcon className="w-4 h-4" strokeWidth={2.25} />
             </span>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
               {isAr ? 'مكتبة الوسائط' : 'Media Library'}
@@ -726,78 +1167,92 @@ export const StoreMediaLibrary: React.FC = () => {
           </div>
           <p className="text-xs sm:text-sm" style={{ color: 'var(--muted)' }}>
             {isAr
-              ? 'إدارة مركزية لجميع صور وبانرات وشعار وفيديوهات متجرك، مع تحسين تلقائي للسرعة وحماية من الحذف.'
-              : 'Centralized media management for your store — WebP optimization, Google Drive import, used-by tracking, and zero-stale cache.'}
+              ? 'رفع وتحسين الصور والفيديو، وتتبع مواضع الاستخدام.'
+              : 'Upload & optimize images/videos, and track where files are used.'}
           </p>
         </div>
 
-        {/* Top Action Buttons */}
-        <div className="flex items-center gap-2.5 flex-wrap">
+        {/* Top actions */}
+        <div className="flex items-center gap-2.5 flex-wrap min-w-0">
           {!isCanvaHidden && (
             <button
               type="button"
-              onClick={() => {
-                if (isCanvaSoon && canvaFeat) {
-                  setComingSoonModalFeature(canvaFeat);
-                } else {
-                  setCanvaTargetAsset(selectedAsset || processedMedia.find((m) => m.fileType === 'image') || null);
-                  setIsCanvaStudioOpen(true);
-                }
+              onClick={openDesignStudio}
+              className="group relative overflow-hidden inline-flex items-center gap-2.5 ps-2 pe-3.5 py-1.5 rounded-2xl text-white cursor-pointer transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
+              style={{
+                background: isCanvaSoon
+                  ? 'linear-gradient(135deg, #d97706 0%, #b45309 100%)'
+                  : 'var(--portal-cta)',
+                boxShadow: isCanvaSoon
+                  ? '0 10px 28px color-mix(in srgb, #d97706 35%, transparent)'
+                  : '0 10px 28px color-mix(in srgb, var(--accent) 32%, transparent)',
               }}
-              className="px-4 py-2.5 rounded-xl text-xs font-black text-white shadow-md flex items-center gap-2 cursor-pointer transition-all hover:opacity-95"
-              style={{ background: isCanvaSoon ? 'linear-gradient(135deg, #d97706, #b45309)' : 'linear-gradient(135deg, #059669, #0d9488)' }}
+              title={
+                isAr
+                  ? 'استوديو التصميم وعزل الخلفية'
+                  : 'Design studio & background cutout'
+              }
             >
-              <Sparkles className="w-4 h-4" />
-              <span>
-                {isAr
-                  ? `استوديو التصميم وعزل الخلفية (${studioQuota.usedToday}/${studioQuota.dailyLimit})`
-                  : `Design studio & background cutout (${studioQuota.usedToday}/${studioQuota.dailyLimit})`}
+              <span
+                className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+                style={{
+                  background:
+                    'linear-gradient(105deg, transparent 35%, rgba(255,255,255,0.22) 50%, transparent 65%)',
+                }}
+                aria-hidden
+              />
+              <span
+                className="u-media-studio-mark relative z-[1] w-9 h-9 rounded-xl flex items-center justify-center shadow-inner shrink-0 border"
+                style={{
+                  background: '#ffffff',
+                  borderColor: 'rgba(255,255,255,0.55)',
+                  color: 'var(--accent, #1d8b94)',
+                }}
+              >
+                <Sparkles
+                  className="w-4 h-4 shrink-0"
+                  strokeWidth={2.25}
+                  style={{ color: 'var(--accent, #1d8b94)', stroke: 'currentColor' }}
+                  aria-hidden
+                />
               </span>
-              {isCanvaSoon && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-white/25 text-white border border-white/30 shrink-0">
-                  {isAr ? canvaFeat?.comingSoonTagAr : canvaFeat?.comingSoonTagEn}
+              <span className="relative z-[1] flex flex-col items-start min-w-0 leading-tight text-start">
+                <span className="text-[12px] sm:text-[13px] font-black tracking-tight">
+                  {isAr ? 'استوديو التصميم' : 'Design Studio'}
                 </span>
-              )}
+                <span className="text-[10px] font-semibold text-white/85 truncate max-w-[9.5rem] sm:max-w-none">
+                  {isCanvaSoon
+                    ? isAr
+                      ? canvaFeat?.comingSoonTagAr || 'قريباً'
+                      : canvaFeat?.comingSoonTagEn || 'Coming soon'
+                    : isAr
+                      ? 'عزل الخلفية والتعديلات'
+                      : 'Cutout & creative edit'}
+                </span>
+              </span>
+              <span className="relative z-[1] ms-0.5 px-2 py-0.5 rounded-full text-[10px] font-black bg-white/20 border border-white/30 tabular-nums shrink-0">
+                {studioQuota.usedToday}/{studioQuota.dailyLimit}
+              </span>
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={handleSyncProductImages}
-            disabled={isSyncing}
-            className="px-4 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
-            style={{
-              borderColor: 'var(--border)',
-              background: 'var(--surface)',
-              color: 'var(--text)',
-            }}
-            title={isAr ? 'فحص ومزامنة صور كتالوج المنتجات' : 'Sync catalog product images'}
-          >
-            <RefreshCw className={`w-4 h-4 text-blue-500 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span>{isAr ? 'مزامنة صور المنتجات' : 'Sync Product Images'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsGdriveModalOpen(true)}
-            className="px-4 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            style={{
-              borderColor: 'var(--border)',
-              background: 'var(--surface)',
-              color: 'var(--text)',
-            }}
-          >
-            <HardDrive className="w-4 h-4 text-emerald-500" />
-            <span>Google Drive</span>
-          </button>
+          <ModernSegmentedTabs
+            onChange={(id) => openAiTool(id as MediaAiTool)}
+            aria-label={isAr ? 'أدوات الذكاء الاصطناعي' : 'AI media tools'}
+            items={[
+              { id: 'studio', label: isAr ? 'استوديو الصور' : 'Image Studio', icon: ImageIcon },
+              { id: 'image', label: isAr ? 'مولّد الصور' : 'AI Image Generator', icon: Wand2 },
+              { id: 'video', label: isAr ? 'مولّد الفيديو' : 'AI Video Generator', icon: Video },
+            ]}
+          />
 
           <button
             type="button"
             onClick={() => mainFileInputRef.current?.click()}
             className="px-5 py-2.5 rounded-xl text-xs font-bold text-white shadow-md flex items-center gap-2 cursor-pointer transition-all hover:opacity-90 unity-btn-primary"
           >
-            <UploadCloud className="w-4 h-4" />
-            <span>{isAr ? 'رفع وسائط جديدة' : 'Upload Media'}</span>
+            <UploadCloud className="w-4 h-4 shrink-0" strokeWidth={2.25} aria-hidden />
+            <span>{isAr ? 'رفع وسائط' : 'Upload media'}</span>
           </button>
         </div>
       </div>
@@ -882,7 +1337,7 @@ export const StoreMediaLibrary: React.FC = () => {
 
       <div className="flex flex-col lg:flex-row gap-4 items-start">
         <aside
-          className="w-full lg:w-56 shrink-0 p-4 rounded-2xl border space-y-3"
+          className="w-full lg:w-56 shrink-0 p-4 rounded-2xl border space-y-2.5 lg:sticky lg:top-3 lg:z-20 lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto"
           style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
         >
           <div className="flex items-center justify-between gap-2">
@@ -893,9 +1348,14 @@ export const StoreMediaLibrary: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={() => setSelectedFolder('all')}
+            onClick={() => {
+              cancelEditFolder();
+              setSelectedFolder('all');
+            }}
             className={`w-full text-start px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
-              selectedFolder === 'all' ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+              selectedFolder === 'all'
+                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                : 'hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
             {isAr ? 'جميع الأقسام' : 'All folders'}
@@ -903,26 +1363,97 @@ export const StoreMediaLibrary: React.FC = () => {
           {allFolderSlugs.map((slug) => {
             const custom = customFolders.find((f) => f.slug === slug);
             const count = currentMedia.filter((m) => (m.folder || 'general') === slug).length;
+            if (count === 0 && selectedFolder !== slug && !custom) return null;
+            const label = custom ? custom.name : mediaFolderLabel(slug, isAr);
+            const isSystem = systemFolderSlugs.has(slug);
+            const isEditing = editingFolderSlug === slug;
+
+            if (isEditing) {
+              return (
+                <div
+                  key={slug}
+                  className="rounded-xl border p-2 space-y-2"
+                  style={{ borderColor: 'var(--accent)', background: 'var(--bg)' }}
+                >
+                  <input
+                    type="text"
+                    value={editFolderDraft}
+                    onChange={(e) => setEditFolderDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void applyFolderEdit();
+                      }
+                      if (e.key === 'Escape') cancelEditFolder();
+                    }}
+                    autoFocus
+                    className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border focus:outline-none focus:border-[var(--accent)]"
+                    style={{
+                      background: 'var(--input-bg)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--input-fg)',
+                    }}
+                    aria-label={isAr ? 'اسم المجلد' : 'Folder name'}
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={folderApplying || !editFolderDraft.trim()}
+                      onClick={() => void applyFolderEdit()}
+                      className="flex-1 py-1.5 rounded-lg text-[11px] font-black text-white disabled:opacity-50 unity-btn-primary flex items-center justify-center gap-1"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      {folderApplying
+                        ? isAr
+                          ? 'جارٍ…'
+                          : 'Saving…'
+                        : isAr
+                          ? 'تطبيق'
+                          : 'Apply'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={folderApplying}
+                      onClick={cancelEditFolder}
+                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer"
+                      style={{ borderColor: 'var(--border)' }}
+                    >
+                      {isAr ? 'إلغاء' : 'Cancel'}
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
             return (
               <div key={slug} className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setSelectedFolder(slug)}
-                  className={`flex-1 text-start px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                  className={`flex-1 min-w-0 text-start px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
                     selectedFolder === slug
-                      ? 'bg-teal-600 text-white'
+                      ? 'bg-[var(--accent)] text-white'
                       : 'hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
-                  {custom ? custom.name : mediaFolderLabel(slug, isAr)}
+                  <span className="break-words">{label}</span>
                   <span className="opacity-70 ms-1">({count})</span>
                 </button>
-                {custom ? (
+                <button
+                  type="button"
+                  title={isAr ? 'إعادة تسمية المجلد' : 'Rename folder'}
+                  onClick={() => startEditFolder(slug, label)}
+                  className="p-1.5 rounded-lg shrink-0 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                </button>
+                {custom && !isSystem ? (
                   <button
                     type="button"
                     title={isAr ? 'حذف المجلد' : 'Delete folder'}
                     onClick={() => void handleDeleteCustomFolder(custom)}
-                    className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                    className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -935,15 +1466,25 @@ export const StoreMediaLibrary: React.FC = () => {
               type="text"
               value={newFolderName}
               onChange={(e) => setNewFolderName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void handleCreateFolder();
+                }
+              }}
               placeholder={isAr ? 'مجلد جديد…' : 'New folder…'}
               className="w-full px-2.5 py-1.5 text-xs rounded-lg border"
-              style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+              style={{
+                background: 'var(--input-bg)',
+                borderColor: 'var(--border)',
+                color: 'var(--input-fg)',
+              }}
             />
             <button
               type="button"
               disabled={folderSaving || !newFolderName.trim()}
               onClick={() => void handleCreateFolder()}
-              className="w-full py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white disabled:opacity-50 flex items-center justify-center gap-1"
+              className="w-full py-1.5 rounded-lg text-xs font-bold text-white disabled:opacity-50 flex items-center justify-center gap-1 unity-btn-primary"
             >
               <Plus className="w-3.5 h-3.5" />
               {isAr ? 'إنشاء مجلد' : 'Create folder'}
@@ -968,35 +1509,41 @@ export const StoreMediaLibrary: React.FC = () => {
         }}
         onClick={() => mainFileInputRef.current?.click()}
         className={`p-6 rounded-2xl border-2 border-dashed text-center cursor-pointer transition-all ${
-          isDragging
-            ? 'border-blue-500 bg-blue-500/10 scale-[1.005]'
-            : 'border-slate-300 dark:border-slate-800 hover:border-blue-500 hover:bg-slate-50 dark:hover:bg-slate-900/30'
+          isDragging ? 'scale-[1.005]' : 'hover:bg-slate-50 dark:hover:bg-slate-900/30'
         }`}
-        style={{ background: 'var(--surface)' }}
+        style={{
+          background: 'var(--surface)',
+          borderColor: isDragging ? 'var(--accent)' : 'var(--border)',
+          boxShadow: isDragging ? '0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent)' : undefined,
+        }}
       >
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+          <div
+            className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
+            style={{
+              background: 'color-mix(in srgb, var(--accent) 14%, transparent)',
+              color: 'var(--accent)',
+            }}
+          >
             <UploadCloud className="w-6 h-6" />
           </div>
-          <div className="text-center sm:text-start">
-            <div className="font-extrabold text-sm flex items-center justify-center sm:justify-start gap-2" style={{ color: 'var(--text)' }}>
-              <span>{isAr ? 'اسحب الصور والفيديوهات هنا للرفع الفوري والتحسين التلقائي' : 'Drag & drop images, GIFs or videos here to upload and optimize'}</span>
+          <div className="text-center sm:text-start min-w-0">
+            <div className="font-extrabold text-sm flex flex-wrap items-center justify-center sm:justify-start gap-2" style={{ color: 'var(--text)' }}>
+              <span>
+                {isAr
+                  ? 'اسحب الملفات هنا أو اضغط للرفع والتحسين التلقائي'
+                  : 'Drag & drop here, or click to upload & optimize'}
+              </span>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400">
                 {isAr ? 'مضغوط تلقائياً بالكيلوبايت' : 'Auto AI KB Optimized'}
               </span>
             </div>
             <p className="text-[11px] text-muted mt-0.5">
               {isAr
-                ? 'تحويل ذكي للصور إلى WebP بحجم خفيف (كيلوبايت فقط مع الحفاظ التام على جودة العرض)، وتقييد الفيديوهات حتى 35 ميجابايت لأقصى سرعة للمتجر.'
-                : 'Smart WebP conversion strictly in KB (no MB bloat) with high-definition clarity. Videos capped at 35MB for ultra-fast storefront speed.'}
+                ? 'تحويل ذكي للصور إلى WebP بحجم خفيف، وتقييد الفيديوهات حتى 35 ميجابايت.'
+                : 'Smart WebP in KB range. Videos capped at 35MB for fast storefront speed.'}
             </p>
           </div>
-          <button
-            type="button"
-            className="sm:ms-auto px-3.5 py-1.5 rounded-xl text-xs font-bold bg-blue-600 text-white shrink-0 shadow-xs"
-          >
-            {isAr ? 'تصفح الملفات' : 'Browse Files'}
-          </button>
         </div>
       </div>
 
@@ -1017,8 +1564,8 @@ export const StoreMediaLibrary: React.FC = () => {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={
               isAr
-                ? 'بحث بالاسم، الوسم، النص البديل...'
-                : 'Search by file name, tag, alt text...'
+                ? 'بحث بالاسم، رمز المنتج، الوسم، النص البديل...'
+                : 'Search by file name, SKU, tag, alt text...'
             }
             className="w-full ps-9 pe-3 py-2 text-xs rounded-xl border focus:outline-none"
             style={{
@@ -1054,7 +1601,9 @@ export const StoreMediaLibrary: React.FC = () => {
                     ? isAr
                       ? 'فيديو'
                       : 'Videos'
-                    : 'GIFs'}
+                    : isAr
+                      ? 'صور متحركة'
+                      : 'GIFs'}
             </button>
           ))}
         </div>
@@ -1071,11 +1620,14 @@ export const StoreMediaLibrary: React.FC = () => {
           }}
         >
           <option value="all">{isAr ? 'جميع الأقسام' : 'All Folders'}</option>
-          {allFolderSlugs.map((slug) => (
-            <option key={slug} value={slug}>
-              {mediaFolderLabel(slug, isAr)}
-            </option>
-          ))}
+          {allFolderSlugs.map((slug) => {
+            const custom = customFolders.find((f) => f.slug === slug);
+            return (
+              <option key={slug} value={slug}>
+                {custom ? custom.name : mediaFolderLabel(slug, isAr)}
+              </option>
+            );
+          })}
         </select>
 
         {/* Sort Selector */}
@@ -1098,6 +1650,34 @@ export const StoreMediaLibrary: React.FC = () => {
             <option value="name">{isAr ? 'أبجدياً' : 'Alphabetical'}</option>
           </select>
 
+          {viewMode === 'grid' ? (
+            <div
+              className="flex items-center p-0.5 rounded-xl border"
+              style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
+              role="group"
+              aria-label={isAr ? 'عدد الصور في الصف' : 'Images per row'}
+              title={isAr ? 'عدد الصور في الصف' : 'Images per row'}
+            >
+              {([4, 6, 8, 10] as const).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setGridCols(n)}
+                  className="min-w-[1.75rem] px-1.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer"
+                  style={
+                    gridCols === n
+                      ? { background: 'var(--accent)', color: '#fff' }
+                      : { color: 'var(--muted)' }
+                  }
+                  title={isAr ? `${n} في الصف` : `${n} per row`}
+                  aria-pressed={gridCols === n}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
           {/* View Mode Toggle */}
           <div className="flex items-center gap-1 p-1 rounded-xl border" style={{ borderColor: 'var(--border)' }}>
             <button
@@ -1106,7 +1686,7 @@ export const StoreMediaLibrary: React.FC = () => {
               className={`p-1.5 rounded-lg cursor-pointer ${
                 viewMode === 'grid' ? 'bg-slate-200 dark:bg-slate-700' : 'opacity-60 hover:opacity-100'
               }`}
-              title="Grid View"
+              title={isAr ? 'عرض الشبكة' : 'Grid view'}
             >
               <Grid className="w-4 h-4" />
             </button>
@@ -1116,7 +1696,7 @@ export const StoreMediaLibrary: React.FC = () => {
               className={`p-1.5 rounded-lg cursor-pointer ${
                 viewMode === 'list' ? 'bg-slate-200 dark:bg-slate-700' : 'opacity-60 hover:opacity-100'
               }`}
-              title="List View"
+              title={isAr ? 'عرض القائمة' : 'List view'}
             >
               <List className="w-4 h-4" />
             </button>
@@ -1125,7 +1705,17 @@ export const StoreMediaLibrary: React.FC = () => {
       </div>
 
       {/* ── Main Media Content Area ── */}
-      {processedMedia.length === 0 ? (
+      {mediaLoading && processedMedia.length === 0 ? (
+        <div
+          className="p-12 rounded-3xl border text-center space-y-3"
+          style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+        >
+          <RefreshCw className="w-8 h-8 mx-auto text-[var(--accent)] animate-spin" />
+          <p className="text-xs font-bold text-muted">
+            {isAr ? 'جاري تحميل مكتبة الوسائط…' : 'Loading media library…'}
+          </p>
+        </div>
+      ) : processedMedia.length === 0 ? (
         <div
           className="p-12 rounded-3xl border text-center space-y-3"
           style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
@@ -1144,10 +1734,12 @@ export const StoreMediaLibrary: React.FC = () => {
         </div>
       ) : viewMode === 'grid' ? (
         /* ── GRID VIEW ── */
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+        <div className={`grid ${mediaGridClass(gridCols)} gap-3 sm:gap-4`}>
           {processedMedia.map((asset) => {
             const usages = getMediaUsages(asset.id, activeStore.id);
             const isSelected = selectedAsset?.id === asset.id;
+            const cardTitle = mediaDisplayTitle(asset);
+            const skuInfo = productSkuLabel(asset);
 
             return (
               <div
@@ -1157,13 +1749,12 @@ export const StoreMediaLibrary: React.FC = () => {
                   setIsDetailsOpen(true);
                 }}
                 className={`group rounded-2xl border overflow-hidden transition-all duration-200 cursor-pointer flex flex-col shadow-2xs hover:shadow-md ${
-                  isSelected
-                    ? 'ring-2 ring-blue-500 border-blue-500 scale-[0.99]'
-                    : 'hover:border-slate-400 dark:hover:border-slate-600'
+                  isSelected ? 'scale-[0.99]' : 'hover:border-slate-400 dark:hover:border-slate-600'
                 }`}
                 style={{
                   background: 'var(--surface)',
                   borderColor: isSelected ? 'var(--accent)' : 'var(--border)',
+                  boxShadow: isSelected ? '0 0 0 2px var(--accent)' : undefined,
                 }}
               >
                 {/* Thumbnail */}
@@ -1181,30 +1772,48 @@ export const StoreMediaLibrary: React.FC = () => {
                       )}
                       <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
                         <div className="w-10 h-10 rounded-full bg-white/90 text-slate-900 flex items-center justify-center shadow-lg">
-                          <Film className="w-5 h-5 text-blue-600" />
+                          <Film className="w-5 h-5" style={{ color: 'var(--accent)' }} />
                         </div>
                       </div>
                     </div>
-                  ) : (
+                  ) : resolveMediaThumbUrl(asset) || resolveMediaAssetUrl(asset) ? (
                     <img
-                      src={asset.thumbnailUrl || asset.webpUrl || asset.originalUrl}
+                      src={resolveMediaThumbUrl(asset) || resolveMediaAssetUrl(asset)}
                       alt={asset.altText || asset.fileName}
                       loading="lazy"
                       className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                       onError={(e) => {
-                        (e.target as HTMLImageElement).src = asset.originalUrl;
+                        const el = e.target as HTMLImageElement;
+                        const fallback = resolveMediaAssetUrl(asset);
+                        if (fallback && el.src !== fallback) {
+                          el.src = fallback;
+                          return;
+                        }
+                        el.style.display = 'none';
+                        const ph = el.nextElementSibling as HTMLElement | null;
+                        if (ph) ph.classList.remove('hidden');
                       }}
                     />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-slate-400">
+                      <ImageIcon className="w-8 h-8" />
+                    </div>
                   )}
+                  <div className="hidden w-full h-full absolute inset-0 flex items-center justify-center text-slate-400 bg-slate-100 dark:bg-slate-900">
+                    <ImageIcon className="w-8 h-8" />
+                  </div>
 
                   {/* Badges */}
-                  <span className="absolute top-2.5 start-2.5 px-2 py-0.5 rounded-md text-[9px] font-black uppercase bg-black/70 backdrop-blur-xs text-white">
-                    {asset.fileType}
+                  <span className="absolute top-2.5 start-2.5 px-2 py-0.5 rounded-md text-[9px] font-black uppercase bg-black/70 backdrop-blur-xs text-white tracking-wide">
+                    {mediaTypeLabel(asset.fileType)}
                   </span>
 
-                  {/* Usage Badge */}
+                  {/* Usage Badge — Holst accent, not blue brand */}
                   {usages.length > 0 ? (
-                    <span className="absolute top-2.5 end-2.5 px-2 py-0.5 rounded-md text-[9px] font-bold bg-blue-600/90 text-white shadow-xs">
+                    <span
+                      className="absolute top-2.5 end-2.5 px-2 py-0.5 rounded-md text-[9px] font-bold text-white shadow-xs"
+                      style={{ background: 'var(--accent)' }}
+                    >
                       {usages.length} {isAr ? 'موضع' : 'used'}
                     </span>
                   ) : (
@@ -1213,39 +1822,36 @@ export const StoreMediaLibrary: React.FC = () => {
                     </span>
                   )}
 
-                  {/* Quick actions — always visible on touch / small; hover-reveal on desktop (no badge overlap) */}
+                  {/* Quick actions — high contrast hover (dark icon on white) */}
                   <div
-                    className={`absolute inset-x-0 bottom-0 z-10 p-1.5 sm:p-2 bg-gradient-to-t from-black/85 via-black/45 to-transparent flex flex-wrap items-center justify-center gap-1 transition-opacity ${
+                    className={`absolute inset-x-0 bottom-0 z-10 p-1.5 sm:p-2 bg-gradient-to-t from-black/90 via-black/50 to-transparent flex flex-wrap items-center justify-center gap-1.5 transition-opacity ${
                       isSelected
                         ? 'opacity-100'
                         : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
                     }`}
                   >
-                    {asset.fileType === 'image' && !isCanvaHidden && (
+                    {asset.fileType === 'image' ? (
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (isCanvaSoon && canvaFeat) {
-                            setComingSoonModalFeature(canvaFeat);
-                          } else {
-                            setIsDetailsOpen(false);
-                            setCanvaTargetAsset(asset);
-                            setIsCanvaStudioOpen(true);
-                          }
+                          openAssetInDesignStudio(asset);
                         }}
-                        className={`p-1.5 rounded-lg text-white transition-colors shadow-xs shrink-0 ${
-                          isCanvaSoon ? 'bg-amber-600/90 hover:bg-amber-500' : 'bg-emerald-500/90 hover:bg-emerald-500'
+                        className={`p-2 rounded-xl text-white transition-colors shadow-md shrink-0 ${
+                          isCanvaSoon
+                            ? 'bg-amber-600 hover:bg-amber-500'
+                            : isCanvaHidden
+                              ? 'bg-slate-500/80 hover:bg-slate-500'
+                              : 'bg-emerald-500 hover:bg-emerald-400'
                         }`}
                         title={
-                          isCanvaSoon
-                            ? `${isAr ? canvaFeat?.nameAr : canvaFeat?.nameEn} (${isAr ? canvaFeat?.comingSoonTagAr : canvaFeat?.comingSoonTagEn})`
-                            : isAr ? 'تعديل الطبقة في الاستوديو' : 'Edit as Canva layers'
+                          isAr ? 'فتح في استوديو التصميم' : 'Open in Design Studio'
                         }
+                        aria-label={isAr ? 'استوديو التصميم' : 'Design Studio'}
                       >
-                        <Edit3 className="w-3.5 h-3.5" />
+                        <Edit3 className="w-3.5 h-3.5 text-white" />
                       </button>
-                    )}
+                    ) : null}
 
                     <button
                       type="button"
@@ -1253,22 +1859,26 @@ export const StoreMediaLibrary: React.FC = () => {
                         e.stopPropagation();
                         handleTriggerReplace(asset);
                       }}
-                      className="p-1.5 rounded-lg bg-white/20 hover:bg-white text-white hover:text-slate-900 transition-colors shadow-xs shrink-0"
+                      className="group/act p-2 rounded-xl bg-white/20 hover:bg-white text-white transition-colors shadow-md shrink-0"
                       title={isAr ? 'استبدال الملف' : 'Replace Media'}
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
+                      <RefreshCw className="w-3.5 h-3.5 text-white group-hover/act:!text-slate-900" strokeWidth={2.25} />
                     </button>
 
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        copyToClipboard(asset.originalUrl, `url-${asset.id}`);
+                        copyAssetUrl(asset);
                       }}
-                      className="p-1.5 rounded-lg bg-white/20 hover:bg-white text-white hover:text-slate-900 transition-colors shadow-xs shrink-0"
-                      title={isAr ? 'نسخ الرابط' : 'Copy URL'}
+                      className="group/act p-2 rounded-xl bg-white/20 hover:bg-white text-white transition-colors shadow-md shrink-0"
+                      title={
+                        isAr
+                          ? 'نسخ رابط الصورة (الصق بـ Ctrl+V)'
+                          : 'Copy image URL (paste with Ctrl+V)'
+                      }
                     >
-                      <Copy className="w-3.5 h-3.5" />
+                      <Copy className="w-3.5 h-3.5 text-white group-hover/act:!text-slate-900" strokeWidth={2.25} />
                     </button>
 
                     <button
@@ -1277,26 +1887,49 @@ export const StoreMediaLibrary: React.FC = () => {
                         e.stopPropagation();
                         handleRequestDelete(asset);
                       }}
-                      className="p-1.5 rounded-lg bg-rose-500/80 hover:bg-rose-600 text-white transition-colors shadow-xs shrink-0"
+                      className="p-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white transition-colors shadow-md shrink-0"
                       title={isAr ? 'حذف' : 'Delete'}
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5 text-white" />
                     </button>
                   </div>
                 </div>
 
-                {/* Meta details */}
-                <div className="p-3 space-y-1">
-                  <h4 className="text-xs font-bold truncate leading-tight" title={asset.fileName}>
-                    {asset.title || asset.fileName}
+                {/* Meta — title clear in 2 lines, fixed height for even cards */}
+                <div className="p-3 space-y-1.5 min-h-[4.25rem]">
+                  <h4
+                    className="text-[12px] font-bold leading-snug line-clamp-2 break-words"
+                    style={{ overflowWrap: 'anywhere', minHeight: '2.4em' }}
+                    title={cardTitle}
+                  >
+                    {cardTitle}
                   </h4>
-                  <div className="flex items-center justify-between text-[10px] text-muted">
-                    <span>{formatBytes(asset.fileSize)}</span>
-                    {asset.width && asset.height && (
-                      <span className="font-mono">
+                  {skuInfo ? (
+                    <p
+                      className="text-[10px] font-semibold leading-snug line-clamp-2"
+                      style={{ color: 'var(--muted)' }}
+                      title={
+                        skuInfo.sku
+                          ? `${isAr ? 'رمز المنتج' : 'SKU'} ${skuInfo.sku} — ${skuInfo.productName}`
+                          : skuInfo.productName
+                      }
+                    >
+                      {skuInfo.sku ? (
+                        <span className="font-mono" style={{ color: 'var(--accent)' }}>
+                          {isAr ? 'رمز' : 'SKU'} {skuInfo.sku}
+                        </span>
+                      ) : null}
+                      {skuInfo.sku && skuInfo.productName ? ' · ' : null}
+                      {skuInfo.productName}
+                    </p>
+                  ) : null}
+                  <div className="flex items-center justify-between gap-2 text-[10px] text-muted">
+                    <span className="shrink-0 font-semibold">{formatBytes(asset.fileSize)}</span>
+                    {asset.width && asset.height ? (
+                      <span className="font-mono shrink-0 tabular-nums">
                         {asset.width}×{asset.height}
                       </span>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -1324,6 +1957,7 @@ export const StoreMediaLibrary: React.FC = () => {
               <tbody>
                 {processedMedia.map((asset) => {
                   const usages = getMediaUsages(asset.id, activeStore.id);
+                  const skuInfo = productSkuLabel(asset);
 
                   return (
                     <tr
@@ -1336,28 +1970,53 @@ export const StoreMediaLibrary: React.FC = () => {
                       style={{ borderColor: 'var(--border)' }}
                     >
                       <td className="py-3 px-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-12 h-12 rounded-xl border overflow-hidden shrink-0 bg-slate-100 dark:bg-slate-900 flex items-center justify-center" style={{ borderColor: 'var(--border)' }}>
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className="u-media-list-thumb rounded-xl border overflow-hidden shrink-0 bg-slate-100 dark:bg-slate-900 flex items-center justify-center"
+                            style={{ borderColor: 'var(--border)' }}
+                          >
                             {asset.fileType === 'video' ? (
                               <Film className="w-5 h-5 text-blue-500" />
                             ) : (
                               <img
-                                src={asset.thumbnailUrl || asset.originalUrl}
+                                src={resolveMediaThumbUrl(asset)}
                                 alt=""
-                                className="w-full h-full object-cover"
+                                width={48}
+                                height={48}
+                                className="u-media-list-thumb-img"
                               />
                             )}
                           </div>
                           <div className="min-w-0 max-w-xs">
-                            <p className="font-bold truncate text-xs">{asset.title || asset.fileName}</p>
+                            <p
+                              className="font-bold text-xs leading-snug line-clamp-2 break-words"
+                              style={{ overflowWrap: 'anywhere' }}
+                              title={mediaDisplayTitle(asset)}
+                            >
+                              {mediaDisplayTitle(asset)}
+                            </p>
                             <p className="text-[10px] text-muted font-mono truncate">{asset.fileName}</p>
+                            {skuInfo ? (
+                              <p
+                                className="text-[10px] font-semibold truncate"
+                                title={`${skuInfo.sku || ''} ${skuInfo.productName}`.trim()}
+                              >
+                                {skuInfo.sku ? (
+                                  <span className="font-mono" style={{ color: 'var(--accent)' }}>
+                                    {skuInfo.sku}
+                                  </span>
+                                ) : null}
+                                {skuInfo.sku && skuInfo.productName ? ' · ' : null}
+                                {skuInfo.productName}
+                              </p>
+                            ) : null}
                           </div>
                         </div>
                       </td>
 
                       <td className="py-3 px-4">
                         <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-slate-100 dark:bg-slate-800">
-                          {asset.fileType}
+                          {mediaTypeLabel(asset.fileType)}
                         </span>
                       </td>
 
@@ -1369,8 +2028,25 @@ export const StoreMediaLibrary: React.FC = () => {
                       </td>
 
                       <td className="py-3 px-4">
-                        {usages.length > 0 ? (
-                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400">
+                        {skuInfo?.productName || skuInfo?.sku ? (
+                          <div className="min-w-0 max-w-[14rem]">
+                            <p className="text-[11px] font-bold leading-snug line-clamp-2" title={skuInfo.productName}>
+                              {skuInfo.productName || (isAr ? 'منتج مرتبط' : 'Linked product')}
+                            </p>
+                            {skuInfo.sku ? (
+                              <p className="text-[10px] font-mono font-bold" style={{ color: 'var(--accent)' }}>
+                                {isAr ? 'رمز' : 'SKU'} {skuInfo.sku}
+                              </p>
+                            ) : null}
+                          </div>
+                        ) : usages.length > 0 ? (
+                          <span
+                            className="px-2 py-0.5 rounded-lg text-[10px] font-bold"
+                            style={{
+                              background: 'color-mix(in srgb, var(--accent) 14%, transparent)',
+                              color: 'var(--accent)',
+                            }}
+                          >
                             {usages.length} {isAr ? 'عنصر' : 'items'}
                           </span>
                         ) : (
@@ -1386,21 +2062,37 @@ export const StoreMediaLibrary: React.FC = () => {
 
                       <td className="py-3 px-4 text-end">
                         <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          {asset.fileType === 'image' ? (
+                            <button
+                              type="button"
+                              onClick={() => openAssetInDesignStudio(asset)}
+                              className="p-1.5 rounded-lg border hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                              style={{ borderColor: 'var(--border)', color: 'var(--accent)' }}
+                              title={isAr ? 'فتح في استوديو التصميم' : 'Open in Design Studio'}
+                              aria-label={isAr ? 'استوديو التصميم' : 'Design Studio'}
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             onClick={() => handleTriggerReplace(asset)}
                             className="p-1.5 rounded-lg border hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                             style={{ borderColor: 'var(--border)' }}
-                            title="Replace"
+                            title={isAr ? 'استبدال' : 'Replace'}
                           >
                             <RefreshCw className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
-                            onClick={() => copyToClipboard(asset.originalUrl, `url-${asset.id}`)}
+                            onClick={() => copyAssetUrl(asset)}
                             className="p-1.5 rounded-lg border hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                             style={{ borderColor: 'var(--border)' }}
-                            title="Copy URL"
+                            title={
+                              isAr
+                                ? 'نسخ رابط الصورة (الصق بـ Ctrl+V)'
+                                : 'Copy image URL (paste with Ctrl+V)'
+                            }
                           >
                             <Copy className="w-3.5 h-3.5" />
                           </button>
@@ -1409,7 +2101,7 @@ export const StoreMediaLibrary: React.FC = () => {
                             onClick={() => handleRequestDelete(asset)}
                             className="p-1.5 rounded-lg border text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors"
                             style={{ borderColor: 'var(--border)' }}
-                            title="Delete"
+                            title={isAr ? 'حذف' : 'Delete'}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1427,295 +2119,395 @@ export const StoreMediaLibrary: React.FC = () => {
         </div>
       </div>
 
-      {/* ── Slide-Over Asset Details & SEO Inspector Drawer ── */}
-      {isDetailsOpen && selectedAsset && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-2xs animate-in fade-in duration-150">
-          <div
-            className="w-full max-w-lg h-full bg-white dark:bg-slate-900 border-s shadow-2xl p-6 overflow-y-auto custom-scroll space-y-6 flex flex-col justify-between"
-            style={{ borderColor: 'var(--border)' }}
-          >
-            <div className="space-y-6">
-              {/* Drawer Top Bar */}
-              <div className="flex items-center justify-between border-b pb-4" style={{ borderColor: 'var(--border)' }}>
-                <div className="flex items-center gap-2">
-                  <Info className="w-5 h-5 text-blue-500" />
-                  <h3 className="font-black text-base">
-                    {isAr ? 'تفاصيل ومعلومات الوسائط' : 'Media Asset Details'}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsDetailsOpen(false)}
-                  className="p-2 rounded-xl border hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+      {/* ── Media preview popup (portaled — escapes .u-page crush CSS) ── */}
+      {isDetailsOpen && selectedAsset ? (
+        <GlobalModal
+          isOpen
+          onClose={() => setIsDetailsOpen(false)}
+          aria-label={isAr ? 'معاينة الوسائط' : 'Media preview'}
+          zIndexClassName="z-[10000]"
+        >
+          {(() => {
+            const meta = (selectedAsset.metadata || {}) as {
+              gdriveEmbedUrl?: string;
+              gdriveSourceUrl?: string;
+              gdriveFileId?: string;
+            };
+            const sourceUrl = String(meta.gdriveSourceUrl || selectedAsset.originalUrl || '');
+            const isGdriveVideo =
+              selectedAsset.source === 'gdrive' && selectedAsset.fileType === 'video';
+            const isGoogleVids =
+              /docs\.google\.com\/videos\//i.test(sourceUrl) ||
+              /docs\.google\.com\/videos\//i.test(String(meta.gdriveEmbedUrl || ''));
+            const openUrl =
+              sourceUrl ||
+              (meta.gdriveFileId
+                ? isGoogleVids
+                  ? `https://docs.google.com/videos/d/${meta.gdriveFileId}/play`
+                  : `https://drive.google.com/file/d/${meta.gdriveFileId}/view`
+                : selectedAsset.originalUrl);
+            const canSafeEmbed =
+              isGdriveVideo &&
+              !isGoogleVids &&
+              /drive\.google\.com\/file\//i.test(
+                String(meta.gdriveEmbedUrl || selectedAsset.originalUrl),
+              );
+            const previewSrc =
+              resolveMediaAssetUrl(selectedAsset) ||
+              absolutizeMediaUrl(selectedAsset.originalUrl || '', selectedAsset.storeId);
+            const displayName = mediaDisplayTitle(selectedAsset);
+            const uploadedLabel = selectedAsset.uploadDate
+              ? new Date(selectedAsset.uploadDate).toLocaleString(isAr ? 'ar-SA' : 'en-US', {
+                  dateStyle: 'short',
+                  timeStyle: 'short',
+                })
+              : '—';
+            const usages = getMediaUsages(selectedAsset.id, activeStore.id);
+            const skuInfo = productSkuLabel(selectedAsset);
+            const showStudio = selectedAsset.fileType === 'image';
+
+            return (
+              <div
+                className="flex flex-col rounded-2xl border shadow-2xl overflow-hidden"
+                style={{
+                  width: 'min(100vw - 1.5rem, 400px)',
+                  maxWidth: 400,
+                  background: 'var(--surface)',
+                  borderColor: 'var(--border)',
+                  color: 'var(--text)',
+                  boxSizing: 'border-box',
+                }}
+                data-media-preview-card="true"
+              >
+                {/* Header — title clear 2 lines */}
+                <div
+                  className="flex items-start gap-2 px-4 pt-4 pb-3 border-b"
                   style={{ borderColor: 'var(--border)' }}
                 >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Media Preview Box */}
-              <div
-                className="relative rounded-2xl border overflow-hidden aspect-video bg-slate-950 flex items-center justify-center shadow-inner"
-                style={{ borderColor: 'var(--border)' }}
-              >
-                {selectedAsset.fileType === 'video' ? (
-                  <video
-                    src={selectedAsset.originalUrl}
-                    poster={selectedAsset.posterUrl}
-                    controls
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <img
-                    src={selectedAsset.originalUrl}
-                    alt={selectedAsset.altText || selectedAsset.fileName}
-                    className="w-full h-full object-contain p-2"
-                  />
-                )}
-              </div>
-
-              {/* Technical Metadata Strip */}
-              <div
-                className="p-4 rounded-2xl border space-y-2 text-xs"
-                style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-              >
-                <div className="flex justify-between py-1 border-b" style={{ borderColor: 'var(--border)' }}>
-                  <span className="text-muted">{isAr ? 'اسم الملف' : 'File Name'}</span>
-                  <span className="font-bold truncate max-w-[200px]" title={selectedAsset.fileName}>
-                    {selectedAsset.fileName}
-                  </span>
-                </div>
-
-                <div className="flex justify-between py-1 border-b" style={{ borderColor: 'var(--border)' }}>
-                  <span className="text-muted">{isAr ? 'نوع الملف' : 'MIME Type'}</span>
-                  <span className="font-mono">{selectedAsset.mimeType}</span>
-                </div>
-
-                <div className="flex justify-between py-1 border-b" style={{ borderColor: 'var(--border)' }}>
-                  <span className="text-muted">{isAr ? 'الحجم' : 'File Size'}</span>
-                  <span className="font-mono font-bold">{formatBytes(selectedAsset.fileSize)}</span>
-                </div>
-
-                {selectedAsset.width && selectedAsset.height && (
-                  <div className="flex justify-between py-1 border-b" style={{ borderColor: 'var(--border)' }}>
-                    <span className="text-muted">{isAr ? 'الأبعاد' : 'Dimensions'}</span>
-                    <span className="font-mono font-bold">
-                      {selectedAsset.width} × {selectedAsset.height} px
-                    </span>
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className="text-sm font-black leading-snug line-clamp-2 break-words"
+                      style={{ overflowWrap: 'anywhere' }}
+                      title={displayName}
+                    >
+                      {displayName}
+                    </p>
+                    {selectedAsset.fileName &&
+                    displayName &&
+                    selectedAsset.fileName !== displayName ? (
+                      <p
+                        className="mt-1 text-[11px] font-mono leading-snug line-clamp-1"
+                        style={{ color: 'var(--muted)', overflowWrap: 'anywhere' }}
+                        title={selectedAsset.fileName}
+                      >
+                        {selectedAsset.fileName}
+                      </p>
+                    ) : null}
                   </div>
-                )}
-
-                <div className="flex justify-between py-1 border-b" style={{ borderColor: 'var(--border)' }}>
-                  <span className="text-muted">{isAr ? 'حالة التحسين' : 'Optimization'}</span>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/20 text-emerald-500 flex items-center gap-1">
-                    <Zap className="w-3 h-3" />
-                    <span>WebP Ready (v{selectedAsset.version || 1})</span>
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <a
+                      href={openUrl || selectedAsset.originalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 rounded-xl border hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      style={{ borderColor: 'var(--border)', color: 'var(--accent)' }}
+                      title={isAr ? 'فتح بالحجم الكامل' : 'Open full size'}
+                    >
+                      <Maximize2 className="w-4 h-4" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setIsDetailsOpen(false)}
+                      className="p-2 rounded-xl border hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      style={{ borderColor: 'var(--border)' }}
+                      aria-label={isAr ? 'إغلاق' : 'Close'}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex justify-between py-1" style={{ borderColor: 'var(--border)' }}>
-                  <span className="text-muted">{isAr ? 'تاريخ الإضافة' : 'Uploaded At'}</span>
-                  <span>{new Date(selectedAsset.uploadDate).toLocaleString(locale === 'ar' ? 'ar-SA' : 'en-US')}</span>
-                </div>
-              </div>
-
-              {/* Copy Links & Code Snippets */}
-              <div className="space-y-2">
-                <span className="text-[10px] font-bold uppercase text-muted block">
-                  {isAr ? 'نسخ الروابط والأكواد' : 'Quick Copy & Embed Snippets'}
-                </span>
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => copyToClipboard(selectedAsset.originalUrl, 'orig-url')}
-                    className="p-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors truncate"
-                    style={{ borderColor: 'var(--border)' }}
+                {/* Image preview — compact modern stage */}
+                <div className="px-4 pt-3">
+                  <div
+                    className="relative rounded-xl overflow-hidden border shadow-inner"
+                    style={{
+                      height: 210,
+                      borderColor: 'var(--border)',
+                      background: '#0f172a',
+                    }}
                   >
-                    <Copy className="w-3.5 h-3.5 shrink-0" />
-                    <span>{copiedKey === 'orig-url' ? (isAr ? 'تم!' : 'Copied!') : isAr ? 'رابط الملف' : 'Copy URL'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      copyToClipboard(
-                        `![${selectedAsset.altText || selectedAsset.fileName}](${selectedAsset.originalUrl})`,
-                        'md-snippet',
-                      )
-                    }
-                    className="p-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors truncate"
-                    style={{ borderColor: 'var(--border)' }}
-                  >
-                    <Code className="w-3.5 h-3.5 shrink-0" />
-                    <span>{copiedKey === 'md-snippet' ? (isAr ? 'تم!' : 'Copied!') : 'Markdown'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      copyToClipboard(
-                        selectedAsset.fileType === 'video'
-                          ? `<video src="${selectedAsset.originalUrl}" ${selectedAsset.posterUrl ? `poster="${selectedAsset.posterUrl}" ` : ''}controls preload="metadata"></video>`
-                          : `<img src="${selectedAsset.optimizedUrl || selectedAsset.webpUrl || selectedAsset.originalUrl}" alt="${selectedAsset.altText || selectedAsset.fileName}" loading="lazy" />`,
-                        'html-snippet',
-                      )
-                    }
-                    className="p-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors truncate"
-                    style={{ borderColor: 'var(--border)' }}
-                  >
-                    <Code className="w-3.5 h-3.5 shrink-0" />
-                    <span>{copiedKey === 'html-snippet' ? (isAr ? 'تم!' : 'Copied!') : 'HTML'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Editable SEO Fields */}
-              <div className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
-                <span className="text-[10px] font-bold uppercase text-muted block">
-                  {isAr ? 'تحسين محركات البحث والنص البديل' : 'SEO Metadata & Alt Text'}
-                </span>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold block">{isAr ? 'عنوان الملف' : 'Title'}</label>
-                  <input
-                    type="text"
-                    value={selectedAsset.title || ''}
-                    onChange={(e) => updateMediaAsset(selectedAsset.id, { title: e.target.value })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border focus:outline-none"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold block">{isAr ? 'النص البديل (للمحركات)' : 'Alt Text (SEO)'}</label>
-                  <input
-                    type="text"
-                    value={selectedAsset.altText || ''}
-                    onChange={(e) => updateMediaAsset(selectedAsset.id, { altText: e.target.value })}
-                    placeholder="Describes the image for Google & screen readers"
-                    className="w-full px-3 py-2 text-xs rounded-xl border focus:outline-none"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold block">{isAr ? 'الوصف / التسمية التوضيحية' : 'Caption'}</label>
-                  <textarea
-                    rows={2}
-                    value={selectedAsset.caption || ''}
-                    onChange={(e) => updateMediaAsset(selectedAsset.id, { caption: e.target.value })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border focus:outline-none resize-none"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold block">{isAr ? 'المجلد' : 'Folder'}</label>
-                  <select
-                    value={selectedAsset.folder || 'general'}
-                    onChange={(e) =>
-                      updateMediaAsset(selectedAsset.id, { folder: e.target.value })
-                    }
-                    className="w-full px-3 py-2 text-xs rounded-xl border focus:outline-none"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                  >
-                    {allFolderSlugs.map((slug) => (
-                      <option key={slug} value={slug}>
-                        {mediaFolderLabel(slug, isAr)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* "Used By" Tracking List */}
-              <div className="space-y-2 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
-                <span className="text-[10px] font-bold uppercase text-muted block">
-                  {isAr ? 'مواضع الاستخدام في المتجر' : 'Active Store References (Used By)'}
-                </span>
-
-                {(() => {
-                  const usages = getMediaUsages(selectedAsset.id, activeStore.id);
-                  if (usages.length === 0) {
-                    return (
-                      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-500 text-xs font-semibold">
-                        {isAr
-                          ? 'هذا الملف غير مستخدم حالياً في أي منتج أو قسم. يمكنك حذفه بأمان.'
-                          : 'This media is not currently linked to any product or banner. Safe to delete.'}
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <div className="space-y-1.5">
-                      {usages.map((u) => (
-                        <div
-                          key={u.id}
-                          className="p-2.5 rounded-xl border flex items-center justify-between text-xs"
-                          style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
-                        >
-                          <div className="flex items-center gap-2">
-                            <Boxes className="w-4 h-4 text-blue-500" />
-                            <span className="font-bold">{u.label}</span>
+                    <div
+                      className="absolute inset-0 opacity-[0.12] pointer-events-none"
+                      style={{
+                        backgroundImage:
+                          'linear-gradient(45deg, #fff 25%, transparent 25%), linear-gradient(-45deg, #fff 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #fff 75%), linear-gradient(-45deg, transparent 75%, #fff 75%)',
+                        backgroundSize: '14px 14px',
+                        backgroundPosition: '0 0, 0 7px, 7px -7px, -7px 0',
+                      }}
+                      aria-hidden
+                    />
+                    <div className="absolute inset-0 flex items-center justify-center p-3">
+                      {selectedAsset.fileType === 'video' ? (
+                        isGdriveVideo && !canSafeEmbed ? (
+                          <div className="relative z-[1] flex flex-col items-center gap-2 max-w-[260px] text-center">
+                            <Film className="w-5 h-5 text-emerald-400" />
+                            <p className="text-xs font-bold text-white leading-snug">
+                              {isAr
+                                ? 'معاينة الفيديو غير متاحة. افتحه في جوجل أو ارفع الملف.'
+                                : 'Preview unavailable. Open in Google or upload the file.'}
+                            </p>
+                            <a
+                              href={openUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white unity-btn-primary"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              {isAr ? 'فتح الفيديو' : 'Open video'}
+                            </a>
                           </div>
-                          <span className="text-[10px] text-muted">{u.referenceName}</span>
-                        </div>
-                      ))}
+                        ) : isGdriveVideo && canSafeEmbed ? (
+                          <iframe
+                            title={selectedAsset.title || selectedAsset.fileName}
+                            src={String(meta.gdriveEmbedUrl || selectedAsset.originalUrl)}
+                            className="w-full h-full border-0 rounded-lg bg-black"
+                            allow="encrypted-media; picture-in-picture"
+                            allowFullScreen
+                            sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+                            referrerPolicy="no-referrer"
+                          />
+                        ) : (
+                          <video
+                            src={selectedAsset.originalUrl}
+                            poster={selectedAsset.posterUrl}
+                            controls
+                            className="max-w-full max-h-full object-contain rounded-md"
+                          />
+                        )
+                      ) : (
+                        <img
+                          src={previewSrc}
+                          alt={selectedAsset.altText || selectedAsset.fileName}
+                          className="max-w-full max-h-full object-contain rounded-md"
+                          onError={(e) => {
+                            const el = e.currentTarget;
+                            if (selectedAsset.originalUrl && el.src !== selectedAsset.originalUrl) {
+                              el.src = selectedAsset.originalUrl;
+                            }
+                          }}
+                        />
+                      )}
                     </div>
-                  );
-                })()}
-              </div>
-            </div>
+                  </div>
+                </div>
 
-            {/* Bottom Actions */}
-            <div className="pt-4 border-t flex items-center justify-between gap-2 flex-wrap" style={{ borderColor: 'var(--border)' }}>
-              {selectedAsset.fileType === 'image' && !isCanvaHidden && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isCanvaSoon && canvaFeat) {
-                      setComingSoonModalFeature(canvaFeat);
-                    } else {
-                      setIsDetailsOpen(false);
-                      setCanvaTargetAsset(selectedAsset);
-                      setIsCanvaStudioOpen(true);
-                    }
-                  }}
-                  className="px-4 py-2.5 rounded-xl text-xs font-black text-white shadow-md flex items-center gap-1.5 cursor-pointer"
-                  style={{ background: isCanvaSoon ? 'linear-gradient(135deg, #d97706, #b45309)' : 'linear-gradient(135deg, #059669, #0d9488)' }}
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>{isAr ? 'تعديل الطبقات في الاستوديو' : 'Edit layers in studio'}</span>
-                  {isCanvaSoon && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-white/25 text-white border border-white/30 shrink-0">
-                      {isAr ? canvaFeat?.comingSoonTagAr : canvaFeat?.comingSoonTagEn}
+                {/* Meta cards */}
+                <div className="grid grid-cols-2 gap-2 px-4 pt-3">
+                  <div
+                    className="rounded-xl border px-3 py-2.5"
+                    style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
+                  >
+                    <p className="text-[11px] font-bold mb-1" style={{ color: 'var(--muted)' }}>
+                      {isAr ? 'الأبعاد' : 'Dimensions'}
+                    </p>
+                    <p className="text-sm font-black font-mono tabular-nums">
+                      {selectedAsset.width && selectedAsset.height
+                        ? `${selectedAsset.width} × ${selectedAsset.height}`
+                        : '—'}
+                    </p>
+                  </div>
+                  <div
+                    className="rounded-xl border px-3 py-2.5"
+                    style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
+                  >
+                    <p className="text-[11px] font-bold mb-1" style={{ color: 'var(--muted)' }}>
+                      {isAr ? 'تاريخ الرفع' : 'Uploaded'}
+                    </p>
+                    <p className="text-sm font-black leading-snug" style={{ overflowWrap: 'anywhere' }}>
+                      {uploadedLabel}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Body */}
+                <div className="px-4 py-3 space-y-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-bold font-mono border"
+                      style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
+                    >
+                      {selectedAsset.fileSize > 0 ? formatBytes(selectedAsset.fileSize) : '—'}
                     </span>
-                  )}
-                </button>
-              )}
+                    {usages.length === 0 ? (
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/12 text-amber-600 dark:text-amber-400">
+                        {isAr ? 'غير مستخدم' : 'Unused'}
+                      </span>
+                    ) : (
+                      <span
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border"
+                        style={{ borderColor: 'var(--border)', color: 'var(--accent)' }}
+                      >
+                        <Boxes className="w-3.5 h-3.5" />
+                        {usages.length} {isAr ? 'موضع' : 'used'}
+                      </span>
+                    )}
+                  </div>
+                  {skuInfo ? (
+                    <div
+                      className="rounded-xl border px-3 py-2.5"
+                      style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
+                    >
+                      <p className="text-[11px] font-bold mb-1" style={{ color: 'var(--muted)' }}>
+                        {isAr ? 'مستخدم في المنتج' : 'Used by product'}
+                      </p>
+                      <p className="text-sm font-black leading-snug" style={{ overflowWrap: 'anywhere' }}>
+                        {skuInfo.productName || (isAr ? 'منتج مرتبط' : 'Linked product')}
+                      </p>
+                      {skuInfo.sku ? (
+                        <p className="mt-1 text-[11px] font-mono font-bold" style={{ color: 'var(--accent)' }}>
+                          {isAr ? 'رمز المنتج' : 'SKU'}: {skuInfo.sku}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
 
-              <button
-                type="button"
-                onClick={() => handleTriggerReplace(selectedAsset)}
-                className="px-4 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                style={{ borderColor: 'var(--border)' }}
-              >
-                <RefreshCw className="w-3.5 h-3.5 text-blue-500" />
-                <span>{isAr ? 'استبدال الملف' : 'Replace Media'}</span>
-              </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyToClipboard(
+                        resolveMediaAssetUrl(selectedAsset) || selectedAsset.originalUrl,
+                        'orig-url',
+                      )
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <Copy className="w-3.5 h-3.5 text-[var(--accent)]" />
+                    <span>
+                      {copiedKey === 'orig-url'
+                        ? isAr
+                          ? 'تم نسخ الرابط'
+                          : 'Link copied'
+                        : isAr
+                          ? 'نسخ رابط الملف'
+                          : 'Copy file link'}
+                    </span>
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => handleRequestDelete(selectedAsset)}
-                className="px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>{isAr ? 'حذف' : 'Delete'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+                  <div className="space-y-2.5">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-bold block" style={{ color: 'var(--muted)' }}>
+                        {isAr ? 'العنوان' : 'Title'}
+                      </label>
+                      <input
+                        type="text"
+                        value={selectedAsset.title || ''}
+                        onChange={(e) =>
+                          updateMediaAsset(selectedAsset.id, { title: e.target.value })
+                        }
+                        className="w-full px-3 py-2 text-sm rounded-xl border focus:outline-none focus:border-[var(--accent)]"
+                        style={{
+                          background: 'var(--input-bg)',
+                          borderColor: 'var(--border)',
+                          color: 'var(--input-fg)',
+                        }}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-bold block" style={{ color: 'var(--muted)' }}>
+                        {isAr ? 'النص البديل' : 'Alt text'}
+                      </label>
+                      <input
+                        type="text"
+                        value={selectedAsset.altText || ''}
+                        onChange={(e) =>
+                          updateMediaAsset(selectedAsset.id, { altText: e.target.value })
+                        }
+                        placeholder={isAr ? 'وصف مختصر للصورة' : 'Short image description'}
+                        className="w-full px-3 py-2 text-sm rounded-xl border focus:outline-none focus:border-[var(--accent)]"
+                        style={{
+                          background: 'var(--input-bg)',
+                          borderColor: 'var(--border)',
+                          color: 'var(--input-fg)',
+                        }}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-bold block" style={{ color: 'var(--muted)' }}>
+                        {isAr ? 'المجلد' : 'Folder'}
+                      </label>
+                      <select
+                        value={selectedAsset.folder || 'general'}
+                        onChange={(e) =>
+                          updateMediaAsset(selectedAsset.id, { folder: e.target.value })
+                        }
+                        className="w-full px-3 py-2 text-sm rounded-xl border focus:outline-none focus:border-[var(--accent)] cursor-pointer"
+                        style={{
+                          background: 'var(--input-bg)',
+                          borderColor: 'var(--border)',
+                          color: 'var(--input-fg)',
+                        }}
+                      >
+                        {allFolderSlugs.map((slug) => {
+                          const custom = customFolders.find((f) => f.slug === slug);
+                          return (
+                            <option key={slug} value={slug}>
+                              {custom ? custom.name : mediaFolderLabel(slug, isAr)}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div
+                  className="px-4 pb-4 pt-1 grid gap-2"
+                  style={{
+                    gridTemplateColumns: showStudio ? '1fr 1fr 1fr' : '1fr 1fr',
+                    borderColor: 'var(--border)',
+                  }}
+                >
+                  {showStudio ? (
+                    <button
+                      type="button"
+                      onClick={() => openAssetInDesignStudio(selectedAsset)}
+                      className="px-2.5 py-2.5 rounded-xl text-xs font-black text-white flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
+                      style={{
+                        background: isCanvaSoon
+                          ? 'linear-gradient(135deg, #d97706, #b45309)'
+                          : 'var(--portal-cta)',
+                      }}
+                    >
+                      <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{isAr ? 'استوديو التصميم' : 'Design Studio'}</span>
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => handleTriggerReplace(selectedAsset)}
+                    className="px-2.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors min-w-0"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                    <span className="truncate">{isAr ? 'استبدال' : 'Replace'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRequestDelete(selectedAsset)}
+                    className="px-2.5 py-2.5 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 transition-colors flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{isAr ? 'حذف' : 'Delete'}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+        </GlobalModal>
+      ) : null}
 
       {/* ── Canva-Style AI Image Studio & BG Remover Modal ── */}
       <CanvaImageStudioModal
@@ -1780,149 +2572,6 @@ export const StoreMediaLibrary: React.FC = () => {
         onClose={() => setComingSoonModalFeature(null)}
         feature={comingSoonModalFeature}
       />
-
-      {/* ── Google Drive Import Modal ── */}
-      {isGdriveModalOpen && (
-        <GlobalModal
-          isOpen
-          onClose={() => setIsGdriveModalOpen(false)}
-          dir={isAr ? 'rtl' : 'ltr'}
-          aria-label={isAr ? 'استيراد وسائط من جوجل درايف' : 'Google Drive Media Import'}
-        >
-          <div
-            className="w-full max-w-lg rounded-3xl border shadow-2xl p-6 space-y-5"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-          >
-            <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: 'var(--border)' }}>
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center shadow-xs">
-                  <HardDrive className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-sm">
-                    {isAr ? 'استيراد وسائط من جوجل درايف' : 'Google Drive Media Import'}
-                  </h3>
-                  <p className="text-[11px] text-muted">
-                    {isAr ? 'الصق رابط المشاركة المباشر لحفظه وتحسينه' : 'Paste share link to optimize and store in library'}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsGdriveModalOpen(false)}
-                className="p-2 rounded-xl border hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                style={{ borderColor: 'var(--border)' }}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleGoogleDriveImport} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold block">
-                  {isAr ? 'رابط ملف جوجل درايف' : 'Google Drive Share Link'} *
-                </label>
-                <input
-                  type="url"
-                  required
-                  value={gdriveUrl}
-                  onChange={(e) => setGdriveUrl(e.target.value)}
-                  placeholder="https://drive.google.com/file/d/.../view"
-                  className="w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                  style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold block">{isAr ? 'عنوان الملف' : 'Asset Title'}</label>
-                  <input
-                    type="text"
-                    value={gdriveName}
-                    onChange={(e) => setGdriveName(e.target.value)}
-                    placeholder="e.g. Campaign Banner"
-                    className="w-full px-3 py-2 rounded-xl border text-xs focus:outline-none"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold block">{isAr ? 'المجلد' : 'Folder'}</label>
-                  <select
-                    value={gdriveFolder}
-                    onChange={(e) => setGdriveFolder(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border text-xs focus:outline-none cursor-pointer"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                  >
-                    <option value="general">{isAr ? 'عام' : 'General'}</option>
-                    <option value="products">{isAr ? 'المنتجات' : 'Products'}</option>
-                    <option value="banners">{isAr ? 'البانرات' : 'Banners'}</option>
-                    <option value="marketing">{isAr ? 'التسويق' : 'Marketing'}</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Quick Sample Links */}
-              <div className="space-y-1 pt-1">
-                <span className="text-[10px] font-bold text-muted uppercase block">
-                  {isAr ? 'أمثلة تجريبية سريعة:' : 'Quick Demo Samples:'}
-                </span>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGdriveUrl('https://drive.google.com/file/d/1Flower_Rose_Luxury_Box_2026/view');
-                      setGdriveName('Rose Luxury Box Hero');
-                    }}
-                    className="px-2 py-1 rounded-lg text-[10px] font-semibold border hover:bg-slate-100 dark:hover:bg-slate-800"
-                    style={{ borderColor: 'var(--border)' }}
-                  >
-                    Luxury Rose Box
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGdriveUrl('https://drive.google.com/file/d/1Promo_Video_Reel_4k/view');
-                      setGdriveName('Store Reel 4K');
-                      setGdriveType('video');
-                    }}
-                    className="px-2 py-1 rounded-lg text-[10px] font-semibold border hover:bg-slate-100 dark:hover:bg-slate-800"
-                    style={{ borderColor: 'var(--border)' }}
-                  >
-                    Video Reel Sample
-                  </button>
-                </div>
-              </div>
-
-              <div className="pt-3 border-t flex items-center justify-end gap-2" style={{ borderColor: 'var(--border)' }}>
-                <button
-                  type="button"
-                  onClick={() => setIsGdriveModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                  style={{ borderColor: 'var(--border)' }}
-                >
-                  {isAr ? 'إلغاء' : 'Cancel'}
-                </button>
-                <button
-                  type="submit"
-                  disabled={gdriveLoading || !gdriveUrl.trim()}
-                  className="px-5 py-2 rounded-xl text-xs font-bold text-white shadow-md flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  style={{ background: 'linear-gradient(135deg, #059669, #0d9488)' }}
-                >
-                  {gdriveLoading ? (
-                    <span>{isAr ? 'جارٍ الاستيراد…' : 'Importing…'}</span>
-                  ) : (
-                    <>
-                      <HardDrive className="w-4 h-4" />
-                      <span>{isAr ? 'استيراد وحفظ' : 'Import Asset'}</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </GlobalModal>
-      )}
 
       {/* ── Delete Protection Warning Modal ── */}
       {isDeleteModalOpen && deleteTargetAsset && (

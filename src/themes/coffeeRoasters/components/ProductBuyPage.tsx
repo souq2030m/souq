@@ -637,9 +637,19 @@ export const ProductBuyPage: React.FC<ProductBuyPageProps> = ({ isAdmin = false 
     return 0;
   }, [savingsSAR, product, listPricing.saleActive]);
 
+  const buyCouponOff = (() => {
+    if (!appliedCoupon || appliedCoupon.status !== 'active') return 0;
+    if (appliedCoupon.minOrderValue && totalPrice < appliedCoupon.minOrderValue) return 0;
+    if (appliedCoupon.discountType === 'percentage') {
+      return Math.round(totalPrice * (appliedCoupon.discountValue / 100) * 100) / 100;
+    }
+    return Math.min(totalPrice, Number(appliedCoupon.discountValue) || 0);
+  })();
+  const buyPayable = Math.max(0, totalPrice - buyCouponOff);
+
   const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await applyCoupon(couponCode);
+    const res = await applyCoupon(couponCode, totalPrice);
     showToast(res.message);
     if (res.success) setCouponCode('');
   };
@@ -834,7 +844,7 @@ export const ProductBuyPage: React.FC<ProductBuyPageProps> = ({ isAdmin = false 
       selectedOptions: useDynamicOptions && Object.keys(optionPick).length ? { ...optionPick } : null,
     };
     for (let i = 0; i < quantity; i++) {
-      addToCart(product, colorForCart, storageForCart, selectedWarranty, selectedBundles, true, extra);
+      addToCart(product, colorForCart, storageForCart, selectedWarranty, selectedBundles, false, extra);
     }
     navigateTo('checkout');
   };
@@ -1138,8 +1148,8 @@ export const ProductBuyPage: React.FC<ProductBuyPageProps> = ({ isAdmin = false 
               ) : null}
               <span className="text-sm sm:text-base font-black text-neutral-900 font-sans tracking-tight whitespace-nowrap">
                 {language === 'AR'
-                  ? `${totalPrice.toLocaleString()}.00 ⃁`
-                  : `SAR ${totalPrice.toLocaleString()}.00`}
+                  ? `${buyPayable.toLocaleString()}.00 ⃁`
+                  : `SAR ${buyPayable.toLocaleString()}.00`}
               </span>
             </div>
             <button
@@ -1192,7 +1202,7 @@ export const ProductBuyPage: React.FC<ProductBuyPageProps> = ({ isAdmin = false 
             </span>
           )}
           <span className="text-xl sm:text-3xl font-black text-neutral-900 font-sans tracking-tight">
-            {language === 'AR' ? `${totalPrice.toLocaleString()}.00 ⃁` : `⃁ ${totalPrice.toLocaleString()}.00`}
+            {language === 'AR' ? `${buyPayable.toLocaleString()}.00 ⃁` : `⃁ ${buyPayable.toLocaleString()}.00`}
           </span>
         </div>
 
@@ -2014,7 +2024,7 @@ export const ProductBuyPage: React.FC<ProductBuyPageProps> = ({ isAdmin = false 
                   </span>
                   <div className="text-end">
                     <div className="text-base sm:text-xl font-bold text-neutral-900 font-sans">
-                      {language === 'AR' ? `${totalPrice.toLocaleString()}.00 ⃁` : `⃁ ${totalPrice.toLocaleString()}.00`}
+                      {language === 'AR' ? `${buyPayable.toLocaleString()}.00 ⃁` : `⃁ ${buyPayable.toLocaleString()}.00`}
                     </div>
                     {savingsSAR > 0 && (
                     <div className="flex items-center justify-end gap-2 mt-0.5">
@@ -2062,11 +2072,11 @@ export const ProductBuyPage: React.FC<ProductBuyPageProps> = ({ isAdmin = false 
                       </button>
                     </p>
                   ) : null}
-                  {couponDiscount > 0 ? (
+                  {buyCouponOff > 0 || couponDiscount > 0 ? (
                     <p className="text-[11px] text-emerald-700 mt-1">
                       {language === 'AR'
-                        ? `خصم السلة: ${couponDiscount.toLocaleString()} ⃁`
-                        : `Cart discount: SAR ${couponDiscount.toLocaleString()}`}
+                        ? `خصم القسيمة: ${(buyCouponOff || couponDiscount).toLocaleString()} ⃁`
+                        : `Coupon discount: SAR ${(buyCouponOff || couponDiscount).toLocaleString()}`}
                     </p>
                   ) : null}
                 </form>
@@ -2643,7 +2653,7 @@ export const ProductBuyPage: React.FC<ProductBuyPageProps> = ({ isAdmin = false 
             </span>
             <div className="flex items-baseline gap-1.5">
               <span className="text-base font-black text-neutral-900 font-sans tracking-tight">
-                {language === 'AR' ? `${totalPrice.toLocaleString()}⃁` : `⃁ ${totalPrice.toLocaleString()}`}
+                {language === 'AR' ? `${buyPayable.toLocaleString()}⃁` : `⃁ ${buyPayable.toLocaleString()}`}
               </span>
               {savingsSAR > 0 && (
                 <span className="text-[10px] text-red-600 font-bold font-sans">

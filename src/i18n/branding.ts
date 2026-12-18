@@ -792,10 +792,14 @@ export type BrandState = {
   customBgHex?: string | null;
   /** Optional primary text / font color hex. Null = follow theme + palette. */
   customTextHex?: string | null;
+  /** Optional modal/popup header hex. Null = Holst teal (#1d8b94). */
+  customModalHeaderHex?: string | null;
   /** Custom Arabic font family name when fontAr === 'custom-ar' */
   customFontFamilyAr?: string | null;
   /** Optional CSS/Google Fonts URL for custom Arabic face */
   customFontUrlAr?: string | null;
+  /** Dashboard text size in px (13–20). */
+  fontSizePx?: number;
 };
 
 export const DEFAULT_BRAND: BrandState = {
@@ -809,8 +813,10 @@ export const DEFAULT_BRAND: BrandState = {
   customScrollbarHex: null,
   customBgHex: null,
   customTextHex: null,
+  customModalHeaderHex: null,
   customFontFamilyAr: null,
   customFontUrlAr: null,
+  fontSizePx: 16,
 };
 
 /** Parse #RGB / #RRGGBB → {r,g,b} or null. */
@@ -1079,6 +1085,18 @@ export function applyBrandCss(brand: BrandState, locale: 'en' | 'ar' = 'en'): vo
   root.style.setProperty('--portal-50', p.p50);
   root.style.setProperty('--portal-cta', `linear-gradient(90deg, ${p.p600}, ${p.p400})`);
 
+  // Modal header — independent of button/accent (black button must not paint headers black)
+  const modalHeaderRaw =
+    brand.customModalHeaderHex && parseHexColor(brand.customModalHeaderHex)
+      ? brand.customModalHeaderHex
+      : '#1d8b94';
+  const modalHeaderRgb = parseHexColor(modalHeaderRaw);
+  const modalHeaderLuma = modalHeaderRgb
+    ? (0.2126 * modalHeaderRgb.r + 0.7152 * modalHeaderRgb.g + 0.0722 * modalHeaderRgb.b) / 255
+    : 0.4;
+  root.style.setProperty('--modal-header', modalHeaderRaw);
+  root.style.setProperty('--modal-header-fg', modalHeaderLuma < 0.55 ? '#ffffff' : '#04222b');
+
   // EN/AR stacks always stored; CSS html[lang] picks --font-ui (one global face)
   // SaudiRiyalSign first so U+20C1 never tofu (unicode-range keeps brand faces intact)
   root.style.setProperty('--font-ui-ar', arStack);
@@ -1116,9 +1134,26 @@ export function applyBrandCss(brand: BrandState, locale: 'en' | 'ar' = 'en'): vo
   root.style.setProperty('--font-weight-heading', String(headingW));
   root.setAttribute('data-brand-fw', brand.fontWeight || 'regular');
 
-  // Controls & accents
-  root.style.setProperty('--radius-ctrl', icon.px);
-  root.style.setProperty('--icon-radius', icon.px);
+  const fontPxRaw = typeof brand.fontSizePx === 'number' ? brand.fontSizePx : 16;
+  const fontPx = Math.min(20, Math.max(13, Math.round(fontPxRaw)));
+  root.style.setProperty('--font-ui-size', `${fontPx}px`);
+  root.style.fontSize = `${fontPx}px`;
+  root.setAttribute('data-font-size', String(fontPx));
+
+  // Controls & accents — also paint onto shells so [data-portal] cannot trap a stale radius
+  const radiusPx = icon.px;
+  root.style.setProperty('--radius-ctrl', radiusPx);
+  root.style.setProperty('--icon-radius', radiusPx);
+  if (typeof document !== 'undefined') {
+    document
+      .querySelectorAll<HTMLElement>(
+        '.unity-shell[data-portal="store"], .unity-shell[data-portal="master"], [data-global-modal="panel"], [data-global-modal="backdrop"], .portal-auth-shell',
+      )
+      .forEach((el) => {
+        el.style.setProperty('--radius-ctrl', radiusPx);
+        el.style.setProperty('--icon-radius', radiusPx);
+      });
+  }
   root.style.setProperty('--accent', p.p600);
   root.style.setProperty('--active-bg', p.p600);
   root.style.setProperty('--active-fg', '#ffffff');
@@ -1190,4 +1225,15 @@ export function applyBrandCss(brand: BrandState, locale: 'en' | 'ar' = 'en'): vo
   if (customText) root.setAttribute('data-custom-text', customText);
   else root.removeAttribute('data-custom-text');
   runChromePainter(root);
+  // After chrome paint: keep Soft / Rounded / Sharp on shells (stylesheet must not trap 14px).
+  if (typeof document !== 'undefined') {
+    document
+      .querySelectorAll<HTMLElement>(
+        '.unity-shell[data-portal="store"], .unity-shell[data-portal="master"], [data-global-modal="panel"], [data-global-modal="backdrop"], .portal-auth-shell',
+      )
+      .forEach((el) => {
+        el.style.setProperty('--radius-ctrl', radiusPx);
+        el.style.setProperty('--icon-radius', radiusPx);
+      });
+  }
 }

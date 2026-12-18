@@ -2448,13 +2448,18 @@ class InvoiceService {
             },
           ];
 
+      // Phase-1 TLV only in QR (tags 1–5) — scannable without fake Phase-2 crypto stamps.
       const zatcaPayload = generateZatcaTlvBase64({
-        sellerName: profile.nameAr,
-        vatNumber: profile.vatNumber,
-        timestamp: orderDate,
+        sellerName:
+          (profile.nameAr || profile.companyNameAr || profile.nameEn || profile.companyNameEn || '').trim() ||
+          'Store',
+        vatNumber: (profile.vatNumber || '').replace(/\s+/g, ''),
+        timestamp: (() => {
+          const d = new Date(orderDate);
+          return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+        })(),
         invoiceTotal: grandTotal,
         vatTotal: tax,
-        invoiceHash: generateInvoiceHashSha256(`${storeId}-${orderNum}-${grandTotal}`),
       });
 
       // Match existing invoice for this order

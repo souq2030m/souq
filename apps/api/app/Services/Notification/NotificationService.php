@@ -653,7 +653,10 @@ class NotificationService
             return ['success' => false, 'message' => "Unknown event type: {$event}"];
         }
 
-        $locale = $overrides['locale'] ?? ($config['locale'] ?? 'ar');
+        // KSA default Arabic customer emails unless store/override explicitly sets EN.
+        $storeLocale = strtolower(trim((string) ($store->locale ?? '')));
+        $cfgLocale = strtolower(trim((string) ($config['locale'] ?? '')));
+        $locale = $overrides['locale'] ?? ($storeLocale !== '' ? $storeLocale : ($cfgLocale !== '' ? $cfgLocale : 'ar'));
         $isAr = str_starts_with(strtolower((string) $locale), 'ar');
 
         $phone = self::normalizeSaudiPhoneNumber($overrides['force_phone'] ?? $order->customer_phone);

@@ -34,10 +34,30 @@ function souq_growth_advisor_dispatch(PDO $pdo, string $uri, string $method, str
         return false;
     }
 
+    if (!function_exists('souq_growth_signals_build')) {
+        require_once __DIR__ . '/store_growth_advisor_signals.php';
+    }
+
     souq_growth_ensure_tables($pdo);
 
+    $explicitStore = trim((string)($input['store_id'] ?? $input['storeId'] ?? $_GET['store_id'] ?? $_GET['storeId'] ?? $_SERVER['HTTP_X_STORE_ID'] ?? ''));
+    if ($explicitStore !== '') {
+        $storeId = $explicitStore;
+    } else {
+        $storeId = '';
+    }
+
     if ($storeId === '') {
-        $storeId = trim((string)($input['store_id'] ?? $_GET['store_id'] ?? ''));
+        http_response_code(422);
+        echo json_encode([
+            'message' => 'store_id is required.',
+            'message_ar' => 'يلزم تحديد المتجر.',
+        ]);
+        return true;
+    }
+
+    if (function_exists('souq_require_merchant_bearer') && !souq_require_merchant_bearer()) {
+        return true;
     }
 
     // GET /growth-advisor/overview
@@ -77,6 +97,83 @@ function souq_growth_advisor_dispatch(PDO $pdo, string $uri, string $method, str
         $status = trim((string)($_GET['status'] ?? ''));
         $list = souq_growth_list_recommendations($pdo, $storeId, $status !== '' ? $status : null);
         echo json_encode(['ok' => true, 'data' => $list, 'count' => count($list)]);
+        return true;
+    }
+
+    // POST /growth-advisor/recommendations/{id}/chat
+    if (preg_match('#^/growth-advisor/recommendations/([^/]+)/chat$#', $uri, $m) && $method === 'POST') {
+        if ($storeId === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'store_id is required.']);
+            return true;
+        }
+        $rec = souq_growth_get_recommendation($pdo, $storeId, $m[1]);
+        if (!$rec) {
+            http_response_code(404);
+            echo json_encode(['message' => 'Recommendation not found']);
+            return true;
+        }
+        $message = trim((string)($input['message'] ?? ''));
+        $locale = (($input['locale'] ?? 'en') === 'ar') ? 'ar' : 'en';
+        $history = is_array($input['history'] ?? null) ? $input['history'] : [];
+        if ($message === '') {
+            http_response_code(422);
+            echo json_encode(['ok' => false, 'reply' => $locale === 'ar' ? 'اكتب رسالة أولاً.' : 'Please type a message first.']);
+            return true;
+        }
+        echo json_encode(souq_growth_chat_reply($rec, $message, $locale, $history));
+        return true;
+    }
+
+    // POST /growth-advisor/recommendations/{id}/accept
+    if (preg_match('#^/growth-advisor/recommendations/([^/]+)/accept$#', $uri, $m) && $method === 'POST') {
+        if ($storeId === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'store_id is required.']);
+            return true;
+        }
+        $rec = souq_growth_get_recommendation($pdo, $storeId, $m[1]);
+        if (!$rec) {
+            http_response_code(404);
+            echo json_encode(['message' => 'Recommendation not found']);
+            return true;
+        }
+        $support = is_array($rec['supporting_store_data'] ?? null) ? $rec['supporting_store_data'] : [];
+        $support['accepted_plan'] = [
+            'option_id' => $input['option_id'] ?? null,
+            'custom_plan' => $input['custom_plan'] ?? null,
+            'plan_text' => $input['plan_text'] ?? null,
+            'execution_mode' => 'merchant_approval',
+            'auto_execute' => false,
+            'accepted_at' => date('c'),
+        ];
+        $st = $pdo->prepare("UPDATE store_growth_recommendations SET status = 'approved', supporting_store_data = ?, updated_at = NOW() WHERE id = ? AND store_id = ?");
+        $st->execute([json_encode($support, JSON_UNESCAPED_UNICODE), $m[1], $storeId]);
+        $rec = souq_growth_get_recommendation($pdo, $storeId, $m[1]);
+        echo json_encode([
+            'ok' => true,
+            'message' => 'Plan accepted — run verification before marking completed.',
+            'data' => $rec,
+        ]);
+        return true;
+    }
+
+    // POST /growth-advisor/recommendations/{id}/verify
+    if (preg_match('#^/growth-advisor/recommendations/([^/]+)/verify$#', $uri, $m) && $method === 'POST') {
+        if ($storeId === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'store_id is required.']);
+            return true;
+        }
+        $rec = souq_growth_get_recommendation($pdo, $storeId, $m[1]);
+        if (!$rec) {
+            http_response_code(404);
+            echo json_encode(['message' => 'Recommendation not found']);
+            return true;
+        }
+        $verification = souq_growth_verify_recommendation($pdo, $storeId, $rec);
+        $rec = souq_growth_get_recommendation($pdo, $storeId, $m[1]);
+        echo json_encode(['ok' => true, 'verification' => $verification, 'data' => $rec]);
         return true;
     }
 
@@ -314,7 +411,7 @@ function souq_growth_credit_balance(PDO $pdo, string $storeId): int
     } catch (Throwable $e) {
         /* table may not exist */
     }
-    return 200;
+    return 0;
 }
 
 function souq_growth_get_settings(PDO $pdo, string $storeId): array
@@ -389,11 +486,40 @@ function souq_growth_collect_snapshot(PDO $pdo, string $storeId): array
 
     $totalProducts = souq_growth_count($pdo, 'SELECT COUNT(*) FROM products WHERE store_id = ?', [$storeId]);
     $activeProducts = souq_growth_count($pdo, 'SELECT COUNT(*) FROM products WHERE store_id = ? AND (is_active = 1 OR status = \'active\')', [$storeId]);
-    if ($activeProducts === 0 && $totalProducts > 0) {
-        $activeProducts = $totalProducts;
-    }
-    $outOfStock = souq_growth_count($pdo, 'SELECT COUNT(*) FROM products WHERE store_id = ? AND stock <= 0', [$storeId]);
+    $outOfStock = souq_growth_count(
+        $pdo,
+        "SELECT COUNT(*) FROM products WHERE store_id = ? AND (is_active = 1 OR status = 'active') AND stock <= 0",
+        [$storeId]
+    );
+    $lowStock = souq_growth_count(
+        $pdo,
+        "SELECT COUNT(*) FROM products WHERE store_id = ? AND (is_active = 1 OR status = 'active') AND stock > 0 AND stock <= 5",
+        [$storeId]
+    );
     $categories = souq_growth_count($pdo, 'SELECT COUNT(*) FROM categories WHERE store_id = ?', [$storeId]);
+    $topSeller = null;
+    try {
+        $stTop = $pdo->prepare(
+            "SELECT oi.product_id, oi.product_name, SUM(oi.quantity) AS total_sold
+             FROM order_items oi
+             INNER JOIN orders o ON o.id = oi.order_id
+             WHERE o.store_id = ? AND (o.payment_status = 'paid' OR o.status IN ('completed','processing','delivered'))
+             GROUP BY oi.product_id, oi.product_name
+             ORDER BY total_sold DESC
+             LIMIT 1"
+        );
+        $stTop->execute([$storeId]);
+        $topRow = $stTop->fetch(PDO::FETCH_ASSOC);
+        if ($topRow) {
+            $topSeller = [
+                'product_id' => $topRow['product_id'],
+                'name' => $topRow['product_name'],
+                'total_sold' => (int)$topRow['total_sold'],
+            ];
+        }
+    } catch (Throwable $e) {
+        $topSeller = null;
+    }
 
     $totalOrders = souq_growth_count($pdo, 'SELECT COUNT(*) FROM orders WHERE store_id = ?', [$storeId]);
     $paidOrders = souq_growth_count(
@@ -423,7 +549,47 @@ function souq_growth_collect_snapshot(PDO $pdo, string $storeId): array
 
     $customers = souq_growth_count($pdo, 'SELECT COUNT(*) FROM customers WHERE store_id = ?', [$storeId]);
     $shipping = souq_growth_count($pdo, 'SELECT COUNT(*) FROM shipping_methods WHERE store_id = ? AND is_active = 1', [$storeId]);
-    $payments = souq_growth_count($pdo, 'SELECT COUNT(*) FROM payment_gateways WHERE store_id = ? AND is_enabled = 1', [$storeId]);
+    $shippingZones = 0;
+    try {
+        $shippingZones = souq_growth_count($pdo, 'SELECT COUNT(*) FROM shipping_zones WHERE store_id = ? AND is_active = 1', [$storeId]);
+    } catch (Throwable $e) {
+        $shippingZones = 0;
+    }
+    $paymentsEnabled = souq_growth_count($pdo, 'SELECT COUNT(*) FROM payment_gateways WHERE store_id = ? AND is_enabled = 1', [$storeId]);
+    $paymentsConnected = 0;
+    $paymentsFailed = 0;
+    $hasBnplGateway = false;
+    try {
+        $stPay = $pdo->prepare('SELECT is_enabled, status, provider FROM payment_gateways WHERE store_id = ?');
+        $stPay->execute([$storeId]);
+        while ($gw = $stPay->fetch(PDO::FETCH_ASSOC)) {
+            $status = strtolower(trim((string)($gw['status'] ?? '')));
+            $enabled = (int)($gw['is_enabled'] ?? 0) === 1;
+            $provider = strtolower(trim((string)($gw['provider'] ?? '')));
+            if ($enabled && in_array($provider, ['tabby', 'tamara'], true)) {
+                $hasBnplGateway = true;
+            }
+            if (in_array($status, ['failed', 'error', 'disconnected', 'revoked', 'expired'], true)) {
+                $paymentsFailed++;
+            }
+            if ($enabled && in_array($status, ['connected', 'active', 'live', 'ok'], true)) {
+                $paymentsConnected++;
+            }
+        }
+    } catch (Throwable $e) {
+        $paymentsConnected = $paymentsEnabled;
+    }
+    $payments = $paymentsConnected;
+    $stalePending = souq_growth_count(
+        $pdo,
+        "SELECT COUNT(*) FROM orders WHERE store_id = ? AND status IN ('pending','processing','confirmed','new') AND created_at <= DATE_SUB(NOW(), INTERVAL 3 DAY)",
+        [$storeId]
+    );
+    $missingImages = souq_growth_count(
+        $pdo,
+        "SELECT COUNT(*) FROM products WHERE store_id = ? AND is_active = 1 AND (image_url IS NULL OR image_url = '')",
+        [$storeId]
+    );
     $coupons = souq_growth_count($pdo, 'SELECT COUNT(*) FROM coupons WHERE store_id = ? AND is_active = 1', [$storeId]);
     $socialAccounts = souq_growth_count($pdo, 'SELECT COUNT(*) FROM social_accounts WHERE store_id = ?', [$storeId]);
     $scheduledPosts = souq_growth_count($pdo, "SELECT COUNT(*) FROM social_posts WHERE store_id = ? AND status = 'scheduled'", [$storeId]);
@@ -439,7 +605,7 @@ function souq_growth_collect_snapshot(PDO $pdo, string $storeId): array
     }
     $productsMissingSeo = souq_growth_count(
         $pdo,
-        "SELECT COUNT(*) FROM products WHERE store_id = ? AND (seo_title IS NULL OR seo_title = '')",
+        "SELECT COUNT(*) FROM products WHERE store_id = ? AND (is_active = 1 OR status = 'active') AND (seo_title IS NULL OR seo_title = '')",
         [$storeId]
     );
 
@@ -447,9 +613,11 @@ function souq_growth_collect_snapshot(PDO $pdo, string $storeId): array
     if (function_exists('souq_store_get_settings_json')) {
         $settings = souq_store_get_settings_json($pdo, $storeId);
     }
-    $whatsappConfigured = !empty($settings['whatsapp']['phone_number_id'])
-        || !empty($settings['whatsappNumber'])
-        || !empty($settings['whatsapp']);
+    $wa = is_array($settings['whatsapp'] ?? null) ? $settings['whatsapp'] : [];
+    $whatsappConfigured = !empty($wa['phone_number_id'])
+        || !empty($wa['phone'])
+        || !empty($wa['number'])
+        || !empty($settings['whatsappNumber']);
 
     $sectionsCount = 0;
     $hasCross = false;
@@ -478,9 +646,58 @@ function souq_growth_collect_snapshot(PDO $pdo, string $storeId): array
         /* ignore */
     }
 
+    try {
+        $stTheme = $pdo->prepare('SELECT settings FROM store_themes WHERE store_id = ? LIMIT 1');
+        $stTheme->execute([$storeId]);
+        $themeRaw = $stTheme->fetchColumn();
+        $themeSettings = is_string($themeRaw) ? (json_decode($themeRaw, true) ?: []) : (is_array($themeRaw) ? $themeRaw : []);
+        $themeJson = strtolower((string)json_encode($themeSettings, JSON_UNESCAPED_UNICODE));
+        if ($themeJson !== '' && $themeJson !== '[]' && $themeJson !== '{}') {
+            if (str_contains($themeJson, 'hero') || str_contains($themeJson, 'banner') || str_contains($themeJson, 'slider') || str_contains($themeJson, 'slides')) {
+                $hasHero = true;
+            }
+            if ($sectionsCount === 0 && $themeSettings !== []) {
+                $sectionsCount = 1;
+            }
+        }
+    } catch (Throwable $e) {
+        /* theme settings optional */
+    }
+
+    $repeatCustomers = 0;
+    try {
+        $stRep = $pdo->prepare(
+            "SELECT COUNT(*) FROM (
+                SELECT customer_id FROM orders
+                WHERE store_id = ? AND customer_id IS NOT NULL AND customer_id != ''
+                  AND (payment_status = 'paid' OR status IN ('completed','processing','delivered'))
+                GROUP BY customer_id HAVING COUNT(*) > 1
+             ) t"
+        );
+        $stRep->execute([$storeId]);
+        $repeatCustomers = (int)$stRep->fetchColumn();
+    } catch (Throwable $e) {
+        $repeatCustomers = 0;
+    }
+    $retentionRate = $customers > 0 ? round(($repeatCustomers / $customers) * 100, 1) : 0.0;
+
+    $singleItemPct = 0.0;
+    try {
+        $stSingle = $pdo->prepare(
+            "SELECT COUNT(*) FROM orders o
+             WHERE o.store_id = ? AND (o.payment_status = 'paid' OR o.status IN ('completed','processing','delivered'))
+               AND (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) = 1"
+        );
+        $stSingle->execute([$storeId]);
+        $singleItems = (int)$stSingle->fetchColumn();
+        $singleItemPct = $paidOrders > 0 ? round(($singleItems / $paidOrders) * 100, 1) : 0.0;
+    } catch (Throwable $e) {
+        $singleItemPct = 0.0;
+    }
+
     $breakdown = [];
     $breakdown['payments'] = $payments >= 2 ? 20 : ($payments === 1 ? 12 : 0);
-    $breakdown['shipping'] = $shipping > 0 ? 15 : 0;
+    $breakdown['shipping'] = $shipping > 0 ? ($shippingZones > 0 ? 15 : 8) : 0;
     $catPts = 0;
     if ($activeProducts > 0) {
         $catPts += 12;
@@ -497,17 +714,18 @@ function souq_growth_collect_snapshot(PDO $pdo, string $storeId): array
     }
     if ($productsMissingSeo === 0 && $activeProducts > 0) {
         $seoPts += 6;
-    } elseif ($productsMissingSeo < 5) {
+    } elseif ($activeProducts > 0 && $productsMissingSeo < 5) {
         $seoPts += 3;
     }
     $breakdown['seo'] = min(15, $seoPts);
+    $hasOrders = ($paidOrders + $unpaidOrders) > 0;
     $convPts = 0;
     if ($hasCross) {
         $convPts += 8;
     }
-    if ($abandonRate > 0 && $abandonRate < 50) {
+    if ($hasOrders && $abandonRate > 0 && $abandonRate < 50) {
         $convPts += 7;
-    } elseif ($abandonRate <= 70) {
+    } elseif ($hasOrders && $abandonRate <= 70) {
         $convPts += 4;
     }
     $breakdown['conversion'] = min(15, $convPts);
@@ -543,24 +761,35 @@ function souq_growth_collect_snapshot(PDO $pdo, string $storeId): array
             'total_products' => $totalProducts,
             'active_products' => $activeProducts,
             'out_of_stock_count' => $outOfStock,
+            'low_stock_count' => $lowStock,
+            'products_missing_images' => $missingImages,
             'categories_count' => $categories,
+            'top_seller' => $topSeller,
         ],
         'commerce' => [
             'total_orders' => $totalOrders,
             'paid_orders' => $paidOrders,
             'unpaid_orders' => $unpaidOrders,
+            'stale_pending_orders' => $stalePending,
             'total_revenue_sar' => $revenue,
             'average_order_value_sar' => $aov,
             'last_30_days_orders' => $last30,
             'cart_abandonment_rate_pct' => $abandonRate,
-            'single_item_orders_pct' => 0.0,
+            'single_item_orders_pct' => $singleItemPct,
         ],
         'customers' => [
             'total_customers' => $customers,
+            'repeat_customers' => $repeatCustomers,
+            'retention_rate_pct' => $retentionRate,
         ],
         'operations' => [
             'active_shipping_methods' => $shipping,
+            'active_shipping_zones' => $shippingZones,
             'active_payment_gateways' => $payments,
+            'connected_payment_gateways' => $paymentsConnected,
+            'enabled_payment_gateways' => $paymentsEnabled,
+            'failed_payment_gateways' => $paymentsFailed,
+            'has_bnpl_gateway' => $hasBnplGateway,
             'whatsapp_configured' => $whatsappConfigured,
         ],
         'storefront' => [
@@ -578,184 +807,24 @@ function souq_growth_collect_snapshot(PDO $pdo, string $storeId): array
             'social_accounts' => $socialAccounts,
             'scheduled_posts' => $scheduledPosts,
         ],
+        'lifecycle' => (static function () use ($pdo, $storeId) {
+            if (!function_exists('souq_growth_collect_lifecycle')) {
+                require_once __DIR__ . '/store_growth_lifecycle.php';
+            }
+
+            return souq_growth_collect_lifecycle($pdo, $storeId);
+        })(),
         'collected_at' => date('c'),
     ];
 }
 
 function souq_growth_build_recommendations(array $s): array
 {
-    $catalog = $s['catalog'] ?? [];
-    $commerce = $s['commerce'] ?? [];
-    $ops = $s['operations'] ?? [];
-    $storefront = $s['storefront'] ?? [];
-    $seo = $s['seo'] ?? [];
-    $marketing = $s['marketing'] ?? [];
-    $list = [];
-
-    $aov = (float)($commerce['average_order_value_sar'] ?? 0);
-    if (empty($storefront['has_cross_sell_widget'])) {
-        $list[] = [
-            'category' => 'cross_selling',
-            'feature_name' => 'Frequently Bought Together Bundle at Checkout',
-            'problem_identified' => "Current Average Order Value is {$aov} SAR and cross-sell widgets are inactive.",
-            'reason' => 'Pairing complementary items increases items per checkout.',
-            'supporting_store_data' => ['average_order_value_sar' => $aov],
-            'expected_benefit' => 'Estimated 15% to 25% improvement in basket size (ESTIMATE — NO GUARANTEED SALES INCREASE)',
-            'implementation_steps' => [
-                'Inject Cross-Sell widget into homepage layout',
-                'Attach companion items to top sellers',
-            ],
-            'required_credits' => 15,
-            'action_key' => 'activate_cross_sell_bundle',
-            'manual_config_url' => '/admin?tab=cart-offers',
-        ];
+    if (!function_exists('souq_growth_signals_build')) {
+        require_once __DIR__ . '/store_growth_advisor_signals.php';
     }
 
-    if (($catalog['active_products'] ?? 0) > 0 && empty($storefront['has_upsell_widget'])) {
-        $list[] = [
-            'category' => 'upselling',
-            'feature_name' => 'Smart SKU Upgrade & Value-Size Upsell',
-            'problem_identified' => 'Product pages lack automated premium upgrade recommendations.',
-            'reason' => 'Shoppers often choose larger bundles when savings are highlighted.',
-            'supporting_store_data' => ['active_products' => $catalog['active_products']],
-            'expected_benefit' => 'Estimated 10% to 18% lift in average order value (ESTIMATE — NO GUARANTEED SALES INCREASE)',
-            'implementation_steps' => ['Configure product page upgrade cards'],
-            'required_credits' => 10,
-            'action_key' => 'activate_upsell_card',
-            'manual_config_url' => '/admin?tab=products',
-        ];
-    }
-
-    $missingSeo = (int)($seo['products_missing_seo'] ?? 0);
-    if (empty($seo['is_global_configured']) || $missingSeo > 0) {
-        $list[] = [
-            'category' => 'seo_optimization',
-            'feature_name' => 'Bilingual Store & Catalog SEO Meta Optimization',
-            'problem_identified' => "{$missingSeo} product(s) lack meta title/description for search indexing.",
-            'reason' => 'Localized Arabic and English meta tags improve organic discovery.',
-            'supporting_store_data' => [
-                'products_missing_seo' => $missingSeo,
-                'global_seo_status' => !empty($seo['is_global_configured']) ? 'Configured' : 'Missing',
-            ],
-            'expected_benefit' => 'Estimated 20% to 35% improvement in organic search impressions (ESTIMATE — NO GUARANTEED SALES INCREASE)',
-            'implementation_steps' => [
-                'Generate bilingual SEO titles',
-                'Save metadata to store SEO config and products',
-            ],
-            'required_credits' => 20,
-            'action_key' => 'generate_catalog_seo',
-            'manual_config_url' => '/admin?tab=seo',
-        ];
-    }
-
-    $abandonRate = (float)($commerce['cart_abandonment_rate_pct'] ?? 0);
-    $unpaid = (int)($commerce['unpaid_orders'] ?? 0);
-    if ($unpaid > 0 || $abandonRate > 30) {
-        $list[] = [
-            'category' => 'abandoned_cart',
-            'feature_name' => 'Automated Abandoned Cart Multi-Stage Recovery',
-            'problem_identified' => "Cart abandonment rate is {$abandonRate}%, with {$unpaid} unpaid checkout(s).",
-            'reason' => 'Timed recovery reminders recover shoppers before purchase intent fades.',
-            'supporting_store_data' => [
-                'cart_abandonment_rate_pct' => $abandonRate,
-                'unpaid_orders_count' => $unpaid,
-            ],
-            'expected_benefit' => 'Estimated recovery of 8% to 15% of abandoned carts (ESTIMATE — NO GUARANTEED SALES INCREASE)',
-            'implementation_steps' => ['Enable abandoned checkout workflow', 'Attach resume checkout link'],
-            'required_credits' => 15,
-            'action_key' => 'enable_cart_recovery_workflow',
-            'manual_config_url' => '/admin?tab=abandoned-carts',
-        ];
-    }
-
-    if (empty($ops['whatsapp_configured'])) {
-        $list[] = [
-            'category' => 'whatsapp_automation',
-            'feature_name' => 'WhatsApp Cloud Instant Order & Tracking Updates',
-            'problem_identified' => 'WhatsApp order/shipping notifications are not connected for this store.',
-            'reason' => 'Saudi shoppers open WhatsApp notifications at very high rates.',
-            'supporting_store_data' => [
-                'whatsapp_status' => 'Not Connected',
-                'last_30_days_orders' => $commerce['last_30_days_orders'] ?? 0,
-            ],
-            'expected_benefit' => 'Estimated 40% reduction in support inquiry volume (ESTIMATE — NO GUARANTEED SALES INCREASE)',
-            'implementation_steps' => ['Connect WhatsApp Cloud credentials', 'Enable order templates'],
-            'required_credits' => 10,
-            'action_key' => 'configure_whatsapp_alerts',
-            'manual_config_url' => '/admin?tab=whatsapp',
-        ];
-    }
-
-    if ((int)($marketing['active_coupons'] ?? 0) === 0) {
-        $list[] = [
-            'category' => 'marketing_campaigns',
-            'feature_name' => 'Seasonal First-Order Incentive Campaign',
-            'problem_identified' => 'No active promotional coupons exist for first-time visitors.',
-            'reason' => 'Welcome discounts lower the first-purchase barrier.',
-            'supporting_store_data' => [
-                'active_coupons' => 0,
-                'total_customers' => $s['customers']['total_customers'] ?? 0,
-            ],
-            'expected_benefit' => 'Estimated 12% to 22% increase in new customer conversion (ESTIMATE — NO GUARANTEED SALES INCREASE)',
-            'implementation_steps' => ['Create WELCOME10 coupon', 'Show announcement on storefront'],
-            'required_credits' => 15,
-            'action_key' => 'create_retention_coupon',
-            'manual_config_url' => '/admin?tab=coupons',
-        ];
-    }
-
-    if ((int)($marketing['social_accounts'] ?? 0) === 0 || (int)($marketing['scheduled_posts'] ?? 0) === 0) {
-        $list[] = [
-            'category' => 'social_automation',
-            'feature_name' => 'Automated Product Showcase Social Calendar',
-            'problem_identified' => 'Social channels have no connected accounts or scheduled posts for this store.',
-            'reason' => 'Regular product highlights drive branded referral traffic.',
-            'supporting_store_data' => [
-                'scheduled_posts' => $marketing['scheduled_posts'] ?? 0,
-                'social_accounts' => $marketing['social_accounts'] ?? 0,
-            ],
-            'expected_benefit' => 'Estimated 15% increase in branded referral sessions (ESTIMATE — NO GUARANTEED SALES INCREASE)',
-            'implementation_steps' => ['Connect a real social account', 'Schedule product showcase posts'],
-            'required_credits' => 15,
-            'action_key' => 'schedule_social_showcase',
-            'manual_config_url' => '/admin?tab=social',
-        ];
-    }
-
-    if (empty($storefront['has_hero_banner']) || (int)($storefront['sections_count'] ?? 0) < 4) {
-        $list[] = [
-            'category' => 'homepage_optimization',
-            'feature_name' => 'High-Conversion Homepage Visual Restructuring',
-            'problem_identified' => 'Homepage layout lacks clear hero hierarchy or enough active sections.',
-            'reason' => 'Clear value proposition keeps visitors engaged longer.',
-            'supporting_store_data' => [
-                'has_hero_banner' => !empty($storefront['has_hero_banner']),
-                'sections_count' => $storefront['sections_count'] ?? 0,
-            ],
-            'expected_benefit' => 'Estimated 18% reduction in bounce rate (ESTIMATE — NO GUARANTEED SALES INCREASE)',
-            'implementation_steps' => ['Add hero promotional banner', 'Publish layout'],
-            'required_credits' => 15,
-            'action_key' => 'optimize_homepage_layout',
-            'manual_config_url' => '/admin?tab=themes',
-        ];
-    }
-
-    if (($ops['active_payment_gateways'] ?? 0) < 2) {
-        $list[] = [
-            'category' => 'checkout_optimization',
-            'feature_name' => 'Checkout Trust & Installment Preview Badges',
-            'problem_identified' => 'Checkout shows limited payment options — BNPL/trust badges may be missing.',
-            'reason' => 'Visible installment options reduce checkout hesitation.',
-            'supporting_store_data' => ['active_payment_gateways' => $ops['active_payment_gateways'] ?? 0],
-            'expected_benefit' => 'Estimated 8% to 14% checkout completion lift (ESTIMATE — NO GUARANTEED SALES INCREASE)',
-            'implementation_steps' => ['Enable installment preview badges on home'],
-            'required_credits' => 10,
-            'action_key' => 'activate_tabby_tamara_badges',
-            'manual_config_url' => '/admin?tab=payments',
-        ];
-    }
-
-    return $list;
+    return souq_growth_signals_build($s);
 }
 
 function souq_growth_decode_json_field($value)
@@ -772,7 +841,7 @@ function souq_growth_decode_json_field($value)
 
 function souq_growth_map_recommendation(array $row): array
 {
-    return [
+    $rec = [
         'id' => $row['id'],
         'store_id' => $row['store_id'],
         'category' => $row['category'],
@@ -789,6 +858,11 @@ function souq_growth_map_recommendation(array $row): array
         'created_at' => $row['created_at'] ?? null,
         'updated_at' => $row['updated_at'] ?? null,
     ];
+    if (!function_exists('souq_growth_present_recommendation')) {
+        require_once __DIR__ . '/store_growth_advisor_signals.php';
+    }
+
+    return souq_growth_present_recommendation($rec);
 }
 
 function souq_growth_map_action(array $row): array
@@ -855,11 +929,18 @@ function souq_growth_analyze(PDO $pdo, string $storeId): array
     $persisted = [];
 
     foreach ($recs as $rec) {
-        $st = $pdo->prepare('SELECT id, status FROM store_growth_recommendations WHERE store_id = ? AND category = ? AND action_key = ? LIMIT 1');
+        $st = $pdo->prepare('SELECT id, status, supporting_store_data FROM store_growth_recommendations WHERE store_id = ? AND category = ? AND action_key = ? LIMIT 1');
         $st->execute([$storeId, $rec['category'], $rec['action_key']]);
         $existing = $st->fetch(PDO::FETCH_ASSOC);
 
-        $supportJson = json_encode($rec['supporting_store_data'] ?? new stdClass(), JSON_UNESCAPED_UNICODE);
+        $nextSupport = is_array($rec['supporting_store_data'] ?? null) ? $rec['supporting_store_data'] : [];
+        if ($existing) {
+            $prevSupport = souq_growth_decode_json_field($existing['supporting_store_data'] ?? null);
+            if (is_array($prevSupport) && !empty($prevSupport['accepted_plan'])) {
+                $nextSupport['accepted_plan'] = $prevSupport['accepted_plan'];
+            }
+        }
+        $supportJson = json_encode($nextSupport !== [] ? $nextSupport : new stdClass(), JSON_UNESCAPED_UNICODE);
         $stepsJson = json_encode($rec['implementation_steps'] ?? [], JSON_UNESCAPED_UNICODE);
 
         if ($existing) {
@@ -879,6 +960,11 @@ function souq_growth_analyze(PDO $pdo, string $storeId): array
                 $existing['id'],
                 $storeId,
             ]);
+            $advisor = is_array($nextSupport['advisor'] ?? null) ? $nextSupport['advisor'] : [];
+            if (in_array((string)$existing['status'], ['completed', 'skipped'], true) && (($advisor['severity'] ?? '') === 'critical')) {
+                $pdo->prepare("UPDATE store_growth_recommendations SET status = 'pending', updated_at = NOW() WHERE id = ? AND store_id = ?")
+                    ->execute([$existing['id'], $storeId]);
+            }
             $mapped = souq_growth_get_recommendation($pdo, $storeId, $existing['id']);
             if ($mapped) {
                 $persisted[] = $mapped;
@@ -908,6 +994,13 @@ function souq_growth_analyze(PDO $pdo, string $storeId): array
                 $persisted[] = $mapped;
             }
         }
+    }
+
+    $keepKeys = array_values(array_filter(array_map(static fn ($r) => (string)($r['action_key'] ?? ''), $recs)));
+    if ($keepKeys !== []) {
+        $placeholders = implode(',', array_fill(0, count($keepKeys), '?'));
+        $skip = $pdo->prepare("UPDATE store_growth_recommendations SET status = 'skipped', updated_at = NOW() WHERE store_id = ? AND status IN ('pending','approved') AND action_key NOT IN ($placeholders)");
+        $skip->execute(array_merge([$storeId], $keepKeys));
     }
 
     $pdo->prepare('UPDATE store_growth_advisor_settings SET last_audited_at = NOW(), updated_at = NOW() WHERE store_id = ?')
@@ -945,12 +1038,25 @@ function souq_growth_overview(PDO $pdo, string $storeId): array
         $snapshot = souq_growth_collect_snapshot($pdo, $storeId);
     }
 
+    $commerce = is_array($snapshot['commerce'] ?? null) ? $snapshot['commerce'] : [];
+    $customers = is_array($snapshot['customers'] ?? null) ? $snapshot['customers'] : [];
+
     return [
         'ok' => true,
         'health' => [
             'score' => $snapshot['health_score'],
             'grade' => $snapshot['health_grade'],
             'breakdown' => $snapshot['health_breakdown'],
+        ],
+        'kpis' => [
+            'sales_sar' => (float)($commerce['last_30_days_revenue_sar'] ?? 0),
+            'orders' => (int)($commerce['last_30_days_orders'] ?? 0),
+            'avg_order_value_sar' => (float)($commerce['average_order_value_sar'] ?? 0),
+            'abandonment_rate_pct' => (float)($commerce['cart_abandonment_rate_pct'] ?? 0),
+            'total_revenue_sar' => (float)($commerce['total_revenue_sar'] ?? 0),
+            'paid_orders' => (int)($commerce['paid_orders'] ?? 0),
+            'repeat_customers' => (int)($customers['repeat_customers'] ?? 0),
+            'retention_rate_pct' => (float)($customers['retention_rate_pct'] ?? 0),
         ],
         'wallet' => [
             'remaining_credits' => souq_growth_credit_balance($pdo, $storeId),
@@ -1132,6 +1238,28 @@ function souq_growth_execute(PDO $pdo, string $storeId, string $recId): array
     $settings = souq_growth_get_settings($pdo, $storeId);
     if (($settings['execution_mode'] ?? '') === 'recommendation_only') {
         return ['ok' => false, 'message' => 'Execution disabled in recommendation-only mode'];
+    }
+
+    $actionKey = (string)($rec['action_key'] ?? '');
+    $merchantGuidedOnly = [
+        'process_stale_orders',
+        'recover_unpaid_checkouts',
+        'review_abandoned_carts',
+        'review_stale_pending_payments',
+        'review_declined_payments',
+        'review_possible_duplicate_orders',
+        'complete_missing_order_info',
+        'process_preparing_overdue',
+        'follow_overdue_deliveries',
+        'process_pending_returns',
+        'process_pending_refunds',
+    ];
+    if (in_array($actionKey, $merchantGuidedOnly, true)) {
+        return [
+            'ok' => false,
+            'code' => 'merchant_guided_only',
+            'message' => 'This signal is merchant-guided. Update orders in admin after approval, then run Verify. No automatic order status change.',
+        ];
     }
 
     $required = (int)$rec['required_credits'];

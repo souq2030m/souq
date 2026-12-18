@@ -376,14 +376,16 @@ export const ProductCategoryMultiPicker: React.FC<Props> = ({
               </label>
 
               <label className="block space-y-1">
-                <span className="text-xs font-bold" style={{ color: 'var(--text)' }}>{isAr ? 'التصنيف الأب (اختياري)' : 'Parent category (optional)'}</span>
+                <span className="text-xs font-bold" style={{ color: 'var(--text)' }}>
+                  {isAr ? 'التصنيف الأعلى (اختياري)' : 'Main category (optional)'}
+                </span>
                 <select
                   value={newParentId}
                   onChange={(e) => setNewParentId(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border text-xs focus:outline-none cursor-pointer"
                   style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
                 >
-                  <option value="">{isAr ? 'غير تابعة لأي تصنيف' : 'Not belonging to any category'}</option>
+                  <option value="">{isAr ? 'بدون — تصنيف رئيسي' : 'None — main category'}</option>
                   {parentOptions.map((p) => (
                     <option key={p.id} value={p.id}>{`${'— '.repeat(p.depth)}${p.label}`}</option>
                   ))}
@@ -391,13 +393,15 @@ export const ProductCategoryMultiPicker: React.FC<Props> = ({
               </label>
 
               <label className="block space-y-1">
-                <span className="text-xs font-bold" style={{ color: 'var(--text)' }}>{isAr ? 'الرابط المختصر' : 'Slug'}</span>
+                <span className="text-xs font-bold" style={{ color: 'var(--text)' }}>
+                  {isAr ? 'رابط الصفحة' : 'Page link'}
+                </span>
                 <input
                   value={newSlug}
                   onChange={(e) => setNewSlug(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border text-xs font-mono focus:outline-none"
                   style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                  placeholder={isAr ? 'رابط-مختصر' : 'coffee-machines'}
+                  placeholder={isAr ? 'يُملأ تلقائياً من الاسم' : 'Filled automatically from name'}
                 />
               </label>
 

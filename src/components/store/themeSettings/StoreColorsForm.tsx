@@ -318,12 +318,12 @@ export const StoreColorsForm: React.FC = () => {
                   <span className="text-[9px] uppercase tracking-wider text-emerald-400 font-bold mb-2">
                     {isAr ? 'معاينة حية للمؤشر' : 'Live Loader Preview (Logo + 1 Line Tagline)'}
                   </span>
-                  <div className="w-12 h-12 rounded-xl bg-white/10 border border-white/20 p-1.5 flex items-center justify-center mb-2 shadow-sm">
+                  <div className="w-12 h-12 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center mb-2 shadow-sm overflow-hidden">
                     {settings.loadingLogoUrl || activeStore.logo ? (
                       <img
                         src={settings.loadingLogoUrl || activeStore.logo}
                         alt="Logo"
-                        className="w-full h-full object-contain"
+                        className="w-full h-full object-cover"
                       />
                     ) : (
                       <Palette className="w-5 h-5 text-emerald-400" />

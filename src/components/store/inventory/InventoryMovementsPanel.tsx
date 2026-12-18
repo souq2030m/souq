@@ -6,8 +6,11 @@ import { getProductDisplayName } from '../../../utils/storeLocalization';
 import { useToast } from '../../common/ToastProvider';
 import { GlobalModal } from '../../common/GlobalModal';
 import {
+  inventoryActorLabel,
   listStockMovementsApi,
   listWarehousesApi,
+  resolveWarehouseDisplayName,
+  warehouseDisplayName,
   type StockMovementRow,
   type WarehouseRow,
 } from '../../../services/inventoryWarehousesApi';
@@ -39,26 +42,6 @@ function typeLabel(type: string, isAr: boolean): string {
   const pair = map[t];
   if (!pair) return type || '—';
   return isAr ? pair[0] : pair[1];
-}
-
-function performedByLabel(raw: string | null | undefined, isAr: boolean): string {
-  const key = String(raw || '')
-    .trim()
-    .toLowerCase()
-    .replace(/[\s-]+/g, '_');
-  if (!key) return '—';
-  const map: Record<string, [string, string]> = {
-    merchant: ['التاجر', 'Merchant'],
-    store: ['المتجر', 'Store'],
-    admin: ['المسؤول', 'Admin'],
-    system: ['النظام', 'System'],
-    staff: ['الموظف', 'Staff'],
-    customer: ['العميل', 'Customer'],
-  };
-  const pair = map[key];
-  if (pair) return isAr ? pair[0] : pair[1];
-  // Unknown actor — show as typed; do not invent translation
-  return String(raw).trim();
 }
 
 function movementProductLabel(
@@ -175,9 +158,9 @@ export const InventoryMovementsPanel: React.FC<{ storeId: string }> = ({ storeId
           r.quantity_changed,
           r.quantity_before,
           r.quantity_after,
-          `"${(r.warehouse_name || '').replace(/"/g, '""')}"`,
+          `"${resolveWarehouseDisplayName(warehouses, r.warehouse_id, isAr, r.warehouse_name).replace(/"/g, '""')}"`,
           `"${(r.reference || '').replace(/"/g, '""')}"`,
-          `"${performedByLabel(r.performed_by, isAr).replace(/"/g, '""')}"`,
+          `"${inventoryActorLabel(r.performed_by, isAr).replace(/"/g, '""')}"`,
           `"${(r.created_at || '').replace(/"/g, '""')}"`,
         ].join(','),
       ),
@@ -249,7 +232,7 @@ export const InventoryMovementsPanel: React.FC<{ storeId: string }> = ({ storeId
           <option value="all">{isAr ? 'كل المستودعات' : 'All Warehouses'}</option>
           {warehouses.map((w) => (
             <option key={w.id} value={w.id}>
-              {isAr && w.name_ar ? w.name_ar : w.name}
+              {warehouseDisplayName(w, isAr)}
             </option>
           ))}
         </select>
@@ -359,7 +342,7 @@ export const InventoryMovementsPanel: React.FC<{ storeId: string }> = ({ storeId
                     <td className="u-inv-td align-middle text-center whitespace-nowrap">{r.quantity_before}</td>
                     <td className="u-inv-td align-middle text-center whitespace-nowrap">{r.quantity_after}</td>
                     <td className="u-inv-td align-middle">
-                      <span className="u-inv-wrap">{performedByLabel(r.performed_by, isAr)}</span>
+                      <span className="u-inv-wrap">{inventoryActorLabel(r.performed_by, isAr)}</span>
                     </td>
                     <td className="u-inv-td align-middle" title={r.created_at || undefined}>
                       {dt ? (
@@ -423,9 +406,12 @@ export const InventoryMovementsPanel: React.FC<{ storeId: string }> = ({ storeId
                 [isAr ? 'التغيير' : 'Changed', String(detail.quantity_changed)],
                 [isAr ? 'قبل' : 'Before', String(detail.quantity_before)],
                 [isAr ? 'بعد' : 'After', String(detail.quantity_after)],
-                [isAr ? 'المستودع' : 'Warehouse', detail.warehouse_name || '—'],
+                [
+                  isAr ? 'المستودع' : 'Warehouse',
+                  resolveWarehouseDisplayName(warehouses, detail.warehouse_id, isAr, detail.warehouse_name),
+                ],
                 [isAr ? 'المرجع' : 'Reference', detail.reference || '—'],
-                [isAr ? 'بواسطة' : 'Performed By', performedByLabel(detail.performed_by, isAr)],
+                [isAr ? 'بواسطة' : 'Performed By', inventoryActorLabel(detail.performed_by, isAr)],
                 [isAr ? 'التاريخ' : 'Date', detail.created_at || '—'],
                 [isAr ? 'ملاحظات' : 'Notes', detail.notes || '—'],
               ] as const

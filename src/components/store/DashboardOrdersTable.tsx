@@ -46,6 +46,8 @@ import {
   ORDER_SOURCE_CATALOG,
   ORDER_STATUS_CATALOG,
   catalogLabel,
+  orderMatchesPaymentMethodFilter,
+  paymentMethodFilterOptions,
 } from '../../utils/orderCatalogOptions';
 
 const RetailInvoiceModal = lazy(() =>
@@ -132,12 +134,9 @@ export const DashboardOrdersTable: React.FC<DashboardOrdersTableProps> = ({
       list = list.filter((ord) => ord.status?.toLowerCase() === statusFilter.toLowerCase());
     }
 
-    // 3. Payment filter
+    // 3. Payment filter — shared catalog + aliases (no duplicate labels)
     if (paymentFilter !== 'all') {
-      list = list.filter((ord) => {
-        const pm = (ord.paymentMethod || '').toLowerCase();
-        return pm.includes(paymentFilter.toLowerCase());
-      });
+      list = list.filter((ord) => orderMatchesPaymentMethodFilter(ord.paymentMethod, paymentFilter));
     }
 
     // 4. Channel filter
@@ -556,13 +555,11 @@ export const DashboardOrdersTable: React.FC<DashboardOrdersTableProps> = ({
               className="block w-full min-w-0 max-w-full box-border px-2.5 py-1.5 text-xs rounded-lg border outline-none"
               style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
             >
-              <option value="all">{t('allPaymentMethods')}</option>
-              <option value="mada">{t('mada')}</option>
-              <option value="apple">{t('applePay')}</option>
-              <option value="tamara">{t('tamara')}</option>
-              <option value="tabby">{t('tabby')}</option>
-              <option value="cash">{t('cashOnDelivery')}</option>
-              <option value="bank">{isAr ? 'تحويل بنكي' : 'Bank Transfer'}</option>
+              {paymentMethodFilterOptions(isAr, t('allPaymentMethods')).map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -1026,17 +1023,6 @@ export const DashboardOrdersTable: React.FC<DashboardOrdersTableProps> = ({
                 >
                   <RefreshCw className="w-3.5 h-3.5 text-sky-500" />
                   <span>{isAr ? 'تحديث حالة الطلب' : 'Update Order Status'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setInspectOrder(ord);
-                    closeActionMenu();
-                  }}
-                  className="w-full text-start px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-200"
-                >
-                  <CreditCard className="w-3.5 h-3.5 text-amber-500" />
-                  <span>{isAr ? 'عرض الدفع المالي' : 'View Payment'}</span>
                 </button>
                 <div className="h-[1px] my-1 bg-slate-100 dark:bg-slate-800" />
                 <button

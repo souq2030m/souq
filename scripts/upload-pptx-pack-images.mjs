@@ -25,6 +25,8 @@ function walkImagesAndIndex() {
   const imagesDir = path.join(localPack, 'images');
   if (fs.existsSync(imagesDir)) {
     for (const name of fs.readdirSync(imagesDir)) {
+      // ASCII-only thumbs (pack-bg-NN.*) — Arabic basenames break on Hostinger FTP / URL resolve
+      if (!/^pack-bg-\d+\.(jpe?g|png|webp)$/i.test(name)) continue;
       const full = path.join(imagesDir, name);
       if (fs.statSync(full).isFile()) {
         out.push({ full, rel: `pptx-studio-pack/images/${name}`, size: fs.statSync(full).size });

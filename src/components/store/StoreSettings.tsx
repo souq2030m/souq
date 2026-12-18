@@ -1,53 +1,39 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, {
+  lazy,
+  Suspense,
+  startTransition,
+  useState,
+  useMemo,
+  useEffect,
+  useCallback,
+} from 'react';
 import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { useAdminInnerLayer } from '../../hooks/useAdminInnerLayer';
 import {
   Settings,
-  ShieldCheck,
-  Database,
   Globe,
-  Zap,
   Check,
   Palette,
   Clock,
   Coins,
   MessageSquare,
-  Share2,
-  Upload,
   Image as ImageIcon,
   Phone,
   Mail,
-  ExternalLink,
-  ToggleLeft,
-  ToggleRight,
-  Sparkles,
   RefreshCw,
-  SlidersHorizontal,
-  HardDrive,
-  Copy,
-  Smartphone,
-  Search,
-  BarChart3,
-  Code,
-  CheckCircle2,
-  AlertCircle,
   ArrowLeft,
   Save,
   CreditCard,
-  Truck,
+  KeyRound,
+  UsersRound,
+  type LucideIcon,
 } from 'lucide-react';
 import { PortalHubCard } from '../common/PortalHubCard';
-import { GoogleConnectModal } from './GoogleConnectModal';
-import { realTrackingId, seoSetupStep, storeGoogleEmail, storePublicHost } from './seo/storeSeoSetup';
-import { BrandingPanel } from '../common/BrandingPanel';
-import { bumpStore, bumpCacheTag, platformTag } from '../../api/cacheTags';
+import { bumpStore } from '../../api/cacheTags';
 import { useToast } from '../common/ToastProvider';
 import { CURRENCIES, type DisplayCurrency } from '../../i18n/prefs';
 import { MediaUploadField } from '../common/MediaUploadField';
-import { ThresholdSettings } from '../../notification-system/components/ThresholdSettings';
-import { NotificationSettings } from './settings/NotificationSettings';
-import { ConnectedWorkspaceBanner } from '../common/ConnectedWorkspaceBanner';
 
 import {
   bustMediaUrl,
@@ -61,65 +47,91 @@ import {
 import {
   persistAllThemeSettingsNow,
   readAllThemeSettings,
-  writeAllThemeSettings,
 } from '../../themes/settings/themeSettingsStore';
-import { StoreChromeFields } from './settings/StoreChromeFields';
 import {
   bindStoreChrome,
-  cacheStoreChromeNow,
   currentChromeRevision,
+  flushBindStoreChrome,
+  flushCacheStoreChrome,
   isDefaultShellWallpaper,
   isEphemeralImageUrl,
   loadStoreChrome,
   markChromeImageCleared,
+  patchShellWallpaperFx,
+  PLATFORM_CHROME_DEFAULTS,
   readChromeCache,
   rememberPendingChrome,
   saveStoreChrome,
+  scheduleBindStoreChrome,
+  scheduleCacheStoreChrome,
   type StoreChromeBrand,
 } from '../../i18n/storeChrome';
 import { deleteChromeImage } from '../../i18n/storeChromeImageStore';
 import { applyPortalHead } from '../../utils/portalHead';
 import { StorePayments } from './StorePayments';
+import {
+  loadPaymentViewSerial,
+  savePaymentViewSerial,
+  readCachedPaymentViewSerial,
+} from './payments/paymentViewSerial';
+
+const BrandingPanel = lazy(() =>
+  import('../common/BrandingPanel').then((m) => ({ default: m.BrandingPanel })),
+);
+const StoreChromeFields = lazy(() =>
+  import('./settings/StoreChromeFields').then((m) => ({ default: m.StoreChromeFields })),
+);
+
 
 type SettingsTab =
   | 'general'
   | 'localization'
   | 'appearance'
-  | 'maintenance'
-  | 'social'
-  | 'subscription'
-  | 'thresholds'
-  | 'notifications'
-  | 'search_console'
   | 'payments';
 
-export const StoreSettings: React.FC = () => {
-  const { activeStore, updateStorePlan, softRefreshTenantData, currentSEOConfig } = useTenant();
-  const { t, locale, setLocale, currency, setCurrency, money, allowedLocales, setBrand } = usePrefs();
+type StoreSettingsProps = {
+  onNavigateTab?: (tab: string) => void;
+};
+
+export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) => {
+  const { activeStore } = useTenant();
+  const { locale, setLocale, currency, setCurrency, money, allowedLocales, setBrand } = usePrefs();
   const { toast } = useToast();
   const isAr = locale === 'ar';
   const [chrome, setChrome] = useState<StoreChromeBrand>(() => readChromeCache(activeStore.id));
   const [chromeDirty, setChromeDirty] = useState(false);
   const [chromeSaving, setChromeSaving] = useState(false);
-  const [showGoogleConnect, setShowGoogleConnect] = useState(false);
-  const [settingsFocus, setSettingsFocus] = useState<'search_console' | 'tag_manager'>('search_console');
 
   const hydrateStoreTypography = (next: StoreChromeBrand) => {
-    // Always apply this store_id’s fonts — empty clears previous tenant’s Prefs brand leak
+    // Accidental bright-blue page BG (#0571ff) → Holst default (empty = follow brand)
+    const pageBg =
+      (next.pageBgColor || '').trim().toLowerCase() === '#0571ff' ? '' : next.pageBgColor || '';
+    // Always apply this store_id’s fonts + page colors — empty clears previous tenant leak
     setBrand({
       ...(next.fontAr ? { fontAr: next.fontAr, font: next.fontAr } : {}),
       ...(next.fontWeight ? { fontWeight: next.fontWeight } : {}),
       customFontFamilyAr: next.customFontFamilyAr || '',
       customFontUrlAr: next.customFontUrlAr || '',
+      fontSizePx: typeof next.fontSizePx === 'number' ? next.fontSizePx : 16,
+      customBgHex: pageBg || null,
+      customTextHex: next.pageTextColor || null,
     });
   };
 
   useEffect(() => {
     let stop = false;
-    const cached = readChromeCache(activeStore.id);
+    const rawCached = readChromeCache(activeStore.id);
+    // Undo accidental #0571ff page BG → Holst default (empty)
+    const cached =
+      (rawCached.pageBgColor || '').trim().toLowerCase() === '#0571ff'
+        ? { ...rawCached, pageBgColor: '', updatedAt: Date.now() }
+        : rawCached;
     setChrome(cached);
-    setChromeDirty(false);
+    setChromeDirty(cached !== rawCached);
     bindStoreChrome(activeStore.id, cached);
+    if (cached !== rawCached) {
+      scheduleCacheStoreChrome(activeStore.id, cached);
+    }
     hydrateStoreTypography(cached);
     const seen = currentChromeRevision();
     void loadStoreChrome(activeStore.id).then((next) => {
@@ -138,9 +150,12 @@ export const StoreSettings: React.FC = () => {
         next.shellWallpaperOpacity === cached.shellWallpaperOpacity &&
         next.shellWallpaper === cached.shellWallpaper &&
         next.bgImage === cached.bgImage &&
+        next.pageBgColor === cached.pageBgColor &&
+        next.pageTextColor === cached.pageTextColor &&
         next.dashboardLookId === cached.dashboardLookId &&
         next.fontAr === cached.fontAr &&
-        next.fontWeight === cached.fontWeight;
+        next.fontWeight === cached.fontWeight &&
+        next.fontSizePx === cached.fontSizePx;
       if (sameDesign) return;
       setChrome(next);
       bindStoreChrome(activeStore.id, next);
@@ -152,20 +167,36 @@ export const StoreSettings: React.FC = () => {
   }, [activeStore.id]);
 
   /** Preview only — no auto API save (avoids CORS / wipe races). User clicks Save. */
+  const appearanceUnlocked = Boolean(activeStore.appearanceCustomize);
+
   const updateChrome = (next: StoreChromeBrand) => {
+    // Master OFF: only allow clearing custom colors back to Holst defaults
+    if (!appearanceUnlocked) {
+      const clearingOnly =
+        !(next.pageBgColor || '').trim() &&
+        !(next.pageTextColor || '').trim() &&
+        !(next.pageModalColor || '').trim() &&
+        !(next.pageModalHeaderColor || '').trim() &&
+        !(next.pageSidebarColor || '').trim() &&
+        !(next.pageHoverTextColor || '').trim() &&
+        !(next.pageScrollbarColor || '').trim();
+      if (!clearingOnly) return;
+    }
+    const pageBgRaw = (next.pageBgColor || '').trim();
     const normalized: StoreChromeBrand = {
       ...next,
+      // Soft-clear accidental #0571ff so Holst default page canvas returns
+      pageBgColor: pageBgRaw.toLowerCase() === '#0571ff' ? '' : pageBgRaw,
       shellWallpaperBlur:
         typeof next.shellWallpaperBlur === 'number' ? next.shellWallpaperBlur : 10,
       shellWallpaperOpacity:
         typeof next.shellWallpaperOpacity === 'number' ? next.shellWallpaperOpacity : 0.92,
       updatedAt: Date.now(),
     };
-    // Reset to platform default image (or empty) clears merchant upload — not color presets
-    const clearedShell =
-      (isDefaultShellWallpaper(normalized.shellWallpaper) || !normalized.shellWallpaper) &&
-      Boolean(chrome.shellWallpaper) &&
-      !isDefaultShellWallpaper(chrome.shellWallpaper);
+    // Empty wallpaper = solid color mode (clear any previous photo, including platform default)
+    const prevShell = (chrome.shellWallpaper || '').trim();
+    const nextShell = (normalized.shellWallpaper || '').trim();
+    const clearedShell = !nextShell && Boolean(prevShell);
     const clearedBg = !normalized.bgImage && Boolean(chrome.bgImage);
     if (clearedShell) {
       markChromeImageCleared(activeStore.id, 'shellWallpaper', true);
@@ -173,8 +204,10 @@ export const StoreSettings: React.FC = () => {
       void import('../../i18n/shellWallpaperLuma').then(({ clearShellWallpaperLumaCache }) => {
         clearShellWallpaperLumaCache();
       });
-    } else if (normalized.shellWallpaper && !isDefaultShellWallpaper(normalized.shellWallpaper)) {
+    } else if (nextShell && !isDefaultShellWallpaper(nextShell)) {
       markChromeImageCleared(activeStore.id, 'shellWallpaper', false);
+    } else if (isDefaultShellWallpaper(nextShell)) {
+      markChromeImageCleared(activeStore.id, 'shellWallpaper', true);
     }
     if (clearedBg) {
       markChromeImageCleared(activeStore.id, 'bgImage', true);
@@ -182,14 +215,35 @@ export const StoreSettings: React.FC = () => {
     } else if (normalized.bgImage) {
       markChromeImageCleared(activeStore.id, 'bgImage', false);
     }
-    setChrome(normalized);
-    setChromeDirty(true);
+
+    const onlyWallpaperFx =
+      nextShell === prevShell &&
+      (normalized.bgImage || '') === (chrome.bgImage || '') &&
+      (normalized.pageBgColor || '') === (chrome.pageBgColor || '') &&
+      (normalized.pageTextColor || '') === (chrome.pageTextColor || '') &&
+      (normalized.fontAr || '') === (chrome.fontAr || '') &&
+      (normalized.fontWeight || '') === (chrome.fontWeight || '') &&
+      (normalized.fontSizePx || 16) === (chrome.fontSizePx || 16) &&
+      (normalized.shellWallpaperBlur !== chrome.shellWallpaperBlur ||
+        normalized.shellWallpaperOpacity !== chrome.shellWallpaperOpacity);
+
+    startTransition(() => {
+      setChrome(normalized);
+      setChromeDirty(true);
+    });
     if (normalized.fill === 'custom' && !/^#[0-9a-fA-F]{6}$/.test(normalized.customColor)) return;
-    bindStoreChrome(activeStore.id, normalized);
     rememberPendingChrome(activeStore.id, normalized);
-    cacheStoreChromeNow(activeStore.id, normalized);
+    if (onlyWallpaperFx) {
+      patchShellWallpaperFx(normalized.shellWallpaperBlur, normalized.shellWallpaperOpacity);
+      scheduleCacheStoreChrome(activeStore.id, normalized);
+    } else {
+      scheduleBindStoreChrome(activeStore.id, normalized);
+      scheduleCacheStoreChrome(activeStore.id, normalized);
+    }
     // Glass wallpaper / sidebar bg remove must hit live MySQL immediately (local OK, live was restoring)
     if (clearedShell || clearedBg) {
+      flushBindStoreChrome();
+      flushCacheStoreChrome();
       void saveStoreChrome(activeStore.id, normalized).then(() => {
         setChromeDirty(false);
       });
@@ -200,6 +254,8 @@ export const StoreSettings: React.FC = () => {
     if (chromeSaving) return;
     setChromeSaving(true);
     try {
+      flushBindStoreChrome();
+      flushCacheStoreChrome();
       await saveStoreChrome(activeStore.id, chrome);
       setChromeDirty(false);
       if (isEphemeralImageUrl(chrome.shellWallpaper) || isEphemeralImageUrl(chrome.bgImage)) {
@@ -230,7 +286,7 @@ export const StoreSettings: React.FC = () => {
     closeSettingsInner,
   );
 
-  /** Sidebar deep-link: Appearance / Search Console / Tag Manager / Payments under Settings */
+  /** Sidebar deep-link: Appearance / Payments only (Search/WhatsApp/Plan removed from Settings page) */
   useEffect(() => {
     const applyView = (view: string | null | undefined) => {
       if (view === 'appearance') {
@@ -239,11 +295,6 @@ export const StoreSettings: React.FC = () => {
       }
       if (view === 'payments') {
         setActiveTab('payments');
-        return;
-      }
-      if (view === 'search_console' || view === 'tag_manager') {
-        setActiveTab('search_console');
-        setSettingsFocus(view);
       }
     };
     try {
@@ -259,50 +310,6 @@ export const StoreSettings: React.FC = () => {
     window.addEventListener('unityteck-settings-view', onView);
     return () => window.removeEventListener('unityteck-settings-view', onView);
   }, []);
-
-  // Load existing theme settings
-  const initialThemeSettings = useMemo(() => {
-    return readAllThemeSettings(activeStore.id, activeStore);
-  }, [activeStore.id, activeStore]);
-
-  // Maintenance Mode — general chrome defaults (merchant can customize; no niche hardcoding)
-  const defaultMaintenanceTitleAr = 'نعمل على تحديث وتطوير متجرك';
-  const defaultMaintenanceTitleEn = 'We are upgrading and enhancing your store';
-  const defaultMaintenanceSubtitleAr =
-    'نعمل على تحسين تجربة التسوق وتطوير المتجر لخدمتكم بأعلى معايير الجودة. سنعود إليكم قريباً!';
-  const defaultMaintenanceSubtitleEn =
-    'We are upgrading our catalog and shopping experience to bring you the best products. We will be back shortly!';
-
-  const [maintenanceEnabled, setMaintenanceEnabled] = useState(
-    Boolean(initialThemeSettings.maintenance?.enabled)
-  );
-  const [maintenanceTitleAr, setMaintenanceTitleAr] = useState(
-    initialThemeSettings.maintenance?.titleAr || defaultMaintenanceTitleAr
-  );
-  const [maintenanceTitleEn, setMaintenanceTitleEn] = useState(
-    initialThemeSettings.maintenance?.titleEn || defaultMaintenanceTitleEn
-  );
-  const [maintenanceSubtitleAr, setMaintenanceSubtitleAr] = useState(
-    initialThemeSettings.maintenance?.subtitleAr || defaultMaintenanceSubtitleAr
-  );
-  const [maintenanceSubtitleEn, setMaintenanceSubtitleEn] = useState(
-    initialThemeSettings.maintenance?.subtitleEn || defaultMaintenanceSubtitleEn
-  );
-  const [launchDate, setLaunchDate] = useState(
-    initialThemeSettings.maintenance?.launchDate || '2026-10-25T00:00'
-  );
-  const [showCountdown, setShowCountdown] = useState(
-    initialThemeSettings.maintenance?.showCountdown !== false
-  );
-  const [showWhatsappContact, setShowWhatsappContact] = useState(
-    initialThemeSettings.maintenance?.showWhatsapp !== false
-  );
-  const [showEmailNotify, setShowEmailNotify] = useState(
-    initialThemeSettings.maintenance?.showEmailSubscribe !== false
-  );
-  const [maintWhatsapp, setMaintWhatsapp] = useState(
-    initialThemeSettings.maintenance?.whatsappNumber || ''
-  );
 
   // General Settings State
   const storeIdentity = useMemo(() => {
@@ -325,29 +332,22 @@ export const StoreSettings: React.FC = () => {
   const [customDomain, setCustomDomain] = useState(
     activeStore.custom_domain || activeStore.domain || `${activeStore.slug}.saudi-stores.com`,
   );
-  const [workspacePath, setWorkspacePath] = useState(
-    String((activeStore as { workspacePath?: string }).workspacePath || '').trim(),
-  );
-
   // Regional Settings State
   const [timezone, setTimezone] = useState('Asia/Riyadh');
 
-  // Social & WhatsApp — empty until this store_id provides real URLs (no invent from slug)
-  const [whatsappEnabled, setWhatsappEnabled] = useState(true);
+  // Contact WhatsApp + Instagram on General identity (not separate WhatsApp hub)
   const [whatsappNumber, setWhatsappNumber] = useState(storeIdentity.whatsapp || '');
-  const [whatsappGreeting, setWhatsappGreeting] = useState(
-    isAr
-      ? 'مرحباً، أود الاستفسار عن منتجات المتجر!'
-      : 'Hello, I would like to inquire about your store products!'
-  );
   const [socialLinks, setSocialLinks] = useState({
     instagram: { enabled: Boolean(storeIdentity.instagram), url: storeIdentity.instagram || '' },
-    twitter: { enabled: false, url: '' },
-    tiktok: { enabled: false, url: '' },
-    facebook: { enabled: false, url: '' },
-    youtube: { enabled: false, url: '' },
   });
   const [generalSaving, setGeneralSaving] = useState(false);
+  const [paymentViewSerial, setPaymentViewSerial] = useState(() =>
+    readCachedPaymentViewSerial(activeStore?.id || ''),
+  );
+  const [paymentSerialPersisted, setPaymentSerialPersisted] = useState(() =>
+    Boolean(readCachedPaymentViewSerial(activeStore?.id || '').trim()),
+  );
+  const [paymentSerialSaving, setPaymentSerialSaving] = useState(false);
 
   const applyIdentityToForm = (next: StoreIdentitySettings) => {
     const names = splitStoreName(next);
@@ -377,7 +377,9 @@ export const StoreSettings: React.FC = () => {
     setCustomDomain(
       activeStore.custom_domain || activeStore.domain || `${activeStore.slug}.saudi-stores.com`,
     );
-    setWorkspacePath(String((activeStore as { workspacePath?: string }).workspacePath || '').trim());
+    const cached = readCachedPaymentViewSerial(activeStore.id);
+    setPaymentViewSerial(cached);
+    setPaymentSerialPersisted(Boolean(cached));
     void hydrateStoreIdentityFromApi(activeStore.id, activeStore).then((remote) => {
       if (cancelled) return;
       applyIdentityToForm(remote);
@@ -385,16 +387,57 @@ export const StoreSettings: React.FC = () => {
         portal: 'store',
         storeName: resolveStoreDisplayName(remote, isAr, activeStore.name),
         faviconUrl: remote.faviconUrl || null,
+        logoUrl: remote.logoUrl || activeStore.logo || null,
       });
+    });
+    void loadPaymentViewSerial(activeStore.id).then((serial) => {
+      if (cancelled) return;
+      setPaymentViewSerial(serial);
+      setPaymentSerialPersisted(Boolean(serial.trim()));
     });
     return () => {
       cancelled = true;
     };
   }, [activeStore.id]);
 
-  // Purge cache state
-  const [purging, setPurging] = useState(false);
+  const handleSavePaymentViewSerial = async () => {
+    if (paymentSerialSaving) return;
+    const next = paymentViewSerial.trim();
+    if (next.length < 4) {
+      toast(
+        isAr ? 'الرقم التسلسلي يجب أن يكون 4 أحرف على الأقل' : 'Serial must be at least 4 characters',
+        'error',
+      );
+      return;
+    }
+    setPaymentSerialSaving(true);
+    try {
+      await savePaymentViewSerial(activeStore.id, next);
+      setPaymentSerialPersisted(true);
+      toast(
+        isAr
+          ? 'تم حفظ رقم فتح المدفوعات — الآن افتح صفحة المدفوعات واضغط إظهار'
+          : 'Payment serial saved — open Payments and tap Show',
+        'success',
+      );
+    } catch (err) {
+      const code = err instanceof Error ? err.message : '';
+      toast(
+        code === 'serial_too_short'
+          ? isAr
+            ? 'الرقم التسلسلي قصير جداً'
+            : 'Serial is too short'
+          : isAr
+            ? 'تعذر حفظ الرقم التسلسلي'
+            : 'Could not save payment serial',
+        'error',
+      );
+    } finally {
+      setPaymentSerialSaving(false);
+    }
+  };
 
+  // Purge cache state
   const handleSaveGeneral = async (e: React.FormEvent) => {
     e.preventDefault();
     if (generalSaving) return;
@@ -413,7 +456,8 @@ export const StoreSettings: React.FC = () => {
       taglineEn,
       taglineAr,
       logoUrl: logoForSave || logoUrl || '',
-      faviconUrl: faviconForSave || faviconUrl || '',
+      // Empty favicon → same-store logo (browser tab matches store brand)
+      faviconUrl: faviconForSave || faviconUrl || logoForSave || logoUrl || '',
       email: storeEmail,
       phone: storePhone,
       whatsapp: whatsappNumber,
@@ -451,7 +495,7 @@ export const StoreSettings: React.FC = () => {
             nameEn: enName,
             nameAr: arName,
             logo: identityWithBust.logoUrl,
-            favicon: identityWithBust.faviconUrl || '',
+            favicon: identityWithBust.faviconUrl || identityWithBust.logoUrl || '',
           },
         }),
       );
@@ -459,6 +503,7 @@ export const StoreSettings: React.FC = () => {
         portal: 'store',
         storeName: resolveStoreDisplayName(identityWithBust, isAr, enName || arName),
         faviconUrl: identityWithBust.faviconUrl || null,
+        logoUrl: identityWithBust.logoUrl || null,
       });
       toast(
         isAr
@@ -478,30 +523,9 @@ export const StoreSettings: React.FC = () => {
     }
   };
 
-  const handlePurgeCache = async () => {
-    if (purging) return;
-    setPurging(true);
-    try {
-      bumpStore(activeStore.id, 'products');
-      bumpStore(activeStore.id, 'orders');
-      bumpStore(activeStore.id, 'customers');
-      bumpStore(activeStore.id, 'theme');
-      bumpStore(activeStore.id, 'seo');
-      bumpStore(activeStore.id, 'media');
-      bumpCacheTag(platformTag());
-      await softRefreshTenantData();
-      toast(
-        isAr
-          ? 'تم تفريغ الذاكرة المؤقتة وتحديث البيانات الحية'
-          : 'Cache purged & zero-stale live DB synchronized',
-        'success'
-      );
-    } finally {
-      setPurging(false);
-    }
-  };
 
-  const tabs: { id: SettingsTab; label: string; desc: string; icon: React.ElementType }[] = [
+  // Morning Settings keep: Identity + Language/SAR + Theme/Colors/Fonts only
+  const tabs: { id: SettingsTab; label: string; desc: string; icon: LucideIcon }[] = [
     {
       id: 'general',
       label: isAr ? 'الهوية والمتجر' : 'General & Identity',
@@ -509,15 +533,9 @@ export const StoreSettings: React.FC = () => {
       icon: Settings,
     },
     {
-      id: 'search_console',
-      label: isAr ? 'بحث جوجل والتحليلات' : 'Search Console',
-      desc: isAr ? 'الفهرسة والتحليلات والوسوم' : 'Indexing, analytics & tags',
-      icon: Search,
-    },
-    {
       id: 'localization',
       label: isAr ? 'اللغة والعملة والتوقيت' : 'Language & Currency',
-      desc: isAr ? 'العربية والإنجليزية والعملات' : 'AR / EN locales & currencies',
+      desc: isAr ? 'العربية والإنجليزية والريال السعودي' : 'AR / EN locales & Saudi Riyal',
       icon: Coins,
     },
     {
@@ -526,130 +544,24 @@ export const StoreSettings: React.FC = () => {
       desc: isAr ? 'ألوان وهوية لوحة التحكم' : 'Admin chrome colors & fonts',
       icon: Palette,
     },
-    {
-      id: 'maintenance',
-      label: isAr ? 'صفحة تحت الصيانة' : 'Maintenance & Launch',
-      desc: isAr ? 'وضع الصيانة وموعد الإطلاق' : 'Maintenance mode & launch date',
-      icon: Clock,
-    },
-    {
-      id: 'social',
-      label: isAr ? 'واتساب والتواصل' : 'WhatsApp & Social',
-      desc: isAr ? 'زر واتساب وروابط التواصل' : 'Chat widget & social links',
-      icon: MessageSquare,
-    },
-    {
-      id: 'subscription',
-      label: isAr ? 'الخطة والبيانات' : 'Plan & Isolation',
-      desc: isAr ? 'الخطة وعزل بيانات المتجر' : 'Plan tier & store data isolation',
-      icon: ShieldCheck,
-    },
-    {
-      id: 'notifications',
-      label: isAr ? 'إشعارات الواتساب والرسائل النصية' : 'WhatsApp & SMS (+966)',
-      desc: isAr ? 'قنوات الرسائل السعودية' : 'Saudi messaging channels',
-      icon: Smartphone,
-    },
-    {
-      id: 'thresholds',
-      label: isAr ? 'عتبات التنبيهات والربط' : 'Alert Thresholds & Integrations',
-      desc: isAr ? 'حدود التنبيه والتكاملات' : 'Alert limits & integrations',
-      icon: SlidersHorizontal,
-    },
   ];
+
+  /** 5th hub button → Employees & Permissions module */
+  const employeesHub = {
+    label: isAr ? 'الموظفون والصلاحيات' : 'Employees & Permissions',
+    desc: isAr ? 'الفريق والأدوار وصلاحيات الوصول' : 'Team, roles & access permissions',
+    icon: UsersRound,
+  };
 
   const activeTabMeta = activeTab ? tabs.find((t) => t.id === activeTab) : null;
 
-  const ga4Id = realTrackingId(currentSEOConfig?.ga4MeasurementId);
-  const gtmId = realTrackingId(currentSEOConfig?.gtmContainerId);
-  const googleConnected = Boolean(currentSEOConfig?.googleConnected);
-  const setupStep = seoSetupStep(activeStore);
-  const ownerEmail = storeGoogleEmail(activeStore);
-  const publicHost = storePublicHost(activeStore);
-
   return (
     <div className="u-page p-4 sm:p-6 space-y-6 max-w-[1400px] mx-auto min-w-0 w-full" style={{ color: 'var(--text)' }}>
-      {/* ── Page Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4" style={{ borderColor: 'var(--border)' }}>
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight" style={{ color: 'var(--text)' }}>
-            {isAr ? 'إعدادات المتجر' : 'Store Settings'}
-          </h1>
-          <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--muted)' }}>
-            {isAr
-              ? 'إدارة الهوية، الألوان، الخطوط، العملات وروابط التواصل'
-              : 'Store identity, top 15 colors, top 15 fonts, multi-currency & social links'}
-          </p>
-        </div>
+      {/* Title lives in StoreTabPageHeader (chrome row on every settings page). */}
 
-        <div className="flex items-center gap-2">
-          {/* Quick Language Switcher Button */}
-          <button
-            type="button"
-            onClick={() => {
-              const next = locale === 'ar' ? 'en' : 'ar';
-              setLocale(next);
-              // Toast matches the NEW locale only (no language mix)
-              toast(
-                next === 'ar' ? 'تم تحويل النظام إلى العربية' : 'Language set to English',
-                'success',
-              );
-            }}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer shadow-xs transition-colors hover:opacity-90"
-            style={{
-              background: 'var(--surface)',
-              borderColor: 'var(--border)',
-              color: 'var(--text)',
-            }}
-            title={isAr ? 'التبديل إلى الإنجليزية' : 'Switch language to Arabic'}
-            aria-label={isAr ? 'التبديل إلى الإنجليزية' : 'Switch language to Arabic'}
-          >
-            <Globe className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-            <span className="font-bold">{isAr ? 'الإنجليزية' : 'العربية'}</span>
-          </button>
-
-        </div>
-      </div>
-
-      {/* ── Connected Local Workspace Banner ── */}
-      <ConnectedWorkspaceBanner page="settings" />
-
-      {/* ── Settings hub: same Marketing-style big cards ── */}
+      {/* ── Settings hub: Identity / Locale / Appearance + Employees (5th) ── */}
       {activeTab === null ? (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <PortalHubCard
-              icon={CreditCard}
-              title={isAr ? 'المدفوعات والحساب البنكي' : 'Payments & bank account'}
-              description={
-                isAr
-                  ? 'بوابات الدفع، التحويل البنكي، والمعاملات الحية لهذا المتجر'
-                  : 'Gateways, bank transfer IBAN, and live transactions for this store'
-              }
-              onClick={() => setActiveTab('payments')}
-              isAr={isAr}
-            />
-            <PortalHubCard
-              icon={Truck}
-              title={isAr ? 'الشحن والتوصيل' : 'Shipping & delivery'}
-              description={
-                isAr
-                  ? 'الشحنات، المناطق، الناقلين، والتوصيل المحلي — بيانات حقيقية'
-                  : 'Shipments, zones, carriers, and local delivery — real data'
-              }
-              onClick={() => {
-                try {
-                  sessionStorage.setItem('unityteck-shipping-view', 'shipments');
-                } catch {
-                  /* ignore */
-                }
-                window.dispatchEvent(new CustomEvent('unityteck-open-store-tab', { detail: 'shipping' }));
-                window.dispatchEvent(new CustomEvent('unityteck-shipping-view', { detail: 'shipments' }));
-              }}
-              isAr={isAr}
-            />
-          </div>
-          <div className="u-equal-sections grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="u-equal-sections grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
           {tabs.map((tab) => (
             <PortalHubCard
               key={tab.id}
@@ -660,7 +572,13 @@ export const StoreSettings: React.FC = () => {
               isAr={isAr}
             />
           ))}
-          </div>
+          <PortalHubCard
+            icon={employeesHub.icon}
+            title={employeesHub.label}
+            description={employeesHub.desc}
+            onClick={() => onNavigateTab?.('employees')}
+            isAr={isAr}
+          />
         </div>
       ) : (
         <div className="flex items-center gap-2.5 flex-wrap">
@@ -730,10 +648,10 @@ export const StoreSettings: React.FC = () => {
       {/* ── TAB 1: General & Identity ── */}
       {activeTab === 'general' && (
         <form onSubmit={handleSaveGeneral} className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Logo & Favicon Card */}
+          <div className="space-y-6">
+            {/* Logo & Favicon Card — compact strip, not a tall empty column */}
             <div
-              className="p-5 rounded-2xl border shadow-xs space-y-5"
+              className="p-5 rounded-2xl border shadow-xs space-y-4"
               style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
             >
               <h3 className="font-extrabold text-sm flex items-center gap-2">
@@ -741,13 +659,26 @@ export const StoreSettings: React.FC = () => {
                 <span>{isAr ? 'شعار المتجر والأيقونة' : 'Store Logo & Favicon'}</span>
               </h3>
 
-              <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                 <MediaUploadField
                   label={isAr ? 'شعار المتجر' : 'Store Logo'}
                   value={logoUrl}
                   onChange={(url) => {
                     const next = (url || '').trim();
                     setLogoUrl(next);
+                    // Empty dedicated favicon → logo becomes tab icon immediately
+                    if (!faviconUrl.trim() && next) {
+                      applyPortalHead({
+                        portal: 'store',
+                        storeName: resolveStoreDisplayName(
+                          { storeName: storeNameEn || storeNameAr, storeNameEn, storeNameAr },
+                          isAr,
+                          storeNameEn || storeNameAr,
+                        ),
+                        faviconUrl: null,
+                        logoUrl: next,
+                      });
+                    }
                     // Live sidebar/avatar paint — do not wait for Save
                     window.dispatchEvent(
                       new CustomEvent('unityteck-store-updated', {
@@ -757,6 +688,7 @@ export const StoreSettings: React.FC = () => {
                           nameEn: storeNameEn,
                           nameAr: storeNameAr,
                           logo: next,
+                          favicon: faviconUrl.trim() || next || '',
                         },
                       }),
                     );
@@ -766,14 +698,14 @@ export const StoreSettings: React.FC = () => {
                   initialFolder="branding"
                 />
 
-                <div className="pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+                <div className="min-w-0">
                   <MediaUploadField
                     label={isAr ? 'أيقونة المتصفح' : 'Favicon Icon'}
-                    value={faviconUrl}
+                    value={faviconUrl || logoUrl}
                     onChange={(url) => {
                       const next = (url || '').trim();
                       setFaviconUrl(next);
-                      // Live tab icon preview — persist on Save
+                      // Live tab icon — empty falls back to store logo
                       applyPortalHead({
                         portal: 'store',
                         storeName: resolveStoreDisplayName(
@@ -782,7 +714,17 @@ export const StoreSettings: React.FC = () => {
                           storeNameEn || storeNameAr,
                         ),
                         faviconUrl: next || null,
+                        logoUrl: logoUrl || null,
                       });
+                      window.dispatchEvent(
+                        new CustomEvent('unityteck-store-updated', {
+                          detail: {
+                            storeId: activeStore.id,
+                            favicon: next || logoUrl || '',
+                            logo: logoUrl || '',
+                          },
+                        }),
+                      );
                     }}
                     recommendedSize="64 × 64 px SVG/PNG"
                     aspectRatio="square"
@@ -794,7 +736,7 @@ export const StoreSettings: React.FC = () => {
 
             {/* Basic Info Details */}
             <div
-              className="lg:col-span-2 p-5 rounded-2xl border shadow-xs space-y-4"
+              className="p-5 rounded-2xl border shadow-xs space-y-4"
               style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
             >
               <h3 className="font-extrabold text-sm flex items-center gap-2">
@@ -951,63 +893,73 @@ export const StoreSettings: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Optional local workspace path — only when this store has a real value */}
-                <div className="sm:col-span-2 pt-3 border-t" style={{ borderColor: 'var(--border)' }}>
-                  <div className="flex items-center justify-between mb-1.5">
+                {/* Payment page unlock serial — this store_id only */}
+                <div className="sm:col-span-2 pt-3 border-t space-y-3" style={{ borderColor: 'var(--border)' }}>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <label className="text-xs font-bold flex items-center gap-1.5" style={{ color: 'var(--text)' }}>
-                      <HardDrive className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
-                      <span>{isAr ? 'مسار مجلد المشروع المحلي المرتبط' : 'Connected Local Workspace Path'}</span>
+                      <KeyRound className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                      <span>
+                        {isAr
+                          ? 'الرقم التسلسلي لصفحة المدفوعات'
+                          : 'Payments page unlock serial'}
+                      </span>
                     </label>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
-                        workspacePath.trim()
+                        paymentSerialPersisted
                           ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
-                          : 'bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700'
+                          : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800'
                       }`}
                     >
-                      {workspacePath.trim()
+                      {paymentSerialPersisted
                         ? isAr
-                          ? 'متصل'
-                          : 'Connected'
+                          ? 'محفوظ'
+                          : 'Saved'
                         : isAr
-                          ? 'غير متصل'
-                          : 'Not Connected'}
+                          ? 'غير محفوظ'
+                          : 'Not saved'}
                     </span>
                   </div>
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
+                  <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
+                    {isAr
+                      ? 'اكتب الرقم ثم اضغط حفظ. بعد الحفظ فقط يعمل زر إظهار/إخفاء في صفحة المدفوعات. كل متجر برقم مستقل.'
+                      : 'Type the serial, then press Save. Only after Save will Show/Hide work on the Payments page. Each store has its own serial.'}
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
+                    <div className="flex-1 min-w-0">
+                      <label className="block text-[11px] font-semibold mb-1" style={{ color: 'var(--muted)' }}>
+                        {isAr ? 'الرقم التسلسلي' : 'Serial number'}
+                      </label>
                       <input
                         type="text"
-                        value={workspacePath}
-                        onChange={(e) => setWorkspacePath(e.target.value)}
-                        placeholder={isAr ? 'اختياري — مسار محلي لهذا المتجر فقط' : 'Optional — local path for this store only'}
-                        className="w-full px-3 py-2 text-xs font-mono font-bold rounded-xl border focus:outline-none"
+                        value={paymentViewSerial}
+                        onChange={(e) => {
+                          setPaymentViewSerial(e.target.value);
+                          setPaymentSerialPersisted(false);
+                        }}
+                        autoComplete="off"
+                        dir="ltr"
+                        placeholder={isAr ? 'مثال: 4829' : 'e.g. 4829'}
+                        className="w-full px-3 py-2 text-xs rounded-xl border focus:outline-none font-mono tracking-widest"
                         style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
                       />
                     </div>
                     <button
                       type="button"
-                      disabled={!workspacePath.trim()}
-                      onClick={() => {
-                        try {
-                          navigator.clipboard.writeText(workspacePath);
-                          toast(isAr ? 'تم نسخ مسار المشروع بنجاح!' : 'Workspace path copied to clipboard!', 'success');
-                        } catch {
-                          toast(isAr ? 'تعذر النسخ' : 'Copy failed', 'error');
-                        }
-                      }}
-                      className="px-3 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
-                      style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                      disabled={paymentSerialSaving || paymentViewSerial.trim().length < 4}
+                      onClick={() => void handleSavePaymentViewSerial()}
+                      className="px-4 py-2 rounded-xl text-xs font-bold text-white shadow-xs cursor-pointer hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                      style={{ background: 'var(--portal-cta)' }}
                     >
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>{isAr ? 'نسخ' : 'Copy'}</span>
+                      {paymentSerialSaving
+                        ? isAr
+                          ? 'جاري الحفظ...'
+                          : 'Saving...'
+                        : isAr
+                          ? 'حفظ رقم المدفوعات'
+                          : 'Save payment serial'}
                     </button>
                   </div>
-                  <p className="text-[11px] mt-1 text-slate-500 dark:text-slate-400">
-                    {isAr
-                      ? 'يُعرض فقط إن وُجد مسار محفوظ لهذا المتجر. لا تُستخدم مسارات متاجر أخرى.'
-                      : 'Shown only when this store has a saved path. Never borrow another store’s folder.'}
-                  </p>
                 </div>
 
                 {/* Store Display Language Option */}
@@ -1038,8 +990,8 @@ export const StoreSettings: React.FC = () => {
                       }}
                     >
                       <div>
-                        <div className="text-xs font-bold">العربية (Arabic)</div>
-                        <div className="text-[10px] opacity-75 mt-0.5">واجهة كاملة من اليمين لليسار (RTL)</div>
+                        <div className="text-xs font-bold">{isAr ? 'العربية' : 'Arabic'}</div>
+                        <div className="text-[10px] opacity-75 mt-0.5">{isAr ? 'واجهة كاملة من اليمين لليسار' : 'Full right-to-left interface'}</div>
                       </div>
                       {locale === 'ar' && <Check className="w-4 h-4 text-emerald-600" />}
                     </button>
@@ -1060,8 +1012,8 @@ export const StoreSettings: React.FC = () => {
                       }}
                     >
                       <div>
-                        <div className="text-xs font-bold">English (الإنجليزية)</div>
-                        <div className="text-[10px] opacity-75 mt-0.5">Full English Interface (LTR)</div>
+                        <div className="text-xs font-bold">{isAr ? 'الإنجليزية' : 'English'}</div>
+                        <div className="text-[10px] opacity-75 mt-0.5">{isAr ? 'واجهة إنجليزية كاملة من اليسار لليمين' : 'Full English left-to-right interface'}</div>
                       </div>
                       {locale === 'en' && <Check className="w-4 h-4 text-emerald-600" />}
                     </button>
@@ -1107,14 +1059,14 @@ export const StoreSettings: React.FC = () => {
                 </h3>
               </div>
               <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md" style={{ background: 'var(--hover-bg)', color: 'var(--accent)' }}>
-                Active: {currency}
+                {isAr ? `نشط: ${currency}` : `Active: ${currency}`}
               </span>
             </div>
 
             <p className="text-xs opacity-75">
               {isAr
-                ? 'اختر العملة الافتراضية لعرض الأسعار في لوحة التحكم والمتجر. التغييرات تطبق فورياً بدون إعادة تحميل.'
-                : 'Select default currency for dashboard and store catalog. Updates apply immediately across all views.'}
+                ? 'عملة لوحة التحكم والمتجر: الريال السعودي فقط.'
+                : 'Dashboard and store catalog display Saudi Riyal only.'}
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1186,8 +1138,8 @@ export const StoreSettings: React.FC = () => {
               </label>
               <div className="grid grid-cols-2 gap-2">
                 {[
-                  { id: 'en' as const, label: 'English', desc: '100% English' },
-                  { id: 'ar' as const, label: 'العربية', desc: 'عربي بالكامل' },
+                  { id: 'en' as const, label: isAr ? 'الإنجليزية' : 'English', desc: isAr ? 'إنجليزي بالكامل' : 'Full English' },
+                  { id: 'ar' as const, label: isAr ? 'العربية' : 'Arabic', desc: isAr ? 'عربي بالكامل' : 'Full Arabic' },
                 ]
                   .filter((item) => allowedLocales.includes(item.id))
                   .map((item) => {
@@ -1237,12 +1189,12 @@ export const StoreSettings: React.FC = () => {
                   className="w-full ps-9 pe-3 py-2 text-xs rounded-xl border focus:outline-none"
                   style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
                 >
-                  <option value="Asia/Riyadh">Asia/Riyadh (GMT+3) · المملكة العربية السعودية</option>
-                  <option value="Asia/Dubai">Asia/Dubai (GMT+4) · الإمارات العربية المتحدة</option>
-                  <option value="Asia/Karachi">Asia/Karachi (GMT+5) · پاکستان</option>
-                  <option value="Africa/Cairo">Africa/Cairo (GMT+2) · مصر</option>
-                  <option value="Europe/London">Europe/London (GMT+0) · United Kingdom</option>
-                  <option value="America/New_York">America/New_York (GMT-5) · USA Eastern</option>
+                  <option value="Asia/Riyadh">{isAr ? 'الرياض (توقيت +3) · المملكة العربية السعودية' : 'Riyadh (GMT+3) · Saudi Arabia'}</option>
+                  <option value="Asia/Dubai">{isAr ? 'دبي (توقيت +4) · الإمارات العربية المتحدة' : 'Dubai (GMT+4) · United Arab Emirates'}</option>
+                  <option value="Asia/Karachi">{isAr ? 'كراتشي (توقيت +5) · باكستان' : 'Karachi (GMT+5) · Pakistan'}</option>
+                  <option value="Africa/Cairo">{isAr ? 'القاهرة (توقيت +2) · مصر' : 'Cairo (GMT+2) · Egypt'}</option>
+                  <option value="Europe/London">{isAr ? 'لندن (توقيت 0) · المملكة المتحدة' : 'London (GMT+0) · United Kingdom'}</option>
+                  <option value="America/New_York">{isAr ? 'نيويورك (توقيت -5) · الساحل الشرقي' : 'New York (GMT-5) · US Eastern'}</option>
                 </select>
               </div>
             </div>
@@ -1250,756 +1202,202 @@ export const StoreSettings: React.FC = () => {
         </div>
       )}
 
-      {/* ── TAB 3: Theme, Colors & Google Fonts (Top 15 + Weights) ── */}
+      {/* ── TAB 3: Theme, Colors & Fonts ── */}
       {activeTab === 'appearance' && (
-        <div className="space-y-6">
-          <BrandingPanel
-            storeScoped
-            activePalette={chrome.fill === 'palette' ? chrome.palette : null}
-            onPaletteSelect={(id) => updateChrome({ ...chrome, palette: id, fill: 'palette', bgImage: chrome.fill === 'image' ? '' : chrome.bgImage })}
-            onStoreColorsChange={({ bg, text }) =>
-              updateChrome({
-                ...chrome,
-                pageBgColor: bg || '',
-                pageTextColor: text || '',
-                shellTextMode: text ? 'custom' : 'auto',
-              })
-            }
-            initialStoreTypography={{
-              fontAr: chrome.fontAr,
-              fontWeight: chrome.fontWeight,
-              customFontFamilyAr: chrome.customFontFamilyAr,
-              customFontUrlAr: chrome.customFontUrlAr,
+        <div className="space-y-5 pb-24 sm:pb-6 max-w-6xl mx-auto w-full">
+          <div
+            className="u-card p-4 sm:p-5 rounded-[1.25rem] border"
+            style={{
+              borderColor: 'var(--border)',
+              background: 'var(--surface)',
+              color: 'var(--text)',
             }}
-            onStoreTypographyChange={(next) =>
-              updateChrome({
-                ...chrome,
-                fontAr: next.fontAr ?? chrome.fontAr,
-                fontWeight: next.fontWeight ?? chrome.fontWeight,
-                customFontFamilyAr:
-                  next.customFontFamilyAr !== undefined
-                    ? next.customFontFamilyAr
-                    : chrome.customFontFamilyAr,
-                customFontUrlAr:
-                  next.customFontUrlAr !== undefined
-                    ? next.customFontUrlAr
-                    : chrome.customFontUrlAr,
-              })
-            }
-            title={isAr ? 'تخصيص الهوية والألوان والخطوط' : 'Store Branding, Colors & Typography'}
-          />
-          <StoreChromeFields chrome={chrome} onChange={updateChrome} />
-          <div
-            className="u-card p-4 sm:p-5 rounded-[1.25rem] flex flex-col sm:flex-row sm:items-center gap-3 justify-between"
-            style={{ color: 'var(--text)' }}
           >
-            <p className="text-[11px] sm:text-xs" style={{ color: 'var(--muted)' }}>
+            <h2 className="text-base sm:text-lg font-black tracking-tight">
+              {isAr ? 'المظهر والألوان والخطوط' : 'Theme, Colors & Fonts'}
+            </h2>
+            <p className="text-[11px] sm:text-xs mt-1.5" style={{ color: 'var(--muted)' }}>
               {isAr
-                ? 'المعاينة فورية. اضغط حفظ لتثبيت خلفية اللوحة والشريط لهذا المتجر.'
-                : 'Preview is live. Click Save to lock dashboard and sidebar backgrounds for this store.'}
-              {chromeDirty ? (
-                <span className="ms-1 font-bold" style={{ color: 'var(--accent)' }}>
-                  {isAr ? '(غير محفوظ)' : '(Unsaved)'}
-                </span>
-              ) : null}
+                ? '١) ألوان الصفحة · ٢) الخطوط · ٣) خلفية اللوحة/الشريط — ثم حفظ المظهر لهذا المتجر فقط.'
+                : '1) Page colors · 2) Fonts · 3) Dashboard / sidebar background — then Save for this store only.'}
             </p>
-            <button
-              type="button"
-              disabled={chromeSaving || !chromeDirty}
-              onClick={() => void saveChromeAppearance()}
-              className="unity-btn-primary inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
-              style={{ background: 'var(--portal-cta, var(--accent))' }}
-              aria-busy={chromeSaving || undefined}
-            >
-              {chromeSaving ? (
-                <RefreshCw className="w-4 h-4 animate-spin" aria-hidden />
-              ) : (
-                <Save className="w-4 h-4" aria-hidden />
-              )}
-              <span>
-                {chromeSaving
-                  ? isAr
-                    ? 'جارٍ الحفظ…'
-                    : 'Saving…'
-                  : isAr
-                    ? 'حفظ المظهر'
-                    : 'Save appearance'}
-              </span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ── TAB 4: WhatsApp Floating Chat & Social Links ── */}
-      {activeTab === 'social' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* WhatsApp Integration Card */}
-          <div
-            className="p-5 rounded-2xl border shadow-xs space-y-4"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-          >
-            <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: 'var(--border)' }}>
-              <div className="flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-emerald-500" />
-                <h3 className="font-extrabold text-sm">
-                  {isAr ? 'محادثة واتساب العائمة' : 'WhatsApp Live Chat Widget'}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setWhatsappEnabled(!whatsappEnabled)}
-                className="cursor-pointer"
-                aria-label="Toggle WhatsApp"
-              >
-                {whatsappEnabled ? (
-                  <ToggleRight className="w-7 h-7 text-emerald-500" />
-                ) : (
-                  <ToggleLeft className="w-7 h-7 text-slate-400" />
-                )}
-              </button>
-            </div>
-
-            <p className="text-xs opacity-75">
-              {isAr
-                ? 'عرض زر واتساب العائم في واجهة المتجر للتواصل المباشر مع العملاء والرد على الاستفسارات فوراً.'
-                : 'Display floating WhatsApp button on storefront for instant customer queries and order support.'}
-            </p>
-
-            <div className="space-y-3">
-              <label className="block text-xs font-bold" style={{ color: 'var(--muted)' }}>
-                {isAr ? 'رقم واتساب للأعمال (مع رمز الدولة)' : 'WhatsApp Business Number'}
-              </label>
-              <input
-                type="tel"
-                value={whatsappNumber}
-                onChange={(e) => setWhatsappNumber(e.target.value)}
-                placeholder="+966501234567"
-                disabled={!whatsappEnabled}
-                className="w-full px-3 py-2 text-xs rounded-xl border focus:outline-none disabled:opacity-50"
-                style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-              />
-            </div>
-
-            <div className="space-y-3">
-              <label className="block text-xs font-bold" style={{ color: 'var(--muted)' }}>
-                {isAr ? 'رسالة الترحيب الافتراضية' : 'Default Greeting Message'}
-              </label>
-              <textarea
-                rows={2}
-                value={whatsappGreeting}
-                onChange={(e) => setWhatsappGreeting(e.target.value)}
-                disabled={!whatsappEnabled}
-                className="w-full px-3 py-2 text-xs rounded-xl border focus:outline-none disabled:opacity-50"
-                style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-              />
-            </div>
-          </div>
-
-          {/* Social Media Links */}
-          <div
-            className="p-5 rounded-2xl border shadow-xs space-y-4"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-          >
-            <div className="flex items-center gap-2 border-b pb-3" style={{ borderColor: 'var(--border)' }}>
-              <Share2 className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-              <h3 className="font-extrabold text-sm">
-                {isAr ? 'قنوات التواصل الاجتماعي' : 'Store Social Channels'}
-              </h3>
-            </div>
-
-            <div className="space-y-3">
-              {Object.entries(socialLinks).map(([key, val]) => (
-                <div key={key} className="flex items-center gap-2">
-                  <span className="w-20 text-xs font-bold capitalize" style={{ color: 'var(--text)' }}>
-                    {key}
-                  </span>
-                  <input
-                    type="url"
-                    value={val.url}
-                    onChange={(e) => {
-                      setSocialLinks((prev) => ({
-                        ...prev,
-                        [key]: { ...val, url: e.target.value },
-                      }));
-                    }}
-                    placeholder={`https://${key}.com/...`}
-                    className="flex-1 px-3 py-1.5 text-xs rounded-xl border focus:outline-none"
-                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSocialLinks((prev) => ({
-                        ...prev,
-                        [key]: { ...val, enabled: !val.enabled },
-                      }));
-                    }}
-                    className="cursor-pointer"
+            <div className="mt-3 flex flex-wrap gap-2">
+              {[
+                { n: '1', en: 'Colors', ar: 'الألوان' },
+                { n: '2', en: 'Fonts', ar: 'الخطوط' },
+                { n: '3', en: 'Backgrounds', ar: 'الخلفيات' },
+              ].map((step) => (
+                <span
+                  key={step.n}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-bold border"
+                  style={{
+                    borderColor: 'color-mix(in srgb, var(--accent) 28%, var(--border))',
+                    background: 'color-mix(in srgb, var(--accent) 10%, var(--surface))',
+                    color: 'var(--accent)',
+                  }}
+                >
+                  <span
+                    className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] text-white"
+                    style={{ background: 'var(--accent)' }}
                   >
-                    {val.enabled ? (
-                      <ToggleRight className="w-6 h-6 text-emerald-500" />
-                    ) : (
-                      <ToggleLeft className="w-6 h-6 text-slate-400" />
-                    )}
-                  </button>
-                </div>
+                    {step.n}
+                  </span>
+                  {isAr ? step.ar : step.en}
+                </span>
               ))}
             </div>
           </div>
-        </div>
-      )}
 
-      {/* ── TAB 5: Subscription & Database Partitioning ── */}
-      {/* Live DB card = Master-only (P0-06) — not shown to merchants */}
-      {activeTab === 'subscription' && (
-        <div className="space-y-6">
-          {/* Subscription Tier Card */}
-          <div
-            className="p-5 rounded-2xl border shadow-xs space-y-4"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+          <Suspense
+            fallback={
+              <div
+                className="u-card p-8 rounded-[1.25rem] text-center text-sm"
+                style={{ color: 'var(--muted)', background: 'var(--surface)' }}
+              >
+                {isAr ? 'جارٍ تحميل المظهر…' : 'Loading appearance…'}
+              </div>
+            }
           >
-            <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: 'var(--border)' }}>
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5" style={{ color: 'var(--accent)' }} />
-                <h3 className="font-bold text-sm">
-                  {isAr ? 'خطة الاشتراك وترخيص المتجر' : 'Subscription & Plan Tier'}
-                </h3>
-              </div>
-              <span
-                className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase font-mono"
-                style={{ background: 'color-mix(in srgb, var(--accent) 15%, var(--surface))', color: 'var(--accent)' }}
-              >
-                {isAr
-                  ? activeStore.plan === 'premium'
-                    ? 'الباقة المميزة'
-                    : activeStore.plan === 'pro'
-                      ? 'الباقة الاحترافية'
-                      : 'الباقة المجانية'
-                  : activeStore.plan === 'premium'
-                    ? 'Premium'
-                    : activeStore.plan === 'pro'
-                      ? 'Pro'
-                      : 'Free'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-              <div
-                className={`p-4 rounded-xl border transition-all ${
-                  activeStore.plan === 'free' ? 'border-emerald-500 bg-emerald-50/10' : ''
-                }`}
-                style={{ borderColor: activeStore.plan === 'free' ? 'var(--accent)' : 'var(--border)' }}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-bold text-sm">{isAr ? 'مجانية' : 'Free'}</span>
-                  {activeStore.plan === 'free' && (
-                    <span className="text-xs font-semibold text-emerald-500">{isAr ? 'الحالية' : 'Current'}</span>
-                  )}
-                </div>
-                <p className="text-xs mb-4 leading-relaxed opacity-75">
-                  {isAr ? 'كتالوج أساسي وطلبات يدوية. النطاق المخصص غير مشمول.' : 'Basic catalog and manual orders. Custom domain is not included.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => updateStorePlan(activeStore.id, 'free')}
-                  disabled={activeStore.plan === 'free'}
-                  className="w-full py-1.5 px-3 border rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
-                  style={{ borderColor: 'var(--border)' }}
-                >
-                  {activeStore.plan === 'free' ? (isAr ? 'محددة' : 'Selected') : isAr ? 'الانتقال للمجانية' : 'Move to Free'}
-                </button>
-              </div>
-
-              <div
-                className={`p-4 rounded-xl border transition-all ${
-                  activeStore.plan === 'pro' ? 'border-emerald-500 bg-emerald-50/10' : ''
-                }`}
-                style={{ borderColor: activeStore.plan === 'pro' ? 'var(--accent)' : 'var(--border)' }}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-bold text-sm flex items-center gap-1.5">
-                    <span>{isAr ? 'احترافية · ٣٠٠ ⃁' : 'Pro · 300 ⃁'}</span>
-                    {activeStore.masterGrantedPro && (
-                      <span className="text-[10px] bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 font-bold px-1.5 py-0.5 rounded">
-                        {isAr ? 'منحة الإدارة' : 'Master grant'}
-                      </span>
-                    )}
-                  </span>
-                  {activeStore.plan === 'pro' && (
-                    <span className="text-xs font-semibold text-emerald-500">{isAr ? 'مفعلة' : 'Active'}</span>
-                  )}
-                </div>
-                <p className="text-xs mb-4 leading-relaxed opacity-75">
-                  {isAr
-                    ? 'سيو، تحليلات، تقارير، قوالب، ونطاق مخصص على الاستضافة السحابية.'
-                    : 'SEO, analytics, reports, themes, and a custom domain on Hostinger Cloud.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => updateStorePlan(activeStore.id, 'pro')}
-                  disabled={activeStore.plan === 'pro'}
-                  className="w-full py-1.5 px-3 text-white rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
-                  style={{ background: 'var(--portal-cta)' }}
-                >
-                  {activeStore.plan === 'pro' ? (isAr ? 'مفعلة' : 'Active') : isAr ? 'اختيار الاحترافية' : 'Choose Pro'}
-                </button>
-              </div>
-
-              <div
-                className={`p-4 rounded-xl border transition-all ${
-                  activeStore.plan === 'premium' ? 'border-emerald-500 bg-emerald-50/10' : ''
-                }`}
-                style={{ borderColor: activeStore.plan === 'premium' ? 'var(--accent)' : 'var(--border)' }}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-bold text-sm">{isAr ? 'مميزة · ٥٠٠ ⃁' : 'Premium · 500 ⃁'}</span>
-                  {activeStore.plan === 'premium' && (
-                    <span className="text-xs font-semibold text-emerald-500">{isAr ? 'مفعلة' : 'Active'}</span>
-                  )}
-                </div>
-                <p className="text-xs mb-4 leading-relaxed opacity-75">
-                  {isAr
-                    ? 'كل الاحترافية، مع النسخ الاحتياطي والفوترة والذكاء وواجهة البرمجة وتحليلات متقدمة.'
-                    : 'Everything in Pro, plus backups, tax invoicing, AI, API access, and advanced analytics.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => updateStorePlan(activeStore.id, 'premium')}
-                  disabled={activeStore.plan === 'premium'}
-                  className="w-full py-1.5 px-3 text-white rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
-                  style={{ background: 'var(--portal-cta)' }}
-                >
-                  {activeStore.plan === 'premium' ? (isAr ? 'مفعلة' : 'Active') : isAr ? 'اختيار المميزة' : 'Choose Premium'}
-                </button>
-              </div>
-            </div>
-
-            {/* Zero-stale purge cache button */}
-            <div className="pt-3 border-t flex justify-end" style={{ borderColor: 'var(--border)' }}>
-              <button
-                type="button"
-                onClick={handlePurgeCache}
-                disabled={purging}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${purging ? 'animate-spin' : ''}`} />
-                <span>{purging ? 'Purging Cache…' : 'Purge Cache & Sync DB'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── TAB: Maintenance / Under Construction Mode ── */}
-      {activeTab === 'maintenance' && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const current = readAllThemeSettings(activeStore.id, activeStore);
-            writeAllThemeSettings(activeStore.id, {
-              ...current,
-              maintenance: {
-                enabled: maintenanceEnabled,
-                titleAr: maintenanceTitleAr,
-                titleEn: maintenanceTitleEn,
-                subtitleAr: maintenanceSubtitleAr,
-                subtitleEn: maintenanceSubtitleEn,
-                launchDate,
-                showCountdown,
-                showWhatsapp: showWhatsappContact,
-                showEmailSubscribe: showEmailNotify,
-                whatsappNumber: maintWhatsapp,
-              },
-            });
-            toast(
-              isAr
-                ? 'تم حفظ إعدادات صفحة الصيانة والافتتاح بنجاح!'
-                : 'Maintenance & Under Construction settings saved!',
-              'success'
-            );
-          }}
-          className="space-y-6"
-        >
-          <div
-            className="p-5 sm:p-6 rounded-2xl border shadow-xs space-y-6"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-          >
-            {/* Header & Main Toggle */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b" style={{ borderColor: 'var(--border)' }}>
-              <div>
-                <h3 className="font-extrabold text-base flex items-center gap-2">
-                  <Clock className="w-5 h-5 text-amber-500" />
-                  <span>{isAr ? 'وضع تحت الصيانة والافتتاح القريب' : 'Maintenance & Grand Launch Mode'}</span>
-                </h3>
-                <p className="text-xs mt-1 leading-relaxed opacity-75 max-w-2xl">
-                  {isAr
-                    ? 'عند تفعيل هذا الخيار، سيظهر لزوار النطاق الرئيسي صفحة انتظار وافتتاح راقية وثنائية اللغة مع عداد تنازلي وزر واتساب بدلاً من المتجر المباشر.'
-                    : 'When enabled, live visitors will see a luxury bilingual coming-soon page with countdown timer and WhatsApp concierge.'}
-                </p>
-              </div>
-
-              {/* Status Switcher Button */}
-              <button
-                type="button"
-                onClick={() => setMaintenanceEnabled(!maintenanceEnabled)}
-                className={`flex items-center gap-3 px-5 py-2.5 rounded-full font-bold text-xs cursor-pointer transition-all duration-200 shadow-md ${
-                  maintenanceEnabled
-                    ? 'bg-amber-500 text-white ring-4 ring-amber-500/20'
-                    : 'bg-emerald-600 text-white ring-4 ring-emerald-500/20'
-                }`}
-              >
-                <div className={`w-2.5 h-2.5 rounded-full bg-white ${maintenanceEnabled ? 'animate-pulse' : ''}`} />
-                <span>
-                  {maintenanceEnabled
-                    ? isAr
-                      ? 'وضع الصيانة مُفعّل (نشط)'
-                      : 'Maintenance ACTIVE'
-                    : isAr
-                    ? 'المتجر متاح للجمهور'
-                    : 'Store is LIVE'}
-                </span>
-              </button>
-            </div>
-
-            {/* Content Fields */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div>
-                <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--muted)' }}>
-                  {isAr ? 'العنوان' : 'Title'}
-                </label>
-                <input
-                  type="text"
-                  dir={isAr ? 'rtl' : 'ltr'}
-                  value={isAr ? maintenanceTitleAr : maintenanceTitleEn}
-                  onChange={(e) =>
-                    isAr ? setMaintenanceTitleAr(e.target.value) : setMaintenanceTitleEn(e.target.value)
+            <BrandingPanel
+              storeScoped
+              customizeEnabled={Boolean(activeStore.appearanceCustomize)}
+              colorHistoryKey={activeStore.id}
+              activePalette={chrome.fill === 'palette' ? chrome.palette : null}
+              onPaletteSelect={(id) => updateChrome({ ...chrome, palette: id, fill: 'palette', bgImage: chrome.fill === 'image' ? '' : chrome.bgImage })}
+              onStoreColorsChange={(patch) =>
+                updateChrome({
+                  ...chrome,
+                  ...(patch.bg !== undefined ? { pageBgColor: patch.bg || '' } : {}),
+                  ...(patch.text !== undefined
+                    ? {
+                        pageTextColor: patch.text || '',
+                        shellTextMode: patch.text ? 'custom' : 'auto',
+                      }
+                    : {}),
+                  ...(patch.button !== undefined
+                    ? {
+                        customColor: patch.button || PLATFORM_CHROME_DEFAULTS.customColor,
+                        fill: patch.button ? 'custom' : chrome.bgImage ? 'image' : 'custom',
+                      }
+                    : {}),
+                  ...(patch.modal !== undefined ? { pageModalColor: patch.modal || '' } : {}),
+                  ...(patch.modalHeader !== undefined
+                    ? { pageModalHeaderColor: patch.modalHeader || '' }
+                    : {}),
+                  ...(patch.sidebar !== undefined ? { pageSidebarColor: patch.sidebar || '' } : {}),
+                  ...(patch.hoverText !== undefined
+                    ? { pageHoverTextColor: patch.hoverText || '' }
+                    : {}),
+                  ...(patch.scrollbar !== undefined
+                    ? { pageScrollbarColor: patch.scrollbar || '' }
+                    : {}),
+                })
+              }
+              initialStoreUiColors={{
+                bg: chrome.pageBgColor || null,
+                text: chrome.pageTextColor || null,
+                // Platform Holst / legacy navy = null so BrandingPanel shows Holst button default
+                button: (() => {
+                  const c = (chrome.customColor || '').trim().toLowerCase();
+                  if (!c || c === PLATFORM_CHROME_DEFAULTS.customColor.toLowerCase() || c === '#1e293b') {
+                    return null;
                   }
-                  className="w-full px-3.5 py-2.5 text-xs rounded-xl border focus:outline-none"
-                  style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--muted)' }}>
-                  {isAr ? 'الوصف' : 'Description'}
-                </label>
-                <textarea
-                  rows={3}
-                  dir={isAr ? 'rtl' : 'ltr'}
-                  value={isAr ? maintenanceSubtitleAr : maintenanceSubtitleEn}
-                  onChange={(e) =>
-                    isAr ? setMaintenanceSubtitleAr(e.target.value) : setMaintenanceSubtitleEn(e.target.value)
-                  }
-                  className="w-full px-3.5 py-2.5 text-xs rounded-xl border focus:outline-none resize-none"
-                  style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--muted)' }}>
-                  {isAr ? 'تاريخ ووقت الافتتاح المستهدف (للعداد التنازلي)' : 'Launch Target Date & Time'}
-                </label>
-                <input
-                  type="datetime-local"
-                  value={launchDate}
-                  onChange={(e) => setLaunchDate(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs rounded-xl border focus:outline-none"
-                  style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--muted)' }}>
-                  {isAr ? 'رقم واتساب للطلبات العاجلة' : 'WhatsApp Number for Inquiries'}
-                </label>
-                <input
-                  type="text"
-                  value={maintWhatsapp}
-                  onChange={(e) => setMaintWhatsapp(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs rounded-xl border focus:outline-none font-mono"
-                  style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                />
-              </div>
+                  return chrome.customColor;
+                })(),
+                modal: chrome.pageModalColor || null,
+                modalHeader: chrome.pageModalHeaderColor || null,
+                sidebar: chrome.pageSidebarColor || null,
+                hoverText: chrome.pageHoverTextColor || null,
+                scrollbar: chrome.pageScrollbarColor || null,
+              }}
+              initialStoreTypography={{
+                fontAr: chrome.fontAr,
+                fontWeight: chrome.fontWeight,
+                customFontFamilyAr: chrome.customFontFamilyAr,
+                customFontUrlAr: chrome.customFontUrlAr,
+                fontSizePx: chrome.fontSizePx,
+              }}
+              onStoreTypographyChange={(next) =>
+                updateChrome({
+                  ...chrome,
+                  fontAr: next.fontAr ?? chrome.fontAr,
+                  fontWeight: next.fontWeight ?? chrome.fontWeight,
+                  customFontFamilyAr:
+                    next.customFontFamilyAr !== undefined
+                      ? next.customFontFamilyAr
+                      : chrome.customFontFamilyAr,
+                  customFontUrlAr:
+                    next.customFontUrlAr !== undefined
+                      ? next.customFontUrlAr
+                      : chrome.customFontUrlAr,
+                  fontSizePx:
+                    next.fontSizePx !== undefined ? next.fontSizePx : chrome.fontSizePx,
+                })
+              }
+              title={isAr ? 'الألوان والخطوط' : 'Colors & fonts'}
+            />
+            <div className="mt-5">
+              <StoreChromeFields
+                chrome={chrome}
+                onChange={updateChrome}
+                customizeEnabled={Boolean(activeStore.appearanceCustomize)}
+              />
             </div>
+          </Suspense>
 
-            {/* Checkboxes for features */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t" style={{ borderColor: 'var(--border)' }}>
-              <label className="flex items-center gap-3 cursor-pointer p-3 rounded-xl border" style={{ borderColor: 'var(--border)', background: 'var(--input-bg)' }}>
-                <input
-                  type="checkbox"
-                  checked={showCountdown}
-                  onChange={(e) => setShowCountdown(e.target.checked)}
-                  className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
-                />
-                <span className="text-xs font-semibold">{isAr ? 'عرض العداد التنازلي الحي' : 'Show Live Countdown'}</span>
-              </label>
-
-              <label className="flex items-center gap-3 cursor-pointer p-3 rounded-xl border" style={{ borderColor: 'var(--border)', background: 'var(--input-bg)' }}>
-                <input
-                  type="checkbox"
-                  checked={showEmailNotify}
-                  onChange={(e) => setShowEmailNotify(e.target.checked)}
-                  className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
-                />
-                <span className="text-xs font-semibold">{isAr ? 'صندوق الاشتراك البريدي' : 'Show Email Notify Box'}</span>
-              </label>
-
-              <label className="flex items-center gap-3 cursor-pointer p-3 rounded-xl border" style={{ borderColor: 'var(--border)', background: 'var(--input-bg)' }}>
-                <input
-                  type="checkbox"
-                  checked={showWhatsappContact}
-                  onChange={(e) => setShowWhatsappContact(e.target.checked)}
-                  className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
-                />
-                <span className="text-xs font-semibold">{isAr ? 'زر واتساب للطلبات الفورية' : 'Show WhatsApp Button'}</span>
-              </label>
-            </div>
-
-            {/* Save Button */}
-            <div className="pt-4 border-t flex justify-end" style={{ borderColor: 'var(--border)' }}>
-              <button
-                type="submit"
-                className="px-6 py-2.5 rounded-xl text-xs font-bold text-white cursor-pointer shadow-md transition-all hover:brightness-105"
-                style={{ background: 'var(--portal-cta)' }}
-              >
-                {isAr ? 'حفظ إعدادات الصيانة' : 'Save Maintenance Settings'}
-              </button>
-            </div>
-          </div>
-        </form>
-      )}
-
-      {/* ── TAB: Search Console & Google Analytics (moved from SEO sidebar) ── */}
-      {activeTab === 'search_console' && (
-        <div className="space-y-6">
-          <div
-            className="p-5 rounded-2xl border shadow-xs space-y-3"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-          >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="font-extrabold text-sm flex items-center gap-2">
-                  <Search className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                  <span>
-                    {settingsFocus === 'tag_manager'
-                      ? isAr
-                        ? 'مدير العلامات والتحليلات'
-                        : 'Tag Manager & Analytics'
-                      : isAr
-                        ? 'أدوات مشرفي المواقع والفهرسة'
-                        : 'Search Console & Indexing'}
-                  </span>
-                </h3>
-                <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-                  {isAr
-                    ? 'ربط بحث جوجل ومدير العلامات وتحليلات الزوار من الإعدادات — صفحة تحسين محركات البحث للتحسين فقط.'
-                    : 'Connect Search Console, Tag Manager, and analytics here. The SEO page is for optimization tools only.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowGoogleConnect(true)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 shadow-xs cursor-pointer flex items-center gap-2 shrink-0"
-              >
-                <Zap className="w-3.5 h-3.5" />
-                <span>
-                  {googleConnected
-                    ? isAr
-                      ? 'إدارة الربط'
-                      : 'Manage connection'
-                    : isAr
-                      ? 'ربط حساب جوجل'
-                      : 'Connect Google account'}
-                </span>
-              </button>
-            </div>
-
+          <div className="u-appearance-save-dock">
             <div
-              className="p-3 rounded-xl border text-xs leading-relaxed"
+              className="u-card max-w-6xl mx-auto p-3.5 sm:p-5 rounded-[1.25rem] flex flex-col sm:flex-row sm:items-center gap-3 justify-between"
               style={{
-                background: 'color-mix(in srgb, var(--surface) 85%, var(--border))',
+                color: 'var(--text)',
                 borderColor: 'var(--border)',
+                background: 'var(--surface)',
               }}
             >
-              {setupStep === 'need_email' &&
-                (isAr
-                  ? 'بريد دخول هذا المتجر غير محفوظ. بعد حفظه يربط المالك حسابه بنفسه.'
-                  : 'This store has no login email yet. After it is saved, the owner connects their own account.')}
-              {setupStep === 'need_domain' &&
-                (isAr
-                  ? `البريد ${ownerEmail} جاهز. النطاق العام غير مربوط، لذلك تبقى هذه الخطوة معلقة.`
-                  : `Email ${ownerEmail} is ready. The public domain is not linked yet, so this step waits.`)}
-              {setupStep === 'ready' &&
-                (isAr
-                  ? `النطاق ${publicHost} والبريد ${ownerEmail} جاهزان. المالك يسجّل الدخول ببريده مرة واحدة.`
-                  : `Domain ${publicHost} and email ${ownerEmail} are ready. The owner signs in with that email once.`)}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div
-              className={`p-5 rounded-2xl border shadow-xs space-y-3 ${
-                settingsFocus === 'search_console' ? 'ring-2 ring-blue-500/40' : ''
-              }`}
-              style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 font-bold text-xs flex items-center justify-center border border-blue-200 dark:border-blue-800">
-                    GSC
-                  </div>
-                  <span className="font-bold text-xs">{isAr ? 'بحث جوجل' : 'Search Console'}</span>
-                </div>
-                {googleConnected ? (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" />
-                    {isAr ? 'متصل' : 'Connected'}
-                  </span>
-                ) : (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center gap-1">
-                    <AlertCircle className="w-3 h-3" />
-                    {isAr ? 'غير متصل' : 'Not connected'}
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
-                {isAr
-                  ? 'الفهرسة ومرات الظهور والنقرات تظهر بعد الربط الحقيقي فقط.'
-                  : 'Indexing, impressions, and clicks appear only after a real connection.'}
-              </p>
-              <div
-                className="pt-2 border-t text-xs font-mono"
-                style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
-              >
-                {googleConnected
+              <p className="text-[11px] sm:text-xs min-w-0" style={{ color: 'var(--muted)' }}>
+                {!activeStore.appearanceCustomize
                   ? isAr
-                    ? `${currentSEOConfig?.totalSearchClicks || 0} نقرة`
-                    : `${currentSEOConfig?.totalSearchClicks || 0} clicks`
-                  : '—'}
-              </div>
-            </div>
-
-            <div
-              className={`p-5 rounded-2xl border shadow-xs space-y-3 ${
-                settingsFocus === 'tag_manager' ? 'ring-2 ring-purple-500/40' : ''
-              }`}
-              style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 font-bold text-xs flex items-center justify-center border border-teal-200 dark:border-teal-800">
-                    GTM
-                  </div>
-                  <span className="font-bold text-xs">{isAr ? 'مدير العلامات' : 'Tag Manager'}</span>
-                </div>
-                {gtmId ? (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" />
-                    {isAr ? 'محفوظ' : 'Saved'}
+                    ? 'التخصيص مغلق من المشرف — المظهر الافتراضي (هولست) فقط.'
+                    : 'Master locked customize — Holst default look only.'
+                  : isAr
+                    ? 'المعاينة فورية. اضغط حفظ لتثبيت المظهر لهذا المتجر.'
+                    : 'Preview is live. Click Save to lock appearance for this store.'}
+                {activeStore.appearanceCustomize && chromeDirty ? (
+                  <span className="ms-1 font-bold" style={{ color: 'var(--accent)' }}>
+                    {isAr ? '(غير محفوظ)' : '(Unsaved)'}
                   </span>
-                ) : (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500">
-                    {isAr ? 'غير محفوظ' : 'Not saved'}
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
-                {isAr
-                  ? 'معرّف الحاوية يُحفظ لهذا المتجر فقط — بدون استعارة من متجر آخر.'
-                  : 'Container id is saved for this store only — never borrowed from another tenant.'}
+                ) : null}
               </p>
-              <div
-                className="pt-2 border-t text-xs font-mono truncate"
-                style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
+              <button
+                type="button"
+                disabled={
+                  chromeSaving || !chromeDirty || !Boolean(activeStore.appearanceCustomize)
+                }
+                onClick={() => void saveChromeAppearance()}
+                className="unity-btn-primary inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 w-full sm:w-auto"
+                style={{ background: 'var(--portal-cta, var(--accent))' }}
+                aria-busy={chromeSaving || undefined}
               >
-                {gtmId || '—'}
-              </div>
-            </div>
-
-            <div
-              className="p-5 rounded-2xl border shadow-xs space-y-3"
-              style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 font-bold text-xs flex items-center justify-center border border-amber-200 dark:border-amber-800">
-                    GA4
-                  </div>
-                  <span className="font-bold text-xs">{isAr ? 'تحليلات جوجل' : 'Analytics'}</span>
-                </div>
-                {ga4Id ? (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" />
-                    {isAr ? 'محفوظ' : 'Saved'}
-                  </span>
+                {chromeSaving ? (
+                  <RefreshCw className="w-4 h-4 animate-spin" aria-hidden />
                 ) : (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500">
-                    {isAr ? 'غير محفوظ' : 'Not saved'}
-                  </span>
+                  <Save className="w-4 h-4" aria-hidden />
                 )}
-              </div>
-              <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
-                {isAr
-                  ? 'معرّف القياس الحقيقي فقط — لا قيم وهمية.'
-                  : 'Real measurement id only — never invented values.'}
-              </p>
-              <div
-                className="pt-2 border-t text-xs font-mono truncate"
-                style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
-              >
-                {ga4Id || '—'}
-              </div>
+                <span>
+                  {chromeSaving
+                    ? isAr
+                      ? 'جارٍ الحفظ…'
+                      : 'Saving…'
+                    : isAr
+                      ? 'حفظ المظهر'
+                      : 'Save appearance'}
+                </span>
+              </button>
             </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSettingsFocus('search_console');
-                setShowGoogleConnect(true);
-              }}
-              className="px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800"
-              style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
-            >
-              <BarChart3 className="w-3.5 h-3.5 text-blue-600" />
-              {isAr ? 'إعداد بحث جوجل' : 'Configure Search Console'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSettingsFocus('tag_manager');
-                setShowGoogleConnect(true);
-              }}
-              className="px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800"
-              style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
-            >
-              <Code className="w-3.5 h-3.5 text-purple-600" />
-              {isAr ? 'إعداد مدير العلامات' : 'Configure Tag Manager'}
-            </button>
           </div>
         </div>
       )}
 
-      {/* ── TAB: Notification Thresholds & Integrations ── */}
-      {activeTab === 'thresholds' && <ThresholdSettings />}
-
-      {/* ── TAB: Saudi WhatsApp & SMS Notifications ── */}
-      {activeTab === 'notifications' && <NotificationSettings />}
-
-      <GoogleConnectModal
-        isOpen={showGoogleConnect}
-        onClose={() => setShowGoogleConnect(false)}
-        onConnected={() => {
-          setShowGoogleConnect(false);
-          toast(
-            isAr ? 'تم ربط حساب جوجل لهذا المتجر' : 'Google account connected for this store',
-            'success',
-          );
-        }}
-      />
     </div>
   );
 };

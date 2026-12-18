@@ -22,6 +22,7 @@ class Order extends Model
         'pending',
         'partially_paid',
         'pending_review',
+        'approved',
         'processing',
         'preparing',
         'shipped',

@@ -1,4 +1,5 @@
 import React from 'react';
+import type { LucideIcon } from 'lucide-react';
 
 type Props = {
   title: React.ReactNode;
@@ -6,6 +7,13 @@ type Props = {
   badge?: React.ReactNode;
   actions?: React.ReactNode;
   className?: string;
+  /** Optional Home-style brand icon tile (store pages). */
+  icon?: LucideIcon;
+  /**
+   * When true, title/subtitle/icon are omitted (global StoreTabPageHeader already shows them).
+   * Keep badge/actions visible.
+   */
+  titleInChrome?: boolean;
 };
 
 /** Shared Master + Store page header — Holst tokens, designs/Master_Admin_UIUX chrome rhythm. */
@@ -15,23 +23,37 @@ export const AdminPageHeader: React.FC<Props> = ({
   badge,
   actions,
   className = '',
+  icon: Icon,
+  titleInChrome = false,
 }) => (
   <div
     className={`flex flex-col sm:flex-row sm:items-start lg:items-center justify-between gap-3 sm:gap-4 ${className}`.trim()}
+    data-page-title-block={titleInChrome ? undefined : '1'}
   >
-    <div className="min-w-0 flex-1">
-      <h1
-        className="text-xl sm:text-2xl font-extrabold tracking-tight"
-        style={{ color: 'var(--text)', fontFamily: 'var(--font-ui)' }}
-      >
-        {title}
-      </h1>
-      {subtitle ? (
-        <p className="text-xs mt-0.5 max-w-2xl" style={{ color: 'var(--muted)' }}>
-          {subtitle}
-        </p>
-      ) : null}
-    </div>
+    {!titleInChrome ? (
+      <div className="min-w-0 flex-1 flex items-center gap-3">
+        {Icon ? (
+          <div className="u-icon-brand w-10 h-10 rounded-2xl flex items-center justify-center shrink-0">
+            <Icon className="w-5 h-5" strokeWidth={1.75} aria-hidden />
+          </div>
+        ) : null}
+        <div className="min-w-0">
+          <h1
+            className="text-xl sm:text-2xl font-extrabold tracking-tight"
+            style={{ color: 'var(--text)', fontFamily: 'var(--font-ui)' }}
+          >
+            {title}
+          </h1>
+          {subtitle ? (
+            <p className="text-xs mt-0.5 max-w-2xl font-semibold" style={{ color: 'var(--muted)' }}>
+              {subtitle}
+            </p>
+          ) : null}
+        </div>
+      </div>
+    ) : (
+      <div className="min-w-0 flex-1" />
+    )}
     <div className="flex items-center gap-2 flex-wrap shrink-0 w-full sm:w-auto sm:justify-end">
       {badge}
       {actions}

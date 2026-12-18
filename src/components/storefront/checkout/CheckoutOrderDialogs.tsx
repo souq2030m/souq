@@ -112,6 +112,8 @@ export type CheckoutResultDialogProps = {
   onClose: () => void;
   primaryLabel?: string;
   onPrimary?: () => void;
+  secondaryLabel?: string;
+  onSecondary?: () => void;
 };
 
 /** Success / error result popup after place-order attempt. */
@@ -124,6 +126,8 @@ export function CheckoutResultDialog({
   onClose,
   primaryLabel,
   onPrimary,
+  secondaryLabel,
+  onSecondary,
 }: CheckoutResultDialogProps) {
   const isAr = locale === 'ar';
   if (!open) return null;
@@ -211,18 +215,32 @@ export function CheckoutResultDialog({
             <X className="w-4 h-4" />
           </button>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            if (onPrimary) onPrimary();
-            else onClose();
-          }}
-          className={`w-full py-3 rounded-full text-xs font-extrabold cursor-pointer ${
-            ok ? 'bg-emerald-700 hover:bg-emerald-800 text-white' : 'bg-neutral-900 hover:bg-neutral-800 text-white'
-          }`}
-        >
-          {primaryLabel || (isAr ? 'حسناً' : 'OK')}
-        </button>
+        <div className={ok && secondaryLabel ? 'grid grid-cols-1 sm:grid-cols-2 gap-2' : 'space-y-2'}>
+          <button
+            type="button"
+            onClick={() => {
+              if (onPrimary) onPrimary();
+              else onClose();
+            }}
+            className={`w-full py-3 rounded-full text-xs font-extrabold cursor-pointer ${
+              ok ? 'bg-emerald-700 hover:bg-emerald-800 text-white' : 'bg-neutral-900 hover:bg-neutral-800 text-white'
+            }`}
+          >
+            {primaryLabel || (isAr ? 'حسناً' : 'OK')}
+          </button>
+          {ok && secondaryLabel ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (onSecondary) onSecondary();
+                else onClose();
+              }}
+              className="w-full py-3 rounded-full text-xs font-extrabold cursor-pointer border border-neutral-300 bg-white hover:bg-neutral-50 text-neutral-900"
+            >
+              {secondaryLabel}
+            </button>
+          ) : null}
+        </div>
       </div>
     </div>
   );

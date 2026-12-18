@@ -31,8 +31,6 @@ export function formatNumerals(value: string | number | null | undefined, useAra
 
 const CURRENCY_RATES: Record<CurrencyCode, number> = {
   SAR: 1,
-  AED: 0.98,
-  USD: 0.266,
 };
 
 export function formatCurrency(
@@ -47,13 +45,8 @@ export function formatCurrency(
   const formattedNumber = converted.toLocaleString(locale === 'ar' ? 'ar-SA' : 'en-US');
   const localizedNumber = formatNumerals(formattedNumber, useArabicNumerals);
 
-  if (currency === 'SAR') {
-    return locale === 'ar' ? `${localizedNumber} ر.س` : `${localizedNumber} SAR`;
-  }
-  if (currency === 'AED') {
-    return locale === 'ar' ? `${localizedNumber} د.إ` : `${localizedNumber} AED`;
-  }
-  return `$${localizedNumber}`;
+  void currency;
+  return locale === 'ar' ? `${localizedNumber} ر.س` : `${localizedNumber} SAR`;
 }
 
 export function getCountdownParts(targetIso: string): {

@@ -4,6 +4,7 @@ import {
   ArrowUp,
   BarChart3,
   CheckCircle2,
+  ChevronDown,
   Copy,
   Download,
   Image as ImageIcon,
@@ -65,7 +66,10 @@ interface ThemeCustomizerDrawerProps {
   storeId?: string;
   /** Scroll Customize panel to this block after merchant clicks a storefront section. */
   focusBlock?: string | null;
-  updateConfig: (updater: (prev: ThemeConfig) => ThemeConfig) => void;
+  updateConfig: (
+    updater: (prev: ThemeConfig) => ThemeConfig,
+    opts?: { label?: string; skipHistory?: boolean }
+  ) => void;
   locale: Locale;
   isDark: boolean;
   role: UserRole;
@@ -130,6 +134,42 @@ const ToggleRow: React.FC<{
   </label>
 );
 
+/** Collapsible content block — keeps Sections tab tidy (one expand at a time). */
+const CollapsiblePanel: React.FC<{
+  id: string;
+  title: string;
+  subtitle?: string;
+  open: boolean;
+  onToggle: (id: string) => void;
+  children: React.ReactNode;
+  className?: string;
+}> = ({ id, title, subtitle, open, onToggle, children, className = '' }) => (
+  <section
+    className={`rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/70 dark:bg-neutral-900/50 overflow-hidden ${className}`}
+  >
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={() => onToggle(id)}
+      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-start cursor-pointer hover:bg-neutral-100/70 dark:hover:bg-neutral-800/40"
+    >
+      <div className="min-w-0">
+        <h3 className="text-xs font-semibold truncate">{title}</h3>
+        {subtitle ? (
+          <p className="text-[10px] text-neutral-500 truncate mt-0.5">{subtitle}</p>
+        ) : null}
+      </div>
+      <ChevronDown
+        className={`h-4 w-4 shrink-0 text-neutral-400 transition-transform ${
+          open ? 'rotate-180 text-[var(--theme-primary)]' : ''
+        }`}
+        aria-hidden="true"
+      />
+    </button>
+    {open ? <div className="space-y-3 border-t border-neutral-200 dark:border-neutral-800 px-3 py-3">{children}</div> : null}
+  </section>
+);
+
 export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
   open,
   activeTab,
@@ -171,7 +211,13 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
   const [editLang, setEditLang] = useState<Locale>(locale);
   const [deviceTarget, setDeviceTarget] = useState<'mobile' | 'desktop'>('mobile');
   const [importError, setImportError] = useState<string | null>(null);
+  /** Sections-tab content accordions — only one open keeps panel uncluttered. */
+  const [openContentPanel, setOpenContentPanel] = useState<string | null>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
+
+  const toggleContentPanel = (id: string) => {
+    setOpenContentPanel((prev) => (prev === id ? null : id));
+  };
 
   if (!open) return null;
 
@@ -244,12 +290,53 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                           : key === 'faq'
                             ? 'selia-focus-faq'
                             : `selia-focus-${key}`;
+    const panelFromFocus =
+      key === 'categories' || key === 'category'
+        ? 'categories'
+        : key === 'products' || key === 'product_showcase'
+          ? 'products'
+          : key === 'offers' || key === 'offer_banners'
+            ? 'offers'
+            : key === 'videos' || key === 'product_videos'
+              ? 'videos'
+              : key === 'trust' || key === 'trust_strip'
+                ? 'trust'
+                : key === 'blog' || key === 'blog_articles'
+                  ? 'blog'
+                  : key === 'faq'
+                    ? 'faq'
+                    : key === 'whatsapp'
+                      ? 'whatsapp'
+                      : key === 'topbar' || key === 'top_bar'
+                        ? 'nav-topbar'
+                        : key === 'header' || key === 'navigation'
+                          ? 'nav-header'
+                          : key === 'footer'
+                            ? 'nav-footer'
+                            : key === 'hero'
+                              ? 'hero-layout'
+                              : null;
+    if (panelFromFocus) setOpenContentPanel(panelFromFocus);
     const t = window.setTimeout(() => {
       const el = document.getElementById(id);
       el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 80);
     return () => window.clearTimeout(t);
   }, [open, focusBlock, activeTab]);
+
+  // Tab switch → open first accordion so panel never looks empty / mixed
+  useEffect(() => {
+    if (!open || focusBlock) return;
+    const defaults: Record<string, string | null> = {
+      brand: 'brand-identity',
+      navigation: 'nav-topbar',
+      hero: 'hero-layout',
+      sections: null,
+      roles: 'saas-tenant',
+      analytics: 'metrics-hero',
+    };
+    setOpenContentPanel(defaults[activeTab] ?? null);
+  }, [activeTab, open, focusBlock]);
 
   const handleImageFileRead = (file: File | undefined, onLoaded: (dataUrl: string) => void) => {
     if (!file) return;
@@ -530,10 +617,14 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
             )}
 
             {/* Store Identity & Merchant Logo Upload */}
+            <CollapsiblePanel
+              id="brand-identity"
+              title={locale === 'ar' ? 'هوية المتجر والشعارات' : 'Store Identity & Logos'}
+              subtitle={locale === 'ar' ? 'الاسم · الشعار · أيقونة المتصفح' : 'Name · logo · favicon'}
+              open={openContentPanel === 'brand-identity'}
+              onToggle={toggleContentPanel}
+            >
             <section className="space-y-3">
-              <h3 className="text-xs font-semibold text-neutral-900 dark:text-white border-b border-neutral-200 dark:border-neutral-800 pb-2">
-                Store Identity &amp; Logos
-              </h3>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
@@ -633,9 +724,9 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
               <div className="grid grid-cols-2 gap-2.5">
                 <label className="flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-neutral-300 dark:border-neutral-700 p-3 text-center hover:bg-neutral-50 dark:hover:bg-neutral-900 cursor-pointer">
                   <Upload className="h-3.5 w-3.5 text-neutral-500" aria-hidden="true" />
-                  <span className="text-[11px] font-medium">Primary Logo</span>
+                  <span className="text-[11px] font-medium">Store Logo</span>
                   <span className="text-[10px] text-neutral-400">
-                    {config.identity.logoUrl ? 'Uploaded · Replace' : 'PNG / SVG'}
+                    {config.identity.logoUrl ? 'Uploaded · Replace' : 'PNG / SVG · store only'}
                   </span>
                   <input
                     type="file"
@@ -734,12 +825,18 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 </div>
               </div>
             </section>
+            </CollapsiblePanel>
+
 
             {/* Global Color Presets & Active Mode Tokens */}
+            <CollapsiblePanel
+              id="brand-colors"
+              title={locale === 'ar' ? 'الألوان العامة' : 'Global Colors'}
+              subtitle={locale === 'ar' ? (isDark ? 'لوحة الوضع الداكن' : 'لوحة الوضع الفاتح') : (isDark ? 'Dark palette' : 'Light palette')}
+              open={openContentPanel === 'brand-colors'}
+              onToggle={toggleContentPanel}
+            >
             <section className="space-y-3">
-              <h3 className="text-xs font-semibold text-neutral-900 dark:text-white border-b border-neutral-200 dark:border-neutral-800 pb-2">
-                Global Colors ({isDark ? 'Dark Palette' : 'Light Palette'})
-              </h3>
 
               <div className="grid grid-cols-2 gap-2">
                 {BRAND_COLOR_PRESETS.map((preset) => (
@@ -794,10 +891,12 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                     { key: 'headerText', label: 'Header Text' },
                     { key: 'text', label: 'Main Text' },
                     { key: 'mutedText', label: 'Muted Text' },
+                    { key: 'skeletonColor', label: 'Skeleton Color' },
+                    { key: 'scrollbarColor', label: 'Scrollbar Color' },
                   ] as const
                 ).map((field) => {
                   const modeKey = isDark ? 'dark' : 'light';
-                  const val = config.colors[modeKey][field.key];
+                  const val = config.colors[modeKey][field.key] || config.colors[modeKey].primary;
                   return (
                     <div key={field.key}>
                       <label className="block text-[10.5px] text-neutral-500 mb-1">
@@ -871,17 +970,18 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 </select>
               </div>
             </section>
+            </CollapsiblePanel>
+
 
             {/* Global Bilingual Typography (22+ English & 22+ Arabic Google Fonts — Instant On-Demand Load) */}
+            <CollapsiblePanel
+              id="brand-fonts"
+              title={locale === 'ar' ? 'خطوط جوجل العامة' : 'Global Google Fonts'}
+              subtitle={locale === 'ar' ? 'عرض · نص · عربي' : 'Display · body · Arabic · Instant Live'}
+              open={openContentPanel === 'brand-fonts'}
+              onToggle={toggleContentPanel}
+            >
             <section className="space-y-3">
-              <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-2">
-                <h3 className="text-xs font-semibold text-neutral-900 dark:text-white">
-                  Global Google Fonts (22+ EN &amp; 22+ Arabic)
-                </h3>
-                <span className="font-theme-mono text-[10px] text-[var(--theme-primary)] font-semibold">
-                  Instant Live
-                </span>
-              </div>
               <div className="space-y-2.5">
                 <div>
                   <label className="block text-[11px] text-neutral-500 mb-1">
@@ -974,9 +1074,18 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 </div>
               </div>
             </section>
+            </CollapsiblePanel>
+
 
             {/* Dark Mode & Numerals (PDF §1.1 & §9.1) */}
-            <section className="space-y-1 border-t border-neutral-200 dark:border-neutral-800 pt-3">
+            <CollapsiblePanel
+              id="brand-display"
+              title={locale === 'ar' ? 'العرض والأرقام' : 'Dark Mode & Numerals'}
+              subtitle={locale === 'ar' ? 'الوضع الداكن · الأرقام العربية' : 'Dark mode · Arabic numerals'}
+              open={openContentPanel === 'brand-display'}
+              onToggle={toggleContentPanel}
+            >
+            <section className="space-y-1">
               <ToggleRow
                 label="Use Arabic Numerals (١٢٣)"
                 description="Format SAR prices, timers, and counters in Eastern Arabic numerals."
@@ -1024,6 +1133,8 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 }
               />
             </section>
+            </CollapsiblePanel>
+
           </>
         )}
 
@@ -1033,6 +1144,13 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
         {activeTab === 'navigation' && (
           <>
             {/* Top Bar Global Component Lock + Top 2 Templates */}
+            <CollapsiblePanel
+              id="nav-topbar"
+              title={locale === 'ar' ? 'شريط الإعلان العلوي' : 'Announcement Top Bar'}
+              subtitle={locale === 'ar' ? 'تصميمان · قفل · مؤقت' : '2 designs · lock · countdown'}
+              open={openContentPanel === 'nav-topbar'}
+              onToggle={toggleContentPanel}
+            >
             <section id="selia-focus-topbar" className="space-y-3 scroll-mt-3">
               <GlobalComponentLockBar
                 title="Global Top Announcement Bar"
@@ -1153,9 +1271,18 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 />
               </div>
             </section>
+            </CollapsiblePanel>
+
 
             {/* Header Global Component Lock + Top 2 Templates */}
-            <section id="selia-focus-header" className="space-y-3 border-t border-neutral-200 dark:border-neutral-800 pt-4 scroll-mt-3">
+            <CollapsiblePanel
+              id="nav-header"
+              title={locale === 'ar' ? 'رأس المتجر' : 'Storefront Header'}
+              subtitle={locale === 'ar' ? 'تصميمان · قفل · أيقونات' : '2 designs · lock · icons'}
+              open={openContentPanel === 'nav-header'}
+              onToggle={toggleContentPanel}
+            >
+            <section id="selia-focus-header" className="space-y-3 scroll-mt-3">
               <GlobalComponentLockBar
                 title="Global Storefront Header"
                 locked={config.globalLocks?.headerLocked ?? true}
@@ -1327,9 +1454,18 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
               </div>
               </div>
             </section>
+            </CollapsiblePanel>
+
 
             {/* Global Footer Editor + Lock / Unlock (Phase 8) */}
-            <section id="selia-focus-footer" className="space-y-3 border-t border-neutral-200 dark:border-neutral-800 pt-4 scroll-mt-3">
+            <CollapsiblePanel
+              id="nav-footer"
+              title={locale === 'ar' ? 'تذييل المتجر' : 'Global Footer'}
+              subtitle={locale === 'ar' ? 'ألوان · نص · روابط' : 'Colors · text · links · lock'}
+              open={openContentPanel === 'nav-footer'}
+              onToggle={toggleContentPanel}
+            >
+            <section id="selia-focus-footer" className="space-y-3 scroll-mt-3">
               <GlobalComponentLockBar
                 title="Global Storefront Footer"
                 locked={config.globalLocks?.footerLocked ?? true}
@@ -1502,6 +1638,8 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 </div>
               </div>
             </section>
+            </CollapsiblePanel>
+
           </>
         )}
 
@@ -1510,13 +1648,14 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
          * =============================================================== */}
         {activeTab === 'hero' && (
           <>
+            <CollapsiblePanel
+              id="hero-layout"
+              title={locale === 'ar' ? 'تصميم السلايدر الرئيسي' : 'Hero Slider Layout'}
+              subtitle={locale === 'ar' ? '٤ تصاميم · حركة · ارتفاع' : '4 designs · motion · height · overlay'}
+              open={openContentPanel === 'hero-layout'}
+              onToggle={toggleContentPanel}
+            >
             <section id="selia-focus-hero" className="space-y-3 scroll-mt-3">
-              <h3 className="text-xs font-semibold border-b border-neutral-200 dark:border-neutral-800 pb-2">
-                Hero Slider Layout (4 Luxury Motion Designs)
-              </h3>
-              <p className="text-[11px] text-neutral-500">
-                Switch between all 4 sliders anytime — transparent navbar overlay, 3D transitions, BG colors/images, links &amp; mobile sizing stay synced.
-              </p>
 
               <div className="grid grid-cols-1 gap-2">
                 {(
@@ -1754,9 +1893,18 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 }
               />
             </section>
+            </CollapsiblePanel>
+
 
             {/* Slide List Manager */}
-            <section className="space-y-2.5 border-t border-neutral-200 dark:border-neutral-800 pt-4">
+            <CollapsiblePanel
+              id="hero-slides"
+              title={locale === 'ar' ? 'إدارة الشرائح' : 'Slide List Manager'}
+              subtitle={locale === 'ar' ? 'إضافة · ترتيب · حذف' : 'Add · reorder · delete slides'}
+              open={openContentPanel === 'hero-slides'}
+              onToggle={toggleContentPanel}
+            >
+            <section className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-semibold">
                   Slides ({config.hero.slides.length})
@@ -1841,10 +1989,19 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 ))}
               </div>
             </section>
+            </CollapsiblePanel>
+
 
             {/* Active Slide Content & Independent Merchant Image Upload */}
             {activeSlide && (
-              <section className="space-y-3 border-t border-neutral-200 dark:border-neutral-800 pt-4">
+              <CollapsiblePanel
+                id="hero-slide-content"
+                title={locale === 'ar' ? 'محتوى الشريحة النشطة' : 'Active Slide Content'}
+                subtitle={locale === 'ar' ? 'نص · أزرار · صورة · ألوان' : 'Text · buttons · image · colors'}
+                open={openContentPanel === 'hero-slide-content'}
+                onToggle={toggleContentPanel}
+              >
+              <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-semibold">Edit Selected Slide</h3>
                   <div className="inline-flex rounded-md border border-neutral-200 dark:border-neutral-800 p-0.5">
@@ -2234,6 +2391,8 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                   </div>
                 </div>
               </section>
+              </CollapsiblePanel>
+
             )}
           </>
         )}
@@ -2253,7 +2412,25 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
               hasClipboard={hasClipboard}
               clipboardLabel={clipboardLabel}
               deletedSections={deletedSections}
-              onSelectSection={(id) => onSelectSection?.(id)}
+              onSelectSection={(id) => {
+                onSelectSection?.(id);
+                if (!id) return;
+                const sec = config.homeSections.find((s) => s.id === id);
+                if (!sec) return;
+                const typeToPanel: Record<string, string> = {
+                  trust: 'trust',
+                  categories: 'categories',
+                  products: 'products',
+                  offers: 'offers',
+                  videos: 'videos',
+                  faq: 'faq',
+                  blog_articles: 'blog',
+                  gift_cards: 'orders-popup',
+                  reviews: 'trust',
+                };
+                const panel = typeToPanel[sec.type];
+                if (panel) setOpenContentPanel(panel);
+              }}
               onCopySection={onCopySection}
               onPasteAtBottom={onPasteAtBottom}
               onDeleteSection={onDeleteSection}
@@ -2265,19 +2442,18 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
             />
 
             {/* -1.5 MASTER DESIGN PICKER & LIVE SWITCHER ON/OFF (ALL SECTIONS & PAGES) */}
-            <section className="space-y-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/70 dark:bg-neutral-900/50 p-3">
-              <div className="flex items-center justify-between gap-2 border-b border-neutral-200 dark:border-neutral-800 pb-2">
-                <div>
-                  <h3 className="text-xs font-semibold">
-                    {locale === 'ar' ? 'اختيار تصميم واحد لكل قسم وصفحة' : 'Active Design Controller (All Sections & Pages)'}
-                  </h3>
-                  <p className="text-[10px] text-neutral-500">
-                    {locale === 'ar'
-                      ? 'اختر تصميماً واحداً لكل قسم وأخفِ أزرار التبديل عن العملاء بضغطة واحدة.'
-                      : 'Pick 1 active design per section/page and toggle live switcher pills ON/OFF.'}
-                  </p>
-                </div>
-              </div>
+            <CollapsiblePanel
+              id="design-controller"
+              title={locale === 'ar' ? 'اختيار تصميم واحد لكل قسم وصفحة' : 'Active Design Controller (All Sections & Pages)'}
+              subtitle={
+                locale === 'ar'
+                  ? 'اختر تصميماً واحداً لكل قسم وأخفِ أزرار التبديل عن العملاء بضغطة واحدة.'
+                  : 'Pick 1 active design per section/page and toggle live switcher pills ON/OFF.'
+              }
+              open={openContentPanel === 'design-controller'}
+              onToggle={toggleContentPanel}
+            >
+              <div className="space-y-3">
 
               <ToggleRow
                 label={locale === 'ar' ? 'إظهار أزرار تبديل التصميم في المتجر' : 'Show Live Design Switcher Tabs on Storefront'}
@@ -2537,11 +2713,11 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                   </div>
                 </div>
 
-                {/* Product Showcase — home stacks 01+02+03 (20 unique each) */}
+                {/* Product Showcase — home stacks 01–04 (50 unique each by default) */}
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-medium">{locale === 'ar' ? 'معرض المنتجات' : 'Product Showcase'}</span>
                   <span className="text-[10px] text-neutral-500">
-                    {locale === 'ar' ? '٣ تصاميم · صف ٣ عرض ثلاثي' : '3 stacked · row 3 Rolling 3D'}
+                    {locale === 'ar' ? '٤ تصاميم · ٥٠ منتج / صف' : '4 stacked · 50 / row'}
                   </span>
                 </div>
 
@@ -2655,17 +2831,23 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                   </div>
                 </div>
               </div>
-            </section>
+              </div>
+            </CollapsiblePanel>
 
             {/* -1. SEPARATE MOBILE & DESKTOP / LAPTOP STUDIO */}
-            <section className="space-y-3 rounded-xl border border-[var(--theme-primary)]/30 bg-[var(--theme-primary)]/5 p-3">
-              <div className="flex items-center justify-between gap-2 border-b border-neutral-200 dark:border-neutral-800 pb-2">
-                <div>
-                  <h3 className="text-xs font-semibold">Mobile &amp; Desktop Studio</h3>
-                  <p className="text-[10px] text-neutral-500">
-                    Customize text size, image fit, focus &amp; show/hide separately
-                  </p>
-                </div>
+            <CollapsiblePanel
+              id="device-studio"
+              title={locale === 'ar' ? 'استوديو الجوال وسطح المكتب' : 'Mobile & Desktop Studio'}
+              subtitle={
+                locale === 'ar'
+                  ? 'حجم النص وملاءمة الصورة وإظهار الأقسام حسب الجهاز'
+                  : 'Text size, image fit, focus & show/hide per device'
+              }
+              open={openContentPanel === 'device-studio'}
+              onToggle={toggleContentPanel}
+            >
+              <div className="space-y-3">
+              <div className="flex items-center justify-end gap-2">
                 <div className="inline-flex rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 p-0.5">
                   {(['mobile', 'desktop'] as const).map((dev) => (
                     <button
@@ -2794,26 +2976,39 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                   />
                 ))}
               </div>
-            </section>
+              </div>
+            </CollapsiblePanel>
 
             {/* 0. Store Assurances — 2 Clean Global-Theme Luxury Designs */}
             <div id="selia-focus-trust" className="scroll-mt-3">
-              <DynamicTrustStripEditor
-                config={config}
-                locale={locale}
-                editLang={editLang}
-                canEditStructure={canEditStructure}
-                updateConfig={updateConfig}
-                onReadImageFile={handleImageFileRead}
-                onNotify={onNotify}
-              />
+              <CollapsiblePanel
+                id="trust"
+                title={locale === 'ar' ? 'ضمانات المتجر' : 'Store Assurances'}
+                subtitle={locale === 'ar' ? 'تصميمان · أيقونات ونص وصور' : '2 designs · icons, text & images'}
+                open={openContentPanel === 'trust'}
+                onToggle={toggleContentPanel}
+              >
+                <DynamicTrustStripEditor
+                  config={config}
+                  locale={locale}
+                  editLang={editLang}
+                  canEditStructure={canEditStructure}
+                  updateConfig={updateConfig}
+                  onReadImageFile={handleImageFileRead}
+                  onNotify={onNotify}
+                />
+              </CollapsiblePanel>
             </div>
 
             {/* 0.5 Recent Orders Live Popup Customizer (Last 3 Real DB Orders) */}
-            <section className="space-y-2.5 border-t border-neutral-200 dark:border-neutral-800 pt-4">
-              <h3 className="text-xs font-semibold border-b border-neutral-200 dark:border-neutral-800 pb-2">
-                Recent Orders Live Popup (Real DB Orders)
-              </h3>
+            <CollapsiblePanel
+              id="orders-popup"
+              title={locale === 'ar' ? 'نافذة الطلبات الأخيرة' : 'Recent Orders Live Popup'}
+              subtitle={locale === 'ar' ? 'طلبات حقيقية من قاعدة البيانات فقط' : 'Real DB orders only — never fake'}
+              open={openContentPanel === 'orders-popup'}
+              onToggle={toggleContentPanel}
+            >
+            <section className="space-y-2.5">
               <ToggleRow
                 label="Show Last 3 Real Orders Popup on Home"
                 description="Only displays verified DB orders with product image (never fake)."
@@ -2860,21 +3055,34 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 </button>
               </div>
             </section>
+            </CollapsiblePanel>
 
             {/* 0.6 Floating WhatsApp Phone Number, Icon Picker & Custom Link */}
-            <WhatsAppFloatingButtonEditor
-              config={config}
-              editLang={editLang}
-              updateConfig={updateConfig}
-              onReadImageFile={handleImageFileRead}
-              onNotify={onNotify}
-            />
+            <CollapsiblePanel
+              id="whatsapp"
+              title={locale === 'ar' ? 'زر واتساب العائم' : 'Floating WhatsApp'}
+              subtitle={locale === 'ar' ? 'رقم · أيقونة · رابط' : 'Number · icon · link'}
+              open={openContentPanel === 'whatsapp'}
+              onToggle={toggleContentPanel}
+            >
+              <WhatsAppFloatingButtonEditor
+                config={config}
+                editLang={editLang}
+                updateConfig={updateConfig}
+                onReadImageFile={handleImageFileRead}
+                onNotify={onNotify}
+              />
+            </CollapsiblePanel>
 
             {/* 0.7 Storefront AI Concierge — hide / name / colors (locale-isolated) */}
-            <section className="space-y-3 border-t border-neutral-200 dark:border-neutral-800 pt-4">
-              <h3 className="text-xs font-semibold border-b border-neutral-200 dark:border-neutral-800 pb-2">
-                {locale === 'ar' ? 'مساعد المتجر الذكي' : 'Store AI Assistant'}
-              </h3>
+            <CollapsiblePanel
+              id="ai-assistant"
+              title={locale === 'ar' ? 'مساعد المتجر الذكي' : 'Store AI Assistant'}
+              subtitle={locale === 'ar' ? 'إظهار · الاسم · الألوان' : 'Show · name · colors'}
+              open={openContentPanel === 'ai-assistant'}
+              onToggle={toggleContentPanel}
+            >
+            <section className="space-y-3">
               <ToggleRow
                 label={locale === 'ar' ? 'إظهار المساعد الذكي' : 'Show AI assistant'}
                 description={
@@ -3048,12 +3256,17 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 ))}
               </div>
             </section>
+            </CollapsiblePanel>
 
             {/* 1. Featured Categories (luxury + Flowers circle rail) */}
-            <section id="selia-focus-categories" className="space-y-3 border-t border-neutral-200 dark:border-neutral-800 pt-4 scroll-mt-3">
-              <h3 className="text-xs font-semibold border-b border-neutral-200 dark:border-neutral-800 pb-2">
-                Featured Categories (Luxury Designs)
-              </h3>
+            <CollapsiblePanel
+              id="categories"
+              title={locale === 'ar' ? 'الأقسام المميزة' : 'Featured Categories'}
+              subtitle={locale === 'ar' ? 'تصاميم · صور · عدد البطاقات' : 'Designs · images · card count'}
+              open={openContentPanel === 'categories'}
+              onToggle={toggleContentPanel}
+            >
+            <section id="selia-focus-categories" className="space-y-3 scroll-mt-3">
               <ToggleRow
                 label="Show Featured Categories Section"
                 checked={config.featuredCategories.enabled}
@@ -3118,6 +3331,130 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                   </button>
                 ))}
               </div>
+
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-medium text-neutral-500">
+                  {locale === 'ar'
+                    ? 'فلتر الشريط · رئيسية / فرعية / الكل'
+                    : 'Rail filter · parents / subs / all'}
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      {
+                        id: 'categories' as const,
+                        label: locale === 'ar' ? 'رئيسية فقط' : 'Parents only',
+                      },
+                      {
+                        id: 'subcategories' as const,
+                        label: locale === 'ar' ? 'فرعية فقط' : 'Subs only',
+                      },
+                      {
+                        id: 'both' as const,
+                        label: locale === 'ar' ? 'الكل · ٣ مستويات' : 'All · 3 levels',
+                      },
+                      {
+                        id: 'custom' as const,
+                        label: locale === 'ar' ? 'مخصص' : 'Custom picks',
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const active = (config.featuredCategories.railMode || 'categories') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={!canEditStructure}
+                        onClick={() =>
+                          updateConfig((prev) => ({
+                            ...prev,
+                            featuredCategories: {
+                              ...prev.featuredCategories,
+                              railMode: opt.id,
+                            },
+                          }))
+                        }
+                        className={`rounded-md border py-2 px-1.5 text-[11px] font-semibold cursor-pointer transition-colors ${
+                          active
+                            ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)]/10 text-[var(--theme-primary)]'
+                            : 'border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {(config.featuredCategories.railMode || 'categories') === 'custom' ? (
+                <div className="space-y-1.5 rounded-md border border-neutral-200 dark:border-neutral-800 p-2.5 max-h-52 overflow-y-auto">
+                  <p className="text-[10px] font-medium text-neutral-500">
+                    {locale === 'ar'
+                      ? 'تفعيل التصنيفات (رئيسية · فرعية · متداخلة)'
+                      : 'Toggle categories (root · sub · nested)'}
+                  </p>
+                  {config.featuredCategories.items.map((cat) => {
+                    const depth = (() => {
+                      let d = 0;
+                      let pid = cat.parentId;
+                      const byId = new Map(
+                        config.featuredCategories.items.map((i) => [String(i.id), i]),
+                      );
+                      let guard = 0;
+                      while (pid && guard < 8) {
+                        d++;
+                        pid = byId.get(String(pid))?.parentId ?? null;
+                        guard++;
+                      }
+                      return d;
+                    })();
+                    const levelHint =
+                      depth <= 0
+                        ? locale === 'ar'
+                          ? 'مستوى ١'
+                          : 'L1'
+                        : depth === 1
+                          ? locale === 'ar'
+                            ? 'مستوى ٢'
+                            : 'L2'
+                          : locale === 'ar'
+                            ? 'مستوى ٣'
+                            : 'L3';
+                    return (
+                      <label
+                        key={`rail_en_${cat.id}`}
+                        className="flex items-center gap-2 py-1 cursor-pointer"
+                        style={{ paddingInlineStart: Math.min(depth, 2) * 12 }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={cat.enabled !== false}
+                          disabled={!canEditStructure}
+                          onChange={(e) =>
+                            updateConfig((prev) => ({
+                              ...prev,
+                              featuredCategories: {
+                                ...prev.featuredCategories,
+                                items: prev.featuredCategories.items.map((item) =>
+                                  item.id === cat.id
+                                    ? { ...item, enabled: e.target.checked }
+                                    : item,
+                                ),
+                              },
+                            }))
+                          }
+                          className="rounded border-neutral-300"
+                        />
+                        <span className="text-[11px] font-medium truncate min-w-0 flex-1">
+                          {cat.title?.[locale] || cat.title?.en || cat.slug}
+                        </span>
+                        <span className="text-[9px] text-neutral-400 shrink-0">{levelHint}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : null}
 
               <div className="space-y-3">
                 <p className="text-[11px] font-medium text-neutral-500">
@@ -3561,14 +3898,17 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 ))}
               </div>
             </section>
+            </CollapsiblePanel>
 
-            {/* 2. Product Showcase — home stacks all 3 designs (20 unique products each) */}
-            <section id="selia-focus-products" className="space-y-3 border-t border-neutral-200 dark:border-neutral-800 pt-4 scroll-mt-3">
-              <h3 className="text-xs font-semibold border-b border-neutral-200 dark:border-neutral-800 pb-2">
-                {locale === 'ar'
-                  ? 'معرض المنتجات (٣ تصاميم · ٢٠ منتج فريد لكل تصميم)'
-                  : 'Product Showcase (3 stacked designs · 20 unique products each)'}
-              </h3>
+            {/* 2. Product Showcase — home stacks 4 designs (50 unique products each by default) */}
+            <CollapsiblePanel
+              id="products"
+              title={locale === 'ar' ? 'معرض المنتجات' : 'Product Showcase'}
+              subtitle={locale === 'ar' ? 'تصاميم الصفوف · العدد · البطاقات' : 'Row designs · counts · cards'}
+              open={openContentPanel === 'products'}
+              onToggle={toggleContentPanel}
+            >
+            <section id="selia-focus-products" className="space-y-3 scroll-mt-3">
               <ToggleRow
                 label="Show Product Showcase Section"
                 checked={config.productShowcase.enabled}
@@ -3581,43 +3921,330 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 }
               />
 
+              {/* Independent Top Selling Banner + Bottom Products Controls (Store-Isolated) */}
+              <div className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50/70 dark:bg-neutral-900/40 p-3 space-y-2.5">
+                <p className="text-[11px] font-semibold text-neutral-800 dark:text-neutral-200">
+                  {locale === 'ar'
+                    ? 'تحكم مستقل: بنر الأكثر مبيعاً (أعلى) والمنتجات (أسفل)'
+                    : 'Top Selling Banner (Top) & Products (Bottom) — Independent'}
+                </p>
+
+                <ToggleRow
+                  label={locale === 'ar' ? 'إظهار البنر العلوي (Top Banner)' : 'Show Top Selling Banner (Top)'}
+                  checked={config.productShowcase.showTopSellingBanner !== false}
+                  disabled={!canEditStructure}
+                  onChange={(checked) =>
+                    updateConfig((prev) => ({
+                      ...prev,
+                      productShowcase: { ...prev.productShowcase, showTopSellingBanner: checked },
+                    }))
+                  }
+                />
+
+                <ToggleRow
+                  label={locale === 'ar' ? 'إظهار قسم المنتجات السفلي' : 'Show Top Selling Products Row (Bottom)'}
+                  checked={config.productShowcase.showTopSellingProducts !== false}
+                  disabled={!canEditStructure}
+                  onChange={(checked) =>
+                    updateConfig((prev) => ({
+                      ...prev,
+                      productShowcase: { ...prev.productShowcase, showTopSellingProducts: checked },
+                    }))
+                  }
+                />
+
+                {config.productShowcase.showTopSellingBanner !== false && (
+                  <div className="pt-1 space-y-2.5 border-t border-neutral-200/80 dark:border-neutral-800">
+                    <div>
+                      <label className="block text-[10px] font-medium text-neutral-500 mb-1">
+                        {locale === 'ar' ? 'لون خلفية البنر' : 'Banner Background Color'}
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={config.productShowcase.topSellingBannerBgColor || '#2B1722'}
+                          onChange={(e) =>
+                            updateConfig((prev) => ({
+                              ...prev,
+                              productShowcase: {
+                                ...prev.productShowcase,
+                                topSellingBannerBgColor: e.target.value,
+                              },
+                            }))
+                          }
+                          className="h-7 w-9 rounded border border-neutral-200 dark:border-neutral-700 bg-transparent cursor-pointer"
+                        />
+                        <input
+                          type="text"
+                          value={config.productShowcase.topSellingBannerBgColor || ''}
+                          placeholder="#241710"
+                          onChange={(e) =>
+                            updateConfig((prev) => ({
+                              ...prev,
+                              productShowcase: {
+                                ...prev.productShowcase,
+                                topSellingBannerBgColor: e.target.value,
+                              },
+                            }))
+                          }
+                          className="flex-1 rounded border border-neutral-200 dark:border-neutral-700 bg-transparent px-2 py-1 text-[11px]"
+                        />
+                        {config.productShowcase.topSellingBannerBgColor && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateConfig((prev) => ({
+                                ...prev,
+                                productShowcase: {
+                                  ...prev.productShowcase,
+                                  topSellingBannerBgColor: '',
+                                },
+                              }))
+                            }
+                            className="rounded border border-neutral-200 dark:border-neutral-700 px-2 py-1 text-[10px] text-neutral-500 hover:text-neutral-900 cursor-pointer"
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-medium text-neutral-500 mb-1">
+                        {locale === 'ar' ? 'صورة خلفية البنر (اختياري)' : 'Banner Background Image (Optional)'}
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <label className="inline-flex items-center gap-1 rounded border border-neutral-200 dark:border-neutral-700 px-2.5 py-1.5 text-[10px] font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer shrink-0">
+                          <Upload className="h-3 w-3" aria-hidden="true" />
+                          <span>{locale === 'ar' ? 'رفع صورة' : 'Upload BG'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) =>
+                              handleImageFileRead(e.target.files?.[0], (url) =>
+                                updateConfig((prev) => ({
+                                  ...prev,
+                                  productShowcase: {
+                                    ...prev.productShowcase,
+                                    topSellingBannerBgImage: url,
+                                  },
+                                }))
+                              )
+                            }
+                          />
+                        </label>
+                        <input
+                          type="text"
+                          value={config.productShowcase.topSellingBannerBgImage || ''}
+                          placeholder="/images/..."
+                          onChange={(e) =>
+                            updateConfig((prev) => ({
+                              ...prev,
+                              productShowcase: {
+                                ...prev.productShowcase,
+                                topSellingBannerBgImage: e.target.value,
+                              },
+                            }))
+                          }
+                          className="flex-1 min-w-0 rounded border border-neutral-200 dark:border-neutral-700 bg-transparent px-2 py-1 text-[11px]"
+                        />
+                        {config.productShowcase.topSellingBannerBgImage && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateConfig((prev) => ({
+                                ...prev,
+                                productShowcase: {
+                                  ...prev.productShowcase,
+                                  topSellingBannerBgImage: '',
+                                },
+                              }))
+                            }
+                            className="rounded border border-neutral-200 dark:border-neutral-700 px-2 py-1 text-[10px] text-rose-500 hover:bg-rose-50 cursor-pointer shrink-0"
+                          >
+                            {locale === 'ar' ? 'حذف' : 'Clear'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {config.productShowcase.topSellingBannerBgImage && (
+                      <div>
+                        <div className="flex items-center justify-between text-[10px] text-neutral-500 mb-1">
+                          <span>{locale === 'ar' ? 'تعتيم الخلفية' : 'Banner Image Overlay'}</span>
+                          <span>{config.productShowcase.topSellingBannerOverlayOpacity ?? 55}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={90}
+                          value={config.productShowcase.topSellingBannerOverlayOpacity ?? 55}
+                          onChange={(e) =>
+                            updateConfig((prev) => ({
+                              ...prev,
+                              productShowcase: {
+                                ...prev.productShowcase,
+                                topSellingBannerOverlayOpacity: Number(e.target.value),
+                              },
+                            }))
+                          }
+                          className="w-full accent-[var(--theme-primary)]"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <p className="text-[10px] text-neutral-500 leading-relaxed rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/40 px-2.5 py-2">
                 {locale === 'ar'
-                  ? 'الواجهة تعرض التصاميم الثلاثة معاً: الأعلى مبيعاً · وصل حديثاً · عرض ثلاثي الأبعاد للمنتجات — تقسيم متساوٍ بدون صف فارغ.'
-                  : 'Storefront stacks 3 designs: Top Selling · New Arrivals · Rolling 3D products (categories-style coverflow). Catalog splits evenly so row 3 always shows.'}
+                  ? 'اختر تصميماً واحداً من التصاميم الأربعة لعرضه في صف المنتجات، ويمكنك تغيير شكل بطاقات المنتجات من الأسفل.'
+                  : 'Select 1 of the 4 distinct product designs for this row. Switch designs or change the product card shape live below.'}
               </p>
 
-              <div className="grid grid-cols-1 gap-2 opacity-90 pointer-events-none">
+              <div className="grid grid-cols-1 gap-2">
                 {(
                   [
                     {
-                      id: 'products_top_selling',
-                      title: '01. Top Selling Products',
-                      sub: 'Row 1 · luminous arched banner',
+                      id: 'products_top_selling' as const,
+                      title: locale === 'ar' ? '01. الأكثر مبيعاً' : '01. Top Selling Products',
+                      sub:
+                        locale === 'ar'
+                          ? 'بنر علوي فخم + بطاقات منتجات منظمة'
+                          : 'Luminous arched banner + luxury cards',
                     },
                     {
-                      id: 'products_new_arrivals',
-                      title: '02. New Arrivals',
-                      sub: 'Row 2 · diamond frames',
+                      id: 'products_new_arrivals' as const,
+                      title: locale === 'ar' ? '02. وصل حديثاً' : '02. New Arrivals',
+                      sub:
+                        locale === 'ar'
+                          ? 'إطارات فاخرة ملوّنة + شارة جديد'
+                          : 'Sculpted tinted frames + New badge',
                     },
                     {
-                      id: 'products_deals_of_day',
+                      id: 'products_deals_of_day' as const,
                       title: locale === 'ar' ? '03. عرض ثلاثي للمنتجات' : '03. Rolling 3D Products',
                       sub:
                         locale === 'ar'
-                          ? 'نفس تصميم الأقسام الدوّار · استكشف · نقاط'
-                          : 'Coverflow stage · Design 01 card chrome · dots',
+                          ? 'عرض زجاجي ثلاثي الأبعاد بدون حدود مع حركة ناعمة'
+                          : 'Borderless frosted glass 3D coverflow stage',
+                    },
+                    {
+                      id: 'products_boutique_rail' as const,
+                      title: locale === 'ar' ? '04. رِيل البوتيك' : '04. Boutique Editorial Rail',
+                      sub:
+                        locale === 'ar'
+                          ? 'عمود تحريري مجلة + بطاقات مسطحة أنيقة'
+                          : 'Split magazine editorial column + clean cards',
                     },
                   ] as const
-                ).map((tpl) => (
-                  <div
-                    key={tpl.id}
-                    className="rounded-md border border-neutral-200 dark:border-neutral-800 p-2.5 text-start"
-                  >
-                    <p className="font-semibold text-[11px]">{tpl.title}</p>
-                    <p className="text-[10px] text-neutral-500 mt-0.5">{tpl.sub}</p>
-                  </div>
-                ))}
+                ).map((tpl) => {
+                  const isSelected = config.productShowcase.selectedTemplate === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      disabled={!canEditStructure}
+                      onClick={() =>
+                        updateConfig((prev) => ({
+                          ...prev,
+                          productShowcase: {
+                            ...prev.productShowcase,
+                            selectedTemplate: tpl.id,
+                          },
+                        }))
+                      }
+                      className={`w-full rounded-lg border p-2.5 text-start transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                        isSelected
+                          ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)]/10 ring-1 ring-[var(--theme-primary)]/30 shadow-xs'
+                          : 'border-neutral-200 dark:border-neutral-800 hover:border-[var(--theme-primary)]/50 hover:bg-neutral-50 dark:hover:bg-neutral-900/50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className={`font-semibold text-[11px] ${isSelected ? 'text-[var(--theme-primary)]' : ''}`}>
+                          {tpl.title}
+                        </p>
+                        {isSelected && (
+                          <span className="rounded-full bg-[var(--theme-primary)] px-2 py-0.5 text-[9px] font-semibold text-white shrink-0">
+                            {locale === 'ar' ? 'نشط' : 'Active'}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-neutral-500 mt-0.5">{tpl.sub}</p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Product Card Shape Selector — applies across all 4 designs (isolated per store) */}
+              <div>
+                <label className="block text-[11px] font-medium text-neutral-600 dark:text-neutral-300 mb-1.5">
+                  {locale === 'ar' ? 'شكل بطاقة المنتج (Card Shape)' : 'Product Card Shape'}
+                </label>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {(
+                    [
+                      {
+                        id: 'rounded' as const,
+                        label: locale === 'ar' ? 'ناعم' : 'Rounded',
+                        previewClass: 'rounded-[7px]',
+                      },
+                      {
+                        id: 'sharp' as const,
+                        label: locale === 'ar' ? 'حاد' : 'Sharp',
+                        previewClass: 'rounded-none',
+                      },
+                      {
+                        id: 'arch' as const,
+                        label: locale === 'ar' ? 'قوس' : 'Arch',
+                        previewClass: 'rounded-t-full rounded-b-[4px]',
+                      },
+                      {
+                        id: 'pill' as const,
+                        label: locale === 'ar' ? 'كبسولة' : 'Capsule',
+                        previewClass: 'rounded-[13px]',
+                      },
+                      {
+                        id: 'angled' as const,
+                        label: locale === 'ar' ? 'ورقة' : 'Sculpted',
+                        previewClass: 'rounded-tl-[12px] rounded-br-[12px] rounded-tr-[2px] rounded-bl-[2px]',
+                      },
+                    ] as const
+                  ).map((shape) => {
+                    const active = (config.productShowcase.cardShape || 'rounded') === shape.id;
+                    return (
+                      <button
+                        key={shape.id}
+                        type="button"
+                        onClick={() =>
+                          updateConfig((prev) => ({
+                            ...prev,
+                            productShowcase: {
+                              ...prev.productShowcase,
+                              cardShape: shape.id,
+                            },
+                          }))
+                        }
+                        className={`flex flex-col items-center justify-center gap-1.5 rounded-lg border px-1 py-2 text-[10px] font-medium transition-all cursor-pointer ${
+                          active
+                            ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)]/10 text-[var(--theme-primary)] shadow-xs'
+                            : 'border-neutral-200 dark:border-neutral-800 text-neutral-500 hover:border-[var(--theme-primary)]/50'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`block h-6 w-5 border-2 ${shape.previewClass} ${
+                            active
+                              ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)]/20'
+                              : 'border-neutral-400/70 bg-neutral-200/50 dark:bg-neutral-800'
+                          }`}
+                        />
+                        <span className="truncate max-w-full leading-none">{shape.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div>
@@ -3679,22 +4306,22 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
 
               <div>
                 <label className="block text-[11px] text-neutral-500 mb-1.5">
-                  Max products in row
+                  {locale === 'ar' ? 'أقصى منتجات في كل صف' : 'Max products per stacked row'}
                 </label>
                 <select
-                  value={String(config.productShowcase.maxProducts || 12)}
+                  value={String(config.productShowcase.maxProducts || 50)}
                   onChange={(e) =>
                     updateConfig((prev) => ({
                       ...prev,
                       productShowcase: {
                         ...prev.productShowcase,
-                        maxProducts: Number(e.target.value) || 12,
+                        maxProducts: Number(e.target.value) || 50,
                       },
                     }))
                   }
                   className="w-full rounded-md border border-neutral-200 dark:border-neutral-800 bg-transparent px-2.5 py-2 text-[11px]"
                 >
-                  {[4, 6, 8, 12, 16, 20, 24, 32, 48].map((n) => (
+                  {[4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 50, 60, 80, 100].map((n) => (
                     <option key={n} value={n}>
                       {n} products
                     </option>
@@ -3766,10 +4393,10 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 <input
                   type="number"
                   min={1}
-                  max={60}
-                  value={Number(config.productShowcase.maxProducts) || 20}
+                  max={200}
+                  value={Number(config.productShowcase.maxProducts) || 50}
                   onChange={(e) => {
-                    const n = Math.min(60, Math.max(1, Number(e.target.value) || 1));
+                    const n = Math.min(200, Math.max(1, Number(e.target.value) || 1));
                     updateConfig((prev) => ({
                       ...prev,
                       productShowcase: { ...prev.productShowcase, maxProducts: n },
@@ -3781,7 +4408,7 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
 
               <div>
                 <label className="block text-[11px] text-neutral-500 mb-1.5">
-                  Categories / brand scope
+                  {locale === 'ar' ? 'نطاق التصنيفات / العلامة' : 'Categories / brand scope'}
                 </label>
                 <select
                   value={config.productShowcase.categoryMode || 'all'}
@@ -3796,9 +4423,15 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                   }
                   className="w-full rounded-md border border-neutral-200 dark:border-neutral-800 bg-transparent px-2.5 py-2 text-[11px] mb-2"
                 >
-                  <option value="all">All categories together</option>
-                  <option value="one">Just one category</option>
-                  <option value="brand">One brand (+ its categories)</option>
+                  <option value="all">
+                    {locale === 'ar' ? 'كل التصنيفات معاً' : 'All categories together'}
+                  </option>
+                  <option value="one">
+                    {locale === 'ar' ? 'تصنيف واحد (٣ مستويات)' : 'Just one category (3 levels)'}
+                  </option>
+                  <option value="brand">
+                    {locale === 'ar' ? 'علامة واحدةحدة (+ تصنيفاتها)' : 'One brand (+ its categories)'}
+                  </option>
                 </select>
 
                 {(config.productShowcase.categoryMode || 'all') === 'one' && (
@@ -3816,24 +4449,62 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                       }
                       className="w-full rounded-md border border-neutral-200 dark:border-neutral-800 bg-transparent px-2.5 py-2 text-[11px]"
                     >
-                      <option value="">Select category…</option>
-                      {Array.from(
-                        new Map(
-                          (config.catalog || [])
-                            .filter((p) => p.categorySlug && p.categorySlug !== 'all')
-                            .map((p) => [
-                              p.categorySlug,
-                              p.categoryLabel?.en || p.categoryLabel?.ar || p.categorySlug,
-                            ]),
-                        ).entries(),
-                      ).map(([slug, label]) => (
-                        <option key={slug} value={slug}>
-                          {label}
-                        </option>
-                      ))}
+                      <option value="">
+                        {locale === 'ar' ? 'اختر التصنيف…' : 'Select category…'}
+                      </option>
+                      {(() => {
+                        const feat = config.featuredCategories?.items || [];
+                        const byId = new Map(feat.map((i) => [String(i.id), i]));
+                        const depthOf = (item: (typeof feat)[number]) => {
+                          let d = 0;
+                          let pid = item.parentId;
+                          let guard = 0;
+                          while (pid && guard < 8) {
+                            d++;
+                            pid = byId.get(String(pid))?.parentId ?? null;
+                            guard++;
+                          }
+                          return d;
+                        };
+                        const opts =
+                          feat.length > 0
+                            ? [...feat]
+                                .sort((a, b) => depthOf(a) - depthOf(b) || String(a.slug).localeCompare(String(b.slug)))
+                                .map((c) => {
+                                  const d = depthOf(c);
+                                  const label = c.title?.[locale] || c.title?.en || c.slug;
+                                  const prefix = d > 0 ? `${'— '.repeat(Math.min(d, 2))}` : '';
+                                  return {
+                                    slug: c.slug,
+                                    label: `${prefix}${label}`,
+                                  };
+                                })
+                            : Array.from(
+                                new Map(
+                                  (config.catalog || [])
+                                    .filter((p) => p.categorySlug && p.categorySlug !== 'all')
+                                    .map((p) => [
+                                      p.categorySlug,
+                                      p.categoryLabel?.[locale] ||
+                                        p.categoryLabel?.en ||
+                                        p.categoryLabel?.ar ||
+                                        p.categorySlug,
+                                    ]),
+                                ).entries(),
+                              ).map(([slug, label]) => ({ slug, label: String(label) }));
+                        return opts.map((o) => (
+                          <option key={o.slug} value={o.slug}>
+                            {o.label}
+                          </option>
+                        ));
+                      })()}
                     </select>
                     <ToggleRow
-                      label="Include subcategories"
+                      label={
+                        locale === 'ar'
+                          ? 'تضمين التصنيفات الفرعية والمتداخلة'
+                          : 'Include subcategories & nested'
+                      }
                       checked={config.productShowcase.includeSubcategories !== false}
                       onChange={(checked) =>
                         updateConfig((prev) => ({
@@ -3954,12 +4625,17 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 }
               />
             </section>
+            </CollapsiblePanel>
 
             {/* 2.5 Promotional Offer Banners (Top 3 Luxury Designs) */}
-            <section id="selia-focus-offers" className="space-y-3 border-t border-neutral-200 dark:border-neutral-800 pt-4 scroll-mt-3">
-              <h3 className="text-xs font-semibold border-b border-neutral-200 dark:border-neutral-800 pb-2">
-                Offer Banners &amp; Campaigns (Top 3 Luxury Designs)
-              </h3>
+            <CollapsiblePanel
+              id="offers"
+              title={locale === 'ar' ? 'بنرات العروض والحملات' : 'Offer Banners & Campaigns'}
+              subtitle={locale === 'ar' ? '٣ تصاميم فاخرة' : 'Top 3 luxury designs'}
+              open={openContentPanel === 'offers'}
+              onToggle={toggleContentPanel}
+            >
+            <section id="selia-focus-offers" className="space-y-3 scroll-mt-3">
               <ToggleRow
                 label="Show Promotional Offer Banners"
                 checked={config.offerBanners.enabled}
@@ -4094,9 +4770,17 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 ))}
               </div>
             </section>
+            </CollapsiblePanel>
 
             {/* 3. Shoppable Product Videos (Top 3 Luxury Designs) */}
-            <section id="selia-focus-videos" className="space-y-3 border-t border-neutral-200 dark:border-neutral-800 pt-4 scroll-mt-3">
+            <CollapsiblePanel
+              id="videos"
+              title={locale === 'ar' ? 'فيديوهات ومنتجات قابلة للشراء' : 'Shoppable Videos / Reels'}
+              subtitle={locale === 'ar' ? '٣ تصاميم · فيديو وصورة' : '3 designs · video & media'}
+              open={openContentPanel === 'videos'}
+              onToggle={toggleContentPanel}
+            >
+            <section id="selia-focus-videos" className="space-y-3 scroll-mt-3">
               <h3 className="text-xs font-semibold border-b border-neutral-200 dark:border-neutral-800 pb-2">
                 Product Videos &amp; Reels (Top 3 Luxury Designs)
               </h3>
@@ -4245,9 +4929,554 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 }
               />
             </section>
+            </CollapsiblePanel>
+
+            {/* Brands & Clients — 4+4 layouts · shapes · count · mobile carousel */}
+            <CollapsiblePanel
+              id="brands-clients"
+              title={locale === 'ar' ? 'العلامات والعملاء' : 'Brands & Clients'}
+              subtitle={
+                locale === 'ar'
+                  ? '٤ تصاميم · شكل · عدد · كاروسيل جوال'
+                  : '4+4 designs · shape · count · mobile carousel'
+              }
+              open={openContentPanel === 'brands-clients'}
+              onToggle={toggleContentPanel}
+            >
+            <section id="selia-focus-brands-clients" className="space-y-3 scroll-mt-3">
+              <ToggleRow
+                label={locale === 'ar' ? 'إظهار قسم العلامات والعملاء' : 'Show Brands & Clients section'}
+                checked={config.brandsClients?.enabled !== false}
+                disabled={!canEditStructure}
+                onChange={(checked) =>
+                  updateConfig((prev) => ({
+                    ...prev,
+                    brandsClients: {
+                      ...(prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients),
+                      enabled: checked,
+                    },
+                  }))
+                }
+              />
+              <ToggleRow
+                label={locale === 'ar' ? 'كاروسيل على الجوال' : 'Mobile carousel'}
+                checked={config.brandsClients?.mobileCarousel !== false}
+                onChange={(checked) =>
+                  updateConfig((prev) => ({
+                    ...prev,
+                    brandsClients: {
+                      ...(prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients),
+                      mobileCarousel: checked,
+                    },
+                  }))
+                }
+              />
+
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-medium text-neutral-500">
+                  {locale === 'ar' ? 'تصميم العلامات (٤)' : 'Brands layout (4)'}
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      { id: 'brands_marquee' as const, en: '01 Marquee', ar: '٠١ شريط متحرك' },
+                      { id: 'brands_grid' as const, en: '02 Grid', ar: '٠٢ شبكة' },
+                      { id: 'brands_spotlight' as const, en: '03 Spotlight', ar: '٠٣ بطاقات' },
+                      { id: 'brands_pills' as const, en: '04 Pills', ar: '٠٤ دوائر' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = (config.brandsClients?.brandsTemplate || 'brands_marquee') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={!canEditStructure}
+                        onClick={() =>
+                          updateConfig((prev) => ({
+                            ...prev,
+                            brandsClients: {
+                              ...(prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients),
+                              brandsTemplate: opt.id,
+                            },
+                          }))
+                        }
+                        className={`rounded-md border py-2 text-[11px] font-semibold cursor-pointer ${
+                          active
+                            ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)]/10 text-[var(--theme-primary)]'
+                            : 'border-neutral-200 dark:border-neutral-800'
+                        }`}
+                      >
+                        {locale === 'ar' ? opt.ar : opt.en}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-medium text-neutral-500">
+                  {locale === 'ar' ? 'تصميم العملاء (٤)' : 'Clients layout (4)'}
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      { id: 'clients_cards' as const, en: '01 Cards', ar: '٠١ بطاقات' },
+                      { id: 'clients_carousel' as const, en: '02 Carousel', ar: '٠٢ كاروسيل' },
+                      { id: 'clients_quotes' as const, en: '03 Quotes', ar: '٠٣ اقتباسات' },
+                      { id: 'clients_avatars' as const, en: '04 Avatars', ar: '٠٤ صور' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = (config.brandsClients?.clientsTemplate || 'clients_cards') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={!canEditStructure}
+                        onClick={() =>
+                          updateConfig((prev) => ({
+                            ...prev,
+                            brandsClients: {
+                              ...(prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients),
+                              clientsTemplate: opt.id,
+                            },
+                          }))
+                        }
+                        className={`rounded-md border py-2 text-[11px] font-semibold cursor-pointer ${
+                          active
+                            ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)]/10 text-[var(--theme-primary)]'
+                            : 'border-neutral-200 dark:border-neutral-800'
+                        }`}
+                      >
+                        {locale === 'ar' ? opt.ar : opt.en}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <p className="text-[10px] text-neutral-500">
+                    {locale === 'ar' ? 'شكل شعار العلامة' : 'Brand logo shape'}
+                  </p>
+                  <div className="grid grid-cols-2 gap-1">
+                    {(['circle', 'rounded', 'soft', 'square'] as const).map((sh) => (
+                      <button
+                        key={`bsh_${sh}`}
+                        type="button"
+                        onClick={() =>
+                          updateConfig((prev) => ({
+                            ...prev,
+                            brandsClients: {
+                              ...(prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients),
+                              brandShape: sh,
+                            },
+                          }))
+                        }
+                        className={`rounded-md border py-1.5 text-[10px] font-semibold capitalize cursor-pointer ${
+                          (config.brandsClients?.brandShape || 'circle') === sh
+                            ? 'border-[var(--theme-primary)] text-[var(--theme-primary)]'
+                            : 'border-neutral-200 dark:border-neutral-800'
+                        }`}
+                      >
+                        {sh}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-[10px] text-neutral-500">
+                    {locale === 'ar' ? 'شكل صورة العميل' : 'Client photo shape'}
+                  </p>
+                  <div className="grid grid-cols-2 gap-1">
+                    {(['circle', 'rounded', 'soft', 'square'] as const).map((sh) => (
+                      <button
+                        key={`csh_${sh}`}
+                        type="button"
+                        onClick={() =>
+                          updateConfig((prev) => ({
+                            ...prev,
+                            brandsClients: {
+                              ...(prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients),
+                              clientShape: sh,
+                            },
+                          }))
+                        }
+                        className={`rounded-md border py-1.5 text-[10px] font-semibold capitalize cursor-pointer ${
+                          (config.brandsClients?.clientShape || 'rounded') === sh
+                            ? 'border-[var(--theme-primary)] text-[var(--theme-primary)]'
+                            : 'border-neutral-200 dark:border-neutral-800'
+                        }`}
+                      >
+                        {sh}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[10px] text-neutral-500 mb-1">
+                    {locale === 'ar' ? 'عدد العلامات' : 'Brands to show'}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={24}
+                    value={Number(config.brandsClients?.maxBrands) || 8}
+                    onChange={(e) => {
+                      const n = Math.min(24, Math.max(1, Number(e.target.value) || 1));
+                      updateConfig((prev) => ({
+                        ...prev,
+                        brandsClients: {
+                          ...(prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients),
+                          maxBrands: n,
+                        },
+                      }));
+                    }}
+                    className="w-full rounded-md border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1.5 text-[11px] tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-neutral-500 mb-1">
+                    {locale === 'ar' ? 'عدد العملاء' : 'Clients to show'}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={24}
+                    value={Number(config.brandsClients?.maxClients) || 4}
+                    onChange={(e) => {
+                      const n = Math.min(24, Math.max(1, Number(e.target.value) || 1));
+                      updateConfig((prev) => ({
+                        ...prev,
+                        brandsClients: {
+                          ...(prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients),
+                          maxClients: n,
+                        },
+                      }));
+                    }}
+                    className="w-full rounded-md border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1.5 text-[11px] tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2 rounded-md border border-neutral-200 dark:border-neutral-800 p-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <p className="text-[11px] font-semibold">
+                    {locale === 'ar' ? 'شعارات العلامات + صور' : 'Brand logos + images'}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={!canEditStructure}
+                      onClick={() => {
+                        void import('../../../../components/store/StoreBrandsView').then(
+                          ({ getStoreBrands }) => {
+                            const sid = String(config.identity?.tenantId || '');
+                            const rows = getStoreBrands(sid).filter(
+                              (b) => b.status !== 'inactive' && b.showInChannels !== false,
+                            );
+                            if (rows.length === 0) {
+                              onNotify?.(
+                                'info',
+                                locale === 'ar' ? 'العلامات' : 'Brands',
+                                locale === 'ar'
+                                  ? 'لا توجد علامات في صفحة العلامات'
+                                  : 'No brands on Brands page yet',
+                              );
+                              return;
+                            }
+                            updateConfig((prev) => ({
+                              ...prev,
+                              brandsClients: {
+                                ...(prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients),
+                                brands: rows.map((b) => ({
+                                  id: b.id,
+                                  title: {
+                                    en: b.nameEn || b.name,
+                                    ar: b.nameAr || b.name,
+                                  },
+                                  subtitle: { en: '', ar: '' },
+                                  image: b.logo || '',
+                                  enabled: true,
+                                })),
+                              },
+                            }));
+                            onNotify?.(
+                              'success',
+                              locale === 'ar' ? 'العلامات' : 'Brands',
+                              locale === 'ar' ? 'تم استيراد العلامات' : 'Brands imported',
+                            );
+                          },
+                        );
+                      }}
+                      className="text-[10px] font-semibold text-neutral-500 cursor-pointer"
+                    >
+                      {locale === 'ar' ? 'استيراد من العلامات' : 'Import from Brands'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canEditStructure}
+                      onClick={() =>
+                        updateConfig((prev) => {
+                          const base = prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients;
+                          const id = `brand_${Date.now()}`;
+                          return {
+                            ...prev,
+                            brandsClients: {
+                              ...base,
+                              brands: [
+                                ...(base.brands || []),
+                                {
+                                  id,
+                                  title: { en: 'New brand', ar: 'علامة جديدة' },
+                                  subtitle: { en: '', ar: '' },
+                                  image: '',
+                                  enabled: true,
+                                },
+                              ],
+                            },
+                          };
+                        })
+                      }
+                      className="text-[10px] font-semibold text-[var(--theme-primary)] cursor-pointer"
+                    >
+                      + {locale === 'ar' ? 'إضافة' : 'Add'}
+                    </button>
+                  </div>
+                </div>
+                {(config.brandsClients?.brands || []).map((b) => (
+                  <div
+                    key={b.id}
+                    className="rounded border border-neutral-200 dark:border-neutral-800 p-2 space-y-1.5"
+                  >
+                    <div className="flex items-center gap-2">
+                      {b.image ? (
+                        <img src={b.image} alt="" className="h-8 w-8 rounded object-cover shrink-0" />
+                      ) : (
+                        <span className="h-8 w-8 rounded bg-neutral-100 dark:bg-neutral-800 shrink-0" />
+                      )}
+                      <input
+                        value={b.title?.[locale] || b.title?.en || ''}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          updateConfig((prev) => ({
+                            ...prev,
+                            brandsClients: {
+                              ...(prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients),
+                              brands: (prev.brandsClients?.brands || []).map((item) =>
+                                item.id === b.id
+                                  ? {
+                                      ...item,
+                                      title: {
+                                        en: locale === 'en' ? v : item.title?.en || v,
+                                        ar: locale === 'ar' ? v : item.title?.ar || v,
+                                      },
+                                    }
+                                  : item,
+                              ),
+                            },
+                          }));
+                        }}
+                        className="flex-1 min-w-0 rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
+                        placeholder={locale === 'ar' ? 'اسم العلامة' : 'Brand name'}
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateConfig((prev) => ({
+                            ...prev,
+                            brandsClients: {
+                              ...(prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients),
+                              brands: (prev.brandsClients?.brands || []).filter((x) => x.id !== b.id),
+                            },
+                          }))
+                        }
+                        className="text-[10px] text-rose-500 cursor-pointer shrink-0"
+                      >
+                        {locale === 'ar' ? 'حذف' : 'Del'}
+                      </button>
+                    </div>
+                    <label className="inline-flex items-center gap-1 text-[10px] cursor-pointer">
+                      <Upload className="h-3 w-3" aria-hidden="true" />
+                      <span>{locale === 'ar' ? 'رفع صورة' : 'Upload image'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleImageFileRead(e.target.files?.[0], (url) =>
+                            updateConfig((prev) => ({
+                              ...prev,
+                              brandsClients: {
+                                ...(prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients),
+                                brands: (prev.brandsClients?.brands || []).map((item) =>
+                                  item.id === b.id ? { ...item, image: url } : item,
+                                ),
+                              },
+                            }))
+                          )
+                        }
+                      />
+                    </label>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-2 rounded-md border border-neutral-200 dark:border-neutral-800 p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold">
+                    {locale === 'ar' ? 'العملاء + صور' : 'Clients + photos'}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={!canEditStructure}
+                    onClick={() =>
+                      updateConfig((prev) => {
+                        const base = prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients;
+                        const id = `client_${Date.now()}`;
+                        return {
+                          ...prev,
+                          brandsClients: {
+                            ...base,
+                            clients: [
+                              ...(base.clients || []),
+                              {
+                                id,
+                                name: { en: 'Client', ar: 'عميل' },
+                                city: { en: '', ar: '' },
+                                quote: { en: '', ar: '' },
+                                image: '',
+                                productTitle: { en: '', ar: '' },
+                                enabled: true,
+                              },
+                            ],
+                          },
+                        };
+                      })
+                    }
+                    className="text-[10px] font-semibold text-[var(--theme-primary)] cursor-pointer"
+                  >
+                    + {locale === 'ar' ? 'إضافة' : 'Add'}
+                  </button>
+                </div>
+                {(config.brandsClients?.clients || []).map((c) => (
+                  <div
+                    key={c.id}
+                    className="rounded border border-neutral-200 dark:border-neutral-800 p-2 space-y-1.5"
+                  >
+                    <div className="flex items-center gap-2">
+                      {c.image ? (
+                        <img src={c.image} alt="" className="h-8 w-8 rounded object-cover shrink-0" />
+                      ) : (
+                        <span className="h-8 w-8 rounded bg-neutral-100 dark:bg-neutral-800 shrink-0" />
+                      )}
+                      <input
+                        value={c.name?.[locale] || c.name?.en || ''}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          updateConfig((prev) => ({
+                            ...prev,
+                            brandsClients: {
+                              ...(prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients),
+                              clients: (prev.brandsClients?.clients || []).map((item) =>
+                                item.id === c.id
+                                  ? {
+                                      ...item,
+                                      name: {
+                                        en: locale === 'en' ? v : item.name?.en || v,
+                                        ar: locale === 'ar' ? v : item.name?.ar || v,
+                                      },
+                                    }
+                                  : item,
+                              ),
+                            },
+                          }));
+                        }}
+                        className="flex-1 min-w-0 rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
+                        placeholder={locale === 'ar' ? 'اسم العميل' : 'Client name'}
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateConfig((prev) => ({
+                            ...prev,
+                            brandsClients: {
+                              ...(prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients),
+                              clients: (prev.brandsClients?.clients || []).filter((x) => x.id !== c.id),
+                            },
+                          }))
+                        }
+                        className="text-[10px] text-rose-500 cursor-pointer shrink-0"
+                      >
+                        {locale === 'ar' ? 'حذف' : 'Del'}
+                      </button>
+                    </div>
+                    <textarea
+                      value={c.quote?.[locale] || c.quote?.en || ''}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        updateConfig((prev) => ({
+                          ...prev,
+                          brandsClients: {
+                            ...(prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients),
+                            clients: (prev.brandsClients?.clients || []).map((item) =>
+                              item.id === c.id
+                                ? {
+                                    ...item,
+                                    quote: {
+                                      en: locale === 'en' ? v : item.quote?.en || v,
+                                      ar: locale === 'ar' ? v : item.quote?.ar || v,
+                                    },
+                                  }
+                                : item,
+                            ),
+                          },
+                        }));
+                      }}
+                      rows={2}
+                      className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
+                      placeholder={locale === 'ar' ? 'اقتباس العميل' : 'Client quote'}
+                    />
+                    <label className="inline-flex items-center gap-1 text-[10px] cursor-pointer">
+                      <Upload className="h-3 w-3" aria-hidden="true" />
+                      <span>{locale === 'ar' ? 'رفع صورة' : 'Upload photo'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleImageFileRead(e.target.files?.[0], (url) =>
+                            updateConfig((prev) => ({
+                              ...prev,
+                              brandsClients: {
+                                ...(prev.brandsClients || DEFAULT_THEME_CONFIG.brandsClients),
+                                clients: (prev.brandsClients?.clients || []).map((item) =>
+                                  item.id === c.id ? { ...item, image: url } : item,
+                                ),
+                              },
+                            }))
+                          )
+                        }
+                      />
+                    </label>
+                  </div>
+                ))}
+              </div>
+            </section>
+            </CollapsiblePanel>
 
             {/* 5. Dynamic FAQ Section Editor (2 Global-Theme Designs) */}
             <div id="selia-focus-faq" className="scroll-mt-3">
+              <CollapsiblePanel
+                id="faq"
+                title={locale === 'ar' ? 'الأسئلة الشائعة' : 'FAQ Section'}
+                subtitle={locale === 'ar' ? 'تصميمان · أسئلة وأجوبة' : '2 designs · Q&A content'}
+                open={openContentPanel === 'faq'}
+                onToggle={toggleContentPanel}
+              >
               <DynamicFaqEditor
                 config={config}
                 editLang={editLang}
@@ -4255,10 +5484,18 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 onReadImageFile={handleImageFileRead}
                 onNotify={onNotify}
               />
+              </CollapsiblePanel>
             </div>
 
             {/* 6. Dynamic Blog & Editorial Articles Editor (2 Global-Theme Designs) */}
             <div id="selia-focus-blog" className="scroll-mt-3">
+              <CollapsiblePanel
+                id="blog"
+                title={locale === 'ar' ? 'المدونة والمقالات' : 'Blog & Editorial'}
+                subtitle={locale === 'ar' ? 'تصميمان · مقالات وصور' : '2 designs · articles & images'}
+                open={openContentPanel === 'blog'}
+                onToggle={toggleContentPanel}
+              >
               <DynamicBlogEditor
                 config={config}
                 editLang={editLang}
@@ -4266,6 +5503,7 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 onReadImageFile={handleImageFileRead}
                 onNotify={onNotify}
               />
+              </CollapsiblePanel>
             </div>
           </>
         )}
@@ -4275,10 +5513,14 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
          * =============================================================== */}
         {activeTab === 'roles' && (
           <>
+            <CollapsiblePanel
+              id="saas-tenant"
+              title={locale === 'ar' ? 'عزل المستأجر والأدوار' : 'Multi-Tenant Isolation & Roles'}
+              subtitle={locale === 'ar' ? 'معرّف المتجر · قفل الألوان' : 'Tenant ID · brand lock · sync'}
+              open={openContentPanel === 'saas-tenant'}
+              onToggle={toggleContentPanel}
+            >
             <section className="space-y-3">
-              <h3 className="text-xs font-semibold border-b border-neutral-200 dark:border-neutral-800 pb-2">
-                Multi-Tenant Isolation &amp; Role Sync
-              </h3>
               <div>
                 <label className="block text-[11px] text-neutral-500 mb-1">
                   Isolated Tenant ID (Hostinger / SaaS DB Key)
@@ -4320,10 +5562,18 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 }
               />
             </section>
+            </CollapsiblePanel>
+
 
             {/* Live Hostinger Cloud MySQL & Payment/Shipping API Connector Status */}
-            <section className="space-y-2.5 border-t border-neutral-200 dark:border-neutral-800 pt-4">
-              <h3 className="text-xs font-semibold">Hostinger MySQL &amp; Live API Connectors</h3>
+            <CollapsiblePanel
+              id="saas-connectors"
+              title={locale === 'ar' ? 'اتصال قاعدة البيانات وواجهات البرمجة' : 'Hostinger MySQL & Live APIs'}
+              subtitle={locale === 'ar' ? 'حالة الدفع والشحن' : 'Payments · shipping · API status'}
+              open={openContentPanel === 'saas-connectors'}
+              onToggle={toggleContentPanel}
+            >
+            <section className="space-y-2.5">
               <div className="rounded-lg border border-neutral-200 dark:border-neutral-800 p-3 space-y-2 text-[11px]">
                 <div className="flex items-center justify-between">
                   <span className="text-neutral-500">Active Database</span>
@@ -4361,11 +5611,17 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 </div>
               </div>
             </section>
+            </CollapsiblePanel>
 
-            <section className="space-y-3 border-t border-neutral-200 dark:border-neutral-800 pt-4">
-              <h3 className="text-xs font-semibold">
-                Portable Theme Schema (Zero-Data-Loss Sync)
-              </h3>
+
+            <CollapsiblePanel
+              id="saas-schema"
+              title={locale === 'ar' ? 'مخطط الثيم القابل للنقل' : 'Portable Theme Schema'}
+              subtitle={locale === 'ar' ? 'تصدير · استيراد · إعادة ضبط' : 'Export · import · reset'}
+              open={openContentPanel === 'saas-schema'}
+              onToggle={toggleContentPanel}
+            >
+            <section className="space-y-3">
               <p className="text-[11px] text-neutral-500 leading-relaxed">
                 Export or import this isolated JSON schema directly to your existing SaaS database
                 or Hostinger cloud storage.
@@ -4418,10 +5674,18 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 <span>Reset to Default Selia Theme</span>
               </button>
             </section>
+            </CollapsiblePanel>
+
 
             {/* Custom Scoped CSS (PDF §13.1) */}
-            <section className="space-y-2 border-t border-neutral-200 dark:border-neutral-800 pt-4">
-              <h3 className="text-xs font-semibold">Custom Storefront CSS (CLS Safe)</h3>
+            <CollapsiblePanel
+              id="saas-css"
+              title={locale === 'ar' ? 'تنسيقات مخصصة للمتجر' : 'Custom Storefront CSS'}
+              subtitle={locale === 'ar' ? 'تجاوزات آمنة لتخطيط الصفحة' : 'CLS-safe scoped overrides'}
+              open={openContentPanel === 'saas-css'}
+              onToggle={toggleContentPanel}
+            >
+            <section className="space-y-2">
               <textarea
                 rows={4}
                 disabled={!canEditCss}
@@ -4436,6 +5700,8 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 className="w-full rounded-md border border-neutral-200 dark:border-neutral-800 bg-transparent p-2.5 font-theme-mono text-[11px]"
               />
             </section>
+            </CollapsiblePanel>
+
           </>
         )}
 
@@ -4445,9 +5711,15 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
         {activeTab === 'analytics' && (
           <>
             {/* Live Hero Conversion & CTR Breakdown */}
+            <CollapsiblePanel
+              id="metrics-hero"
+              title={locale === 'ar' ? 'تفاعل السلايدر المباشر' : 'Live Hero CTR & Engagement'}
+              subtitle={locale === 'ar' ? 'مشاهدات · نقرات · معدل التحويل' : 'Views · clicks · conversion'}
+              open={openContentPanel === 'metrics-hero'}
+              onToggle={toggleContentPanel}
+            >
             <section className="space-y-3">
-              <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-2">
-                <h3 className="text-xs font-semibold">Live Hero CTR &amp; Engagement</h3>
+              <div className="flex items-center justify-end border-b border-neutral-200 dark:border-neutral-800 pb-2">
                 <button
                   type="button"
                   onClick={onResetAnalytics}
@@ -4535,9 +5807,18 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 </div>
               </div>
             </section>
+            </CollapsiblePanel>
+
 
             {/* Real Browser Web Vitals */}
-            <section className="space-y-2.5 border-t border-neutral-200 dark:border-neutral-800 pt-4">
+            <CollapsiblePanel
+              id="metrics-vitals"
+              title={locale === 'ar' ? 'مؤشرات أداء المتصفح' : 'Real Browser Web Vitals'}
+              subtitle={locale === 'ar' ? 'سرعة التحميل والتفاعل' : 'LCP · INP · CLS live'}
+              open={openContentPanel === 'metrics-vitals'}
+              onToggle={toggleContentPanel}
+            >
+            <section className="space-y-2.5">
               <h3 className="text-xs font-semibold">Measured Performance (Browser API)</h3>
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-md border border-neutral-200 dark:border-neutral-800 p-2.5">
@@ -4566,6 +5847,8 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 </div>
               </div>
             </section>
+            </CollapsiblePanel>
+
 
             {/* User Interaction & WhatsApp / Icon / Custom Link Button Settings */}
             <WhatsAppFloatingButtonEditor
@@ -4576,7 +5859,14 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
               onNotify={onNotify}
             />
 
-            <section className="space-y-2.5 border-t border-neutral-200 dark:border-neutral-800 pt-4">
+            <CollapsiblePanel
+              id="metrics-interactions"
+              title={locale === 'ar' ? 'تفاعل المستخدم والأزرار' : 'User Interactions & Buttons'}
+              subtitle={locale === 'ar' ? 'واتساب · أيقونات · روابط' : 'WhatsApp · icons · custom links'}
+              open={openContentPanel === 'metrics-interactions'}
+              onToggle={toggleContentPanel}
+            >
+            <section className="space-y-2.5">
               <h3 className="text-xs font-semibold">User Interaction &amp; Content Guard</h3>
 
               <ToggleRow
@@ -4611,10 +5901,19 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                 }
               />
             </section>
+            </CollapsiblePanel>
+
 
             {/* Live Interaction Stream */}
             {analytics.recentEvents.length > 0 && (
-              <section className="space-y-2 border-t border-neutral-200 dark:border-neutral-800 pt-4">
+              <CollapsiblePanel
+                id="metrics-stream"
+                title={locale === 'ar' ? 'بث التفاعل المباشر' : 'Live Interaction Stream'}
+                subtitle={locale === 'ar' ? 'أحداث الجلسة الحالية' : 'Current session events'}
+                open={openContentPanel === 'metrics-stream'}
+                onToggle={toggleContentPanel}
+              >
+              <section className="space-y-2">
                 <h3 className="text-xs font-semibold">Recent Interactions</h3>
                 <ul className="space-y-1.5">
                   {analytics.recentEvents.slice(0, 6).map((evt) => (
@@ -4630,6 +5929,8 @@ export const ThemeCustomizerDrawer: React.FC<ThemeCustomizerDrawerProps> = ({
                   ))}
                 </ul>
               </section>
+              </CollapsiblePanel>
+
             )}
           </>
         )}

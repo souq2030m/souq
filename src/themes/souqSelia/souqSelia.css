@@ -11,6 +11,8 @@
     --theme-header-bg: #ffffff;
     --theme-header-text: #24181d;
     --theme-promo: #8c4a32;
+    --theme-skeleton: var(--theme-primary);
+    --theme-scrollbar: var(--theme-primary);
     --theme-border: rgba(36, 24, 29, 0.09);
     --theme-font-display: 'Cormorant Garamond', 'Amiri', serif;
     --theme-font-body: 'Plus Jakarta Sans', 'Cairo', sans-serif;
@@ -34,6 +36,28 @@
     font-family: var(--theme-font-body);
     background-color: var(--theme-bg);
     color: var(--theme-text);
+    scrollbar-width: thin;
+    scrollbar-color: var(--theme-scrollbar, var(--theme-primary)) var(--theme-bg-secondary);
+  }
+
+  /* Store-synced luxury scrollbar (inherits global primary or custom scrollbarColor) */
+  ::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--theme-bg-secondary);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--theme-scrollbar, var(--theme-primary));
+    border-radius: 999px;
+    border: 2px solid var(--theme-bg-secondary);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--theme-scrollbar, var(--theme-primary)) 82%, #000000);
   }
 
   /* Optical compensation in dark mode */
@@ -141,10 +165,30 @@
   }
 }
 
+.selia-skel-bone {
+  background-color: color-mix(
+    in srgb,
+    var(--theme-skeleton, var(--theme-primary)) 18%,
+    var(--theme-bg-secondary)
+  );
+}
+
+.dark .selia-skel-bone {
+  background-color: color-mix(
+    in srgb,
+    var(--theme-skeleton, var(--theme-primary)) 24%,
+    var(--theme-bg-secondary)
+  );
+}
+
 .selia-shimmer {
   position: relative;
   overflow: hidden;
-  background-color: var(--theme-bg-secondary);
+  background-color: color-mix(
+    in srgb,
+    var(--theme-skeleton, var(--theme-primary)) 16%,
+    var(--theme-bg-secondary)
+  );
 }
 
 .selia-shimmer::after {
@@ -154,7 +198,7 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.42) 50%,
+    color-mix(in srgb, var(--theme-skeleton, var(--theme-primary)) 28%, rgba(255, 255, 255, 0.55)) 50%,
     transparent 100%
   );
   transform: translate3d(-100%, 0, 0);
@@ -182,9 +226,146 @@
   contain-intrinsic-size: none;
 }
 
-/* Prevent broken/white flash while images decode */
+/* Prevent broken/white flash while photos decode; keep transparent logos clean */
 img {
   background-color: var(--theme-bg-secondary);
+}
+
+img[src$=".svg"],
+img[src*=".svg?"],
+img[src$=".png"],
+img[src*=".png?"],
+img[src*="hibrew_ksa_logo"],
+img.selia-logo-img,
+img.selia-png-fit {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+/*
+ * Mobile product/category rails: allow vertical page scroll while keeping
+ * horizontal swipe. pan-x alone hangs swipe-up on product cards.
+ */
+.touch-pan-x {
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
+/* Mobile: never render inner section/carousel scrollbars */
+@media (max-width: 767px) {
+  .perf-section *,
+  .perf-section {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+  }
+  .perf-section ::-webkit-scrollbar,
+  .perf-section::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+}
+
+/* ============================================================================
+ * Overall Mobile Typography Normalization
+ * Applies equally to Studio Mobile Preview ([data-selia-viewport="mobile"])
+ * and real mobile viewports (< 640px), preventing desktop sm:/md:/lg: display
+ * scales and oversized text-2xl..text-6xl headings from dominating mobile.
+ * Never enlarges small body/card/badge text.
+ * ========================================================================== */
+[data-selia-viewport="mobile"] .text-2xl,
+[data-selia-viewport="mobile"] .sm\:text-2xl,
+[data-selia-viewport="mobile"] .md\:text-2xl,
+[data-selia-viewport="mobile"] .lg\:text-2xl {
+  font-size: 1.125rem !important; /* 18px */
+  line-height: 1.25 !important;
+}
+
+[data-selia-viewport="mobile"] .text-3xl,
+[data-selia-viewport="mobile"] .sm\:text-3xl,
+[data-selia-viewport="mobile"] .md\:text-3xl,
+[data-selia-viewport="mobile"] .lg\:text-3xl,
+[data-selia-viewport="mobile"] [class*="sm:text-[2"],
+[data-selia-viewport="mobile"] [class*="sm:text-[3"],
+[data-selia-viewport="mobile"] [class*="lg:text-[2"],
+[data-selia-viewport="mobile"] [class*="lg:text-[3"] {
+  font-size: 1.25rem !important; /* 20px */
+  line-height: 1.2 !important;
+}
+
+[data-selia-viewport="mobile"] .text-4xl,
+[data-selia-viewport="mobile"] .sm\:text-4xl,
+[data-selia-viewport="mobile"] .md\:text-4xl,
+[data-selia-viewport="mobile"] .lg\:text-4xl,
+[data-selia-viewport="mobile"] [class*="sm:text-[4"],
+[data-selia-viewport="mobile"] [class*="lg:text-[4"] {
+  font-size: 1.375rem !important; /* 22px */
+  line-height: 1.18 !important;
+}
+
+[data-selia-viewport="mobile"] .text-5xl,
+[data-selia-viewport="mobile"] .text-6xl,
+[data-selia-viewport="mobile"] .sm\:text-5xl,
+[data-selia-viewport="mobile"] .sm\:text-6xl,
+[data-selia-viewport="mobile"] .lg\:text-5xl,
+[data-selia-viewport="mobile"] [class*="lg:text-[5"],
+[data-selia-viewport="mobile"] [class*="lg:text-[6"] {
+  font-size: 1.5rem !important; /* 24px */
+  line-height: 1.15 !important;
+}
+
+@media (max-width: 639px) {
+  [data-selia-viewport] .text-2xl {
+    font-size: 1.125rem !important; /* 18px */
+    line-height: 1.25 !important;
+  }
+
+  [data-selia-viewport] .text-3xl {
+    font-size: 1.25rem !important; /* 20px */
+    line-height: 1.2 !important;
+  }
+
+  [data-selia-viewport] .text-4xl {
+    font-size: 1.375rem !important; /* 22px */
+    line-height: 1.18 !important;
+  }
+
+  [data-selia-viewport] .text-5xl,
+  [data-selia-viewport] .text-6xl {
+    font-size: 1.5rem !important; /* 24px */
+    line-height: 1.15 !important;
+  }
+}
+
+/* Coffee Store (`store-coffee` ONLY) — Pure flat luxury: zero border lines & zero shadows */
+[data-store-id="store-coffee"] section,
+[data-store-id="store-coffee"] article,
+[data-store-id="store-coffee"] header,
+[data-store-id="store-coffee"] footer,
+[data-store-id="store-coffee"] main div,
+[data-store-id="store-coffee"] main button,
+[data-store-id="store-coffee"] main a {
+  border-color: transparent !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+[data-store-id="store-coffee"] img.selia-png-fit {
+  filter: none !important;
+}
+
+/* Per-section Customize skin (Visual Section Manager → live preview) */
+.selia-section-skin {
+  color: inherit;
+}
+.selia-section-skin [data-selia-cta],
+.selia-section-skin a.selia-cta,
+.selia-section-skin button.selia-cta {
+  background-color: var(--section-btn-bg, var(--theme-primary));
+  color: var(--section-btn-text, var(--theme-on-primary, #ffffff));
+}
+.selia-section-skin [data-selia-icon],
+.selia-section-skin .selia-section-icon {
+  color: var(--section-icon, var(--theme-icon, var(--theme-primary)));
 }
 
 /* Reduced motion compliance */

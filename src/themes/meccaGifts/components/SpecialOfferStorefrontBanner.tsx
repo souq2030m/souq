@@ -38,7 +38,7 @@ export const SpecialOfferStorefrontBanner: React.FC<Props> = ({ language }) => {
     };
   }, [storeId]);
 
-  if (!offer) return null;
+  if (!offer || !(Number(offer.discountValue) > 0)) return null;
 
   const title = isAr ? offer.titleAr || offer.titleEn : offer.titleEn || offer.titleAr;
   const discountLabel =

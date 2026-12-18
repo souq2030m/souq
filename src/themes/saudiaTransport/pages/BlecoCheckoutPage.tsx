@@ -56,6 +56,8 @@ type Props = {
   cartEmpty: boolean;
   onBackToCart: () => void;
   onSubmit: (e: React.FormEvent) => void;
+  bankProofFileName?: string | null;
+  onBankProofFileChange?: (file: File | null) => void;
 };
 
 type RequiredFieldKey = 'name' | 'phone' | 'city' | 'address' | 'paymentMethod';
@@ -82,6 +84,8 @@ export const BlecoCheckoutPage: React.FC<Props> = ({
   cartEmpty,
   onBackToCart,
   onSubmit,
+  bankProofFileName = null,
+  onBankProofFileChange,
 }) => {
   const { cities: saudiCities } = useSaudiCityOptions(storeId);
   const cityOptions = saudiCities.length
@@ -544,6 +548,9 @@ export const BlecoCheckoutPage: React.FC<Props> = ({
                 language={isAr ? 'ar' : 'en'}
                 customerName={form.name}
                 customerPhone={form.phone}
+                requireBankProof
+                bankProofFileName={bankProofFileName}
+                onBankProofFileChange={onBankProofFileChange}
               />
 
               {showErr('paymentMethod') && (

@@ -38,6 +38,7 @@ export type CatalogProductLike = {
   giftTextAr?: string;
   installmentText?: string;
   installmentTextAr?: string;
+  customFields?: Array<{ id?: string; hidden?: boolean; type?: string }> | null;
 };
 
 export function catalogShowsOnDevice(

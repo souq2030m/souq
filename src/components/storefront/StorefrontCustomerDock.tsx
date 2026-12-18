@@ -85,7 +85,7 @@ export const StorefrontCustomerDock: React.FC<{ storeId: string }> = ({ storeId 
       }
     };
     void load();
-    const t = window.setInterval(() => void load(), 30_000);
+    const t = window.setInterval(() => void load(), 8_000);
     const onUpd = (e: Event) => {
       const d = (e as CustomEvent<{ storeId?: string }>).detail;
       if (!d?.storeId || d.storeId === storeId) void load();

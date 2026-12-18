@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useTenant } from '../../../context/TenantContext';
 import { usePrefs } from '../../../i18n/PrefsContext';
 import { useToast } from '../../common/ToastProvider';
@@ -50,7 +51,6 @@ interface StoreBlogManagementProps {
 }
 
 export const StoreBlogManagement: React.FC<StoreBlogManagementProps> = ({
-  onNavigateTab,
   onOpenCommerceTools,
 }) => {
   const { activeStore } = useTenant();
@@ -58,6 +58,22 @@ export const StoreBlogManagement: React.FC<StoreBlogManagementProps> = ({
   const { locale } = usePrefs();
   const isAr = locale === 'ar';
   const { toast } = useToast();
+  const [headerActionsHost, setHeaderActionsHost] = useState<HTMLElement | null>(() => {
+    if (typeof document === 'undefined') return null;
+    const host = document.querySelector('[data-blog-header-actions="1"]');
+    return host instanceof HTMLElement ? host : null;
+  });
+  useLayoutEffect(() => {
+    const syncHost = () => {
+      const host = document.querySelector('[data-blog-header-actions="1"]');
+      setHeaderActionsHost(host instanceof HTMLElement ? host : null);
+    };
+    syncHost();
+    const wrap = document.querySelector('[data-store-tab-header-wrap="1"]') || document.body;
+    const obs = new MutationObserver(syncHost);
+    obs.observe(wrap, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
 
   const [loading, setLoading] = useState(true);
   const [articles, setArticles] = useState<BlogArticleItem[]>([]);
@@ -286,8 +302,10 @@ export const StoreBlogManagement: React.FC<StoreBlogManagementProps> = ({
       await updateBlogArticleApi(storeId, editingArticle.id, data);
       toast(isAr ? 'تم تحديث المقال بنجاح!' : 'Article updated successfully!', 'success');
     } else {
-      await createBlogArticleApi(storeId, data);
+      const created = await createBlogArticleApi(storeId, data);
       toast(isAr ? 'تم نشر المقال بنجاح!' : 'Article created successfully!', 'success');
+      const newId = created?.data?.id;
+      if (newId && onOpenCommerceTools) onOpenCommerceTools(newId);
     }
     window.dispatchEvent(new CustomEvent('unityteck-blog-updated', { detail: { storeId } }));
     await loadBlogData();
@@ -331,71 +349,41 @@ export const StoreBlogManagement: React.FC<StoreBlogManagementProps> = ({
   return (
     <AdminPageShell className="pb-16 max-w-[1600px] mx-auto space-y-6 px-4 sm:px-6 lg:px-8">
       <div className="space-y-6 font-sans" dir={isAr ? 'rtl' : 'ltr'}>
-        {/* 1. Header and Global Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80 dark:border-slate-800">
-        <div className="min-w-0 space-y-2">
-          {onNavigateTab ? (
-            <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--muted)' }}>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('marketing')}
-                className="cursor-pointer hover:underline font-semibold bg-transparent border-0 p-0"
-                style={{ color: 'var(--accent)' }}
-              >
-                {isAr ? 'أدوات التسويق' : 'Marketing Tools'}
-              </button>
-              <span>/</span>
-              <span className="font-semibold" style={{ color: 'var(--text)' }}>
-                {isAr ? 'المدونة' : 'Blog'}
-              </span>
+        {(() => {
+          const blogHeaderActions = (
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto" data-blog-header-actions-inner="1">
+              <div className="relative w-full sm:w-56">
+                <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={isAr ? 'بحث في المقالات...' : 'Search articles...'}
+                  className="w-full ps-9 pe-4 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 shadow-2xs"
+                />
+              </div>
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={handleOpenBlogPreview}
+                  className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl text-xs font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-900/60 border border-teal-200 dark:border-teal-800/80 flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                >
+                  <Eye className="w-4 h-4" />
+                  <span>{isAr ? 'معاينة المدونة' : 'Preview Blog'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenCreate}
+                  className="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 active:scale-95 transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{isAr ? 'إضافة مقال جديد' : 'Add New Article'}</span>
+                </button>
+              </div>
             </div>
-          ) : null}
-          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight" style={{ color: 'var(--text)' }}>
-            {isAr ? 'المدونة (المقالات)' : 'Blog (Articles)'}
-          </h1>
-          <p className="text-sm font-medium mt-1" style={{ color: 'var(--muted)' }}>
-            {isAr
-              ? 'إنشاء وإدارة مقالات المدونة لجذب جمهورك وتعزيز نتائج محركات البحث.'
-              : 'Create and manage your blog posts to engage your audience and boost your SEO.'}
-          </p>
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
-          {/* Search Articles input */}
-          <div className="relative w-full sm:w-56">
-            <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={isAr ? 'بحث في المقالات...' : 'Search articles...'}
-              className="w-full ps-9 pe-4 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 shadow-2xs"
-            />
-          </div>
-
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            {/* Preview Blog button */}
-            <button
-              type="button"
-              onClick={handleOpenBlogPreview}
-              className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl text-xs font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-900/60 border border-teal-200 dark:border-teal-800/80 flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-            >
-              <Eye className="w-4 h-4" />
-              <span>{isAr ? 'معاينة المدونة' : 'Preview Blog'}</span>
-            </button>
-
-            {/* Add New Article button */}
-            <button
-              type="button"
-              onClick={handleOpenCreate}
-              className="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 active:scale-95 transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{isAr ? 'إضافة مقال جديد' : 'Add New Article'}</span>
-            </button>
-          </div>
-        </div>
-      </div>
+          );
+          return headerActionsHost ? createPortal(blogHeaderActions, headerActionsHost) : blogHeaderActions;
+        })()}
 
       {/* 2. Summary Metric Cards (Exact 4 Cards in Image 1) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">

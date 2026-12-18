@@ -44,6 +44,7 @@ export const MasterDomains: React.FC = () => {
     activateDomain, 
     toggleDomainSsl, 
     addDomainRequest,
+    approveDomainPurchaseRequest,
     connectHostingerToStore,
     verifyDomainDns,
     deployStoreLive,
@@ -503,6 +504,41 @@ export const MasterDomains: React.FC = () => {
                         <div className="flex items-center justify-end gap-1.5 flex-wrap">
                           {dom.status !== 'active' ? (
                             <>
+                              {dom.deploymentStatus === 'awaiting_master' ? (
+                                <button
+                                  type="button"
+                                  disabled={isProcessing}
+                                  onClick={() => {
+                                    approveDomainPurchaseRequest(dom.id);
+                                    addAuditLog({
+                                      adminId: 'master-admin-01',
+                                      adminName: 'Souq Platform SuperAdmin',
+                                      storeId: dom.storeId,
+                                      action: 'domain_purchase_approve',
+                                      resource: `Domain: ${dom.domainName}`,
+                                      details: `Master approved custom domain purchase — merchant may complete buy (SAR ${dom.monthlyFee}/mo)`,
+                                      status: 'success',
+                                      ipAddress: '185.199.108.153',
+                                    });
+                                    toast(
+                                      isAr
+                                        ? `تمت الموافقة — يمكن للتاجر إتمام شراء ${dom.domainName}`
+                                        : `Approved — merchant can complete buy for ${dom.domainName}`,
+                                      'success',
+                                    );
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-white cursor-pointer"
+                                  style={{ background: 'var(--portal-cta)' }}
+                                  title={isAr ? 'موافقة على الشراء' : 'Approve purchase'}
+                                >
+                                  {isAr ? 'موافقة الشراء' : 'Approve purchase'}
+                                </button>
+                              ) : null}
+                              {dom.deploymentStatus === 'approved_for_purchase' && !dom.paymentReceived ? (
+                                <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                  {isAr ? 'بانتظار شراء التاجر' : 'Awaiting merchant buy'}
+                                </span>
+                              ) : null}
                               <button
                                 type="button"
                                 disabled={isProcessing}

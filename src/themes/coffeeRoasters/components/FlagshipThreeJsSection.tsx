@@ -5,6 +5,7 @@ import { resolveCoffeeThemeSettings } from '../../settings/coffeeThemeDefaults';
 import { PRODUCTS } from '../data/products';
 import { coffeeAlmariPngUrl, coffeeIsolatedCardImage } from '../utils/coffeeIsolatedImage';
 import { ChevronRight, ShoppingBag } from 'lucide-react';
+import { productHasLearnMoreContent } from '../../../utils/coffeeLearnMoreFields';
 
 export const SallaIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg
@@ -199,18 +200,20 @@ const KeyProductRow: React.FC<KeyProductBannerProps> = ({
               <span>{language === 'AR' ? '\u0634\u0631\u0627\u0621' : 'Buy'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => navigateTo('product-detail', id)}
-              className="group/learn text-xs sm:text-sm font-normal text-neutral-900 hover:text-black transition-colors cursor-pointer inline-flex items-center gap-1 active:scale-95 text-center"
-            >
-              <span>{language === 'AR' ? '\u062A\u0639\u0631\u0641 \u0639\u0644\u0649 \u0627\u0644\u0645\u0632\u064A\u062F' : 'Learn More'}</span>
-              <ChevronRight
-                className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 transition-transform duration-200 ${
-                  language === 'AR' ? 'rotate-180 group-hover/learn:-translate-x-0.5' : 'group-hover/learn:translate-x-0.5'
-                }`}
-              />
-            </button>
+            {productHasLearnMoreContent(product) ? (
+              <button
+                type="button"
+                onClick={() => navigateTo('product-detail', id)}
+                className="group/learn text-xs sm:text-sm font-normal text-neutral-900 hover:text-black transition-colors cursor-pointer inline-flex items-center gap-1 active:scale-95 text-center"
+              >
+                <span>{language === 'AR' ? '\u062A\u0639\u0631\u0641 \u0639\u0644\u0649 \u0627\u0644\u0645\u0632\u064A\u062F' : 'Learn More'}</span>
+                <ChevronRight
+                  className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 transition-transform duration-200 ${
+                    language === 'AR' ? 'rotate-180 group-hover/learn:-translate-x-0.5' : 'group-hover/learn:translate-x-0.5'
+                  }`}
+                />
+              </button>
+            ) : null}
 
             {/* Add to Cart Button with Flying Animation */}
             {product ? (() => {

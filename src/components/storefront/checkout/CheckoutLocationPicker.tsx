@@ -59,6 +59,11 @@ export const CheckoutLocationPicker: React.FC<Props> = ({
     prefetchGoogleMaps();
   }, []);
 
+  useEffect(() => {
+    if (mode !== 'map' || pinSet) return;
+    onGeoChange({ lat: 21.4225, lng: 39.8262 });
+  }, [mode, pinSet, onGeoChange]);
+
   const applyParts = (parts: SaudiAddressParts) => {
     if (parts.city) {
       setCustomCity(true);

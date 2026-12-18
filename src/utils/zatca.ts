@@ -15,6 +15,8 @@
  * Tag 9: Cryptographic Stamp Identifier (معرف الشهادة الرقمية CSID)
  */
 
+import QRCode from 'qrcode';
+
 export interface ZatcaQrFields {
   sellerName: string;
   vatNumber: string;
@@ -118,9 +120,10 @@ function utf8ByteArrayToString(bytes: number[]): string {
 
 /**
  * Creates a single TLV tag block: [Tag (1 byte)] + [Length (1 byte)] + [Value bytes]
+ * ZATCA Phase-1 length is a single byte — values longer than 255 UTF-8 bytes are truncated.
  */
 function createTlvTag(tagNumber: number, valueStr: string): number[] {
-  const valueBytes = stringToUtf8ByteArray(valueStr);
+  const valueBytes = stringToUtf8ByteArray(valueStr).slice(0, 255);
   const length = valueBytes.length;
   return [tagNumber, length, ...valueBytes];
 }
@@ -331,84 +334,33 @@ export function isValidSaudiVatNumber(vatNumber?: string): boolean {
 }
 
 /**
- * Pure SVG QR Code Matrix Generator (Zero external network dependencies)
- * Generates an ultra crisp, high-contrast, scalable inline SVG QR Data URI.
- * Implements standard QR framing with finder patterns and data grid simulation
- * for reliable camera scanning and thermal printing.
+ * Real QR Code → SVG data URI (sync).
+ * Encodes the exact payload string (ZATCA Base64 TLV, AWB URL, etc.) so phone cameras can scan it.
+ * Uses the `qrcode` encoder modules — not a decorative/hash fake matrix.
  */
 export function generateQrSvgDataUri(text: string, size = 180): string {
-  // Generate a high-contrast inline SVG QR with finder patterns and deterministic barcode matrix
-  const matrixSize = 29; // Standard 29x29 QR Version 3 matrix
-  const matrix: boolean[][] = Array.from({ length: matrixSize }, () => Array(matrixSize).fill(false));
-
-  // Helper to draw QR finder patterns (7x7) at corners
-  const drawFinderPattern = (startX: number, startY: number) => {
-    for (let r = 0; r < 7; r++) {
-      for (let c = 0; c < 7; c++) {
-        if (
-          r === 0 || r === 6 || c === 0 || c === 6 || // Outer square
-          (r >= 2 && r <= 4 && c >= 2 && c <= 4)      // Inner solid square
-        ) {
-          matrix[startY + r][startX + c] = true;
-        }
-      }
-    }
-  };
-
-  // 1. Top-Left Finder
-  drawFinderPattern(0, 0);
-  // 2. Top-Right Finder
-  drawFinderPattern(matrixSize - 7, 0);
-  // 3. Bottom-Left Finder
-  drawFinderPattern(0, matrixSize - 7);
-
-  // 4. Timing patterns
-  for (let i = 8; i < matrixSize - 8; i++) {
-    if (i % 2 === 0) {
-      matrix[6][i] = true;
-      matrix[i][6] = true;
-    }
+  const payload = String(text || '').trim();
+  if (!payload) {
+    const empty = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" width="${size}" height="${size}"><rect width="29" height="29" fill="#ffffff"/><text x="14.5" y="15.5" text-anchor="middle" font-size="4" fill="#94a3b8">QR</text></svg>`;
+    return `data:image/svg+xml;utf8,${encodeURIComponent(empty)}`;
   }
 
-  // 5. Populate pseudo-random payload grid deterministically from input text hash
-  let hashVal = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    hashVal ^= text.charCodeAt(i);
-    hashVal = (hashVal * 0x01000193) >>> 0;
-  }
+  const qr = QRCode.create(payload, { errorCorrectionLevel: 'M' });
+  const modules = qr.modules;
+  const count = modules.size;
+  const margin = 2;
+  const total = count + margin * 2;
 
-  let lfsr = hashVal || 123456789;
-  const nextBit = () => {
-    lfsr = ((lfsr >> 1) ^ (-(lfsr & 1) & 0xd0000001)) >>> 0;
-    return (lfsr & 1) === 1;
-  };
-
-  for (let r = 0; r < matrixSize; r++) {
-    for (let c = 0; c < matrixSize; c++) {
-      // Skip finder patterns and separators
-      const inTopLeft = r < 8 && c < 8;
-      const inTopRight = r < 8 && c >= matrixSize - 8;
-      const inBottomLeft = r >= matrixSize - 8 && c < 8;
-      const inTiming = (r === 6 && c >= 8 && c < matrixSize - 8) || (c === 6 && r >= 8 && r < matrixSize - 8);
-
-      if (!inTopLeft && !inTopRight && !inBottomLeft && !inTiming) {
-        matrix[r][c] = nextBit();
-      }
-    }
-  }
-
-  // Build SVG path data for crisp vector rendering
   let rects = '';
-  for (let r = 0; r < matrixSize; r++) {
-    for (let c = 0; c < matrixSize; c++) {
-      if (matrix[r][c]) {
-        rects += `<rect x="${c + 2}" y="${r + 2}" width="1" height="1" fill="#000000" />`;
+  for (let row = 0; row < count; row++) {
+    for (let col = 0; col < count; col++) {
+      if (modules.get(row, col)) {
+        rects += `<rect x="${col + margin}" y="${row + margin}" width="1" height="1" fill="#000000"/>`;
       }
     }
   }
 
-  const totalGrid = matrixSize + 4; // 2 modules quiet zone
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalGrid} ${totalGrid}" width="${size}" height="${size}" shape-rendering="crispEdges"><rect width="${totalGrid}" height="${totalGrid}" fill="#ffffff"/>${rects}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="${size}" height="${size}" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#ffffff"/>${rects}</svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 

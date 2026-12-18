@@ -69,17 +69,30 @@ export type AiPaymentPackage = {
   level: 'low' | 'medium' | 'high' | string;
   label_en: string;
   label_ar: string;
-  price_sar: number;
   list_price_sar?: number;
+  price_sar: number;
+  effective_price_sar?: number;
+  offer_enabled?: boolean;
+  offer_ends_at?: string | null;
+  offer_active?: boolean;
   includes_en: string;
   includes_ar: string;
   image_quota?: number;
-  text_tokens?: number;
   chat_messages?: number;
+  text_tokens?: number;
   auto_questions?: number;
   calling_minutes?: number;
+  feat_chat?: boolean;
+  feat_customer_support?: boolean;
+  feat_images?: boolean;
+  feat_video?: boolean;
+  feat_voice?: boolean;
+  feat_fix_assistant?: boolean;
+  feat_automation?: boolean;
+  feat_product_copy?: boolean;
   feat_video_coming_soon?: boolean;
   feat_voice_coming_soon?: boolean;
+  coming_soon?: { video?: boolean; voice?: boolean; more?: boolean };
 };
 
 export type AiEngineModule = {
@@ -132,6 +145,13 @@ export type AiSuiteStatus = {
   };
   engine_modules?: AiEngineModule[];
   payment_packages: AiPaymentPackage[];
+  active_package?: AiPaymentPackage | null;
+  store_ai_gate?: {
+    packages_enabled?: boolean;
+    payment_enabled?: boolean;
+    ai_usage_enabled?: boolean;
+    disabled_reason?: string | null;
+  };
   addons?: AiAddonPrice[];
   levels: Record<string, unknown>;
   master_owned: boolean;
@@ -175,7 +195,6 @@ export async function runAiEngineModule(
   storeId: string,
   module: string,
   prompt: string,
-  opts?: { locale?: string; tone?: string },
 ): Promise<{
   ok: boolean;
   status?: string;
@@ -191,12 +210,7 @@ export async function runAiEngineModule(
     method: 'POST',
     storeId,
     timeoutMs: 90_000,
-    body: {
-      module,
-      prompt,
-      ...(opts?.locale ? { locale: opts.locale } : {}),
-      ...(opts?.tone ? { tone: opts.tone } : {}),
-    },
+    body: { module, prompt },
   });
 }
 

@@ -26,15 +26,15 @@ import { GlobalModal } from './GlobalModal';
 import type { MediaAsset, MediaType } from '../../types/media';
 import { SYSTEM_MEDIA_FOLDERS, mediaFolderLabel } from '../../constants/mediaFolders';
 import { isApiEnabled } from '../../api/client';
-import { fetchMediaFolders } from '../../api/tenantApi';
+import { fetchMediaFolders, uploadMediaFile } from '../../api/tenantApi';
 import {
   formatBytes,
   detectMediaType,
   optimizeImageFile,
   extractVideoMetadata,
-  parseGoogleDriveUrl
+  parseGoogleDriveImportBatch
 } from '../../utils/mediaOptimizer';
-import { resolveMediaAssetUrl } from '../../utils/mediaUrl';
+import { absolutizeMediaUrl, resolveMediaAssetUrl, resolveMediaThumbUrl } from '../../utils/mediaUrl';
 
 export interface MediaPickerModalProps {
   isOpen: boolean;
@@ -157,7 +157,6 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
   // Google Drive state
   const [gdriveUrl, setGdriveUrl] = useState('');
   const [gdriveName, setGdriveName] = useState('');
-  const [gdriveType, setGdriveType] = useState<MediaType>('image');
   const [gdriveImporting, setGdriveImporting] = useState(false);
 
   // Merge Hostinger API media with local store media (API URLs win for same id)
@@ -315,6 +314,31 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
             };
           }
 
+          let serverAsset: MediaAsset | null = null;
+          const uploadTargetFile = (optimizedResult as { file?: File }).file || file;
+          if (isApiEnabled() && activeStore) {
+            try {
+              serverAsset = await uploadMediaFile(activeStore.id, uploadTargetFile, {
+                folder: selectedFolder !== 'all' ? selectedFolder : 'general',
+              });
+            } catch (apiErr) {
+              console.warn('MediaPicker API upload failed, using local preview:', apiErr);
+            }
+          }
+
+          const localThumb = optimizedResult.thumbnailDataUrl || optimizedResult.dataUrl;
+          const serverOriginal = serverAsset?.originalUrl
+            ? absolutizeMediaUrl(serverAsset.originalUrl, activeStore.id)
+            : '';
+          const displayOriginal = serverOriginal || optimizedResult.dataUrl;
+          const displayOptimized =
+            (serverAsset?.optimizedUrl
+              ? absolutizeMediaUrl(serverAsset.optimizedUrl, activeStore.id)
+              : '') ||
+            optimizedResult.webpUrl ||
+            displayOriginal;
+          const displayThumb = localThumb || serverOriginal;
+
           setUploadQueue((prev) =>
             prev.map((item) =>
               item.id === qId
@@ -326,25 +350,29 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
                       optimizedResult.savingsPct > 0
                         ? `-${optimizedResult.savingsPct}% WebP`
                         : 'WebP Optimized',
-                    thumb: optimizedResult.thumbnailDataUrl,
+                    thumb: displayThumb,
                   }
                 : item,
             ),
           );
 
-          const objectUrl = URL.createObjectURL(optimizedResult.file || file);
           const newAsset = addMediaAsset({
             fileName: file.name,
             title: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '),
             fileType: type,
-            mimeType: file.type || 'image/jpeg',
-            fileSize: optimizedResult.compressedSize,
-            width: optimizedResult.width,
-            height: optimizedResult.height,
-            originalUrl: objectUrl,
-            optimizedUrl: objectUrl,
-            webpUrl: objectUrl,
-            thumbnailUrl: objectUrl,
+            mimeType: serverAsset?.mimeType || file.type || 'image/jpeg',
+            fileSize: serverAsset?.fileSize || optimizedResult.compressedSize,
+            width: serverAsset?.width || optimizedResult.width,
+            height: serverAsset?.height || optimizedResult.height,
+            originalUrl: displayOriginal,
+            optimizedUrl: displayOptimized,
+            webpUrl:
+              (serverAsset?.webpUrl
+                ? absolutizeMediaUrl(serverAsset.webpUrl, activeStore.id)
+                : '') ||
+              optimizedResult.webpUrl ||
+              displayOptimized,
+            thumbnailUrl: displayThumb,
             folder: selectedFolder !== 'all' ? selectedFolder : 'general',
             tags: [type, activeStore.category?.toLowerCase() || 'general'],
             processingStatus: 'ready',
@@ -353,6 +381,7 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
             metadata: {
               originalSize: file.size,
               compressionRatio: `${optimizedResult.savingsPct}% saved`,
+              serverId: serverAsset?.id,
             },
           });
 
@@ -421,56 +450,100 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
     );
   };
 
-  // Google Drive Import Handler
+  // Google Drive Import — images only
   const handleGoogleDriveImport = (e: React.FormEvent) => {
     e.preventDefault();
     if (!gdriveUrl.trim()) return;
 
-    setGdriveImporting(true);
-    const parsed = parseGoogleDriveUrl(gdriveUrl);
+    const batch = parseGoogleDriveImportBatch(gdriveUrl);
+    if (batch.videos.length > 0 && batch.files.length === 0) {
+      toast(
+        isAr
+          ? 'جوجل درايف هنا للصور فقط. للفيديو: حمّل الملف ثم ارفعه من تبويب الرفع.'
+          : 'Google Drive here is for images only. For video: download the file, then use Upload.',
+        'error',
+      );
+      return;
+    }
+    if (batch.folders.length > 0 && batch.files.length === 0) {
+      toast(
+        isAr
+          ? 'رابط المجلد غير مدعوم. انسخ رابط كل صورة على حدة.'
+          : 'Folder links are not supported. Copy each image share link.',
+        'error',
+      );
+      return;
+    }
+    if (batch.files.length === 0) {
+      toast(
+        isAr
+          ? 'الصق رابط صورة واحد أو أكثر من جوجل درايف.'
+          : 'Paste one or more Google Drive image share links.',
+        'error',
+      );
+      return;
+    }
 
+    setGdriveImporting(true);
     setTimeout(() => {
       setGdriveImporting(false);
-      const urlToUse = parsed.directUrl || gdriveUrl.trim();
-      const fileName =
-        gdriveName.trim() ||
-        (parsed.fileId ? `gdrive-file-${parsed.fileId.slice(0, 8)}.jpg` : 'gdrive-media.jpg');
+      const newIds: string[] = [];
+      let lastAsset: ReturnType<typeof addMediaAsset> | null = null;
 
-      const newAsset = addMediaAsset({
-        fileName,
-        title: gdriveName.trim() || 'Imported Google Drive Asset',
-        fileType: gdriveType,
-        mimeType: gdriveType === 'video' ? 'video/mp4' : 'image/jpeg',
-        fileSize: 1024 * 420, // estimated 420 KB
-        width: 1200,
-        height: 1200,
-        originalUrl: urlToUse,
-        optimizedUrl: urlToUse,
-        webpUrl: urlToUse,
-        thumbnailUrl: parsed.thumbnailUrl || urlToUse,
-        folder: selectedFolder !== 'all' ? selectedFolder : 'general',
-        tags: ['gdrive', 'imported'],
-        processingStatus: 'ready',
-        optimizationStatus: 'optimized',
-        source: 'gdrive',
-        metadata: {
-          gdriveFileId: parsed.fileId,
-        },
+      batch.files.forEach((parsed, idx) => {
+        const urlToUse = parsed.directUrl || parsed.sourceUrl;
+        const baseTitle = gdriveName.trim();
+        const title =
+          baseTitle && batch.files.length === 1
+            ? baseTitle
+            : baseTitle
+              ? `${baseTitle} (${idx + 1})`
+              : `Google Drive ${parsed.fileId?.slice(0, 8) || idx + 1}`;
+        const fileName = parsed.fileId
+          ? `gdrive-image-${parsed.fileId.slice(0, 10)}.jpg`
+          : `gdrive-image-${idx + 1}.jpg`;
+
+        const newAsset = addMediaAsset({
+          fileName,
+          title,
+          fileType: 'image',
+          mimeType: 'image/jpeg',
+          fileSize: 0,
+          width: undefined,
+          height: undefined,
+          originalUrl: urlToUse,
+          optimizedUrl: urlToUse,
+          webpUrl: urlToUse,
+          thumbnailUrl: parsed.thumbnailUrl || urlToUse,
+          folder: selectedFolder !== 'all' ? selectedFolder : 'general',
+          tags: ['gdrive', 'imported', 'image', batch.files.length > 1 ? 'bulk' : 'single'],
+          processingStatus: 'ready',
+          optimizationStatus: 'optimized',
+          source: 'gdrive',
+          metadata: {
+            gdriveFileId: parsed.fileId,
+            gdriveSourceUrl: parsed.sourceUrl,
+            gdriveMediaKind: 'image',
+          },
+        });
+        newIds.push(newAsset.id);
+        lastAsset = newAsset;
       });
 
-      setSelectedAssetIds((prev) => (multiple ? [...prev, newAsset.id] : [newAsset.id]));
-      setFocusedAsset(newAsset);
+      setSelectedAssetIds((prev) => (multiple ? [...prev, ...newIds] : newIds.slice(0, 1)));
+      if (lastAsset) setFocusedAsset(lastAsset);
       setActiveTab('library');
       setGdriveUrl('');
       setGdriveName('');
 
+      const skippedVideo = batch.videos.length;
       toast(
         isAr
-          ? 'تم استيراد الوسائط من جوجل Drive وحفظها في المكتبة بنجاح'
-          : 'Google Drive asset imported & saved to Media Library',
+          ? `تم استيراد ${batch.files.length} صورة من جوجل درايف${skippedVideo ? ` · تم تجاهل ${skippedVideo} فيديو` : ''}`
+          : `Imported ${batch.files.length} image(s) from Google Drive${skippedVideo ? ` · skipped ${skippedVideo} video(s)` : ''}`,
         'success',
       );
-    }, 600);
+    }, 500);
   };
 
   const modalContent = (
@@ -782,12 +855,14 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
                               </div>
                             ) : (
                               <img
-                                src={asset.thumbnailUrl || asset.webpUrl || asset.originalUrl}
+                                src={resolveMediaThumbUrl(asset)}
                                 alt={asset.altText || asset.fileName}
                                 loading="lazy"
                                 className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                                 onError={(e) => {
-                                  (e.target as HTMLImageElement).src = asset.originalUrl;
+                                  const el = e.target as HTMLImageElement;
+                                  const fallback = resolveMediaAssetUrl(asset);
+                                  if (fallback && el.src !== fallback) el.src = fallback;
                                 }}
                               />
                             )}
@@ -961,12 +1036,12 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
                 </div>
                 <div className="space-y-1">
                   <h3 className="font-extrabold text-sm text-emerald-400">
-                    {isAr ? 'استيراد مباشر وسريع من جوجل Drive' : 'Direct Google Drive Import'}
+                    {isAr ? 'استيراد صور من جوجل درايف' : 'Import images from Google Drive'}
                   </h3>
                   <p className="text-xs text-muted leading-relaxed">
                     {isAr
-                      ? 'انسخ رابط المشاركة لأي صورة أو فيديو من جوجل Drive والصقه هنا. سيقوم النظام بحفظها وتحسينها لتكون متاحة لجميع أقسام متجرك.'
-                      : 'Paste any public or shared Google Drive file link. The system extracts the media, optimizes dimensions, and saves it permanently in your store library.'}
+                      ? 'صور فقط. رابط واحد أو عدة روابط. الفيديو ارفعه من تبويب الرفع بعد التحميل.'
+                      : 'Images only. One or many share links. For video, download then use the Upload tab.'}
                   </p>
                 </div>
               </div>
@@ -975,15 +1050,42 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
               <form onSubmit={handleGoogleDriveImport} className="space-y-4">
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold block" style={{ color: 'var(--text)' }}>
-                    {isAr ? 'رابط مشاركة جوجل Drive' : 'Google Drive Share Link'} *
+                    {isAr ? 'روابط صور جوجل درايف' : 'Google Drive image link(s)'} *
                   </label>
-                  <input
-                    type="url"
+                  <textarea
                     required
+                    rows={4}
                     value={gdriveUrl}
                     onChange={(e) => setGdriveUrl(e.target.value)}
-                    placeholder="https://drive.google.com/file/d/1A2B3C4D.../view?usp=sharing"
-                    className="w-full px-4 py-2.5 rounded-xl border text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                    placeholder={
+                      isAr
+                        ? 'رابط صورة — سطر لكل رابط:\nhttps://drive.google.com/file/d/.../view'
+                        : 'Image links — one per line:\nhttps://drive.google.com/file/d/.../view'
+                    }
+                    className="w-full px-4 py-2.5 rounded-xl border text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/20 resize-y min-h-[88px]"
+                    style={{
+                      background: 'var(--input-bg)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--input-fg)',
+                    }}
+                  />
+                  <p className="text-[10px] text-muted leading-relaxed">
+                    {isAr
+                      ? 'مشاركة → أي شخص لديه الرابط. الفيديو والمجلد غير مدعومين هنا.'
+                      : 'Share → Anyone with the link. Video and folders are not supported here.'}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold block" style={{ color: 'var(--text)' }}>
+                    {isAr ? 'اسم الصورة (اختياري)' : 'Image title (optional)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={gdriveName}
+                    onChange={(e) => setGdriveName(e.target.value)}
+                    placeholder={isAr ? 'مثال: بانر الحملة' : 'e.g. Campaign Banner'}
+                    className="w-full px-3.5 py-2 rounded-xl border text-xs focus:outline-none"
                     style={{
                       background: 'var(--input-bg)',
                       borderColor: 'var(--border)',
@@ -992,77 +1094,18 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold block" style={{ color: 'var(--text)' }}>
-                      {isAr ? 'اسم الملف (اختياري)' : 'Asset Title (Optional)'}
-                    </label>
-                    <input
-                      type="text"
-                      value={gdriveName}
-                      onChange={(e) => setGdriveName(e.target.value)}
-                      placeholder="e.g. Eid Campaign Banner 2026"
-                      className="w-full px-3.5 py-2 rounded-xl border text-xs focus:outline-none"
-                      style={{
-                        background: 'var(--input-bg)',
-                        borderColor: 'var(--border)',
-                        color: 'var(--input-fg)',
-                      }}
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold block" style={{ color: 'var(--text)' }}>
-                      {isAr ? 'نوع الوسائط' : 'Media Type'}
-                    </label>
-                    <select
-                      value={gdriveType}
-                      onChange={(e) => setGdriveType(e.target.value as MediaType)}
-                      className="w-full px-3.5 py-2 rounded-xl border text-xs focus:outline-none cursor-pointer"
-                      style={{
-                        background: 'var(--input-bg)',
-                        borderColor: 'var(--border)',
-                        color: 'var(--input-fg)',
-                      }}
-                    >
-                      <option value="image">{isAr ? 'صورة' : 'Image'}</option>
-                      <option value="video">{isAr ? 'فيديو' : 'Video'}</option>
-                      <option value="gif">{isAr ? 'صورة متحركة' : 'Animated GIF'}</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Quick Sample Links for testing */}
-                <div className="pt-2 space-y-1.5">
-                  <span className="text-[10px] font-bold uppercase text-muted block">
-                    {isAr ? 'نماذج سريعة للتجربة:' : 'Quick Sample Drive Links:'}
-                  </span>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setGdriveUrl('https://drive.google.com/file/d/1AbC8d9EfG_hIJkLmnOP_sample_banner/view');
-                        setGdriveName('Summer Seasonal Banner');
-                        setGdriveType('image');
-                      }}
-                      className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                      style={{ borderColor: 'var(--border)' }}
-                    >
-                      🌸 Flower Banner Sample
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setGdriveUrl('https://drive.google.com/file/d/1XyZ987_video_promo_sample/view');
-                        setGdriveName('Flower Reel 4K');
-                        setGdriveType('video');
-                      }}
-                      className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                      style={{ borderColor: 'var(--border)' }}
-                    >
-                      🎬 Video Promo Reel
-                    </button>
-                  </div>
+                <div
+                  className="rounded-xl border px-3 py-2.5 text-[11px] leading-relaxed"
+                  style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+                >
+                  <p className="font-bold mb-1" style={{ color: 'var(--text)' }}>
+                    {isAr ? 'تجربة الاستخدام' : 'How it works'}
+                  </p>
+                  <p className="text-muted">
+                    {isAr
+                      ? '١) افتح الصورة في جوجل درايف ٢) مشاركة → أي شخص لديه الرابط ٣) الصق هنا. للفيديو استخدم الرفع.'
+                      : '1) Open image in Google Drive 2) Share → Anyone with the link 3) Paste here. For video, use Upload.'}
+                  </p>
                 </div>
 
                 <div className="pt-4">
@@ -1073,11 +1116,11 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
                     style={{ background: 'linear-gradient(135deg, #059669, #0d9488)' }}
                   >
                     {gdriveImporting ? (
-                      <span>{isAr ? 'جارٍ الاستيراد والتحسين…' : 'Importing & Optimizing…'}</span>
+                      <span>{isAr ? 'جارٍ استيراد الصور…' : 'Importing images…'}</span>
                     ) : (
                       <>
                         <HardDrive className="w-4 h-4" />
-                        <span>{isAr ? 'استيراد إلى مكتبة المتجر' : 'Import to Media Library'}</span>
+                        <span>{isAr ? 'استيراد الصور' : 'Import images'}</span>
                       </>
                     )}
                   </button>
@@ -1101,14 +1144,18 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
                 <div className="rounded-2xl border overflow-hidden aspect-video bg-slate-100 dark:bg-slate-900 flex items-center justify-center relative">
                   {focusedAsset.fileType === 'video' ? (
                     <video
-                      src={focusedAsset.originalUrl}
-                      poster={focusedAsset.posterUrl}
+                      src={absolutizeMediaUrl(focusedAsset.originalUrl || '', focusedAsset.storeId)}
+                      poster={
+                        focusedAsset.posterUrl
+                          ? absolutizeMediaUrl(focusedAsset.posterUrl, focusedAsset.storeId)
+                          : undefined
+                      }
                       controls
                       className="w-full h-full object-contain"
                     />
                   ) : (
                     <img
-                      src={focusedAsset.thumbnailUrl || focusedAsset.originalUrl}
+                      src={resolveMediaThumbUrl(focusedAsset) || resolveMediaAssetUrl(focusedAsset)}
                       alt={focusedAsset.fileName}
                       className="w-full h-full object-contain p-2"
                     />

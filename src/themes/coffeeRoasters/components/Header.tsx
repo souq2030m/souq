@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useCart } from '../context/CartContext';
 import { useTenant } from '../../../context/TenantContext';
 import {
@@ -701,10 +702,13 @@ export const Header: React.FC = () => {
         data-customize-section="00_header_builder"
         data-builder-header={isBuilderCanvas ? '1' : '0'}
         data-mega-open={isMegaMenuOpen ? '1' : '0'}
-        className={`${isBuilderCanvas ? 'relative' : 'sticky top-0'} z-50 w-full border-b border-neutral-200/80 transition-all duration-200 isolate ${
-          isScrolled && !isBuilderCanvas ? 'shadow-[0_2px_15px_rgba(0,0,0,0.06)]' : ''
-        } ${isMegaMenuOpen ? 'z-[70]' : ''}`}
-        style={{ backgroundColor: 'var(--theme-header-bg, #FFFFFF)', color: 'var(--theme-header-text, #111111)' }}
+        data-mobile-menu={mobileMenuOpen ? '1' : '0'}
+        className={`${isBuilderCanvas ? 'relative' : 'sticky top-0'} ${
+          isMegaMenuOpen || mobileMenuOpen ? 'z-[100]' : 'z-50'
+        } w-full border-b border-neutral-200/80 transition-all duration-200 ${
+          mobileMenuOpen ? '' : 'isolate'
+        } ${isScrolled && !isBuilderCanvas ? 'shadow-[0_2px_15px_rgba(0,0,0,0.06)]' : ''}`}
+        style={{ backgroundColor: 'var(--theme-header-bg, #FFFFFF)', color: 'var(--theme-header-text, #111111)', zIndex: mobileMenuOpen || isMegaMenuOpen ? 120 : undefined }}
         onMouseLeave={handleHeaderMouseLeave}
       >
         {/* Nav row stays above mega panel so dropdown never paints over logo/links */}
@@ -790,6 +794,47 @@ export const Header: React.FC = () => {
             >
               <Search className="w-5 h-5 stroke-[1.8]" />
             </button>
+            ) : null}
+
+            {mobileVis.account && headerSettings?.actions?.account?.enabled !== false ? (
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveMegaMenu(null);
+                    setMobileMenuOpen(false);
+                    setAccountMenuOpen((v) => !v);
+                  }}
+                  className="p-1.5 text-neutral-900 hover:text-black cursor-pointer active:scale-95 transition-transform"
+                  aria-label={language === 'AR' ? 'الحساب' : 'Account'}
+                  aria-expanded={accountMenuOpen}
+                >
+                  <User className="w-5 h-5 stroke-[1.8]" />
+                </button>
+                <StorefrontAccountMenu
+                  open={accountMenuOpen}
+                  onClose={() => setAccountMenuOpen(false)}
+                  isAr={language === 'AR'}
+                  isLoggedIn={Boolean(user.isLoggedIn)}
+                  onLogin={() => navigateTo('profile')}
+                  onLogout={() => {
+                    try {
+                      sessionStorage.removeItem('coffee_profile_section');
+                    } catch {
+                      /* ignore */
+                    }
+                    logoutUser();
+                  }}
+                  onNavigate={(section: StorefrontAccountSection) => {
+                    try {
+                      sessionStorage.setItem('coffee_profile_section', section);
+                    } catch {
+                      /* ignore */
+                    }
+                    navigateTo('profile');
+                  }}
+                />
+              </div>
             ) : null}
           </div>
 
@@ -1307,6 +1352,23 @@ export const Header: React.FC = () => {
             </button>
             ) : null}
 
+            {mobileVis.account ? (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                navigateTo('profile');
+              }}
+              className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors shrink-0 cursor-pointer ${
+                currentRoute === 'profile' && !mobileMenuOpen
+                  ? 'bg-black text-white'
+                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+              }`}
+            >
+              {language === 'AR' ? 'حسابي' : 'Account'}
+            </button>
+            ) : null}
+
             {showNavKey('machines') ? (
             <button
               type="button"
@@ -1716,9 +1778,31 @@ export const Header: React.FC = () => {
           </>
         ) : null}
 
-        {/* 4. HONOR MOBILE DRILLDOWN SLIDE NAVIGATION */}
-        {mobileMenuOpen && (
-          <div className="@lg:hidden absolute top-full left-0 right-0 w-full max-w-full h-[calc(100vh-4rem)] max-h-[calc(100dvh-4rem)] bg-white z-[100] border-t border-neutral-200 shadow-[0_25px_50px_rgba(0,0,0,0.22)] overflow-y-auto overflow-x-hidden overscroll-contain text-neutral-800 animate-honor-mega" data-mobile-nav="panel" data-theme-menu="mobile">
+      </header>
+
+      {/* 4+5. Mobile menu portal — escape sticky/isolate so footer scroll never covers the panel */}
+      {mobileMenuOpen && typeof document !== 'undefined'
+        ? createPortal(
+            <>
+<div
+          className="@lg:hidden fixed inset-0 bg-black/25 backdrop-blur-[1px] z-[90]"
+          style={{ top: 'var(--theme-chrome-offset, 4rem)' }}
+          onClick={() => {
+            closeMenuImmediately();
+            setMobileMenuOpen(false);
+          }}
+        />
+<div
+            className="@lg:hidden fixed left-0 right-0 w-full max-w-full bg-white z-[100] border-t border-neutral-200 shadow-[0_25px_50px_rgba(0,0,0,0.22)] overflow-y-auto overflow-x-hidden overscroll-contain text-neutral-800 animate-honor-mega"
+            style={{
+              top: 'var(--theme-chrome-offset, 4rem)',
+              height: 'calc(100dvh - var(--theme-chrome-offset, 4rem))',
+              maxHeight: 'calc(100dvh - var(--theme-chrome-offset, 4rem))',
+              zIndex: 110,
+            }}
+            data-mobile-nav="panel"
+            data-theme-menu="mobile"
+          >
             {/* LEVEL 1: Primary Category List */}
             {!mobileSubNavKey ? (
               <div className="p-4 sm:p-6 pb-24 space-y-4">
@@ -1736,7 +1820,9 @@ export const Header: React.FC = () => {
 
                 {/* Main Drilldown Navigation Items */}
                 <div className="space-y-2" data-mobile-nav-list="primary">
-                  {customMobile.length > 0 ? customMobile.map((link) => (
+                  {customMobile.length > 0 ? (
+                    <>
+                    {customMobile.map((link) => (
                     <button
                       key={link.id}
                       type="button"
@@ -1746,7 +1832,22 @@ export const Header: React.FC = () => {
                       <span className="min-w-0 break-words text-start">{navLabel(link)}</span>
                       {language === 'AR' ? <ChevronLeft className="w-4 h-4 text-neutral-400 shrink-0" /> : <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />}
                     </button>
-                  )) : (
+                  ))}
+                  {mobileVis.account ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      navigateTo('profile');
+                    }}
+                    className="w-full flex items-center justify-between p-4 rounded-2xl bg-neutral-50 hover:bg-neutral-100 transition-colors font-semibold text-sm text-neutral-900 cursor-pointer"
+                  >
+                    <span>{user.isLoggedIn ? user.name : language === 'AR' ? 'حسابي / تسجيل الدخول' : 'Account / Login'}</span>
+                    {language === 'AR' ? <ChevronLeft className="w-4 h-4 text-neutral-400" /> : <ChevronRight className="w-4 h-4 text-neutral-400" />}
+                  </button>
+                  ) : null}
+                  </>
+                  ) : (
                   <>
                   {/* 0. Home */}
                   {showNavKey('home') ? (
@@ -2159,19 +2260,11 @@ export const Header: React.FC = () => {
               </div>
             )}
           </div>
-        )}
-      </header>
+            </>,
+            document.body,
+          )
+        : null}
 
-      {/* 5. Mobile-only backdrop (desktop mega mounts its own backdrop while open) */}
-      {mobileMenuOpen ? (
-        <div
-          className="@lg:hidden fixed inset-0 top-16 bg-black/25 backdrop-blur-[1px] z-40"
-          onClick={() => {
-            closeMenuImmediately();
-            setMobileMenuOpen(false);
-          }}
-        />
-      ) : null}
     </>
   );
 };

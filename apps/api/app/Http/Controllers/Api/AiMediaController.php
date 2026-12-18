@@ -10,6 +10,7 @@ use App\Services\GeminiAiMediaService;
 use App\Support\AiImageLogoOverlay;
 use App\Support\AiMediaCredits;
 use App\Support\BrandConsistentPromptBuilder;
+use App\Support\StoreAiSuiteAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -271,6 +272,17 @@ class AiMediaController extends Controller
         $persona = BrandConsistentPromptBuilder::resolvePersona($validated['persona'] ?? $profile->persona);
 
         $snap = AiMediaCredits::snapshot($store);
+
+        $gate = StoreAiSuiteAccess::assertModule($store, 'images');
+        if (! ($gate['ok'] ?? false)) {
+            return response()->json([
+                'message' => $gate['message'] ?? 'Payment required to generate AI images.',
+                'message_ar' => $gate['message_ar'] ?? null,
+                'code' => $gate['code'] ?? 'payment_required',
+                'payment_required' => (bool) ($gate['payment_required'] ?? true),
+                'data' => ['quota' => $snap],
+            ], ($gate['payment_required'] ?? false) ? 402 : 422);
+        }
 
         if ($kind === 'image' && ! $snap['image_provider_ready']) {
             return response()->json([

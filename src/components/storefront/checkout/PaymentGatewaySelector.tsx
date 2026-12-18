@@ -31,6 +31,7 @@ import {
   type StorefrontBankAccount,
 } from '../../../api/tenantApi';
 import type { StorefrontPaymentMethod, PaymentVerifyResponse } from '../../../types';
+import { guardUploadFile, uploadAcceptAttr, uploadGuardMessage } from '../../../utils/uploadFileGuard';
 
 export type PaymentMethodId = 'mada' | 'apple_pay' | 'card' | 'tabby' | 'tamara' | 'cod' | 'bank_transfer';
 
@@ -45,6 +46,13 @@ export interface PaymentGatewaySelectorProps {
   orderId?: string;
   onPaymentVerified?: (response: PaymentVerifyResponse) => void;
   className?: string;
+  /** When false, COD tile stays visible but disabled (heavy / merchant-blocked products). */
+  allowCod?: boolean;
+  /** Bank transfer: pending proof file chosen before place-order (required for checkout). */
+  onBankProofFileChange?: (file: File | null) => void;
+  bankProofFileName?: string | null;
+  /** When true, show that screenshot/proof is mandatory before checkout can continue. */
+  requireBankProof?: boolean;
 }
 
 export const PaymentGatewaySelector: React.FC<PaymentGatewaySelectorProps> = ({
@@ -58,6 +66,10 @@ export const PaymentGatewaySelector: React.FC<PaymentGatewaySelectorProps> = ({
   orderId = '',
   onPaymentVerified,
   className = '',
+  allowCod = true,
+  onBankProofFileChange,
+  bankProofFileName = null,
+  requireBankProof = true,
 }) => {
   const isAr = language === 'ar';
   const installment4 = Math.round((totalAmount / 4) * 100) / 100;
@@ -85,8 +97,16 @@ export const PaymentGatewaySelector: React.FC<PaymentGatewaySelectorProps> = ({
   const [showApplePayModal, setShowApplePayModal] = useState(false);
   const [applePayStage, setApplePayStage] = useState<'idle' | 'scanning' | 'authorized'>('idle');
 
-  const methodEnabled = (id: PaymentMethodId) =>
-    availableMethods.some((m) => m.id === id && m.is_enabled !== false);
+  const methodEnabled = (id: PaymentMethodId) => {
+    if (id === 'cod' && !allowCod) return false;
+    return availableMethods.some((m) => m.id === id && m.is_enabled !== false);
+  };
+
+  useEffect(() => {
+    if (!allowCod && selectedMethod === 'cod') {
+      onMethodChange('mada');
+    }
+  }, [allowCod, selectedMethod, onMethodChange]);
 
   const comingSoonLabel = isAr ? 'قريباً' : 'Coming Soon';
 
@@ -317,7 +337,7 @@ export const PaymentGatewaySelector: React.FC<PaymentGatewaySelectorProps> = ({
         </div>
         <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 sm:px-2.5 py-1 rounded-full max-w-full">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-          <span className="truncate">{isAr ? 'معتمد من البنك المركزي السعودي ساما' : 'SAMA & ZATCA Approved'}</span>
+          <span className="truncate">{isAr ? 'الدفع عبر مزودين مرخّصين عند التفعيل' : 'Licensed providers when connected'}</span>
         </div>
       </div>
 
@@ -447,7 +467,7 @@ export const PaymentGatewaySelector: React.FC<PaymentGatewaySelectorProps> = ({
           radioClass="bg-amber-600"
         >
           <div className="flex items-center gap-2">
-            <CodIcon className="h-5" />
+            <CodIcon className="h-5" titleText={isAr ? 'نقدي' : 'COD'} />
             <span className="text-[10px] font-extrabold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md">
               {isAr ? 'نقدي عند الباب' : 'Cash at Door'}
             </span>
@@ -528,8 +548,8 @@ export const PaymentGatewaySelector: React.FC<PaymentGatewaySelectorProps> = ({
             <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
             <span>
               {selectedMethod === 'tabby'
-                ? (isAr ? 'تابي مرخصة من البنك المركزي السعودي لمزاولة نشاط الشراء الآن والدفع لاحقاً.' : 'Tabby is licensed by SAMA for Buy Now Pay Later services.')
-                : (isAr ? 'تمارا معتمدة ومتوافقة تماماً مع أحكام الشريعة الإسلامية ومصدّقة من دار المراجعة الشرعية.' : 'Tamara is 100% Sharia compliant and certified by Shariyah Review Bureau.')
+                ? (isAr ? 'تقسيط تابي يظهر فقط عند تفعيل بوابة تابي للمتجر.' : 'Tabby installments appear only when Tabby is connected for this store.')
+                : (isAr ? 'تقسيط تمارا يظهر فقط عند تفعيل بوابة تمارا للمتجر.' : 'Tamara installments appear only when Tamara is connected for this store.')
               }
             </span>
           </div>
@@ -703,58 +723,96 @@ export const PaymentGatewaySelector: React.FC<PaymentGatewaySelectorProps> = ({
           )}
           <p className="text-[11px] text-sky-900 font-semibold border-t border-sky-200 pt-2">
             {isAr
-              ? 'تنبيه: لن يُعتبر الطلب مدفوعاً حتى يؤكد المتجر استلام التحويل — ارفع إثبات التحويل أدناه.'
-              : 'Alert: Order stays unpaid until the store approves your transfer — upload proof below.'}
+              ? 'تنبيه: لن يُعتبر الطلب مدفوعاً حتى يؤكد المتجر استلام التحويل — لقطة شاشة / إثبات التحويل إلزامي قبل إتمام الشراء.'
+              : 'Alert: Order stays unpaid until the store approves your transfer — screenshot / proof is mandatory before checkout.'}
           </p>
-          {orderId ? (
-            <div className="space-y-2 border-t border-sky-200 pt-3">
-              <label className="block text-[11px] font-bold text-sky-950">
-                {isAr ? 'رفع إثبات التحويل (صورة أو PDF)' : 'Upload transfer proof (image or PDF)'}
-              </label>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,application/pdf"
-                disabled={proofBusy}
-                className="block w-full text-[11px] text-sky-950 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-700 file:text-white file:font-bold"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file || !orderId) return;
-                  setProofBusy(true);
-                  setProofMsg(null);
-                  try {
-                    const res = await uploadStorefrontBankTransferProof({
-                      store_id: storeId,
-                      order_id: orderId,
-                      proof: file,
-                    });
-                    setProofMsg(
-                      res.message ||
-                        (isAr
-                          ? 'تم رفع الإثبات — بانتظار موافقة المتجر. الطلب ما زال قيد التحقق.'
-                          : 'Proof uploaded — awaiting store approval. Order remains pending.'),
-                    );
-                  } catch (err) {
-                    setProofMsg(
-                      err instanceof Error
-                        ? err.message
-                        : isAr
-                          ? 'تعذر رفع إثبات التحويل'
-                          : 'Failed to upload transfer proof',
-                    );
-                  } finally {
-                    setProofBusy(false);
-                    e.target.value = '';
-                  }
-                }}
-              />
-              {proofBusy ? (
-                <p className="text-[11px] font-bold text-sky-800">
-                  {isAr ? 'جارٍ الرفع…' : 'Uploading…'}
-                </p>
+          <div className="space-y-2 border-t border-sky-200 pt-3">
+            <label className="block text-[11px] font-bold text-sky-950">
+              {isAr
+                ? 'رفع إثبات التحويل (صورة أو PDF) — إلزامي'
+                : 'Upload transfer proof (image or PDF) — required'}
+              {requireBankProof ? (
+                <span className="text-rose-600 ms-0.5" aria-hidden="true">
+                  *
+                </span>
               ) : null}
-              {proofMsg ? <p className="text-[11px] font-semibold text-sky-950">{proofMsg}</p> : null}
-            </div>
-          ) : null}
+            </label>
+            <input
+              type="file"
+              accept={uploadAcceptAttr('bank_proof')}
+              disabled={proofBusy}
+              className="block w-full text-[11px] text-sky-950 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-sky-700 file:text-white file:font-bold"
+              onChange={async (e) => {
+                const raw = e.target.files?.[0] || null;
+                if (!raw) {
+                  onBankProofFileChange?.(null);
+                  return;
+                }
+                const checked = guardUploadFile(raw, 'bank_proof');
+                if (!checked.ok) {
+                  onBankProofFileChange?.(null);
+                  const msg = uploadGuardMessage(checked, isAr);
+                  setProofMsg(msg);
+                  setVerificationFeedback({ tone: 'failed', message: msg });
+                  e.target.value = '';
+                  return;
+                }
+                const file = checked.file;
+                onBankProofFileChange?.(file);
+                setProofMsg(
+                  isAr
+                    ? `تم اختيار الملف: ${file.name} — سيُرفع مع تأكيد الطلب.`
+                    : `File selected: ${file.name} — will upload when you confirm the order.`,
+                );
+                if (!orderId) {
+                  e.target.value = '';
+                  return;
+                }
+                setProofBusy(true);
+                try {
+                  const res = await uploadStorefrontBankTransferProof({
+                    store_id: storeId,
+                    order_id: orderId,
+                    proof: file,
+                  });
+                  setProofMsg(
+                    res.message ||
+                      (isAr
+                        ? 'تم رفع الإثبات — بانتظار موافقة المتجر. الطلب ما زال قيد التحقق.'
+                        : 'Proof uploaded — awaiting store approval. Order remains pending.'),
+                  );
+                } catch (err) {
+                  setProofMsg(
+                    err instanceof Error
+                      ? err.message
+                      : isAr
+                        ? 'تعذر رفع إثبات التحويل'
+                        : 'Failed to upload transfer proof',
+                  );
+                } finally {
+                  setProofBusy(false);
+                  e.target.value = '';
+                }
+              }}
+            />
+            {bankProofFileName ? (
+              <p className="text-[11px] font-semibold text-emerald-800">
+                {isAr ? `الملف الجاهز: ${bankProofFileName}` : `Ready file: ${bankProofFileName}`}
+              </p>
+            ) : requireBankProof ? (
+              <p className="text-[11px] font-bold text-rose-700">
+                {isAr
+                  ? 'بدون لقطة شاشة / إثبات التحويل لا يمكن إتمام الشراء.'
+                  : 'Without a screenshot / transfer proof, checkout cannot continue.'}
+              </p>
+            ) : null}
+            {proofBusy ? (
+              <p className="text-[11px] font-bold text-sky-800">
+                {isAr ? 'جارٍ الرفع…' : 'Uploading…'}
+              </p>
+            ) : null}
+            {proofMsg ? <p className="text-[11px] font-semibold text-sky-950">{proofMsg}</p> : null}
+          </div>
         </div>
       )}
 

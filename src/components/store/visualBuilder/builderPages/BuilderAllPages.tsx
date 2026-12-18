@@ -944,7 +944,7 @@ export const BuilderCheckoutPage: React.FC<BuilderPageProps> = ({
 
             <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-              <span>{isAr ? 'حماية مشفرة ومعتمد من البنك المركزي السعودي' : 'SAMA certified & encrypted gateway'}</span>
+              <span>{isAr ? 'دفع مشفّر عبر البوابة المتصلة فقط' : 'Encrypted checkout via connected gateway only'}</span>
             </div>
           </div>
         </div>
@@ -974,7 +974,7 @@ export const BuilderThankYouPage: React.FC<BuilderPageProps> = ({
           {isAr ? 'تم استلام وتأكيد طلبك بنجاح!' : 'Order Placed & Confirmed Successfully!'}
         </h1>
         <p className="text-xs text-slate-500 max-w-md mx-auto">
-          {isAr ? `شكراً لاختيارك${storeName}. تم إصدار فاتورة زاتكا الضريبية وتجهيز طلبك بأعلى معايير الإتقان.` : `Thank you for choosing ${storeName}. Your official ZATCA tax invoice is ready and your order is confirmed.`}
+          {isAr ? `شكراً لاختيارك${storeName}. تم تأكيد طلبك ويمكنك عرض فاتورة الطلب من حسابك أو رسالة التأكيد.` : `Thank you for choosing ${storeName}. Your order is confirmed — view your order invoice from your account or confirmation message.`}
         </p>
       </div>
 
@@ -1523,7 +1523,7 @@ export const BuilderPrivacyPage: React.FC<BuilderPageProps> = ({
             {isAr ? '١. جمع البيانات واستخدامها:' : '1. Data Collection & Purpose:'}
           </h3>
           <p>
-            {isAr ? `نقوم بجمع بيانات العميل الأساسية (الاسم، رقم الجوال، عنوان التوصيل) حصراً لغرض معالجة وتوصيل طلبات${storeName}، وإصدار الفواتير الضريبية الإلكترونية المعتمدة.` : `We collect customer contact details solely for ${storeName} order fulfillment, dispatch, and official ZATCA tax invoice generation.`}
+            {isAr ? `نقوم بجمع بيانات العميل الأساسية (الاسم، رقم الجوال، عنوان التوصيل) حصراً لغرض معالجة وتوصيل طلبات${storeName}، وإصدار فواتير الطلب وفق إعدادات المتجر عند توفرها.` : `We collect customer contact details solely for ${storeName} order fulfillment, dispatch, and order invoices according to store settings when available.`}
           </p>
         </section>
 
@@ -1532,7 +1532,7 @@ export const BuilderPrivacyPage: React.FC<BuilderPageProps> = ({
             {isAr ? '٢. أمان المدفوعات والبطاقات:' : '2. Payment Security:'}
           </h3>
           <p>
-            {isAr ? 'تتم جميع العمليات المالية عبر بوابات دفع وطنية معتمدة من البنك المركزي السعودي (مدى، أبل باي). لا يقوم المتجر بتخزين أرقام البطاقات الائتمانية أو رموز الأمان على خوادمه نهائياً.' : 'All transactions are processed through SAMA-licensed gateways with 256-bit SSL encryption. We never store credit card or CVV details on our servers.'}
+            {isAr ? 'تتم العمليات المالية عبر بوابات الدفع التي يفعّلها المتجر فقط (مثل مدى وأبل باي عند الاتصال). لا يخزّن المتجر أرقام البطاقات أو رموز الأمان على خوادمه.' : 'Payments run only through gateways the store has connected (e.g. Mada / Apple Pay when enabled). We never store card numbers or CVV on our servers.'}
           </p>
         </section>
 

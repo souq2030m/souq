@@ -184,12 +184,12 @@
   color: var(--cs-text) !important;
 }
 
-/* Header chips — frosted glass chips (global glass rim) */
+/* Header chips — solid clean (no frosted ghost / heavy glass shadow) */
 .canva-studio-light .cs-header-chip {
-  background: var(--cs-glass-fill-strong) !important;
-  color: var(--cs-text) !important;
-  border: 1px solid var(--cs-glass-border) !important;
-  box-shadow: var(--cs-glass-shadow) !important;
+  background: #ffffff !important;
+  color: var(--cs-text, #0f172a) !important;
+  border: 1px solid rgba(15, 23, 42, 0.1) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
   font-weight: 800 !important;
   opacity: 1 !important;
   text-shadow: none !important;
@@ -199,9 +199,51 @@
 }
 
 .canva-studio-light .cs-header-chip:hover {
-  background: color-mix(in srgb, var(--cs-accent) 12%, var(--cs-glass-fill-strong)) !important;
-  border-color: var(--cs-accent, #1d8b94) !important;
-  color: var(--cs-text) !important;
+  background: #f8fafc !important;
+  border-color: color-mix(in srgb, var(--cs-accent, #1d8b94) 45%, rgba(15, 23, 42, 0.12)) !important;
+  color: var(--cs-text, #0f172a) !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08) !important;
+}
+
+/* Undo/redo cluster — never use glass chip (was white ghost overlap) */
+.canva-studio-light .cs-header-tools {
+  display: flex !important;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.2rem;
+  border-radius: 0.65rem;
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.1) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+  position: relative;
+  z-index: 4;
+  isolation: isolate;
+}
+
+.canva-studio-light .cs-header-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: #0f172a;
+}
+
+.canva-studio-light .cs-header-tool-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  color: var(--cs-accent, #1d8b94);
+}
+
+.canva-studio-light .cs-header-tool-sep {
+  width: 1px;
+  height: 1rem;
+  margin-inline: 0.2rem;
+  background: rgba(15, 23, 42, 0.12);
+  flex-shrink: 0;
 }
 
 .canva-studio-light .cs-header-chip:disabled {
@@ -225,6 +267,12 @@
   color: var(--cs-muted) !important;
   font-weight: 700 !important;
   opacity: 1 !important;
+  white-space: nowrap !important;
+  max-width: min(10rem, 18vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+  align-self: center;
 }
 
 .canva-studio-light .cs-header-status.is-ok {
@@ -236,21 +284,24 @@
  * Shell chrome blurs once; nested tiles inherit fill without extra blur budget.
  */
 .canva-studio-light .cs-glass {
-  background: var(--cs-glass-fill) !important;
-  backdrop-filter: var(--cs-glass-blur-shell) !important;
-  -webkit-backdrop-filter: var(--cs-glass-blur-shell) !important;
-  border-color: var(--cs-glass-border) !important;
+  background: #ffffff !important;
+  /* Ultra-fast editor: no live backdrop blur on chrome */
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
   color: var(--cs-text) !important;
-  box-shadow: var(--cs-glass-shadow) !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06) !important;
 }
 
 .canva-studio-light .cs-header.cs-glass,
 .canva-studio-light .cs-toolbar.cs-glass,
 .canva-studio-light .cs-footer.cs-glass,
 .canva-studio-light .cs-dock.cs-glass {
-  background: var(--cs-glass-fill) !important;
+  background: var(--cs-glass-fill-strong, rgba(255, 255, 255, 0.96)) !important;
   color: var(--cs-text) !important;
   border-color: var(--cs-glass-border) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 /* Flyout sits beside dock — fill only (parent shell already blurs) */
@@ -619,12 +670,119 @@
 
 /* Canva-style multi-page chrome — vertical stack + floating bar on each page */
 .canva-studio-light .cs-page-stack {
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  contain: layout style;
+  will-change: scroll-position;
+}
+
+.canva-studio-light .cs-canvas-frame canvas {
+  /* Avoid expensive CSS filters on the live canvas */
+  image-rendering: auto;
+  contain: strict;
 }
 
 .canva-studio-light .cs-page-stack-item {
   position: relative;
   z-index: 1;
+  flex-shrink: 0;
+  width: 100%;
+}
+
+/* Save success / fail — Canva-style pop feedback (portal to body) */
+.cs-save-celebrate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: color-mix(in srgb, #0f172a 28%, transparent);
+  backdrop-filter: none;
+  animation: cs-save-fade-in 0.25s ease-out;
+}
+
+.cs-save-celebrate-card {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1.25rem 1.5rem 1.35rem;
+  border-radius: 1.25rem;
+  min-width: min(92vw, 280px);
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+  animation: cs-save-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.cs-save-celebrate-card.is-ok .cs-save-celebrate-icon {
+  animation: cs-save-check 0.6s ease-out;
+}
+
+.cs-save-celebrate-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.cs-save-celebrate-title {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #0f172a;
+  text-align: center;
+}
+
+.cs-save-celebrate-sub {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #64748b;
+  text-align: center;
+}
+
+.cs-save-celebrate-thumb {
+  width: 120px;
+  height: 150px;
+  object-fit: cover;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+}
+
+@keyframes cs-save-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cs-save-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.82) translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes cs-save-check {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .canva-studio-light .cs-page-stack-item.is-active {
@@ -698,11 +856,11 @@
 }
 
 .canva-studio-light .cs-page-inactive-hint {
-  background: color-mix(in srgb, var(--cs-glass-fill-strong, rgba(255, 255, 255, 0.85)) 90%, transparent);
+  background: rgba(255, 255, 255, 0.92);
   color: var(--cs-muted, #64748b);
-  border: 1px solid var(--cs-glass-border, rgba(255, 255, 255, 0.55));
-  backdrop-filter: var(--cs-glass-blur, blur(12px) saturate(1.3));
-  -webkit-backdrop-filter: var(--cs-glass-blur, blur(12px) saturate(1.3));
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .canva-studio-light.canva-studio-dark .cs-page-inactive-hint {
@@ -712,11 +870,12 @@
 }
 
 .canva-studio-light .cs-page-tools {
-  background: var(--cs-glass-fill-strong, rgba(255, 255, 255, 0.78)) !important;
-  border: 1px solid var(--cs-glass-border, rgba(255, 255, 255, 0.55)) !important;
-  box-shadow: var(--cs-glass-shadow, 0 8px 22px rgba(15, 23, 42, 0.12)) !important;
-  backdrop-filter: var(--cs-glass-blur, blur(16px) saturate(1.4)) !important;
-  -webkit-backdrop-filter: var(--cs-glass-blur, blur(16px) saturate(1.4)) !important;
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.1) !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08) !important;
+  /* No live blur — keeps editor scroll/drag at 60fps */
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .canva-studio-light .cs-page-tool-btn {
@@ -831,13 +990,10 @@
 }
 
 .canva-studio-light .cs-canvas-frame {
-  background: repeating-conic-gradient(
-      color-mix(in srgb, var(--cs-border) 70%, #ffffff) 0% 25%,
-      #ffffff 0% 50%
-    )
-    50% / 16px 16px !important;
-  border: 1px solid var(--cs-border) !important;
-  border-radius: 4px !important;
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  border-radius: 6px !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12) !important;
 }
 
 /* Pure white canvas — flat fill, no outer drop shadow / vignette chrome */
@@ -1004,10 +1160,31 @@
 
 .canva-studio-light .cs-canvas-frame {
   cursor: default;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 0.35rem;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.12);
+  background: #fff;
 }
 
 .canva-studio-light .cs-canvas-frame.is-pan-ready {
-  cursor: crosshair;
+  cursor: default;
+}
+
+.canva-studio-light .cs-toolbar {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.1) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.canva-studio-light .cs-page-tools {
+  border-radius: 9999px !important;
 }
 
 .canva-studio-light .cs-templates-panel .shadow-sm,
@@ -1022,13 +1199,13 @@
   color: var(--cs-text) !important;
 }
 
-/* Formats & premade — glass tiles (no loud color fills) */
+/* Formats & premade — solid tiles (no live blur = editor stays fast) */
 .canva-studio-light .cs-format-card {
-  background: var(--cs-glass-fill-strong, rgba(255, 255, 255, 0.72)) !important;
-  border: 1px solid var(--cs-glass-border, rgba(255, 255, 255, 0.55)) !important;
-  box-shadow: var(--cs-glass-shadow, 0 6px 18px rgba(15, 23, 42, 0.08)) !important;
-  backdrop-filter: var(--cs-glass-blur, blur(14px) saturate(1.35)) !important;
-  -webkit-backdrop-filter: var(--cs-glass-blur, blur(14px) saturate(1.35)) !important;
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.1) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   color: var(--cs-text, #0f172a) !important;
 }
 
@@ -1113,7 +1290,7 @@
   background: var(--cs-accent, #1d8b94) !important;
   color: #ffffff !important;
   border: 1px solid color-mix(in srgb, var(--cs-accent, #1d8b94) 70%, #ffffff) !important;
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--cs-accent, #1d8b94) 35%, transparent) !important;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--cs-accent, #1d8b94) 32%, transparent) !important;
   cursor: pointer;
 }
 
@@ -1283,9 +1460,9 @@
   transform: scale(0.96);
 }
 
-/* Workspace — transparent so global wallpaper shows through glass chrome */
+/* Workspace — solid panel (no wallpaper blur) = smooth scroll/drag */
 .canva-studio-light .cs-workspace {
-  background: transparent !important;
+  background: #e8edf3 !important;
 }
 
 .canva-studio-light.canva-studio-dark .cs-workspace {
@@ -1786,6 +1963,7 @@
   color: var(--cs-text, var(--text, #0f172a)) !important;
 }
 
+/* Design Studio: solid chrome — no live blur / ghost glass */
 .unity-shell[data-portal='store'] main .canva-studio-light .cs-header.cs-glass,
 .unity-shell[data-portal='store'] main .canva-studio-light .cs-toolbar.cs-glass,
 .unity-shell[data-portal='store'] main .canva-studio-light .cs-footer.cs-glass,
@@ -1794,12 +1972,18 @@
 .unity-shell[data-portal='master'] main .canva-studio-light .cs-toolbar.cs-glass,
 .unity-shell[data-portal='master'] main .canva-studio-light .cs-footer.cs-glass,
 .unity-shell[data-portal='master'] main .canva-studio-light .cs-dock.cs-glass {
-  background: var(--glass-fill, var(--cs-glass-fill, rgba(255, 255, 255, 0.48))) !important;
-  backdrop-filter: var(--glass-blur-shell, blur(20px) saturate(1.45)) !important;
-  -webkit-backdrop-filter: var(--glass-blur-shell, blur(20px) saturate(1.45)) !important;
-  border-color: var(--glass-border, rgba(255, 255, 255, 0.55)) !important;
-  box-shadow: var(--glass-shadow, 0 10px 36px rgba(15, 23, 42, 0.12)) !important;
+  background: #f8fafc !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.04) !important;
   color: var(--text, #0f172a) !important;
+}
+
+.unity-shell[data-portal='store'] main .canva-studio-light .cs-toolbar.cs-glass,
+.unity-shell[data-portal='master'] main .canva-studio-light .cs-toolbar.cs-glass {
+  background: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06) !important;
 }
 
 .unity-shell[data-portal='store'] main .canva-studio-light .cs-flyout.cs-glass,
@@ -1848,6 +2032,88 @@
 [data-theme='dark'] .unity-shell[data-portal='store'] main .canva-studio-light .cs-dropdown button,
 [data-theme='dark'] .unity-shell[data-portal='master'] main .canva-studio-light .cs-dropdown button {
   color: #ffffff !important;
+}
+
+/* Light studio header stays readable when the portal theme paints white ink. */
+.unity-shell main .canva-studio-light:not(.canva-studio-dark) > .cs-header .cs-header-chip,
+.unity-shell main .canva-studio-light:not(.canva-studio-dark) > .cs-header .cs-header-chip span,
+.unity-shell main .canva-studio-light:not(.canva-studio-dark) > .cs-header .cs-header-chip svg,
+.unity-shell main .canva-studio-light:not(.canva-studio-dark) > .cs-header .cs-header-title,
+.unity-shell main .canva-studio-light:not(.canva-studio-dark) > .cs-header .cs-header-tool-btn,
+.unity-shell main .canva-studio-light:not(.canva-studio-dark) > .cs-header .cs-header-tool-btn svg {
+  color: #0f172a !important;
+}
+
+.unity-shell main .canva-studio-light:not(.canva-studio-dark) > .cs-header .cs-header-chip {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+.unity-shell main .canva-studio-light:not(.canva-studio-dark) > .cs-header .cs-header-tools {
+  background: #ffffff !important;
+}
+
+.unity-shell main .canva-studio-light:not(.canva-studio-dark) > .cs-header .cs-header-share,
+.unity-shell main .canva-studio-light:not(.canva-studio-dark) > .cs-header .cs-header-share span,
+.unity-shell main .canva-studio-light:not(.canva-studio-dark) > .cs-header .cs-header-share svg,
+.unity-shell main .canva-studio-light:not(.canva-studio-dark) > .cs-header .cs-btn-primary,
+.unity-shell main .canva-studio-light:not(.canva-studio-dark) > .cs-header .cs-btn-primary span {
+  color: #ffffff !important;
+}
+
+/* Header menus portal to the page so the toolbar scroll cannot clip them. */
+.cs-dropdown.cs-dropdown-portal {
+  position: fixed !important;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(15, 23, 42, 0.1) !important;
+  border-radius: 0.75rem;
+  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.16) !important;
+}
+
+.cs-dropdown.cs-dropdown-portal button,
+.cs-dropdown.cs-dropdown-portal button span {
+  color: #0f172a !important;
+}
+
+.cs-dropdown.cs-dropdown-portal .cs-dropdown-muted {
+  color: #64748b !important;
+}
+
+.cs-dropdown.cs-dropdown-portal button:hover {
+  background: color-mix(in srgb, #1d8b94 12%, #ffffff) !important;
+}
+
+html[data-portal="store"] [data-floating-popover="true"].cs-dropdown-portal,
+html[data-theme="dark"][data-portal="store"] [data-floating-popover="true"].cs-dropdown-portal,
+html[data-portal="master"] [data-floating-popover="true"].cs-dropdown-portal,
+html[data-theme="dark"][data-portal="master"] [data-floating-popover="true"].cs-dropdown-portal {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(15, 23, 42, 0.1) !important;
+}
+
+html[data-portal="store"] [data-floating-popover="true"].cs-dropdown-portal > *,
+html[data-theme="dark"][data-portal="store"] [data-floating-popover="true"].cs-dropdown-portal > *,
+html[data-portal="master"] [data-floating-popover="true"].cs-dropdown-portal > *,
+html[data-theme="dark"][data-portal="master"] [data-floating-popover="true"].cs-dropdown-portal > * {
+  background: transparent !important;
+  background-color: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 0 !important;
+  border-radius: 0.5rem !important;
+  box-shadow: none !important;
+  color: #0f172a !important;
+}
+
+html[data-portal="store"] [data-floating-popover="true"].cs-dropdown-portal > button:hover,
+html[data-theme="dark"][data-portal="store"] [data-floating-popover="true"].cs-dropdown-portal > button:hover,
+html[data-portal="master"] [data-floating-popover="true"].cs-dropdown-portal > button:hover,
+html[data-theme="dark"][data-portal="master"] [data-floating-popover="true"].cs-dropdown-portal > button:hover {
+  background: #f1f5f9 !important;
+  background-color: #f1f5f9 !important;
 }
 
 /*
@@ -1901,83 +2167,101 @@
   text-shadow: none !important;
 }
 
-/* —— Canva Design Studio home: frosted glass — wallpaper must read through —— */
+/* —— Canva Design Studio home: FAST panels (no heavy backdrop-filter on scroll) —— */
 .cs-canva-home {
+  /* Transparent — store shell wallpaper must show (no grey slab flash) */
   background: transparent !important;
   background-color: transparent !important;
+  /* GPU-friendly scroll */
+  transform: translateZ(0);
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.cs-canva-home-chip-orb {
+  box-shadow:
+    0 6px 14px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
 }
 
 .cs-canva-home > .cs-canva-home-glass,
 .unity-shell main .cs-canva-home > .cs-canva-home-glass {
-  /* Frosted wash — wallpaper shows + enough fill for global dark ink contrast */
-  background: rgba(255, 255, 255, 0.32) !important;
-  background-color: rgba(255, 255, 255, 0.32) !important;
-  border: 1px solid rgba(255, 255, 255, 0.48) !important;
-  box-shadow:
-    0 10px 36px rgba(15, 23, 42, 0.1),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
-  backdrop-filter: blur(22px) saturate(1.55) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(1.55) !important;
-  /* Panel ink = global Holst --text (dark on frost; shell luma remaps page chrome only) */
+  /* Solid-ish glass look WITHOUT live blur (blur kills scroll FPS) */
+  background: rgba(255, 255, 255, 0.92) !important;
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   --text: #0f172a;
   --muted: #475569;
   color: #0f172a;
-  /* Do NOT use isolation: isolate — it blocks wallpaper backdrop-filter */
+  contain: layout paint style;
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 420px;
 }
 
 [data-theme='dark'] .cs-canva-home > .cs-canva-home-glass,
 [data-theme='dark'] .unity-shell main .cs-canva-home > .cs-canva-home-glass {
-  background: rgba(15, 23, 42, 0.42) !important;
-  background-color: rgba(15, 23, 42, 0.42) !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
-  box-shadow:
-    0 10px 36px rgba(0, 0, 0, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  background: rgba(15, 23, 42, 0.94) !important;
+  background-color: rgba(15, 23, 42, 0.94) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   --text: #f8fafc;
   --muted: #cbd5e1;
   color: #f8fafc;
 }
 
-/* Soft accent wash only — keep translucent so bg image still shows */
+/* Soft accent wash — no live blur */
 .cs-canva-home > .cs-canva-home-hero.cs-canva-home-glass,
 .unity-shell main .cs-canva-home > .cs-canva-home-hero.cs-canva-home-glass {
   background:
-    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--accent, #1d8b94) 14%, transparent), transparent 55%),
-    radial-gradient(90% 70% at 100% 10%, color-mix(in srgb, var(--accent, #1d8b94) 8%, transparent), transparent 50%),
-    linear-gradient(rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.3)) !important;
+    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--accent, #1d8b94) 12%, #ffffff), transparent 55%),
+    radial-gradient(90% 70% at 100% 10%, color-mix(in srgb, var(--accent, #1d8b94) 8%, #ffffff), transparent 50%),
+    #ffffff !important;
+  content-visibility: visible;
+  contain-intrinsic-size: auto;
 }
 
 [data-theme='dark'] .cs-canva-home > .cs-canva-home-hero.cs-canva-home-glass,
 [data-theme='dark'] .unity-shell main .cs-canva-home > .cs-canva-home-hero.cs-canva-home-glass {
   background:
-    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--accent, #1d8b94) 18%, transparent), transparent 55%),
-    radial-gradient(90% 70% at 100% 10%, color-mix(in srgb, var(--accent, #1d8b94) 10%, transparent), transparent 50%),
-    linear-gradient(rgba(15, 23, 42, 0.26), rgba(15, 23, 42, 0.26)) !important;
+    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--accent, #1d8b94) 18%, #0f172a), transparent 55%),
+    radial-gradient(90% 70% at 100% 10%, color-mix(in srgb, var(--accent, #1d8b94) 10%, #0f172a), transparent 50%),
+    #0f172a !important;
 }
 
 .cs-canva-home-hero-glow {
-  position: absolute;
-  inset: -20% auto auto -10%;
-  width: 55%;
-  height: 70%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--accent, #1d8b94) 22%, transparent), transparent 70%);
-  filter: blur(28px);
-  opacity: 0.55;
-  pointer-events: none;
+  display: none; /* was blur(28px) — major scroll jank */
 }
 
 .cs-canva-home-pill {
-  background: color-mix(in srgb, var(--glass-fill-strong, rgba(255, 255, 255, 0.72)) 88%, transparent) !important;
-  backdrop-filter: var(--glass-blur, blur(12px) saturate(1.3));
-  -webkit-backdrop-filter: var(--glass-blur, blur(12px) saturate(1.3));
+  background: rgba(255, 255, 255, 0.95) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .cs-canva-home-search {
-  background: var(--glass-fill-strong, rgba(255, 255, 255, 0.78)) !important;
-  border-color: var(--glass-border, rgba(255, 255, 255, 0.55)) !important;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
-  backdrop-filter: var(--glass-blur, blur(14px) saturate(1.35));
-  -webkit-backdrop-filter: var(--glass-blur, blur(14px) saturate(1.35));
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.cs-canva-home .flex.overflow-x-auto,
+.cs-canva-home [class*='overflow-x-auto'] {
+  scroll-behavior: auto; /* smooth scroll on large rows = jank */
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  contain: content;
+}
+
+.cs-canva-home-card img {
+  content-visibility: auto;
+  contain-intrinsic-size: 160px 200px;
 }
 
 [data-theme='dark'] .cs-canva-home-search,
@@ -2016,6 +2300,20 @@
   color: var(--accent, #0f172a) !important;
 }
 
+/* Compact See all / More — less visual noise on every section */
+.cs-canva-home .cs-see-all-btn {
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0.01em;
+  padding: 0.15rem 0.45rem !important;
+  opacity: 0.78;
+  border-radius: 999px;
+}
+.cs-canva-home .cs-see-all-btn:hover {
+  opacity: 1;
+}
+
 [data-theme='dark'] .cs-canva-home-glass .cs-canva-home-title,
 [data-theme='dark'] .cs-canva-home-glass h2.cs-canva-home-title {
   color: #f8fafc !important;
@@ -2027,13 +2325,38 @@
   background: rgba(15, 23, 42, 0.35);
 }
 
-.cs-canva-home-chip span:first-child {
-  background: linear-gradient(145deg, var(--accent, #1d8b94), color-mix(in srgb, var(--accent, #1d8b94) 70%, #0f172a)) !important;
+/*
+ * Format chip orbs: rainbow colors come from inline FORMAT_CHIP_TONE on
+ * .cs-canva-home-chip-orb. Never force a single accent gradient here —
+ * that caused colorful→monochrome FOUC when the editor CSS chunk arrived.
+ */
+
+/* Templates library page — sticky filter + 1000+ windowed grid speed */
+.cs-templates-library-sticky {
+  background: color-mix(in srgb, var(--surface, #f8fafc) 82%, transparent);
+  backdrop-filter: blur(14px) saturate(1.35);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35);
+}
+[data-theme='dark'] .cs-templates-library-sticky {
+  background: color-mix(in srgb, var(--surface, #0f172a) 78%, transparent);
+}
+.cs-templates-library-grid > .cs-canva-home-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+  max-width: 100% !important;
+}
+.cs-templates-library .cs-canva-home-card {
+  max-width: 100% !important;
+}
+@media (max-width: 640px) {
+  .cs-templates-library-sticky {
+    padding-top: 0.25rem;
+  }
 }
 
 /* Home template row — equal visual height (Canva-like, no jagged tall cards) */
 .cs-canva-home-card {
-  align-self: flex-start;
+  align-self: stretch;
   max-width: 100%;
   overflow: hidden;
 }
@@ -2044,6 +2367,30 @@
 .cs-canva-home-card p {
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+/* Equal thumb frames + 2-line titles → aligned metadata across row/grid */
+.cs-canva-home .cs-home-row-card {
+  width: clamp(9.5rem, 28vw, 11.75rem);
+}
+.cs-canva-home .cs-home-thumb-frame {
+  flex-shrink: 0;
+  background: #ffffff;
+}
+.cs-canva-home .cs-home-thumb-img {
+  object-fit: contain !important;
+  background: #ffffff;
+  image-rendering: auto;
+  content-visibility: visible !important;
+}
+.cs-canva-home .cs-home-card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  min-height: 2.5em;
+  max-height: 2.5em;
 }
 .cs-canva-home-nav {
   /* Keep arrow inside panel so it never clips outside glass */
@@ -2058,6 +2405,17 @@
   max-width: none;
   object-fit: cover;
   content-visibility: auto;
+}
+
+/* Continue designing — no soft placeholder paint; keep natural aspect sharp */
+.cs-canva-home img.cs-continue-thumb {
+  object-fit: contain !important;
+  background: #ffffff;
+  content-visibility: visible !important;
+  contain-intrinsic-size: unset;
+  image-rendering: auto;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 .cs-canva-home .cs-canva-home-glass {
   min-width: 0;
@@ -2079,10 +2437,9 @@
   .cs-canva-home-chip {
     width: 3.75rem;
   }
-  .cs-canva-home-chip span:first-child {
+  .cs-canva-home-chip .cs-canva-home-chip-orb {
     width: 2.75rem !important;
     height: 2.75rem !important;
-    border-radius: 0.9rem !important;
   }
   .cs-canva-home-nav {
     width: 2rem;
@@ -2103,15 +2460,20 @@
  * One-row scroll toolbars; stable footer grid; no messy 2-line wrap overlap.
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-/* —— Header: 3-zone grid (left | center | right) —— */
+/* —— Header: 3-zone grid — columns never paint over each other —— */
 .canva-studio-light > .cs-header {
   display: grid !important;
-  grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1.4fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 0.5rem 0.75rem;
+  gap: 0.45rem 0.65rem;
   width: 100%;
   min-width: 0;
   overflow: visible !important;
+  background: #f8fafc !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important;
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.04) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .canva-studio-light .cs-header-left,
@@ -2122,13 +2484,18 @@
 }
 
 .canva-studio-light .cs-header-left {
-  gap: 0.5rem;
+  gap: 0.4rem;
   flex-wrap: nowrap;
   overflow: hidden;
+  position: relative;
+  z-index: 1;
 }
 
 .canva-studio-light .cs-header-center {
   justify-self: center;
+  position: relative;
+  z-index: 5;
+  pointer-events: auto;
 }
 
 .canva-studio-light .cs-header-right {
@@ -2139,6 +2506,9 @@
   scrollbar-width: none;
   -ms-overflow-style: none;
   max-width: 100%;
+  position: relative;
+  z-index: 2;
+  gap: 0.4rem;
 }
 
 .canva-studio-light .cs-header-right::-webkit-scrollbar {
@@ -2149,54 +2519,127 @@
 
 .canva-studio-light .cs-header-title,
 .canva-studio-light .cs-header-title-input {
-  max-width: min(14rem, 28vw);
+  max-width: min(11rem, 22vw);
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .canva-studio-light .cs-header-share-label {
   white-space: nowrap;
 }
 
-/* —— Edit panel: scrollable tools + sticky end actions (no messy wrap) —— */
+/* —— Edit panel: scroll tools + end actions NEVER overlap —— */
 .canva-studio-light .cs-toolbar {
   display: flex !important;
   flex-wrap: nowrap !important;
   align-items: center;
   justify-content: flex-start;
-  gap: 0.5rem;
+  gap: 0.35rem;
   width: 100%;
   max-width: 100%;
   min-width: 0;
   overflow: hidden !important;
   box-sizing: border-box;
+  position: relative;
 }
 
 .canva-studio-light .cs-toolbar-scroll {
   display: flex !important;
   flex-wrap: nowrap !important;
   align-items: center;
-  gap: 0.4rem;
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
+  gap: 0.55rem !important;
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  max-width: 100%;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
   overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
-  padding-block: 0.15rem;
+  padding-block: 0.2rem;
+  padding-inline-end: 0.35rem;
 }
 
 .canva-studio-light .cs-toolbar-scroll > * {
   flex-shrink: 0 !important;
 }
 
-.canva-studio-light .cs-toolbar-end {
-  display: flex;
+/* Text/edit chips — equal padding, no Border↔Shadow crush */
+.canva-studio-light .cs-toolbar-scroll .cs-tb-chip {
+  display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  flex: 0 0 auto;
-  padding-inline-start: 0.25rem;
-  border-inline-start: 1px solid color-mix(in srgb, var(--cs-border) 70%, transparent);
+  min-height: 2rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 0.55rem;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  background: #ffffff;
+  box-shadow: none;
+  box-sizing: border-box;
+}
+
+.canva-studio-light .cs-toolbar-scroll .cs-tb-btn {
+  padding-inline: 0.7rem;
+  white-space: nowrap;
+}
+
+.canva-studio-light .cs-toolbar-scroll .cs-tb-border {
+  padding-inline-end: 0.7rem;
+  margin-inline-end: 0.1rem;
+}
+
+.canva-studio-light .cs-toolbar-scroll .cs-tb-range {
+  width: 4.75rem !important;
+  min-width: 4.75rem !important;
+  max-width: 5.5rem;
+  margin: 0;
+  vertical-align: middle;
+}
+
+.canva-studio-light .cs-toolbar-scroll .cs-tb-sep {
+  width: 1px;
+  height: 1.35rem;
+  background: rgba(15, 23, 42, 0.12);
+  flex-shrink: 0 !important;
+  margin-inline: 0.15rem;
+}
+
+.canva-studio-light .cs-toolbar-scroll .cs-tb-font {
+  padding: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .canva-studio-light .cs-toolbar-scroll {
+    gap: 0.45rem !important;
+  }
+
+  .canva-studio-light .cs-toolbar-scroll .cs-tb-range {
+    width: 3.75rem !important;
+    min-width: 3.75rem !important;
+  }
+
+  .canva-studio-light .cs-toolbar-scroll .cs-tb-text {
+    min-width: 88px !important;
+    max-width: 140px !important;
+  }
+}
+
+.canva-studio-light .cs-toolbar-end {
+  display: flex !important;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 0 0 auto !important;
+  position: relative;
+  z-index: 3;
+  margin: 0 !important;
+  padding-inline: 0.55rem 0.35rem;
+  background: #ffffff !important;
+  border-inline-start: 1px solid rgba(15, 23, 42, 0.1);
+  /* Solid edge — no soft white blur wash over Border/Shadow */
+  box-shadow: none;
 }
 
 /* Spacing popover opens upward so horizontal toolbar scroll does not clip it */
@@ -2207,44 +2650,52 @@
   z-index: 90;
 }
 
-/* —— Footer: stable columns —— */
+/* —— Footer: flex row — Add layer / Zoom / formats NEVER overlap —— */
 .canva-studio-light .cs-footer {
-  display: grid !important;
-  grid-template-columns: minmax(0, 1.2fr) auto auto minmax(0, 1fr);
+  display: flex !important;
+  flex-wrap: wrap !important;
   align-items: center;
-  gap: 0.5rem 0.75rem;
+  gap: 0.45rem 0.65rem;
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
+  position: relative;
 }
 
 .canva-studio-light .cs-footer-meta {
-  grid-column: 1;
+  flex: 1 1 140px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .canva-studio-light .cs-footer-actions {
-  grid-column: 2;
+  flex: 0 0 auto !important;
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  margin: 0 !important;
+  z-index: 1;
 }
 
 .canva-studio-light .cs-footer-zoom {
-  grid-column: 3;
+  flex: 0 0 auto !important;
+  position: relative !important;
+  inset: auto !important;
+  z-index: 1;
 }
 
 .canva-studio-light .cs-footer-product {
-  grid-column: 1 / -1;
-  justify-self: start;
+  flex: 1 1 100%;
+  order: 5;
 }
 
 .canva-studio-light .cs-footer-formats {
-  grid-column: 4;
-  justify-self: end;
-  flex-wrap: nowrap;
-}
-
-.canva-studio-light .cs-footer-formats:only-of-type,
-.canva-studio-light .cs-footer:not(:has(.cs-footer-product)) .cs-footer-formats {
-  grid-column: 4;
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.65rem;
+  min-width: 0;
 }
 
 /* Page tools bar — never wrap; allow horizontal scroll on narrow */
@@ -2304,13 +2755,11 @@
   }
 
   .canva-studio-light .cs-footer {
-    grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 0.4rem 0.5rem;
   }
 
   .canva-studio-light .cs-footer-formats {
-    grid-column: 1 / -1;
-    justify-self: stretch;
+    flex: 1 1 100%;
     justify-content: flex-start;
     overflow-x: auto;
     padding-bottom: 0.1rem;
@@ -2357,34 +2806,13 @@
     max-width: min(8rem, 28vw);
   }
 
-  .canva-studio-light .cs-footer {
-    grid-template-columns: 1fr auto;
-    grid-template-areas:
-      'meta actions'
-      'zoom formats';
-  }
-
-  .canva-studio-light .cs-footer-meta {
-    grid-area: meta;
-  }
-
   .canva-studio-light .cs-footer-actions {
-    grid-area: actions;
-    justify-self: end;
-  }
-
-  .canva-studio-light .cs-footer-zoom {
-    grid-area: zoom;
-    justify-self: start;
+    margin-inline-start: auto;
   }
 
   .canva-studio-light .cs-footer-formats {
-    grid-area: formats;
-    justify-self: end;
-  }
-
-  .canva-studio-light .cs-footer-product {
-    grid-column: 1 / -1;
+    flex: 1 1 100%;
+    justify-content: flex-end;
   }
 
   .canva-studio-light .cs-footer-add-label {
@@ -2427,15 +2855,24 @@
     justify-content: center;
   }
 
-  .canva-studio-light .cs-footer {
-    grid-template-columns: 1fr auto;
-    grid-template-areas:
-      'actions zoom'
-      'meta meta'
-      'formats formats';
+  .canva-studio-light .cs-footer-meta {
+    flex: 1 1 100%;
+    order: 3;
+  }
+
+  .canva-studio-light .cs-footer-actions {
+    order: 1;
+    margin-inline-start: 0;
+  }
+
+  .canva-studio-light .cs-footer-zoom {
+    order: 2;
+    margin-inline-start: auto;
   }
 
   .canva-studio-light .cs-footer-formats {
+    flex: 1 1 100%;
+    order: 4;
     justify-content: flex-start;
     gap: 0.65rem !important;
   }

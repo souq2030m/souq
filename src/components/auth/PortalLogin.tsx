@@ -38,6 +38,7 @@ import {
   resolveLoginSideImageUrl,
 } from '../../themes/settings/storeIdentity';
 import { applyPortalHead } from '../../utils/portalHead';
+import { SOUQ_POINT_BRAND } from '../../brand/souqPointBrand';
 
 type PortalLoginProps = {
   portal: AuthPortal;
@@ -143,8 +144,8 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
   const portalInfo = useMemo(() => {
     if (isMaster) {
       return {
-        title: isAr ? 'منصة سوق' : 'Souq Platform',
-        badge: isAr ? 'لوحة تحكم منصة سوق' : 'Souq Platform Control Plane',
+        title: isAr ? 'سوق بوينت' : 'Souq Point',
+        badge: isAr ? 'لوحة تحكم سوق بوينت' : 'Souq Point Control Plane',
         scopeNote: isAr
           ? 'صلاحيات الإشراف الشامل على جميع المتاجر والاشتراكات في المملكة'
           : 'Global master scope across all merchant stores and Saudi infrastructure',
@@ -507,11 +508,28 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
         <div className="flex items-center justify-between gap-2 sm:gap-4 w-full min-w-0">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div
-              className="portal-auth-brand-mark w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0"
-              style={{ color: 'var(--active-fg, #ffffff)' }}
+              className={`portal-auth-brand-mark shrink-0 overflow-hidden flex items-center justify-center bg-transparent ${
+                isMaster
+                  ? 'h-9 sm:h-10 w-auto max-w-[160px] sm:max-w-[200px]'
+                  : 'w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl'
+              }`}
+              style={
+                isMaster
+                  ? undefined
+                  : { color: 'var(--active-fg, #ffffff)', background: 'var(--portal-cta, var(--accent))' }
+              }
               aria-hidden
             >
-              {isMaster ? <Layers className="w-4 h-4 sm:w-5 sm:h-5" /> : <Store className="w-4 h-4 sm:w-5 sm:h-5" />}
+              {isMaster ? (
+                <img
+                  src={SOUQ_POINT_BRAND.logoUrl}
+                  alt=""
+                  className="h-full w-auto max-h-10 object-contain object-left bg-transparent"
+                  decoding="async"
+                />
+              ) : (
+                <Store className="w-4 h-4 sm:w-5 sm:h-5" />
+              )}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 min-w-0">
@@ -521,11 +539,11 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
                 >
                   {isMaster
                     ? isAr
-                      ? 'منصة سوق للمؤسسات'
-                      : 'SOUQ PLATFORM'
+                      ? 'سوق بوينت'
+                      : 'SOUQ POINT'
                     : isAr
-                      ? 'منصة التجارة الإلكترونية السحابية للمتاجر السعودية'
-                      : 'SAUDI COMMERCE CLOUD'}
+                      ? 'سوق بوينت — منصة المتاجر السعودية'
+                      : 'SOUQ POINT — SAUDI STORES'}
                 </p>
                 <span
                   className="portal-auth-chip hidden sm:inline-flex items-center gap-1 text-[9px] font-extrabold px-1.5 py-0.5 rounded-md shrink-0"

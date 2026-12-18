@@ -6,6 +6,7 @@ import { getStoredGoogleClientId, hasRealGoogleClientId, startCustomerGoogleSign
 import { useSignIn } from '@clerk/clerk-react';
 import { isClerkConfigured } from '../../auth/clerkSession';
 import { rememberPendingCustomer, saveStorefrontCustomer, startClerkGoogle } from '../../auth/storefrontCustomer';
+import { emailGuardMessage, guardStorefrontEmail } from '../../utils/emailGuard';
 
 type Props = {
   open: boolean;
@@ -109,8 +110,13 @@ export const CustomerLoginModal: React.FC<Props> = ({
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    const guarded = guardStorefrontEmail(email);
+    if (!guarded.ok) {
+      setError(emailGuardMessage(guarded.code, ar));
+      return;
+    }
     setBusy(true);
-    const q = email.trim().toLowerCase();
+    const q = guarded.email;
     const match = customers.find(
       (c) => c.storeId === storeId && (c.email.toLowerCase() === q || c.phone.replace(/\s/g, '') === phone.replace(/\s/g, '')),
     );
@@ -122,6 +128,7 @@ export const CustomerLoginModal: React.FC<Props> = ({
             ? 'لم نجد حساباً — سجّل أو اطلب من المتجر إضافتك في العملاء'
             : 'No account found — register or ask the store to add you in CRM',
         );
+        setTab('register');
         return;
       }
       finish({
@@ -138,15 +145,32 @@ export const CustomerLoginModal: React.FC<Props> = ({
   const handleRegister = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!name.trim() || !email.trim() || !phone.trim() || !city.trim()) {
-      setError(ar ? 'الاسم والبريد والجوال والمدينة مطلوبة' : 'Name, email, mobile, and city are required');
+    const guarded = guardStorefrontEmail(email);
+    if (!guarded.ok) {
+      setError(emailGuardMessage(guarded.code, ar));
+      return;
+    }
+    if (!name.trim() || !phone.trim() || !city.trim()) {
+      setError(ar ? 'الاسم والجوال والمدينة مطلوبة' : 'Name, mobile, and city are required');
+      return;
+    }
+    const already = customers.find(
+      (c) => c.storeId === storeId && c.email.toLowerCase() === guarded.email,
+    );
+    if (already) {
+      setError(
+        ar
+          ? 'هذا البريد مسجّل مسبقاً — استخدم تسجيل الدخول.'
+          : 'This email is already registered — please sign in.',
+      );
+      setTab('login');
       return;
     }
     setBusy(true);
     void saveStorefrontCustomer({
       storeId,
       name: name.trim(),
-      email: email.trim(),
+      email: guarded.email,
       phone: phone.trim(),
       city: city.trim(),
       source: 'email',

@@ -23,7 +23,6 @@ import {
   fetchPptxPackJson,
   loadPptxPackIndex,
   matchPptxPackIndexItem,
-  renderPackIndexCompositeThumb,
   resolvePackThumbUrl,
 } from './canvaPptxPackIndex';
 import { designRowIdForPack, packKeyFromMyTemplateId } from './pptxPackIds';
@@ -158,8 +157,9 @@ export async function hydratePptxPackStubsFromApi(
       scanned += 1;
 
       const already = byId.get(row.id);
-      // Never wipe a full editable design that already has layers
-      if (already?.layers && already.layers.length > 0) continue;
+      // Lean list strips layers[] — trust layerCount so we never re-stub a full design
+      const alreadyHasLayers =
+        (already?.layers?.length || 0) > 0 || (already?.layerCount || 0) > 0;
 
       const packKey =
         (typeof dj.packKey === 'string' && dj.packKey
@@ -204,7 +204,7 @@ export async function hydratePptxPackStubsFromApi(
           nameEn: row.title,
           nameAr: row.title,
           title: row.title,
-          previewDataUrl: apiPreview,
+          previewDataUrl: apiPreview || already?.previewDataUrl,
         }) ||
         indexHit?.bgUrl ||
         (apiPreview && !apiPreview.includes('/pptx-studio-pack/previews/') ? apiPreview : undefined) ||
@@ -213,9 +213,11 @@ export async function hydratePptxPackStubsFromApi(
       const needsThumbRefresh =
         !already ||
         !already.previewDataUrl ||
-        already.previewDataUrl.includes('/pptx-studio-pack/previews/');
+        already.previewDataUrl.includes('/pptx-studio-pack/previews/') ||
+        (Boolean(nextPreview) && nextPreview !== already.previewDataUrl);
 
-      if (already && !needsThumbRefresh) continue;
+      // Full design already cached — only refresh thumb metadata; never clear layers
+      if (alreadyHasLayers && !needsThumbRefresh) continue;
 
       toInsert.push({
         id: row.id,
@@ -235,8 +237,14 @@ export async function hydratePptxPackStubsFromApi(
         height: row.height || indexHit?.height || already?.height || 1080,
         source: row.source === 'pptx' ? 'pptx' : 'master',
         fromMaster: true,
-        layers: already?.layers || [],
-        layerCount: layerCount || indexHit?.layerCount || already?.layerCount || 0,
+        // Empty array = stub; saveManyMyCanvaTemplates preserves any existing full layers
+        layers: [],
+        layerCount:
+          already?.layerCount ||
+          layerCount ||
+          indexHit?.layerCount ||
+          already?.layers?.length ||
+          0,
         previewDataUrl: nextPreview,
       });
     }
@@ -277,20 +285,31 @@ async function persistFullPptxTemplate(
 ): Promise<CanvaMyTemplate> {
   const w = meta.width || template.width || 1080;
   const h = meta.height || template.height || 1080;
+  // Fast open path: reuse existing PNG thumb — never block editor open on heavy canvas composite
   let preview: string | undefined;
-  try {
-    preview = await renderLayersToCompositeThumb(layers, w, h);
-  } catch {
-    preview = undefined;
-  }
-  if (!preview) {
-    const raw =
-      meta.previewDataUrl ||
-      layers.find((l) => l.imageUrl)?.imageUrl ||
-      template.previewDataUrl;
-    preview = await optimizeHomeThumb(raw);
+  const existingThumb =
+    meta.previewDataUrl ||
+    template.previewDataUrl ||
+    layers.find((l) => l.imageUrl)?.imageUrl;
+  if (existingThumb) {
+    try {
+      preview = await optimizeHomeThumb(existingThumb);
+    } catch {
+      preview = existingThumb;
+    }
   } else {
-    preview = await optimizeHomeThumb(preview);
+    try {
+      preview = await withTimeout(
+        renderLayersToCompositeThumb(layers, w, h),
+        8_000,
+        'PPTX_COMPOSITE',
+      );
+    } catch {
+      preview = undefined;
+    }
+    if (preview) {
+      preview = await optimizeHomeThumb(preview).catch(() => preview);
+    }
   }
   return saveMyCanvaTemplate({
     id: template.id,
@@ -314,6 +333,30 @@ async function persistFullPptxTemplate(
   });
 }
 
+function extractLayersFromDesignJson(dj: Record<string, unknown>): ImportedStudioLayer[] {
+  if (Array.isArray(dj.layers) && dj.layers.length) {
+    return dj.layers as ImportedStudioLayer[];
+  }
+  if (Array.isArray(dj.elements) && dj.elements.length) {
+    return dj.elements as ImportedStudioLayer[];
+  }
+  if (Array.isArray(dj.pages) && dj.pages.length > 0) {
+    const pages = dj.pages as Array<Record<string, unknown>>;
+    const activeId = typeof dj.activePageId === 'string' ? dj.activePageId : '';
+    const active =
+      (activeId && pages.find((p) => String(p.id || '') === activeId)) || pages[0];
+    if (active) {
+      if (Array.isArray(active.layers) && active.layers.length) {
+        return active.layers as ImportedStudioLayer[];
+      }
+      if (Array.isArray(active.elements) && active.elements.length) {
+        return active.elements as ImportedStudioLayer[];
+      }
+    }
+  }
+  return [];
+}
+
 export async function ensurePptxTemplateLayers(
   storeId: string,
   template: CanvaMyTemplate,
@@ -325,20 +368,24 @@ export async function ensurePptxTemplateLayers(
   const packKey =
     resolvePackKey(storeId, template) ||
     matchPptxPackIndexItem(template)?.packKey;
+  const indexHit = matchPptxPackIndexItem({ ...template, packKey });
+  const pk = packKey || indexHit?.packKey;
 
   const apiIds = [
     String(template.id),
     packKey ? designRowIdForPack(storeId, packKey) : '',
   ].filter((id, i, arr) => id && arr.indexOf(id) === i);
 
-  for (const apiId of apiIds) {
-  const full = await withTimeout(getStudioDesign(storeId, apiId), 45_000, 'STUDIO_SHOW').catch(
-    () => null,
-  );
-    if (!full) continue;
-    const dj = (full.design_json || {}) as Record<string, unknown>;
-    const layers = Array.isArray(dj.layers) ? (dj.layers as ImportedStudioLayer[]) : [];
-    if (layers.length) {
+  // Race API show + public pack JSON — first layers win (broken packs no longer hang 45s)
+  const apiAttempt = (async (): Promise<CanvaMyTemplate | null> => {
+    for (const apiId of apiIds) {
+      const full = await withTimeout(getStudioDesign(storeId, apiId), 16_000, 'STUDIO_SHOW').catch(
+        () => null,
+      );
+      if (!full) continue;
+      const dj = (full.design_json || {}) as Record<string, unknown>;
+      const layers = extractLayersFromDesignJson(dj);
+      if (!layers.length) continue;
       const djPack =
         typeof dj.packKey === 'string' && dj.packKey ? dj.packKey : packKey;
       return persistFullPptxTemplate(storeId, template, layers, djPack, {
@@ -347,34 +394,32 @@ export async function ensurePptxTemplateLayers(
         previewDataUrl:
           typeof (dj as { previewDataUrl?: string }).previewDataUrl === 'string'
             ? (dj as { previewDataUrl?: string }).previewDataUrl
-            : undefined,
+            : template.previewDataUrl,
       });
     }
-  }
+    return null;
+  })();
 
-  const indexHit = matchPptxPackIndexItem({ ...template, packKey });
-  const pk = packKey || indexHit?.packKey;
-  if (pk) {
-    const pack = await fetchPptxPackJson(
-      pk,
-      indexHit?.file || (indexHit ? `${pk}.json` : undefined),
-    );
+  const packAttempt = (async (): Promise<CanvaMyTemplate | null> => {
+    if (!pk) return null;
+    const pack = await withTimeout(
+      fetchPptxPackJson(pk, indexHit?.file || (indexHit ? `${pk}.json` : undefined)),
+      14_000,
+      'PPTX_PACK_JSON',
+    ).catch(() => null);
     const layers = pack?.layers as ImportedStudioLayer[] | undefined;
-    if (pack && layers?.length) {
-      return persistFullPptxTemplate(storeId, template, layers, pk, {
-        width: pack.width,
-        height: pack.height,
-        previewDataUrl: pack.previewDataUrl,
-      });
-    }
-  }
+    if (!pack || !layers?.length) return null;
+    return persistFullPptxTemplate(storeId, template, layers, pk, {
+      width: pack.width,
+      height: pack.height,
+      previewDataUrl: pack.previewDataUrl || template.previewDataUrl,
+    });
+  })();
 
-  if (indexHit) {
-    const thumb =
-      (await renderPackIndexCompositeThumb(indexHit)) ||
-      resolvePackThumbUrl({ ...template, packKey: indexHit.packKey });
-    if (thumb && thumb !== template.previewDataUrl) {
-      console.warn('PPTX_PACK_LAYERS_MISSING', template.id, indexHit.packKey);
+  const settled = await Promise.allSettled([apiAttempt, packAttempt]);
+  for (const row of settled) {
+    if (row.status === 'fulfilled' && row.value?.layers?.length) {
+      return row.value;
     }
   }
 

@@ -1,15 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Palette,
   Type,
   Shapes,
+  History,
+  RotateCcw,
   Sliders,
   Zap,
-  Pipette,
   Save,
   PaintBucket,
   ALargeSmall,
+  Minus,
+  Plus,
 } from 'lucide-react';
 import { usePrefs } from '../../i18n/PrefsContext';
 import {
@@ -43,6 +46,83 @@ import {
   ensureStoreGoogleFontLoaded,
   googleFontsCssUrl,
 } from '../../data/storeGoogleFontsCatalog';
+
+type PageColorSnap = {
+  bg: string;
+  text: string;
+  bgOn: boolean;
+  textOn: boolean;
+  at: number;
+};
+
+const PAGE_COLOR_HISTORY_MAX = 12;
+
+/** Holst platform defaults — Page colors (bg / text / button / modal body+header / sidebar / scrollbar / hover). */
+const DEFAULT_PAGE_BG = BRAND_PALETTES.holst.p50; // #e2f4f0
+const DEFAULT_PAGE_TEXT = BRAND_PALETTES.holst.p950; // #04222b
+const DEFAULT_BUTTON_COLOR = BRAND_PALETTES.holst.p600; // #1d8b94
+const DEFAULT_MODAL_SURFACE = '#ffffff';
+const DEFAULT_MODAL_HEADER = BRAND_PALETTES.holst.p600; // #1d8b94 — never black
+const DEFAULT_SIDEBAR_COLOR = '#0f172a';
+const DEFAULT_HOVER_TEXT = '#ffffff';
+const DEFAULT_SCROLLBAR_COLOR = BRAND_PALETTES.holst.p400; // #4fb8b4
+
+export type StoreUiColorPatch = {
+  bg?: string | null;
+  text?: string | null;
+  button?: string | null;
+  modal?: string | null;
+  modalHeader?: string | null;
+  sidebar?: string | null;
+  hoverText?: string | null;
+  scrollbar?: string | null;
+};
+
+function modalHeaderFgFor(hex: string): string {
+  const rgb = parseHexColor(hex);
+  if (!rgb) return '#ffffff';
+  const luma = (0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b) / 255;
+  return luma < 0.55 ? '#ffffff' : '#04222b';
+}
+
+function paintModalHeaderVars(hex: string) {
+  if (typeof document === 'undefined') return;
+  document.documentElement.style.setProperty('--modal-header', hex);
+  document.documentElement.style.setProperty('--modal-header-fg', modalHeaderFgFor(hex));
+}
+
+const historyStorageKey = (scope: string) => `unityteck_page_color_history_${scope}`;
+
+function readStoredColorHistory(scope: string): PageColorSnap[] {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(historyStorageKey(scope));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as PageColorSnap[];
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (s) =>
+          s &&
+          typeof s.bg === 'string' &&
+          typeof s.text === 'string' &&
+          typeof s.bgOn === 'boolean' &&
+          typeof s.textOn === 'boolean',
+      )
+      .slice(0, PAGE_COLOR_HISTORY_MAX);
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredColorHistory(scope: string, list: PageColorSnap[]) {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(historyStorageKey(scope), JSON.stringify(list.slice(0, PAGE_COLOR_HISTORY_MAX)));
+  } catch {
+    /* quota / private mode */
+  }
+}
 
 /** Map catalog family name → BrandFontArId when curated id exists. */
 const AR_FAMILY_TO_BRAND_ID: Record<string, BrandFontArId> = {
@@ -92,6 +172,7 @@ export type StoreTypographyPatch = {
   fontWeight?: BrandFontWeight;
   customFontFamilyAr?: string | null;
   customFontUrlAr?: string | null;
+  fontSizePx?: number;
 };
 
 export const BrandingPanel: React.FC<{
@@ -101,12 +182,21 @@ export const BrandingPanel: React.FC<{
   storeScoped?: boolean;
   /** Master Settings — load/save branding via /platform/settings */
   persistPlatform?: boolean;
-  /** Store Appearance: sync bg/text into per-store chromeBrand for Save appearance */
-  onStoreColorsChange?: (next: { bg: string | null; text: string | null }) => void;
+  /** Store Appearance: sync UI colors into per-store chromeBrand for Save appearance */
+  onStoreColorsChange?: (next: StoreUiColorPatch) => void;
   /** Store Appearance: sync Arabic font + weight into per-store chromeBrand */
   onStoreTypographyChange?: (next: StoreTypographyPatch) => void;
   /** Hydrate Arabic font dropdown from this store's chromeBrand */
   initialStoreTypography?: StoreTypographyPatch | null;
+  /** Persist History/Restore per store_id (or master/platform scope) */
+  colorHistoryKey?: string;
+  /** Hydrate UI color rows from this store's chromeBrand */
+  initialStoreUiColors?: StoreUiColorPatch | null;
+  /**
+   * Master gate: when false (store default), Holst look only — colors/fonts/radius locked.
+   * Master Appearance panel stays editable (pass true / omit).
+   */
+  customizeEnabled?: boolean;
 }> = ({
   title,
   activePalette,
@@ -116,6 +206,9 @@ export const BrandingPanel: React.FC<{
   onStoreColorsChange,
   onStoreTypographyChange,
   initialStoreTypography = null,
+  colorHistoryKey,
+  initialStoreUiColors = null,
+  customizeEnabled = true,
 }) => {
   const {
     brand,
@@ -128,16 +221,107 @@ export const BrandingPanel: React.FC<{
   } = usePrefs();
   const { toast } = useToast();
   const isAr = locale === 'ar';
-  const [customHex, setCustomHex] = useState(brand.customAccentHex || '#1d8b94');
-  const [scrollbarHex, setScrollbarHex] = useState(brand.customScrollbarHex || '#4fb8b4');
-  const [bgHex, setBgHex] = useState(brand.customBgHex || '#e2f4f0');
-  const [textHex, setTextHex] = useState(brand.customTextHex || '#04222b');
+  const historyScope =
+    colorHistoryKey || (storeScoped ? 'store' : persistPlatform ? 'platform' : 'master');
+  const [customHex, setCustomHex] = useState(
+    brand.customAccentHex || initialStoreUiColors?.button || DEFAULT_BUTTON_COLOR,
+  );
+  const [scrollbarHex, setScrollbarHex] = useState(
+    brand.customScrollbarHex || initialStoreUiColors?.scrollbar || DEFAULT_SCROLLBAR_COLOR,
+  );
+  const [bgHex, setBgHex] = useState(
+    brand.customBgHex || initialStoreUiColors?.bg || DEFAULT_PAGE_BG,
+  );
+  const [textHex, setTextHex] = useState(
+    brand.customTextHex || initialStoreUiColors?.text || DEFAULT_PAGE_TEXT,
+  );
+  const [modalHex, setModalHex] = useState(initialStoreUiColors?.modal || DEFAULT_MODAL_SURFACE);
+  const [modalHeaderHex, setModalHeaderHex] = useState(
+    brand.customModalHeaderHex || initialStoreUiColors?.modalHeader || DEFAULT_MODAL_HEADER,
+  );
+  const [sidebarHex, setSidebarHex] = useState(
+    initialStoreUiColors?.sidebar || DEFAULT_SIDEBAR_COLOR,
+  );
+  const [hoverHex, setHoverHex] = useState(initialStoreUiColors?.hoverText || DEFAULT_HOVER_TEXT);
+  const [modalActive, setModalActive] = useState(Boolean(initialStoreUiColors?.modal));
+  const [modalHeaderActive, setModalHeaderActive] = useState(
+    Boolean(brand.customModalHeaderHex || initialStoreUiColors?.modalHeader),
+  );
+  const [sidebarActive, setSidebarActive] = useState(Boolean(initialStoreUiColors?.sidebar));
+  const [hoverActive, setHoverActive] = useState(Boolean(initialStoreUiColors?.hoverText));
+  const [buttonActive, setButtonActive] = useState(
+    Boolean(brand.customAccentHex || initialStoreUiColors?.button),
+  );
+  const [scrollbarActive, setScrollbarActive] = useState(
+    Boolean(brand.customScrollbarHex || initialStoreUiColors?.scrollbar),
+  );
+  const [storeBgActive, setStoreBgActive] = useState(Boolean(brand.customBgHex));
+  const [storeTextActive, setStoreTextActive] = useState(Boolean(brand.customTextHex));
+  const [storeWeight, setStoreWeight] = useState<BrandFontWeight | null>(null);
+  const [storeFontSizePx, setStoreFontSizePx] = useState<number | null>(null);
+  const [colorHistory, setColorHistory] = useState<PageColorSnap[]>(() =>
+    readStoredColorHistory(historyScope),
+  );
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyMenuRef = useRef<HTMLDivElement | null>(null);
+  const blueBgRestoredRef = useRef(false);
   const [customFontName, setCustomFontName] = useState(brand.customFontFamilyAr || '');
   const [customFontUrl, setCustomFontUrl] = useState(brand.customFontUrlAr || '');
   const [platformBusy, setPlatformBusy] = useState(false);
   const [platformHydrated, setPlatformHydrated] = useState(!persistPlatform);
   const isDark = false;
-  const weightMeta = BRAND_FONT_WEIGHTS[brand.fontWeight || 'regular'];
+  const effectiveWeight: BrandFontWeight =
+    (storeScoped && storeWeight) || brand.fontWeight || 'regular';
+  const effectiveFontSizePx =
+    storeScoped && storeFontSizePx != null ? storeFontSizePx : brand.fontSizePx || 16;
+  const weightMeta = BRAND_FONT_WEIGHTS[effectiveWeight];
+  const showClearBg = storeScoped ? storeBgActive : Boolean(brand.customBgHex);
+  const showClearText = storeScoped ? storeTextActive : Boolean(brand.customTextHex);
+
+  const readPageColorSnap = (): PageColorSnap => ({
+    bg: (bgHex || DEFAULT_PAGE_BG).startsWith('#') ? bgHex || DEFAULT_PAGE_BG : `#${bgHex}`,
+    text: (textHex || DEFAULT_PAGE_TEXT).startsWith('#')
+      ? textHex || DEFAULT_PAGE_TEXT
+      : `#${textHex}`,
+    bgOn: showClearBg,
+    textOn: showClearText,
+    at: Date.now(),
+  });
+
+  const pushPageColorHistory = (snap: PageColorSnap) => {
+    setColorHistory((prev) => {
+      const last = prev[0];
+      if (
+        last &&
+        last.bg === snap.bg &&
+        last.text === snap.text &&
+        last.bgOn === snap.bgOn &&
+        last.textOn === snap.textOn
+      ) {
+        return prev;
+      }
+      const next = [snap, ...prev].slice(0, PAGE_COLOR_HISTORY_MAX);
+      writeStoredColorHistory(historyScope, next);
+      return next;
+    });
+  };
+
+  const applyPageColorSnap = (snap: PageColorSnap) => {
+    const bg = snap.bgOn ? snap.bg : null;
+    const text = snap.textOn ? snap.text : null;
+    setBgHex(snap.bg);
+    setTextHex(snap.text);
+    if (storeScoped) {
+      setStoreBgActive(snap.bgOn);
+      setStoreTextActive(snap.textOn);
+      onStoreColorsChange?.({ bg, text });
+    } else {
+      setBrand({
+        customBgHex: bg,
+        customTextHex: text,
+      });
+    }
+  };
 
   useEffect(() => {
     if (brand.customAccentHex) setCustomHex(brand.customAccentHex);
@@ -148,12 +332,33 @@ export const BrandingPanel: React.FC<{
   }, [brand.customScrollbarHex]);
 
   useEffect(() => {
-    if (brand.customBgHex) setBgHex(brand.customBgHex);
-  }, [brand.customBgHex]);
+    if (brand.customModalHeaderHex) {
+      setModalHeaderHex(brand.customModalHeaderHex);
+      setModalHeaderActive(true);
+      paintModalHeaderVars(brand.customModalHeaderHex);
+    } else if (!storeScoped) {
+      setModalHeaderActive(false);
+      paintModalHeaderVars(DEFAULT_MODAL_HEADER);
+    }
+  }, [brand.customModalHeaderHex, storeScoped]);
 
   useEffect(() => {
-    if (brand.customTextHex) setTextHex(brand.customTextHex);
-  }, [brand.customTextHex]);
+    if (brand.customBgHex) {
+      setBgHex(brand.customBgHex);
+      setStoreBgActive(true);
+    } else if (!storeScoped) {
+      setStoreBgActive(false);
+    }
+  }, [brand.customBgHex, storeScoped]);
+
+  useEffect(() => {
+    if (brand.customTextHex) {
+      setTextHex(brand.customTextHex);
+      setStoreTextActive(true);
+    } else if (!storeScoped) {
+      setStoreTextActive(false);
+    }
+  }, [brand.customTextHex, storeScoped]);
 
   useEffect(() => {
     if (brand.customFontFamilyAr) setCustomFontName(brand.customFontFamilyAr);
@@ -162,6 +367,61 @@ export const BrandingPanel: React.FC<{
   useEffect(() => {
     if (brand.customFontUrlAr) setCustomFontUrl(brand.customFontUrlAr);
   }, [brand.customFontUrlAr]);
+
+  /** Hydrate modern UI color rows from store chrome (skip when Master locked → Holst only) */
+  useEffect(() => {
+    if (!storeScoped || !initialStoreUiColors || !customizeEnabled) return;
+    if (initialStoreUiColors.bg) {
+      setBgHex(initialStoreUiColors.bg);
+      setStoreBgActive(true);
+    }
+    if (initialStoreUiColors.text) {
+      setTextHex(initialStoreUiColors.text);
+      setStoreTextActive(true);
+    }
+    if (initialStoreUiColors.button) {
+      const btn = String(initialStoreUiColors.button).trim().toLowerCase();
+      // Platform / legacy navy = Holst default, not a merchant override
+      if (btn === '#1e293b' || btn === DEFAULT_BUTTON_COLOR.toLowerCase()) {
+        setCustomHex(DEFAULT_BUTTON_COLOR);
+        setButtonActive(false);
+      } else {
+        setCustomHex(initialStoreUiColors.button);
+        setButtonActive(true);
+      }
+    }
+    if (initialStoreUiColors.modal) {
+      setModalHex(initialStoreUiColors.modal);
+      setModalActive(true);
+    }
+    if (initialStoreUiColors.modalHeader) {
+      setModalHeaderHex(initialStoreUiColors.modalHeader);
+      setModalHeaderActive(true);
+    }
+    if (initialStoreUiColors.sidebar) {
+      setSidebarHex(initialStoreUiColors.sidebar);
+      setSidebarActive(true);
+    }
+    if (initialStoreUiColors.hoverText) {
+      setHoverHex(initialStoreUiColors.hoverText);
+      setHoverActive(true);
+    }
+    if (initialStoreUiColors.scrollbar) {
+      setScrollbarHex(initialStoreUiColors.scrollbar);
+      setScrollbarActive(true);
+    }
+  }, [
+    storeScoped,
+    customizeEnabled,
+    initialStoreUiColors?.bg,
+    initialStoreUiColors?.text,
+    initialStoreUiColors?.button,
+    initialStoreUiColors?.modal,
+    initialStoreUiColors?.modalHeader,
+    initialStoreUiColors?.sidebar,
+    initialStoreUiColors?.hoverText,
+    initialStoreUiColors?.scrollbar,
+  ]);
 
   /** Store-isolated hydrate: this store's chromeBrand typography → live prefs */
   useEffect(() => {
@@ -173,6 +433,9 @@ export const BrandingPanel: React.FC<{
     }
     if (initialStoreTypography.fontWeight) {
       patch.fontWeight = initialStoreTypography.fontWeight;
+    }
+    if (typeof initialStoreTypography.fontSizePx === 'number') {
+      patch.fontSizePx = initialStoreTypography.fontSizePx;
     }
     if (initialStoreTypography.customFontFamilyAr !== undefined) {
       patch.customFontFamilyAr = initialStoreTypography.customFontFamilyAr;
@@ -188,7 +451,7 @@ export const BrandingPanel: React.FC<{
     }
     if (Object.keys(patch).length) setBrand(patch);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate once per store chrome snapshot
-  }, [storeScoped, initialStoreTypography?.fontAr, initialStoreTypography?.fontWeight]);
+  }, [storeScoped, initialStoreTypography?.fontAr, initialStoreTypography?.fontWeight, initialStoreTypography?.fontSizePx]);
 
   const pushStoreTypography = (next: StoreTypographyPatch) => {
     if (storeScoped) onStoreTypographyChange?.(next);
@@ -214,6 +477,7 @@ export const BrandingPanel: React.FC<{
           customScrollbarHex: raw.customScrollbarHex ?? null,
           customBgHex: raw.customBgHex ?? null,
           customTextHex: raw.customTextHex ?? null,
+          customModalHeaderHex: raw.customModalHeaderHex ?? null,
           customFontFamilyAr: raw.customFontFamilyAr ?? null,
           customFontUrlAr: raw.customFontUrlAr ?? null,
         };
@@ -226,6 +490,11 @@ export const BrandingPanel: React.FC<{
         if (next.customScrollbarHex) setScrollbarHex(String(next.customScrollbarHex));
         if (next.customBgHex) setBgHex(String(next.customBgHex));
         if (next.customTextHex) setTextHex(String(next.customTextHex));
+        if (next.customModalHeaderHex) {
+          setModalHeaderHex(String(next.customModalHeaderHex));
+          setModalHeaderActive(true);
+          paintModalHeaderVars(String(next.customModalHeaderHex));
+        }
         if (next.customFontFamilyAr) setCustomFontName(String(next.customFontFamilyAr));
         if (next.customFontUrlAr) setCustomFontUrl(String(next.customFontUrlAr));
         setPlatformHydrated(true);
@@ -258,6 +527,7 @@ export const BrandingPanel: React.FC<{
           customScrollbarHex: brand.customScrollbarHex ?? null,
           customBgHex: brand.customBgHex ?? null,
           customTextHex: brand.customTextHex ?? null,
+          customModalHeaderHex: brand.customModalHeaderHex ?? null,
           customFontFamilyAr: brand.customFontFamilyAr ?? null,
           customFontUrlAr: brand.customFontUrlAr ?? null,
         },
@@ -277,6 +547,21 @@ export const BrandingPanel: React.FC<{
     title ||
     (isAr ? 'الهوية · الألوان · الخطوط · الأيقونات' : 'Branding · Color · Font · Icons');
 
+  const emitStoreUiColors = (patch: StoreUiColorPatch) => {
+    if (!storeScoped) return;
+    onStoreColorsChange?.({
+      bg: storeBgActive ? bgHex || null : brand.customBgHex ?? null,
+      text: storeTextActive ? textHex || null : brand.customTextHex ?? null,
+      button: buttonActive ? customHex || null : null,
+      modal: modalActive ? modalHex || null : null,
+      modalHeader: modalHeaderActive ? modalHeaderHex || null : null,
+      sidebar: sidebarActive ? sidebarHex || null : null,
+      hoverText: hoverActive ? hoverHex || null : null,
+      scrollbar: scrollbarActive ? scrollbarHex || null : null,
+      ...patch,
+    });
+  };
+
   const applyCustomAccent = (hex: string) => {
     const normalized = hex.startsWith('#') ? hex : `#${hex}`;
     if (!parseHexColor(normalized)) {
@@ -284,12 +569,23 @@ export const BrandingPanel: React.FC<{
       return;
     }
     setCustomHex(normalized);
-    setBrand({ customAccentHex: normalized });
-    toast(isAr ? 'تم تطبيق اللون المخصص' : 'Custom color applied', 'success');
+    setButtonActive(true);
+    if (storeScoped) {
+      emitStoreUiColors({ button: normalized });
+    } else {
+      setBrand({ customAccentHex: normalized });
+    }
+    toast(isAr ? 'تم تطبيق لون الزر' : 'Button color applied', 'success');
   };
 
   const clearCustomAccent = () => {
-    setBrand({ customAccentHex: null });
+    setCustomHex(DEFAULT_BUTTON_COLOR);
+    setButtonActive(false);
+    if (storeScoped) {
+      emitStoreUiColors({ button: null });
+    } else {
+      setBrand({ customAccentHex: null });
+    }
     toast(isAr ? 'تم إلغاء اللون المخصص' : 'Custom color cleared', 'success');
   };
 
@@ -300,16 +596,142 @@ export const BrandingPanel: React.FC<{
       return;
     }
     setScrollbarHex(normalized);
-    setBrand({ customScrollbarHex: normalized });
+    setScrollbarActive(true);
+    if (storeScoped) {
+      emitStoreUiColors({ scrollbar: normalized });
+    } else {
+      setBrand({ customScrollbarHex: normalized });
+    }
     toast(isAr ? 'تم تطبيق لون شريط التمرير' : 'Scrollbar color applied', 'success');
   };
 
   const clearScrollbarColor = () => {
-    setBrand({ customScrollbarHex: null });
+    setScrollbarHex(DEFAULT_SCROLLBAR_COLOR);
+    setScrollbarActive(false);
+    if (storeScoped) {
+      emitStoreUiColors({ scrollbar: null });
+    } else {
+      setBrand({ customScrollbarHex: null });
+    }
     toast(
       isAr ? 'شريط التمرير يتبع لون الهوية الآن' : 'Scrollbar now follows brand color',
       'success',
     );
+  };
+
+  const applyModalColor = (hex: string) => {
+    const normalized = hex.startsWith('#') ? hex : `#${hex}`;
+    if (!parseHexColor(normalized)) {
+      toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
+      return;
+    }
+    setModalHex(normalized);
+    setModalActive(true);
+    if (storeScoped) {
+      emitStoreUiColors({ modal: normalized });
+    } else if (typeof document !== 'undefined') {
+      document.documentElement.style.setProperty('--surface', normalized);
+      document.documentElement.style.setProperty('--modal-surface', normalized);
+    }
+    toast(isAr ? 'تم تطبيق لون النافذة' : 'Modal color applied', 'success');
+  };
+
+  const clearModalColor = () => {
+    setModalHex(DEFAULT_MODAL_SURFACE);
+    setModalActive(false);
+    if (storeScoped) {
+      emitStoreUiColors({ modal: null });
+    } else if (typeof document !== 'undefined') {
+      document.documentElement.style.removeProperty('--modal-surface');
+    }
+    toast(isAr ? 'النافذة تتبع الافتراضي' : 'Modal follows default surface', 'success');
+  };
+
+  const applyModalHeaderColor = (hex: string) => {
+    const normalized = hex.startsWith('#') ? hex : `#${hex}`;
+    if (!parseHexColor(normalized)) {
+      toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
+      return;
+    }
+    setModalHeaderHex(normalized);
+    setModalHeaderActive(true);
+    paintModalHeaderVars(normalized);
+    if (storeScoped) {
+      emitStoreUiColors({ modalHeader: normalized });
+    } else {
+      setBrand({ customModalHeaderHex: normalized });
+    }
+    toast(isAr ? 'تم تطبيق لون رأس النافذة' : 'Modal header color applied', 'success');
+  };
+
+  const clearModalHeaderColor = () => {
+    setModalHeaderHex(DEFAULT_MODAL_HEADER);
+    setModalHeaderActive(false);
+    paintModalHeaderVars(DEFAULT_MODAL_HEADER);
+    if (storeScoped) {
+      emitStoreUiColors({ modalHeader: null });
+    } else {
+      setBrand({ customModalHeaderHex: null });
+    }
+    toast(
+      isAr ? 'رأس النافذة يتبع التركواز الافتراضي' : 'Modal header follows Holst teal',
+      'success',
+    );
+  };
+
+  const applySidebarColor = (hex: string) => {
+    const normalized = hex.startsWith('#') ? hex : `#${hex}`;
+    if (!parseHexColor(normalized)) {
+      toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
+      return;
+    }
+    setSidebarHex(normalized);
+    setSidebarActive(true);
+    if (storeScoped) {
+      emitStoreUiColors({ sidebar: normalized });
+    } else if (typeof document !== 'undefined') {
+      document.documentElement.style.setProperty('--chrome-sidebar-bg', normalized);
+    }
+    toast(isAr ? 'تم تطبيق لون الشريط الجانبي' : 'Sidebar color applied', 'success');
+  };
+
+  const clearSidebarColor = () => {
+    setSidebarHex(DEFAULT_SIDEBAR_COLOR);
+    setSidebarActive(false);
+    if (storeScoped) {
+      emitStoreUiColors({ sidebar: null });
+    } else if (typeof document !== 'undefined') {
+      document.documentElement.style.removeProperty('--chrome-sidebar-bg');
+    }
+    toast(isAr ? 'الشريط يتبع الزجاج الافتراضي' : 'Sidebar follows default glass', 'success');
+  };
+
+  const applyHoverTextColor = (hex: string) => {
+    const normalized = hex.startsWith('#') ? hex : `#${hex}`;
+    if (!parseHexColor(normalized)) {
+      toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
+      return;
+    }
+    setHoverHex(normalized);
+    setHoverActive(true);
+    if (storeScoped) {
+      emitStoreUiColors({ hoverText: normalized });
+    } else if (typeof document !== 'undefined') {
+      document.documentElement.style.setProperty('--sidebar-idle-hover-text', normalized);
+      document.documentElement.style.setProperty('--hover-fg', normalized);
+    }
+    toast(isAr ? 'تم تطبيق لون نص التحويم' : 'Hover text color applied', 'success');
+  };
+
+  const clearHoverTextColor = () => {
+    setHoverHex(DEFAULT_HOVER_TEXT);
+    setHoverActive(false);
+    if (storeScoped) {
+      emitStoreUiColors({ hoverText: null });
+    } else if (typeof document !== 'undefined') {
+      document.documentElement.style.removeProperty('--hover-fg');
+    }
+    toast(isAr ? 'نص التحويم يتبع الافتراضي' : 'Hover text follows default', 'success');
   };
 
   const applyBgColor = (hex: string) => {
@@ -318,15 +740,34 @@ export const BrandingPanel: React.FC<{
       toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
       return;
     }
+    pushPageColorHistory(readPageColorSnap());
     setBgHex(normalized);
-    setBrand({ customBgHex: normalized });
-    if (storeScoped) onStoreColorsChange?.({ bg: normalized, text: brand.customTextHex ?? null });
+    // Store Appearance: chromeBrand + paint only — skip Prefs setBrand (full admin re-render hang)
+    if (storeScoped) {
+      setStoreBgActive(true);
+      emitStoreUiColors({
+        bg: normalized,
+        text: storeTextActive ? textHex || null : brand.customTextHex ?? null,
+      });
+    } else {
+      setBrand({ customBgHex: normalized });
+    }
     toast(isAr ? 'تم تطبيق لون الخلفية' : 'Background color applied', 'success');
   };
 
   const clearBgColor = () => {
-    setBrand({ customBgHex: null });
-    if (storeScoped) onStoreColorsChange?.({ bg: null, text: brand.customTextHex ?? null });
+    pushPageColorHistory(readPageColorSnap());
+    if (storeScoped) {
+      setBgHex(DEFAULT_PAGE_BG);
+      setStoreBgActive(false);
+      emitStoreUiColors({
+        bg: null,
+        text: storeTextActive ? textHex || null : brand.customTextHex ?? null,
+      });
+    } else {
+      setBgHex(DEFAULT_PAGE_BG);
+      setBrand({ customBgHex: null });
+    }
     toast(isAr ? 'الخلفية تتبع الوضع والهوية الآن' : 'Background now follows theme & brand', 'success');
   };
 
@@ -337,9 +778,17 @@ export const BrandingPanel: React.FC<{
       return;
     }
     const readable = readableTextForTheme(normalized, isDark) || normalized;
+    pushPageColorHistory(readPageColorSnap());
     setTextHex(readable);
-    setBrand({ customTextHex: readable });
-    if (storeScoped) onStoreColorsChange?.({ bg: brand.customBgHex ?? null, text: readable });
+    if (storeScoped) {
+      setStoreTextActive(true);
+      emitStoreUiColors({
+        bg: storeBgActive ? bgHex || null : brand.customBgHex ?? null,
+        text: readable,
+      });
+    } else {
+      setBrand({ customTextHex: readable });
+    }
     if (readable !== normalized) {
       toast(
         isAr
@@ -493,7 +942,6 @@ export const BrandingPanel: React.FC<{
   };
 
   const selectFontWeight = (wKey: BrandFontWeight) => {
-    setFontWeight(wKey);
     const arId = (brand.fontAr || 'sf-arabic') as BrandFontArId;
     applyStoreArabicTypography(
       {
@@ -510,7 +958,13 @@ export const BrandingPanel: React.FC<{
       customFontFamilyAr: brand.customFontFamilyAr ?? null,
       customFontUrlAr: brand.customFontUrlAr ?? null,
     });
-    toast(isAr ? 'تم تحديث سماكة الخط' : 'Font weight updated', 'success');
+    // Store: local chip state + chromeBrand only — Prefs setBrand re-renders whole admin (hang).
+    if (storeScoped) {
+      setStoreWeight(wKey);
+    } else {
+      setFontWeight(wKey);
+      toast(isAr ? 'تم تحديث سماكة الخط' : 'Font weight updated', 'success');
+    }
   };
 
   /** Explicit Save / Apply for typography (store chrome + live CSS). */
@@ -591,10 +1045,179 @@ export const BrandingPanel: React.FC<{
   };
 
   const clearTextColor = () => {
-    setBrand({ customTextHex: null });
-    if (storeScoped) onStoreColorsChange?.({ bg: brand.customBgHex ?? null, text: null });
+    pushPageColorHistory(readPageColorSnap());
+    if (storeScoped) {
+      setTextHex(DEFAULT_PAGE_TEXT);
+      setStoreTextActive(false);
+      emitStoreUiColors({
+        bg: storeBgActive ? bgHex || null : brand.customBgHex ?? null,
+        text: null,
+      });
+    } else {
+      setTextHex(DEFAULT_PAGE_TEXT);
+      setBrand({ customTextHex: null });
+    }
     toast(isAr ? 'لون النص يتبع الوضع والهوية الآن' : 'Text color now follows theme & brand', 'success');
   };
+
+  /** Restore Holst defaults for all UI color rows. */
+  const resetPageColorsToDefaults = () => {
+    pushPageColorHistory(readPageColorSnap());
+    setBgHex(DEFAULT_PAGE_BG);
+    setTextHex(DEFAULT_PAGE_TEXT);
+    setCustomHex(DEFAULT_BUTTON_COLOR);
+    setModalHex(DEFAULT_MODAL_SURFACE);
+    setModalHeaderHex(DEFAULT_MODAL_HEADER);
+    setSidebarHex(DEFAULT_SIDEBAR_COLOR);
+    setHoverHex(DEFAULT_HOVER_TEXT);
+    setScrollbarHex(DEFAULT_SCROLLBAR_COLOR);
+    setStoreBgActive(false);
+    setStoreTextActive(false);
+    setButtonActive(false);
+    setModalActive(false);
+    setModalHeaderActive(false);
+    setSidebarActive(false);
+    setHoverActive(false);
+    setScrollbarActive(false);
+    paintModalHeaderVars(DEFAULT_MODAL_HEADER);
+    if (storeScoped) {
+      onStoreColorsChange?.({
+        bg: null,
+        text: null,
+        button: null,
+        modal: null,
+        modalHeader: null,
+        sidebar: null,
+        hoverText: null,
+        scrollbar: null,
+      });
+    } else {
+      setBrand({
+        customBgHex: null,
+        customTextHex: null,
+        customAccentHex: null,
+        customScrollbarHex: null,
+        customModalHeaderHex: null,
+      });
+    }
+    setHistoryOpen(false);
+    toast(
+      isAr ? 'تمت إعادة ألوان الواجهة إلى الافتراضي' : 'UI colors reset to Holst defaults',
+      'success',
+    );
+  };
+
+  const restoreLastPageColors = () => {
+    const prev = colorHistory[0];
+    if (!prev) {
+      // No history yet — fall back to Holst defaults (undo accidental Apply)
+      resetPageColorsToDefaults();
+      return;
+    }
+    const current = readPageColorSnap();
+    applyPageColorSnap(prev);
+    // Keep current on stack so Restore can toggle back (simple undo/redo).
+    setColorHistory((list) => {
+      const next = [current, ...list.slice(1)].slice(0, PAGE_COLOR_HISTORY_MAX);
+      writeStoredColorHistory(historyScope, next);
+      return next;
+    });
+    setHistoryOpen(false);
+    toast(isAr ? 'تمت استعادة الألوان السابقة' : 'Previous colors restored', 'success');
+  };
+
+  const restorePageColorFromHistory = (snap: PageColorSnap, index: number) => {
+    const current = readPageColorSnap();
+    applyPageColorSnap(snap);
+    setColorHistory((list) => {
+      const without = list.filter((_, i) => i !== index);
+      const next = [current, ...without].slice(0, PAGE_COLOR_HISTORY_MAX);
+      writeStoredColorHistory(historyScope, next);
+      return next;
+    });
+    setHistoryOpen(false);
+    toast(isAr ? 'تمت استعادة الألوان من السجل' : 'Colors restored from history', 'success');
+  };
+
+  useEffect(() => {
+    if (!historyOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      const el = historyMenuRef.current;
+      if (el && !el.contains(e.target as Node)) setHistoryOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [historyOpen]);
+
+  // Master OFF → force Holst defaults (no merchant color/font chrome drift / no navy blue)
+  useEffect(() => {
+    if (!storeScoped || customizeEnabled) return;
+    setBgHex(DEFAULT_PAGE_BG);
+    setTextHex(DEFAULT_PAGE_TEXT);
+    setCustomHex(DEFAULT_BUTTON_COLOR);
+    setModalHex(DEFAULT_MODAL_SURFACE);
+    setModalHeaderHex(DEFAULT_MODAL_HEADER);
+    paintModalHeaderVars(DEFAULT_MODAL_HEADER);
+    setSidebarHex(DEFAULT_SIDEBAR_COLOR);
+    setHoverHex(DEFAULT_HOVER_TEXT);
+    setScrollbarHex(DEFAULT_SCROLLBAR_COLOR);
+    setStoreBgActive(false);
+    setStoreTextActive(false);
+    setButtonActive(false);
+    setModalActive(false);
+    setModalHeaderActive(false);
+    setSidebarActive(false);
+    setHoverActive(false);
+    setScrollbarActive(false);
+    onStoreColorsChange?.({
+      bg: null,
+      text: null,
+      button: null,
+      modal: null,
+      modalHeader: null,
+      sidebar: null,
+      hoverText: null,
+      scrollbar: null,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- lock gate only
+  }, [storeScoped, customizeEnabled]);
+
+  // Owner ask: undo accidental bright-blue page BG (#0571ff) → Holst defaults once
+  useEffect(() => {
+    if (blueBgRestoredRef.current) return;
+    const currentBg = (brand.customBgHex || bgHex || '').trim().toLowerCase();
+    if (currentBg !== '#0571ff') return;
+    blueBgRestoredRef.current = true;
+    pushPageColorHistory({
+      bg: '#0571ff',
+      text: (brand.customTextHex || textHex || DEFAULT_PAGE_TEXT).startsWith('#')
+        ? brand.customTextHex || textHex || DEFAULT_PAGE_TEXT
+        : `#${brand.customTextHex || textHex}`,
+      bgOn: true,
+      textOn: Boolean(brand.customTextHex) || storeTextActive,
+      at: Date.now(),
+    });
+    setBgHex(DEFAULT_PAGE_BG);
+    setTextHex(DEFAULT_PAGE_TEXT);
+    if (storeScoped) {
+      setStoreBgActive(false);
+      setStoreTextActive(false);
+      onStoreColorsChange?.({ bg: null, text: null });
+    } else {
+      setBrand({ customBgHex: null, customTextHex: null });
+    }
+    toast(
+      isAr ? 'أُعيد لون الخلفية الأزرق إلى افتراضي هولست' : 'Blue page background restored to Holst default',
+      'success',
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot restore on mount/hydrate
+  }, [brand.customBgHex, bgHex, storeScoped]);
+
+  useEffect(() => {
+    setColorHistory(readStoredColorHistory(historyScope));
+  }, [historyScope]);
+
+  const locked = storeScoped && !customizeEnabled;
 
   return (
     <div
@@ -626,170 +1249,407 @@ export const BrandingPanel: React.FC<{
             {panelTitle}
           </h3>
           <p className="text-[11px] mt-0.5 u-settings-luxe__muted" style={{ color: 'var(--muted, #475569)' }}>
-            {isAr
-              ? 'المظهر · الخلفية · لون النص · ١٥ لوحة ألوان · خطوط عربية وإنجليزية · تحكم كامل لكل خيار'
-              : 'Appearance · Background · Text color · 15 palettes · English and Arabic fonts · Full per-control apply'}
+            {storeScoped
+              ? locked
+                ? isAr
+                  ? 'المظهر الافتراضي (هولست) — يفعّل المشرف العام التخصيص لهذا المتجر.'
+                  : 'Holst default look — Master Admin enables customize for this store.'
+                : isAr
+                  ? 'ألوان الصفحة · الخطوط — تصميم واضح وسريع لهذا المتجر.'
+                  : 'Page colors · fonts — clean, fast controls for this store.'
+              : isAr
+                ? 'المظهر · الخلفية · لون النص · ١٥ لوحة ألوان · خطوط عربية وإنجليزية · تحكم كامل لكل خيار'
+                : 'Appearance · Background · Text color · 15 palettes · English and Arabic fonts · Full per-control apply'}
           </p>
         </div>
       </div>
 
-      {/* ── Page background color ── */}
-      <div className="space-y-2.5">
-        <div className="flex items-center gap-1.5 text-xs font-bold">
-          <PaintBucket className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-          <span>{isAr ? 'لون خلفية الصفحات' : 'Page Background Color'}</span>
-        </div>
+      {locked ? (
         <div
-          className="flex flex-wrap items-center gap-3 p-3 rounded-xl border"
-          style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
+          className="rounded-2xl border px-4 py-3 text-[12px] font-semibold"
+          style={{
+            borderColor: 'color-mix(in srgb, var(--accent) 35%, var(--border))',
+            background: 'color-mix(in srgb, var(--accent) 8%, var(--surface))',
+            color: 'var(--text)',
+          }}
+          role="status"
         >
-          <input
-            type="color"
-            value={parseHexColor(bgHex) ? (bgHex.startsWith('#') ? bgHex : `#${bgHex}`) : '#e2f4f0'}
-            onChange={(e) => setBgHex(e.target.value)}
-            className="w-12 h-10 rounded-lg border cursor-pointer bg-transparent"
-            style={{ borderColor: 'var(--border)' }}
-            aria-label={isAr ? 'لون الخلفية' : 'Background color'}
-          />
-          <input
-            type="text"
-            value={bgHex}
-            onChange={(e) => setBgHex(e.target.value)}
-            placeholder="#e2f4f0"
-            dir="ltr"
-            className="flex-1 min-w-[7rem] px-3 py-2 text-xs font-mono rounded-xl border"
-            style={{
-              borderColor: 'var(--border)',
-              background: 'var(--surface)',
-              color: 'var(--text)',
-              borderRadius: 'var(--radius-ctrl)',
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => applyBgColor(bgHex)}
-            className="px-3.5 py-2 text-xs font-bold rounded-xl text-white cursor-pointer"
-            style={{ background: 'var(--portal-cta)', borderRadius: 'var(--radius-ctrl)' }}
-          >
-            {isAr ? 'تطبيق' : 'Apply'}
-          </button>
-          {brand.customBgHex ? (
-            <button
-              type="button"
-              onClick={clearBgColor}
-              className="px-3 py-2 text-xs font-semibold rounded-xl border cursor-pointer"
-              style={{
-                borderColor: 'var(--border)',
-                color: 'var(--text)',
-                borderRadius: 'var(--radius-ctrl)',
-              }}
-            >
-              {isAr ? 'اتبع الوضع' : 'Follow theme'}
-            </button>
-          ) : null}
+          {isAr
+            ? 'التخصيص مغلق: الألوان والخطوط والحدود المستديرة تتبع الافتراضي. افتح من لوحة المشرف → المتاجر → «تخصيص المظهر».'
+            : 'Customize locked: colors, fonts, and round borders stay Holst defaults. Master → Stores → «Appearance: ON».'}
         </div>
-      </div>
+      ) : null}
 
-      {/* ── Text / font color ── */}
-      <div className="space-y-2.5">
-        <div className="flex items-center gap-1.5 text-xs font-bold">
-          <ALargeSmall className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-          <span>{isAr ? 'لون النص والخطوط' : 'Text & Font Color'}</span>
-        </div>
-        <div
-          className="flex flex-wrap items-center gap-3 p-3 rounded-xl border"
-          style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
-        >
-          <input
-            type="color"
-            value={
-              parseHexColor(textHex) ? (textHex.startsWith('#') ? textHex : `#${textHex}`) : '#04222b'
-            }
-            onChange={(e) => setTextHex(e.target.value)}
-            className="w-12 h-10 rounded-lg border cursor-pointer bg-transparent"
-            style={{ borderColor: 'var(--border)' }}
-            aria-label={isAr ? 'لون النص' : 'Text color'}
-          />
-          <input
-            type="text"
-            value={textHex}
-            onChange={(e) => setTextHex(e.target.value)}
-            placeholder="#04222b"
-            dir="ltr"
-            className="flex-1 min-w-[7rem] px-3 py-2 text-xs font-mono rounded-xl border"
-            style={{
-              borderColor: 'var(--border)',
-              background: 'var(--surface)',
-              color: 'var(--text)',
-              borderRadius: 'var(--radius-ctrl)',
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => applyTextColor(textHex)}
-            className="px-3.5 py-2 text-xs font-bold rounded-xl text-white cursor-pointer"
-            style={{ background: 'var(--portal-cta)', borderRadius: 'var(--radius-ctrl)' }}
-          >
-            {isAr ? 'تطبيق' : 'Apply'}
-          </button>
-          {brand.customTextHex ? (
-            <button
-              type="button"
-              onClick={clearTextColor}
-              className="px-3 py-2 text-xs font-semibold rounded-xl border cursor-pointer"
-              style={{
-                borderColor: 'var(--border)',
-                color: 'var(--text)',
-                borderRadius: 'var(--radius-ctrl)',
-              }}
-            >
-              {isAr ? 'اتبع الوضع' : 'Follow theme'}
-            </button>
-          ) : null}
-        </div>
-        {isDark ? (
-          <div className="flex flex-wrap gap-2">
-            {[
-              { hex: '#f2fbf8', labelEn: 'Soft white', labelAr: 'أبيض ناعم' },
-              { hex: '#e2e8f0', labelEn: 'Slate light', labelAr: 'رمادي فاتح' },
-              { hex: '#ffffff', labelEn: 'Pure white', labelAr: 'أبيض نقي' },
-              { hex: '#98d8d0', labelEn: 'Teal light', labelAr: 'تركواز فاتح' },
-            ].map((preset) => (
+      <div
+        className={locked ? 'pointer-events-none select-none opacity-55 space-y-6' : 'space-y-6'}
+        aria-disabled={locked || undefined}
+      >
+
+      {/* ── Page BG + text colors (Master + Store) — luxury 2-col ── */}
+      <div
+        className="space-y-4 p-4 sm:p-5 rounded-2xl border"
+        style={{
+          borderColor: 'var(--border)',
+          background: 'var(--surface)',
+          color: 'var(--text)',
+        }}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-bold">
+              <PaintBucket className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+              <span>{isAr ? 'ألوان الصفحة' : 'Page colors'}</span>
+            </div>
+            <p className="text-[11px] mt-1 u-settings-luxe__muted" style={{ color: 'var(--muted)' }}>
+              {isAr
+                ? 'الخلفية والنص والأزرار ورأس النافذة — الافتراضي هولست، مع تغيير واستعادة وسجل.'
+                : 'Background, text, buttons, modal header/body — Holst defaults, with change, restore, and history.'}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {[
+                { hex: bgHex || DEFAULT_PAGE_BG, labelEn: 'BG', labelAr: 'خلفية' },
+                { hex: textHex || DEFAULT_PAGE_TEXT, labelEn: 'Text', labelAr: 'نص' },
+                { hex: customHex || DEFAULT_BUTTON_COLOR, labelEn: 'Button', labelAr: 'زر' },
+                { hex: modalHex || DEFAULT_MODAL_SURFACE, labelEn: 'Modal body', labelAr: 'نافذة' },
+                {
+                  hex: modalHeaderHex || DEFAULT_MODAL_HEADER,
+                  labelEn: 'Modal hdr',
+                  labelAr: 'رأس',
+                },
+                { hex: sidebarHex || DEFAULT_SIDEBAR_COLOR, labelEn: 'Sidebar', labelAr: 'شريط' },
+                { hex: scrollbarHex || DEFAULT_SCROLLBAR_COLOR, labelEn: 'Scroll', labelAr: 'تمرير' },
+                { hex: hoverHex || DEFAULT_HOVER_TEXT, labelEn: 'Hover', labelAr: 'تحويم' },
+              ].map((d) => (
+                <span
+                  key={d.labelEn}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-semibold"
+                  style={{
+                    borderColor: 'var(--border)',
+                    background: 'var(--bg)',
+                    color: 'var(--text)',
+                  }}
+                  title={`${isAr ? d.labelAr : d.labelEn} ${d.hex}`}
+                >
+                  <span
+                    className="w-3 h-3 rounded-sm border shrink-0"
+                    style={{
+                      background: d.hex,
+                      borderColor: 'var(--border)',
+                      boxShadow:
+                        d.hex === '#ffffff' || d.hex === DEFAULT_HOVER_TEXT
+                          ? 'inset 0 0 0 1px #e2e8f0'
+                          : undefined,
+                    }}
+                    aria-hidden
+                  />
+                  <span className="opacity-70">{isAr ? d.labelAr : d.labelEn}</span>
+                  <span className="font-mono">{d.hex}</span>
+                </span>
+              ))}
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2" ref={historyMenuRef}>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setHistoryOpen((o) => !o)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-[11px] font-bold rounded-xl border cursor-pointer"
+                  style={{
+                    borderColor: 'var(--border)',
+                    background: 'var(--bg)',
+                    color: 'var(--text)',
+                    borderRadius: 'var(--radius-ctrl)',
+                  }}
+                  aria-expanded={historyOpen}
+                  aria-haspopup="listbox"
+                >
+                  <History className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} aria-hidden />
+                  {isAr ? 'السجل' : 'History'}
+                  {colorHistory.length ? (
+                    <span
+                      className="min-w-[1.1rem] h-4 px-1 rounded-full text-[10px] inline-flex items-center justify-center text-white"
+                      style={{ background: 'var(--accent)' }}
+                    >
+                      {colorHistory.length}
+                    </span>
+                  ) : null}
+                </button>
+                {historyOpen ? (
+                  <div
+                    role="listbox"
+                    className="absolute z-40 mt-1.5 w-[min(100vw-2rem,17rem)] max-h-56 overflow-auto rounded-xl border p-1.5 shadow-lg"
+                    style={{
+                      borderColor: 'var(--border)',
+                      background: 'var(--surface)',
+                      insetInlineStart: 0,
+                    }}
+                  >
+                    {colorHistory.length === 0 ? (
+                      <p className="px-2 py-3 text-[11px]" style={{ color: 'var(--muted)' }}>
+                        {isAr
+                          ? 'لا يوجد سجل بعد — طبّق لوناً أولاً.'
+                          : 'No history yet — apply a color first.'}
+                      </p>
+                    ) : (
+                      colorHistory.map((snap, index) => (
+                        <button
+                          key={`${snap.at}-${snap.bg}-${snap.text}-${index}`}
+                          type="button"
+                          role="option"
+                          onClick={() => restorePageColorFromHistory(snap, index)}
+                          className="w-full flex items-center gap-2 px-2 py-2 rounded-lg text-start cursor-pointer hover:opacity-90"
+                          style={{ color: 'var(--text)' }}
+                        >
+                          <span
+                            className="w-8 h-8 rounded-lg border shrink-0"
+                            style={{
+                              borderColor: 'var(--border)',
+                              background: snap.bgOn ? snap.bg : DEFAULT_PAGE_BG,
+                              color: snap.textOn ? snap.text : DEFAULT_PAGE_TEXT,
+                            }}
+                            aria-hidden
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[11px] font-mono truncate">
+                              {snap.bgOn ? snap.bg : '—'} · {snap.textOn ? snap.text : '—'}
+                            </span>
+                            <span className="block text-[10px]" style={{ color: 'var(--muted)' }}>
+                              {isAr ? 'استعادة' : 'Restore'}
+                            </span>
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                ) : null}
+              </div>
               <button
-                key={preset.hex}
                 type="button"
-                onClick={() => applyTextColor(preset.hex)}
-                className="px-2.5 py-1.5 text-[10px] font-semibold rounded-lg border cursor-pointer inline-flex items-center gap-1.5"
+                onClick={restoreLastPageColors}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-[11px] font-bold rounded-xl border cursor-pointer"
                 style={{
                   borderColor: 'var(--border)',
-                  background: 'var(--surface)',
+                  background: 'var(--bg)',
                   color: 'var(--text)',
                   borderRadius: 'var(--radius-ctrl)',
                 }}
               >
-                <span
-                  className="w-3 h-3 rounded-full border shrink-0"
-                  style={{ background: preset.hex, borderColor: 'var(--border)' }}
-                  aria-hidden
-                />
-                {isAr ? preset.labelAr : preset.labelEn}
+                <RotateCcw className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} aria-hidden />
+                {isAr ? 'استعادة' : 'Restore'}
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={resetPageColorsToDefaults}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-[11px] font-bold rounded-xl border cursor-pointer"
+                style={{
+                  borderColor: 'var(--border)',
+                  background: 'var(--bg)',
+                  color: 'var(--text)',
+                  borderRadius: 'var(--radius-ctrl)',
+                }}
+              >
+                <Palette className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} aria-hidden />
+                {isAr ? 'افتراضي' : 'Defaults'}
+              </button>
+            </div>
           </div>
-        ) : null}
-        <p className="text-[10px] opacity-65" style={{ color: 'var(--muted)' }}>
-          {isAr
-            ? isDark
-              ? 'الوضع الداكن: استخدم لوناً فاتحاً للنص حتى يبقى واضحاً على كل الصفحات.'
-              : 'كل خيار مستقل: الوضع · الخلفية · لون النص · الهوية · الخط العربي · الخط الإنجليزي.'
-            : isDark
-              ? 'Dark mode: pick a light text color so type stays readable on every page.'
-              : 'Each control is independent: theme · background · text color · accent · AR font · EN font.'}
-        </p>
+          <div
+            className="shrink-0 w-full sm:w-44 h-16 rounded-xl border flex items-center justify-center px-3 text-center"
+            style={{
+              borderColor: 'var(--border)',
+              background: parseHexColor(bgHex)
+                ? bgHex.startsWith('#')
+                  ? bgHex
+                  : `#${bgHex}`
+                : brand.customBgHex || DEFAULT_PAGE_BG,
+              color: parseHexColor(textHex)
+                ? textHex.startsWith('#')
+                  ? textHex
+                  : `#${textHex}`
+                : brand.customTextHex || DEFAULT_PAGE_TEXT,
+              borderRadius: 'var(--radius-ctrl)',
+            }}
+            aria-hidden
+          >
+            <span className="text-xs font-bold truncate">
+              {isAr ? 'معاينة النص' : 'Text preview'}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+          {(
+            [
+              {
+                key: 'bg',
+                labelEn: 'Background',
+                labelAr: 'الخلفية',
+                value: bgHex || DEFAULT_PAGE_BG,
+                def: DEFAULT_PAGE_BG,
+                set: setBgHex,
+                apply: () => applyBgColor(bgHex),
+                clear: showClearBg ? clearBgColor : undefined,
+                active: showClearBg,
+              },
+              {
+                key: 'text',
+                labelEn: 'Text',
+                labelAr: 'النص',
+                value: textHex || DEFAULT_PAGE_TEXT,
+                def: DEFAULT_PAGE_TEXT,
+                set: setTextHex,
+                apply: () => applyTextColor(textHex),
+                clear: showClearText ? clearTextColor : undefined,
+                active: showClearText,
+              },
+              {
+                key: 'button',
+                labelEn: 'Button',
+                labelAr: 'الزر',
+                value: customHex || DEFAULT_BUTTON_COLOR,
+                def: DEFAULT_BUTTON_COLOR,
+                set: setCustomHex,
+                apply: () => applyCustomAccent(customHex),
+                clear: buttonActive ? clearCustomAccent : undefined,
+                active: buttonActive,
+              },
+              {
+                key: 'modal',
+                labelEn: 'Modal body',
+                labelAr: 'محتوى النافذة',
+                value: modalHex || DEFAULT_MODAL_SURFACE,
+                def: DEFAULT_MODAL_SURFACE,
+                set: setModalHex,
+                apply: () => applyModalColor(modalHex),
+                clear: modalActive ? clearModalColor : undefined,
+                active: modalActive,
+              },
+              {
+                key: 'modalHeader',
+                labelEn: 'Modal header',
+                labelAr: 'رأس النافذة',
+                value: modalHeaderHex || DEFAULT_MODAL_HEADER,
+                def: DEFAULT_MODAL_HEADER,
+                set: setModalHeaderHex,
+                apply: () => applyModalHeaderColor(modalHeaderHex),
+                clear: modalHeaderActive ? clearModalHeaderColor : undefined,
+                active: modalHeaderActive,
+              },
+              {
+                key: 'sidebar',
+                labelEn: 'Sidebar',
+                labelAr: 'الشريط الجانبي',
+                value: sidebarHex || DEFAULT_SIDEBAR_COLOR,
+                def: DEFAULT_SIDEBAR_COLOR,
+                set: setSidebarHex,
+                apply: () => applySidebarColor(sidebarHex),
+                clear: sidebarActive ? clearSidebarColor : undefined,
+                active: sidebarActive,
+              },
+              {
+                key: 'scrollbar',
+                labelEn: 'Scrollbar',
+                labelAr: 'شريط التمرير',
+                value: scrollbarHex || DEFAULT_SCROLLBAR_COLOR,
+                def: DEFAULT_SCROLLBAR_COLOR,
+                set: setScrollbarHex,
+                apply: () => applyScrollbarColor(scrollbarHex),
+                clear: scrollbarActive ? clearScrollbarColor : undefined,
+                active: scrollbarActive,
+              },
+              {
+                key: 'hover',
+                labelEn: 'Hover text',
+                labelAr: 'نص التحويم',
+                value: hoverHex || DEFAULT_HOVER_TEXT,
+                def: DEFAULT_HOVER_TEXT,
+                set: setHoverHex,
+                apply: () => applyHoverTextColor(hoverHex),
+                clear: hoverActive ? clearHoverTextColor : undefined,
+                active: hoverActive,
+              },
+            ] as const
+          ).map((row) => (
+            <div
+              key={row.key}
+              className="space-y-2 min-w-0 p-3 rounded-2xl border transition-shadow"
+              style={{
+                borderColor: row.active
+                  ? 'color-mix(in srgb, var(--accent) 45%, var(--border))'
+                  : 'var(--border)',
+                background: 'var(--bg)',
+                boxShadow: row.active
+                  ? '0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent)'
+                  : undefined,
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold" style={{ color: 'var(--text)' }}>
+                  {isAr ? row.labelAr : row.labelEn}
+                </span>
+                <span className="text-[10px] font-mono opacity-60" dir="ltr">
+                  {row.def}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="color"
+                  value={
+                    parseHexColor(row.value)
+                      ? row.value.startsWith('#')
+                        ? row.value
+                        : `#${row.value}`
+                      : row.def
+                  }
+                  onChange={(e) => row.set(e.target.value)}
+                  className="w-10 h-9 rounded-lg border cursor-pointer bg-transparent shrink-0"
+                  style={{ borderColor: 'var(--border)' }}
+                  aria-label={isAr ? row.labelAr : row.labelEn}
+                />
+                <input
+                  type="text"
+                  value={row.value}
+                  onChange={(e) => row.set(e.target.value)}
+                  placeholder={row.def}
+                  dir="ltr"
+                  className="flex-1 min-w-0 px-2.5 py-2 text-xs font-mono rounded-xl border"
+                  style={{
+                    borderColor: 'var(--border)',
+                    background: 'var(--surface)',
+                    color: 'var(--text)',
+                    borderRadius: 'var(--radius-ctrl)',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={row.apply}
+                  className="px-2.5 py-2 text-[11px] font-bold rounded-xl text-white cursor-pointer shrink-0"
+                  style={{ background: 'var(--portal-cta)', borderRadius: 'var(--radius-ctrl)' }}
+                >
+                  {isAr ? 'تطبيق' : 'Apply'}
+                </button>
+                {row.clear ? (
+                  <button
+                    type="button"
+                    onClick={row.clear}
+                    className="px-2.5 py-2 text-[11px] font-semibold rounded-xl border cursor-pointer shrink-0"
+                    style={{
+                      borderColor: 'var(--border)',
+                      color: 'var(--text)',
+                      borderRadius: 'var(--radius-ctrl)',
+                    }}
+                  >
+                    {isAr ? 'افتراضي' : 'Default'}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
-      {/* ── Top 15 Color Palettes ── */}
-      <div className="space-y-2.5">
+      {/* Master only — palette swatches (button/scrollbar live in modern Page colors grid) */}
+      {!storeScoped ? (
+      <div className="space-y-2.5 p-4 rounded-2xl border" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs font-bold">
             <Palette className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
@@ -818,9 +1678,11 @@ export const BrandingPanel: React.FC<{
                   if (onPaletteSelect) {
                     onPaletteSelect(id);
                     setBrand({ customAccentHex: null });
+                    setButtonActive(false);
                     return;
                   }
                   setPalette(id);
+                  setButtonActive(false);
                   toast(isAr ? 'تم تحديث اللون' : 'Color palette updated', 'success');
                 }}
                 className={`text-start p-2.5 rounded-xl border cursor-pointer transition-all duration-150 ${
@@ -854,171 +1716,7 @@ export const BrandingPanel: React.FC<{
           })}
         </div>
       </div>
-
-      {/* ── Custom accent color ── */}
-      <div className="space-y-2.5">
-        <div className="flex items-center gap-1.5 text-xs font-bold">
-          <Pipette className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-          <span>{isAr ? 'لون مخصص (اختر أي لون)' : 'Custom Color (pick any)'}</span>
-        </div>
-        <div
-          className="flex flex-wrap items-center gap-3 p-3 rounded-xl border"
-          style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
-        >
-          <input
-            type="color"
-            value={parseHexColor(customHex) ? (customHex.startsWith('#') ? customHex : `#${customHex}`) : '#1d8b94'}
-            onChange={(e) => setCustomHex(e.target.value)}
-            className="w-12 h-10 rounded-lg border cursor-pointer bg-transparent"
-            style={{ borderColor: 'var(--border)' }}
-            aria-label={isAr ? 'منتقي اللون' : 'Color picker'}
-          />
-          <input
-            type="text"
-            value={customHex}
-            onChange={(e) => setCustomHex(e.target.value)}
-            placeholder="#1d8b94"
-            dir="ltr"
-            className="flex-1 min-w-[7rem] px-3 py-2 text-xs font-mono rounded-xl border"
-            style={{
-              borderColor: 'var(--border)',
-              background: 'var(--surface)',
-              color: 'var(--text)',
-              borderRadius: 'var(--radius-ctrl)',
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => applyCustomAccent(customHex)}
-            className="px-3.5 py-2 text-xs font-bold rounded-xl text-white cursor-pointer"
-            style={{ background: 'var(--portal-cta)', borderRadius: 'var(--radius-ctrl)' }}
-          >
-            {isAr ? 'تطبيق' : 'Apply'}
-          </button>
-          {brand.customAccentHex ? (
-            <button
-              type="button"
-              onClick={clearCustomAccent}
-              className="px-3 py-2 text-xs font-semibold rounded-xl border cursor-pointer"
-              style={{
-                borderColor: 'var(--border)',
-                color: 'var(--text)',
-                borderRadius: 'var(--radius-ctrl)',
-              }}
-            >
-              {isAr ? 'إلغاء المخصص' : 'Clear custom'}
-            </button>
-          ) : null}
-        </div>
-        <p className="text-[10px] opacity-65">
-          {isAr
-            ? 'اللون المخصص يطبَّق على الأزرار والحدود والبطاقات والجداول والنوافذ فوراً.'
-            : 'Custom accent applies instantly to buttons, borders, cards, tables, and modals.'}
-        </p>
-      </div>
-
-      {/* ── Scrollbar color (global · luxury) ── */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold">
-            <Zap className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-            <span>{isAr ? 'لون شريط التمرير (فاخر)' : 'Scrollbar Color (Luxury)'}</span>
-          </div>
-          <span
-            className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
-            style={{
-              background: 'color-mix(in srgb, var(--sb-color, var(--portal-400)) 18%, var(--surface))',
-              color: 'var(--sb-color-deep, var(--accent))',
-            }}
-          >
-            {brand.customScrollbarHex
-              ? isAr
-                ? 'مخصص'
-                : 'Custom'
-              : isAr
-                ? 'يتبع الهوية'
-                : 'Follows brand'}
-          </span>
-        </div>
-        <div
-          className="flex flex-wrap items-center gap-3 p-3 rounded-xl border"
-          style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
-        >
-          <input
-            type="color"
-            value={
-              parseHexColor(scrollbarHex)
-                ? scrollbarHex.startsWith('#')
-                  ? scrollbarHex
-                  : `#${scrollbarHex}`
-                : '#4fb8b4'
-            }
-            onChange={(e) => setScrollbarHex(e.target.value)}
-            className="w-12 h-10 rounded-lg border cursor-pointer bg-transparent"
-            style={{ borderColor: 'var(--border)' }}
-            aria-label={isAr ? 'لون شريط التمرير' : 'Scrollbar color'}
-          />
-          <input
-            type="text"
-            value={scrollbarHex}
-            onChange={(e) => setScrollbarHex(e.target.value)}
-            placeholder="#4fb8b4"
-            dir="ltr"
-            className="flex-1 min-w-[7rem] px-3 py-2 text-xs font-mono rounded-xl border"
-            style={{
-              borderColor: 'var(--border)',
-              background: 'var(--surface)',
-              color: 'var(--text)',
-              borderRadius: 'var(--radius-ctrl)',
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => applyScrollbarColor(scrollbarHex)}
-            className="px-3.5 py-2 text-xs font-bold rounded-xl text-white cursor-pointer"
-            style={{ background: 'var(--portal-cta)', borderRadius: 'var(--radius-ctrl)' }}
-          >
-            {isAr ? 'تطبيق' : 'Apply'}
-          </button>
-          {brand.customScrollbarHex ? (
-            <button
-              type="button"
-              onClick={clearScrollbarColor}
-              className="px-3 py-2 text-xs font-semibold rounded-xl border cursor-pointer"
-              style={{
-                borderColor: 'var(--border)',
-                color: 'var(--text)',
-                borderRadius: 'var(--radius-ctrl)',
-              }}
-            >
-              {isAr ? 'اتبع لون الهوية' : 'Follow brand'}
-            </button>
-          ) : null}
-          {/* Live luxury preview strip */}
-          <div
-            className="w-full h-2.5 rounded-full relative overflow-hidden"
-            style={{
-              background: 'var(--sb-track, color-mix(in srgb, var(--border) 45%, transparent))',
-              boxShadow: 'inset 0 0 4px color-mix(in srgb, var(--portal-950) 12%, transparent)',
-            }}
-            aria-hidden
-          >
-            <span
-              className="absolute top-0 bottom-0 start-[18%] w-[38%] rounded-full"
-              style={{
-                background: 'linear-gradient(90deg, var(--sb-color, var(--portal-400)), var(--sb-color-deep, var(--accent)))',
-                boxShadow:
-                  'inset 0 1px 0 color-mix(in srgb, #fff 35%, transparent), 0 0 10px color-mix(in srgb, var(--sb-color-deep, var(--accent)) 40%, transparent)',
-              }}
-            />
-          </div>
-        </div>
-        <p className="text-[10px] opacity-65">
-          {isAr
-            ? 'افتراضياً يتبع لوحة الألوان العالمية. يمكنك اختيار لون مستقل مع ظل فاخر لكل الصفحات.'
-            : 'Defaults to the global brand palette. Pick a dedicated color with luxury glow across all pages.'}
-        </p>
-      </div>
+      ) : null}
 
       {/* ── Typography card: weight · EN · AR · custom · Save ── */}
       <div
@@ -1048,7 +1746,7 @@ export const BrandingPanel: React.FC<{
           >
             {BRAND_FONT_WEIGHT_ORDER.map((wKey) => {
               const wMeta = BRAND_FONT_WEIGHTS[wKey];
-              const active = (brand.fontWeight || 'regular') === wKey;
+              const active = effectiveWeight === wKey;
               const wLabel = isAr ? wMeta.labelAr : wMeta.label;
               return (
                 <button
@@ -1075,6 +1773,103 @@ export const BrandingPanel: React.FC<{
                 </button>
               );
             })}
+          </div>
+        </div>
+
+        {/* Font size — increase / decrease dashboard text */}
+        <div className="space-y-2">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
+            <ALargeSmall className="w-3 h-3" style={{ color: 'var(--accent)' }} />
+            <span>{isAr ? 'حجم الخط' : 'Font size'}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-label={isAr ? 'تصغير الخط' : 'Decrease font size'}
+              disabled={effectiveFontSizePx <= 13}
+              onClick={() => {
+                const next = Math.max(13, effectiveFontSizePx - 1);
+                if (storeScoped) setStoreFontSizePx(next);
+                else setBrand({ fontSizePx: next });
+                pushStoreTypography({
+                  fontAr: brand.fontAr,
+                  fontWeight: effectiveWeight,
+                  customFontFamilyAr: brand.customFontFamilyAr ?? null,
+                  customFontUrlAr: brand.customFontUrlAr ?? null,
+                  fontSizePx: next,
+                });
+              }}
+              className="inline-flex items-center justify-center w-10 h-10 rounded-xl border cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              style={{
+                borderColor: 'var(--border)',
+                background: 'var(--surface)',
+                color: 'var(--text)',
+                borderRadius: 'var(--radius-ctrl)',
+              }}
+            >
+              <Minus className="w-4 h-4" aria-hidden />
+            </button>
+            <div
+              className="min-w-[4.5rem] text-center text-sm font-bold px-3 py-2 rounded-xl border"
+              style={{
+                borderColor: 'var(--border)',
+                background: 'var(--bg)',
+                color: 'var(--text)',
+                borderRadius: 'var(--radius-ctrl)',
+              }}
+              aria-live="polite"
+            >
+              {effectiveFontSizePx}px
+            </div>
+            <button
+              type="button"
+              aria-label={isAr ? 'تكبير الخط' : 'Increase font size'}
+              disabled={effectiveFontSizePx >= 20}
+              onClick={() => {
+                const next = Math.min(20, effectiveFontSizePx + 1);
+                if (storeScoped) setStoreFontSizePx(next);
+                else setBrand({ fontSizePx: next });
+                pushStoreTypography({
+                  fontAr: brand.fontAr,
+                  fontWeight: effectiveWeight,
+                  customFontFamilyAr: brand.customFontFamilyAr ?? null,
+                  customFontUrlAr: brand.customFontUrlAr ?? null,
+                  fontSizePx: next,
+                });
+              }}
+              className="inline-flex items-center justify-center w-10 h-10 rounded-xl border cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              style={{
+                borderColor: 'var(--border)',
+                background: 'var(--surface)',
+                color: 'var(--text)',
+                borderRadius: 'var(--radius-ctrl)',
+              }}
+            >
+              <Plus className="w-4 h-4" aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (storeScoped) setStoreFontSizePx(16);
+                else setBrand({ fontSizePx: 16 });
+                pushStoreTypography({
+                  fontAr: brand.fontAr,
+                  fontWeight: effectiveWeight,
+                  customFontFamilyAr: brand.customFontFamilyAr ?? null,
+                  customFontUrlAr: brand.customFontUrlAr ?? null,
+                  fontSizePx: 16,
+                });
+              }}
+              className="px-3 py-2 text-xs font-semibold rounded-xl border cursor-pointer"
+              style={{
+                borderColor: 'var(--border)',
+                color: 'var(--text)',
+                background: 'var(--surface)',
+                borderRadius: 'var(--radius-ctrl)',
+              }}
+            >
+              {isAr ? 'افتراضي' : 'Reset'}
+            </button>
           </div>
         </div>
 
@@ -1449,7 +2244,7 @@ export const BrandingPanel: React.FC<{
           <button
             type="button"
             className="unity-btn-primary text-xs inline-flex items-center gap-1.5 shrink-0"
-            disabled={platformBusy || !platformHydrated}
+            disabled={platformBusy || !platformHydrated || locked}
             aria-busy={platformBusy}
             onClick={() => void savePlatformBranding()}
           >
@@ -1463,6 +2258,7 @@ export const BrandingPanel: React.FC<{
                 : 'Save to platform'}
           </button>
         ) : null}
+      </div>
       </div>
     </div>
   );

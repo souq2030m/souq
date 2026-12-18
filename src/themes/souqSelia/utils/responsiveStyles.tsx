@@ -79,24 +79,24 @@ export function getImagePositionClass(position: ResponsiveImagePosition): string
 /** Section H2 — mobile = normal readable size (no one-word-per-line tower). ALL Selia merchants. */
 export function getHeadingScaleClass(scale: ResponsiveTextScale, isMobilePreview: boolean): string {
   if (isMobilePreview) {
-    if (scale === 'compact') return 'text-[18px] leading-snug';
-    if (scale === 'large') return 'text-[22px] leading-snug';
-    return 'text-[20px] leading-snug';
+    if (scale === 'compact') return 'text-[17px] leading-snug';
+    if (scale === 'large') return 'text-[21px] leading-snug';
+    return 'text-[19px] leading-snug';
   }
-  if (scale === 'compact') return 'text-xl sm:text-2xl lg:text-3xl leading-snug';
-  if (scale === 'large') return 'text-[22px] sm:text-4xl lg:text-5xl leading-snug sm:leading-[1.08]';
-  return 'text-[20px] sm:text-3xl lg:text-4xl leading-snug sm:leading-[1.1]';
+  if (scale === 'compact') return 'text-[17px] sm:text-2xl lg:text-3xl leading-snug';
+  if (scale === 'large') return 'text-[21px] sm:text-4xl lg:text-5xl leading-snug sm:leading-[1.08]';
+  return 'text-[19px] sm:text-3xl lg:text-4xl leading-snug sm:leading-[1.1]';
 }
 
 export function getHeroTitleScaleClass(scale: ResponsiveTextScale, isMobilePreview: boolean): string {
   if (isMobilePreview) {
-    if (scale === 'compact') return 'text-[22px] leading-snug';
-    if (scale === 'large') return 'text-[28px] leading-[1.08]';
-    return 'text-[24px] leading-snug';
+    if (scale === 'compact') return 'text-[20px] leading-snug';
+    if (scale === 'large') return 'text-[25px] leading-[1.12]';
+    return 'text-[22px] leading-snug';
   }
-  if (scale === 'compact') return 'text-2xl sm:text-4xl lg:text-[44px] leading-snug sm:leading-[1.08]';
-  if (scale === 'large') return 'text-[26px] sm:text-5xl lg:text-[62px] leading-snug sm:leading-[1.02]';
-  return 'text-2xl sm:text-5xl lg:text-[52px] leading-snug sm:leading-[1.05]';
+  if (scale === 'compact') return 'text-[20px] sm:text-4xl lg:text-[44px] leading-snug sm:leading-[1.08]';
+  if (scale === 'large') return 'text-[25px] sm:text-5xl lg:text-[62px] leading-[1.12] sm:leading-[1.02]';
+  return 'text-[22px] sm:text-5xl lg:text-[52px] leading-snug sm:leading-[1.05]';
 }
 
 export function getBodyScaleClass(scale: ResponsiveTextScale): string {

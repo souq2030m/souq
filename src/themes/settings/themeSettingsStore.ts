@@ -1882,7 +1882,10 @@ function scheduleThemeSettingsApiSync(
           const { isApiEnabled } = await import('../../api/client');
           if (!isApiEnabled()) return;
           const { updateThemeSettingsApi } = await import('../../api/tenantApi');
-          const tid = themeId || resolveStoreActiveThemeId(storeId);
+          const activeId = resolveStoreActiveThemeId(storeId);
+          const tid = themeId || activeId;
+          // Edit inactive theme: keep local composite key only — never switch live Active.
+          if (tid && activeId && tid !== activeId) return;
           const { updatedAt: _u, ...payload } = settings as AllThemeSettings & { updatedAt?: string };
           const settingsOut = isSouqCommonThemeId(tid)
             ? mergeUiIntoSouqApiBag(payload as Record<string, unknown>, payload as Record<string, unknown>)
@@ -1956,6 +1959,9 @@ export async function persistAllThemeSettingsNow(
   const { isApiEnabled } = await import('../../api/client');
   if (!isApiEnabled()) return;
   const { updateThemeSettingsApi } = await import('../../api/tenantApi');
+  const activeId = resolveStoreActiveThemeId(storeId);
+  // Editing a non-Active theme: local save only until merchant clicks Active.
+  if (targetThemeId && activeId && targetThemeId !== activeId) return;
   const { updatedAt: _u, ...payload } = settings as AllThemeSettings & { updatedAt?: string };
   const settingsOut = isSouqCommonThemeId(targetThemeId)
     ? mergeUiIntoSouqApiBag(payload as Record<string, unknown>, payload as Record<string, unknown>)

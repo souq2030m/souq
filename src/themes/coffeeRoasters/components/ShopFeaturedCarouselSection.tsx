@@ -3,6 +3,7 @@ import { useCart } from '../context/CartContext';
 import { useTenant } from '../../../context/TenantContext';
 import { Product } from '../types';
 import { handleImageError } from '../../../utils/imageFallback';
+import { productHasLearnMoreContent } from '../../../utils/coffeeLearnMoreFields';
 import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 
 interface ShopFeaturedCarouselSectionProps {
@@ -108,7 +109,7 @@ const ProductCarouselCard: React.FC<ProductCarouselCardProps> = ({
         )}
       </div>
 
-      {/* 5. Bottom Actions: Buy pill button & Learn More text link */}
+      {/* 5. Bottom Actions: Buy + Learn More (only if this product has Learn More content) */}
       <div className="flex items-center justify-center gap-3 mt-auto pt-2.5 border-0 w-full shrink-0">
         <button
           type="button"
@@ -121,21 +122,23 @@ const ProductCarouselCard: React.FC<ProductCarouselCardProps> = ({
           {isAr ? 'شراء' : 'Buy'}
         </button>
 
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onNavigate('product-detail', String(product.id));
-          }}
-          className="text-xs font-semibold text-neutral-700 hover:text-black flex items-center gap-1 cursor-pointer transition-colors"
-        >
-          <span>{isAr ? 'معرفة المزيد' : 'Learn More'}</span>
-          {isAr ? (
-            <ChevronLeft className="w-3.5 h-3.5" />
-          ) : (
-            <ChevronRight className="w-3.5 h-3.5" />
-          )}
-        </button>
+        {productHasLearnMoreContent(product) ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onNavigate('product-detail', String(product.id));
+            }}
+            className="text-xs font-semibold text-neutral-700 hover:text-black flex items-center gap-1 cursor-pointer transition-colors"
+          >
+            <span>{isAr ? 'معرفة المزيد' : 'Learn More'}</span>
+            {isAr ? (
+              <ChevronLeft className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5" />
+            )}
+          </button>
+        ) : null}
       </div>
     </div>
   );
@@ -269,8 +272,8 @@ export const ShopFeaturedCarouselSection: React.FC<ShopFeaturedCarouselSectionPr
           {/* Horizontal Scrollable Carousel Container */}
           <div
             ref={carouselRef}
-            className="w-full flex items-stretch gap-3 sm:gap-4 overflow-x-auto overscroll-x-contain snap-x snap-proximity touch-pan-x py-2 px-1 no-scrollbar"
-            style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pinch-zoom', scrollBehavior: 'auto' }}
+            className="w-full flex items-stretch gap-3 sm:gap-4 overflow-x-auto overscroll-x-contain snap-x snap-proximity py-2 px-1 no-scrollbar"
+            style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y pinch-zoom', scrollBehavior: 'auto' }}
           >
             {carouselProducts.map((prod) => (
               <ProductCarouselCard

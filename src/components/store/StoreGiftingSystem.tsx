@@ -185,12 +185,6 @@ export const StoreGiftingSystem: React.FC<StoreGiftingSystemProps> = ({ onNaviga
     };
   }, [currentProducts, activeStore.name, isAr]);
 
-  // General chrome subtitle (no niche / store-brand hardcoding — 100+ stores)
-  const storeNicheSubtitle = useMemo(
-    () => (isAr ? 'الهدايا • التغليف • كروت المعايدة' : 'Gifts • Packaging • Greeting Cards'),
-    [isAr],
-  );
-
   // Selected Box Object
   const currentSelectedBox = useMemo(() => {
     return (
@@ -230,12 +224,6 @@ export const StoreGiftingSystem: React.FC<StoreGiftingSystemProps> = ({ onNaviga
       {/* Header Banner matching Reference Image */}
       <div className="bg-gradient-to-r from-pink-50 via-purple-50 to-indigo-50 dark:from-slate-900 dark:via-purple-950/20 dark:to-slate-900 border border-pink-100 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs font-bold text-pink-600 dark:text-pink-400">
-            <Gift className="w-4 h-4" />
-            <span>{isAr ? 'أدوات التسويق' : 'Marketing Tools'}</span>
-            <span>•</span>
-            <span className="text-slate-500 dark:text-slate-400">{storeNicheSubtitle}</span>
-          </div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
             <span>{isAr ? 'نظام الهدايا المتكامل' : 'Complete Gift-Giving System'}</span>
           </h1>

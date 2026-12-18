@@ -86,7 +86,7 @@ function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $meth
         }
     }
 
-    // ── Store plans catalog (100 / 300 / 500 SAR) ───────────────────────
+    // ── Store plans catalog (100 / 300 / 600 SAR) ───────────────────────
     if ($uri === '/master/control-center/store-plans' && $method === 'GET') {
         $defaults = [
             [
@@ -120,7 +120,7 @@ function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $meth
                 'code' => 'premium',
                 'name' => 'Premium',
                 'name_ar' => 'مميز',
-                'price_sar' => 500,
+                'price_sar' => 600,
                 'product_limit' => null,
                 'storage_mb' => 102400,
                 'team_seats' => 50,
@@ -130,6 +130,9 @@ function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $meth
             ],
         ];
         try {
+            if (function_exists('souq_heal_premium_plan_price')) {
+                souq_heal_premium_plan_price($pdo);
+            }
             if (function_exists('souq_plans_catalog')) {
                 $catalog = souq_plans_catalog();
                 $mapped = [];

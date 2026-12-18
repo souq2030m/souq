@@ -14,6 +14,7 @@ import {
   normalizeStoreCustomCode,
 } from '../../themes/settings/storeScopedCustomCode';
 import { applyDocumentFavicon } from '../../utils/portalHead';
+import { resolveStoreFaviconHref } from '../../utils/storeLogo';
 import { DashboardLoader } from '../common/DashboardLoader';
 import { SkeletonPage } from '../common/skeleton';
 import { StorefrontBootSkeleton } from '../../themes/souqSelia/components/storefront/StorefrontSkeleton';
@@ -193,7 +194,13 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
           ? findStoreIdByHints(['flower', 'gift', 'hadaya', 'makkah', 'flora', 'store-1'])
           : '');
 
-  const explicitUrlStoreId = matchedStore?.id || nicheHintStoreId || '';
+  const fallbackUrlSlugStoreId = urlStoreParam
+    ? urlStoreParam.startsWith('store-')
+      ? urlStoreParam
+      : `store-${urlStoreParam}`
+    : '';
+  const explicitUrlStoreId =
+    matchedStore?.id || nicheHintStoreId || fallbackUrlSlugStoreId || '';
 
   const urlThemeParam =
     typeof window !== 'undefined'
@@ -397,10 +404,17 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
       page: resolvedInitialPage,
     });
     applySEOToDOM(seoData);
-    // Per-store favicon only — do not overwrite SEO document.title with admin chrome
+    // Per-store favicon = dedicated icon OR same-store logo (never another tenant)
     try {
       const identity = readStoreIdentity(effectiveStoreId, currentStoreObj || { name: '' });
-      applyDocumentFavicon(identity.faviconUrl || currentStoreObj?.favicon || null);
+      applyDocumentFavicon(
+        resolveStoreFaviconHref(
+          identity.faviconUrl,
+          currentStoreObj?.favicon,
+          identity.logoUrl,
+          currentStoreObj?.logo,
+        ),
+      );
     } catch {
       /* empty stays platform default */
     }
@@ -513,7 +527,11 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
     >
       <ThemeErrorBoundary themeName={manifest.name} locale={locale}>
         <Suspense fallback={suspenseFallback}>
-          <ThemeComponent initialPage={resolvedInitialPage} isAdmin={isAdmin} />
+          <ThemeComponent
+            storeId={effectiveStoreId}
+            initialPage={resolvedInitialPage}
+            isAdmin={isAdmin}
+          />
         </Suspense>
       </ThemeErrorBoundary>
     </div>

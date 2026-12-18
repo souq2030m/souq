@@ -152,7 +152,7 @@ export const SaudiCitySelect: React.FC<SaudiCitySelectProps> = ({
           tabIndex={-1}
           aria-hidden
           required
-          value={value}
+          value={findSaudiCityOption(value, normalizedCities)?.id || value}
           onChange={() => undefined}
           className="sr-only"
         >

@@ -62,6 +62,335 @@ function souq_gemini_ensure_tables(PDO $pdo): void
           KEY `gemini_master_audit_created` (`created_at`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
+
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS `ai_api_packages` (
+          `id` VARCHAR(64) PRIMARY KEY,
+          `code` VARCHAR(24) NOT NULL,
+          `sort_order` TINYINT UNSIGNED NOT NULL DEFAULT 1,
+          `label_en` VARCHAR(120) NOT NULL,
+          `label_ar` VARCHAR(120) NOT NULL,
+          `includes_en` TEXT NULL,
+          `includes_ar` TEXT NULL,
+          `list_price_sar` DECIMAL(10,2) NOT NULL DEFAULT 0,
+          `price_sar` DECIMAL(10,2) NOT NULL DEFAULT 0,
+          `offer_enabled` TINYINT(1) NOT NULL DEFAULT 1,
+          `offer_ends_at` TIMESTAMP NULL,
+          `billing` VARCHAR(24) NOT NULL DEFAULT 'monthly',
+          `currency` VARCHAR(8) NOT NULL DEFAULT 'SAR',
+          `is_enabled` TINYINT(1) NOT NULL DEFAULT 1,
+          `payment_enabled` TINYINT(1) NOT NULL DEFAULT 1,
+          `sales_enabled` TINYINT(1) NOT NULL DEFAULT 1,
+          `chat_messages` INT UNSIGNED NOT NULL DEFAULT 100,
+          `image_quota` INT UNSIGNED NOT NULL DEFAULT 10,
+          `video_quota` INT UNSIGNED NOT NULL DEFAULT 0,
+          `text_tokens` INT UNSIGNED NOT NULL DEFAULT 100000,
+          `auto_questions` INT UNSIGNED NOT NULL DEFAULT 20,
+          `calling_minutes` INT UNSIGNED NOT NULL DEFAULT 0,
+          `credits` INT UNSIGNED NOT NULL DEFAULT 0,
+          `text_model` VARCHAR(80) NULL,
+          `image_model` VARCHAR(80) NULL,
+          `video_model` VARCHAR(80) NULL,
+          `feat_chat` TINYINT(1) NOT NULL DEFAULT 1,
+          `feat_customer_support` TINYINT(1) NOT NULL DEFAULT 0,
+          `feat_images` TINYINT(1) NOT NULL DEFAULT 1,
+          `feat_video` TINYINT(1) NOT NULL DEFAULT 0,
+          `feat_voice` TINYINT(1) NOT NULL DEFAULT 0,
+          `feat_video_coming_soon` TINYINT(1) NOT NULL DEFAULT 1,
+          `feat_voice_coming_soon` TINYINT(1) NOT NULL DEFAULT 1,
+          `feat_fix_assistant` TINYINT(1) NOT NULL DEFAULT 0,
+          `feat_automation` TINYINT(1) NOT NULL DEFAULT 0,
+          `feat_product_copy` TINYINT(1) NOT NULL DEFAULT 0,
+          `expiry_days` INT UNSIGNED NOT NULL DEFAULT 30,
+          `created_at` TIMESTAMP NULL,
+          `updated_at` TIMESTAMP NULL,
+          UNIQUE KEY `ai_api_packages_code_unique` (`code`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+    );
+
+    souq_gemini_ensure_package_offer_columns($pdo);
+    souq_gemini_ensure_store_gates_table($pdo);
+    souq_gemini_seed_api_packages($pdo);
+}
+
+function souq_gemini_ensure_package_offer_columns(PDO $pdo): void
+{
+    $cols = [];
+    try {
+        $cols = $pdo->query('SHOW COLUMNS FROM ai_api_packages')->fetchAll(PDO::FETCH_COLUMN) ?: [];
+    } catch (Throwable $e) {
+        return;
+    }
+    $add = [
+        'list_price_sar' => "ALTER TABLE ai_api_packages ADD COLUMN `list_price_sar` DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER `includes_ar`",
+        'offer_enabled' => "ALTER TABLE ai_api_packages ADD COLUMN `offer_enabled` TINYINT(1) NOT NULL DEFAULT 1 AFTER `price_sar`",
+        'offer_ends_at' => "ALTER TABLE ai_api_packages ADD COLUMN `offer_ends_at` TIMESTAMP NULL AFTER `offer_enabled`",
+        'payment_enabled' => "ALTER TABLE ai_api_packages ADD COLUMN `payment_enabled` TINYINT(1) NOT NULL DEFAULT 1 AFTER `is_enabled`",
+        'sales_enabled' => "ALTER TABLE ai_api_packages ADD COLUMN `sales_enabled` TINYINT(1) NOT NULL DEFAULT 1 AFTER `payment_enabled`",
+        'feat_video_coming_soon' => "ALTER TABLE ai_api_packages ADD COLUMN `feat_video_coming_soon` TINYINT(1) NOT NULL DEFAULT 1 AFTER `feat_voice`",
+        'feat_voice_coming_soon' => "ALTER TABLE ai_api_packages ADD COLUMN `feat_voice_coming_soon` TINYINT(1) NOT NULL DEFAULT 1 AFTER `feat_video_coming_soon`",
+    ];
+    foreach ($add as $col => $sql) {
+        if (!in_array($col, $cols, true)) {
+            try {
+                $pdo->exec($sql);
+            } catch (Throwable $e) {
+                // ignore
+            }
+        }
+    }
+}
+
+function souq_gemini_ensure_store_gates_table(PDO $pdo): void
+{
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS `ai_api_store_gates` (
+          `id` VARCHAR(64) PRIMARY KEY,
+          `store_id` VARCHAR(64) NOT NULL,
+          `packages_enabled` TINYINT(1) NOT NULL DEFAULT 1,
+          `payment_enabled` TINYINT(1) NOT NULL DEFAULT 1,
+          `ai_usage_enabled` TINYINT(1) NOT NULL DEFAULT 1,
+          `disabled_reason` VARCHAR(255) NULL,
+          `disabled_by` VARCHAR(64) NULL,
+          `created_at` TIMESTAMP NULL,
+          `updated_at` TIMESTAMP NULL,
+          UNIQUE KEY `ai_api_store_gates_store_unique` (`store_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+    );
+}
+
+function souq_gemini_default_api_packages(): array
+{
+    $ends = date('c', strtotime('+14 days'));
+
+    return [
+        [
+            'id' => 'ai_basic', 'code' => 'basic', 'sort_order' => 1,
+            'label_en' => 'AI Basic', 'label_ar' => 'الذكاء الأساسي',
+            'includes_en' => 'Offer 70→50 SAR · 230 images · 3000 chat+bug fix · Video/Voice Coming Soon',
+            'includes_ar' => 'عرض ٧٠←٥٠ ر.س · ٢٣٠ صورة · ٣٠٠٠ دردشة+إصلاح · فيديو/صوت قريباً',
+            'list_price_sar' => 70, 'price_sar' => 50, 'offer_enabled' => 1, 'offer_ends_at' => $ends,
+            'payment_enabled' => 1, 'sales_enabled' => 1,
+            'chat_messages' => 3000, 'image_quota' => 230, 'video_quota' => 0,
+            'text_tokens' => 2500000, 'auto_questions' => 100, 'calling_minutes' => 0, 'credits' => 3000,
+            'text_model' => 'gemini-3.1-flash-lite', 'image_model' => 'gemini-3.1-flash-lite-image', 'video_model' => null,
+            'feat_chat' => 1, 'feat_customer_support' => 0, 'feat_images' => 1, 'feat_video' => 0,
+            'feat_voice' => 0, 'feat_video_coming_soon' => 1, 'feat_voice_coming_soon' => 1,
+            'feat_fix_assistant' => 1, 'feat_automation' => 0, 'feat_product_copy' => 1,
+            'expiry_days' => 30,
+        ],
+        [
+            'id' => 'ai_pro', 'code' => 'pro', 'sort_order' => 2,
+            'label_en' => 'AI Pro', 'label_ar' => 'الذكاء الاحترافي',
+            'includes_en' => 'Offer 150→120 SAR · 550 images · 7200 chat+bug fix · Support · Automation · Soon',
+            'includes_ar' => 'عرض ١٥٠←١٢٠ ر.س · ٥٥٠ صورة · ٧٢٠٠ دردشة+إصلاح · دعم · أتمتة · قريباً',
+            'list_price_sar' => 150, 'price_sar' => 120, 'offer_enabled' => 1, 'offer_ends_at' => $ends,
+            'payment_enabled' => 1, 'sales_enabled' => 1,
+            'chat_messages' => 7200, 'image_quota' => 550, 'video_quota' => 0,
+            'text_tokens' => 6000000, 'auto_questions' => 300, 'calling_minutes' => 0, 'credits' => 7200,
+            'text_model' => 'gemini-3.1-flash-lite', 'image_model' => 'gemini-3.1-flash-lite-image', 'video_model' => null,
+            'feat_chat' => 1, 'feat_customer_support' => 1, 'feat_images' => 1, 'feat_video' => 0,
+            'feat_voice' => 0, 'feat_video_coming_soon' => 1, 'feat_voice_coming_soon' => 1,
+            'feat_fix_assistant' => 1, 'feat_automation' => 1, 'feat_product_copy' => 1,
+            'expiry_days' => 30,
+        ],
+        [
+            'id' => 'ai_ultra', 'code' => 'ultra', 'sort_order' => 3,
+            'label_en' => 'AI Ultra', 'label_ar' => 'الذكاء الفائق',
+            'includes_en' => 'Offer 250→200 SAR · 920 images · 12000 chat+bug fix · Full tools · Coming Soon',
+            'includes_ar' => 'عرض ٢٥٠←٢٠٠ ر.س · ٩٢٠ صورة · ١٢٠٠٠ دردشة+إصلاح · كل الأدوات · قريباً',
+            'list_price_sar' => 250, 'price_sar' => 200, 'offer_enabled' => 1, 'offer_ends_at' => $ends,
+            'payment_enabled' => 1, 'sales_enabled' => 1,
+            'chat_messages' => 12000, 'image_quota' => 920, 'video_quota' => 0,
+            'text_tokens' => 10000000, 'auto_questions' => 600, 'calling_minutes' => 0, 'credits' => 12000,
+            'text_model' => 'gemini-3.1-flash-lite', 'image_model' => 'gemini-3.1-flash-lite-image', 'video_model' => null,
+            'feat_chat' => 1, 'feat_customer_support' => 1, 'feat_images' => 1, 'feat_video' => 0,
+            'feat_voice' => 0, 'feat_video_coming_soon' => 1, 'feat_voice_coming_soon' => 1,
+            'feat_fix_assistant' => 1, 'feat_automation' => 1, 'feat_product_copy' => 1,
+            'expiry_days' => 30,
+        ],
+    ];
+}
+
+function souq_gemini_seed_api_packages(PDO $pdo): void
+{
+    $now = souq_gemini_now();
+    foreach (souq_gemini_default_api_packages() as $row) {
+        $st = $pdo->prepare('SELECT id, price_sar, list_price_sar, label_en, video_quota, feat_voice, chat_messages, calling_minutes FROM ai_api_packages WHERE id = ? LIMIT 1');
+        $st->execute([$row['id']]);
+        $existing = $st->fetch(PDO::FETCH_ASSOC);
+        if ($existing) {
+            $oldPrice = (float) ($existing['price_sar'] ?? 0);
+            $oldLabel = (string) ($existing['label_en'] ?? '');
+            // Legacy flat prices / Starter·Growth·Enterprise labels → limited-offer ladder
+            $needsSync = in_array($oldPrice, [99.0, 199.0, 249.0, 399.0, 499.0], true)
+                || str_contains($oldLabel, 'Starter')
+                || str_contains($oldLabel, 'Growth Pro')
+                || str_contains($oldLabel, 'Enterprise')
+                || ($row['id'] === 'ai_basic' && (
+                    (int) ($existing['chat_messages'] ?? 0) < 2500
+                    || (int) ($existing['calling_minutes'] ?? 0) > 0
+                    || (int) ($existing['video_quota'] ?? 0) > 0
+                    || !empty($existing['feat_voice'])
+                ))
+                || ($row['id'] === 'ai_pro' && $oldPrice >= 199)
+                || ($row['id'] === 'ai_ultra' && ($oldPrice >= 399 || (int) ($existing['video_quota'] ?? 0) > 0));
+            if ($needsSync) {
+                $upd = $pdo->prepare(
+                    'UPDATE ai_api_packages SET label_en=?, label_ar=?, includes_en=?, includes_ar=?,
+                     list_price_sar=?, price_sar=?, offer_enabled=?, offer_ends_at=?, payment_enabled=?, sales_enabled=?,
+                     chat_messages=?, image_quota=?, video_quota=?, text_tokens=?, auto_questions=?, calling_minutes=?, credits=?,
+                     text_model=?, image_model=?, video_model=?,
+                     feat_chat=?, feat_customer_support=?, feat_images=?, feat_video=?, feat_voice=?,
+                     feat_video_coming_soon=?, feat_voice_coming_soon=?,
+                     feat_fix_assistant=?, feat_automation=?, feat_product_copy=?,
+                     expiry_days=?, updated_at=? WHERE id=?'
+                );
+                $upd->execute([
+                    $row['label_en'], $row['label_ar'], $row['includes_en'], $row['includes_ar'],
+                    $row['list_price_sar'], $row['price_sar'], $row['offer_enabled'], $row['offer_ends_at'],
+                    $row['payment_enabled'], $row['sales_enabled'],
+                    $row['chat_messages'], $row['image_quota'], $row['video_quota'], $row['text_tokens'],
+                    $row['auto_questions'], $row['calling_minutes'], $row['credits'],
+                    $row['text_model'], $row['image_model'], $row['video_model'],
+                    $row['feat_chat'], $row['feat_customer_support'], $row['feat_images'], $row['feat_video'],
+                    $row['feat_voice'], $row['feat_video_coming_soon'], $row['feat_voice_coming_soon'],
+                    $row['feat_fix_assistant'], $row['feat_automation'], $row['feat_product_copy'],
+                    $row['expiry_days'], $now, $row['id'],
+                ]);
+            }
+            continue;
+        }
+        $ins = $pdo->prepare(
+            'INSERT INTO ai_api_packages
+            (id, code, sort_order, label_en, label_ar, includes_en, includes_ar,
+             list_price_sar, price_sar, offer_enabled, offer_ends_at, billing, currency, is_enabled, payment_enabled, sales_enabled,
+             chat_messages, image_quota, video_quota, text_tokens, auto_questions, calling_minutes, credits,
+             text_model, image_model, video_model,
+             feat_chat, feat_customer_support, feat_images, feat_video, feat_voice,
+             feat_video_coming_soon, feat_voice_coming_soon,
+             feat_fix_assistant, feat_automation, feat_product_copy,
+             expiry_days, created_at, updated_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+        );
+        $ins->execute([
+            $row['id'], $row['code'], $row['sort_order'], $row['label_en'], $row['label_ar'],
+            $row['includes_en'], $row['includes_ar'],
+            $row['list_price_sar'], $row['price_sar'], $row['offer_enabled'], $row['offer_ends_at'],
+            'monthly', 'SAR', 1, $row['payment_enabled'], $row['sales_enabled'],
+            $row['chat_messages'], $row['image_quota'], $row['video_quota'], $row['text_tokens'],
+            $row['auto_questions'], $row['calling_minutes'], $row['credits'],
+            $row['text_model'], $row['image_model'], $row['video_model'],
+            $row['feat_chat'], $row['feat_customer_support'], $row['feat_images'], $row['feat_video'],
+            $row['feat_voice'], $row['feat_video_coming_soon'], $row['feat_voice_coming_soon'],
+            $row['feat_fix_assistant'], $row['feat_automation'], $row['feat_product_copy'],
+            $row['expiry_days'], $now, $now,
+        ]);
+    }
+    // Hide legacy Starter/Growth/Enterprise SKUs so UI only shows Basic/Pro/Ultra.
+    try {
+        $pdo->exec(
+            "UPDATE ai_api_packages SET is_enabled=0, sales_enabled=0, payment_enabled=0, updated_at=NOW()
+             WHERE id IN ('ai_low','ai_medium','ai_high','ai_starter','ai_growth_pro','ai_enterprise')"
+        );
+    } catch (Throwable $e) {
+        // ignore
+    }
+}
+
+function souq_gemini_effective_price_sar(array $r): float
+{
+    $list = (float) ($r['list_price_sar'] ?? $r['price_sar'] ?? 0);
+    $offer = (float) ($r['price_sar'] ?? $list);
+    $enabled = !empty($r['offer_enabled']);
+    $ends = $r['offer_ends_at'] ?? null;
+    $active = $enabled;
+    if ($ends) {
+        $ts = strtotime((string) $ends);
+        if ($ts !== false) {
+            $active = $active && $ts > time();
+        }
+    }
+
+    return $active && $offer > 0 ? $offer : ($list > 0 ? $list : $offer);
+}
+
+function souq_gemini_package_row_to_array(array $r): array
+{
+    $list = (float) ($r['list_price_sar'] ?? $r['price_sar'] ?? 0);
+    $price = (float) ($r['price_sar'] ?? 0);
+    $effective = souq_gemini_effective_price_sar($r);
+    $offerActive = $effective < $list && !empty($r['offer_enabled']);
+
+    return [
+        'id' => $r['id'],
+        'code' => $r['code'],
+        'level' => $r['code'] === 'basic' ? 'low' : ($r['code'] === 'ultra' ? 'high' : 'medium'),
+        'label_en' => $r['label_en'],
+        'label_ar' => $r['label_ar'],
+        'includes_en' => $r['includes_en'] ?? '',
+        'includes_ar' => $r['includes_ar'] ?? '',
+        'list_price_sar' => $list > 0 ? $list : $price,
+        'price_sar' => $price,
+        'effective_price_sar' => $effective,
+        'offer_enabled' => array_key_exists('offer_enabled', $r) ? !empty($r['offer_enabled']) : true,
+        'offer_ends_at' => !empty($r['offer_ends_at']) ? date('c', strtotime((string) $r['offer_ends_at'])) : null,
+        'offer_active' => $offerActive,
+        'billing' => $r['billing'] ?? 'monthly',
+        'currency' => $r['currency'] ?? 'SAR',
+        'is_enabled' => !empty($r['is_enabled']),
+        'payment_enabled' => array_key_exists('payment_enabled', $r) ? !empty($r['payment_enabled']) : true,
+        'sales_enabled' => array_key_exists('sales_enabled', $r) ? !empty($r['sales_enabled']) : true,
+        'chat_messages' => (int) $r['chat_messages'],
+        'image_quota' => (int) $r['image_quota'],
+        'video_quota' => (int) $r['video_quota'],
+        'text_tokens' => (int) $r['text_tokens'],
+        'auto_questions' => (int) $r['auto_questions'],
+        'calling_minutes' => (int) $r['calling_minutes'],
+        'credits' => (int) ($r['credits'] ?? 0),
+        'text_model' => $r['text_model'] ?? null,
+        'image_model' => $r['image_model'] ?? null,
+        'video_model' => $r['video_model'] ?? null,
+        'expiry_days' => (int) ($r['expiry_days'] ?? 30),
+        'feat_chat' => !empty($r['feat_chat']),
+        'feat_customer_support' => !empty($r['feat_customer_support']),
+        'feat_images' => !empty($r['feat_images']),
+        'feat_video' => !empty($r['feat_video']),
+        'feat_voice' => !empty($r['feat_voice']),
+        'feat_video_coming_soon' => array_key_exists('feat_video_coming_soon', $r) ? !empty($r['feat_video_coming_soon']) : true,
+        'feat_voice_coming_soon' => array_key_exists('feat_voice_coming_soon', $r) ? !empty($r['feat_voice_coming_soon']) : true,
+        'feat_fix_assistant' => !empty($r['feat_fix_assistant']),
+        'feat_automation' => !empty($r['feat_automation']),
+        'feat_product_copy' => !empty($r['feat_product_copy']),
+        'features' => [
+            'chat' => !empty($r['feat_chat']),
+            'customer_support' => !empty($r['feat_customer_support']),
+            'images' => !empty($r['feat_images']),
+            'video' => !empty($r['feat_video']),
+            'voice' => !empty($r['feat_voice']),
+            'fix_assistant' => !empty($r['feat_fix_assistant']),
+            'automation' => !empty($r['feat_automation']),
+            'product_copy' => !empty($r['feat_product_copy']),
+        ],
+        'coming_soon' => [
+            'video' => array_key_exists('feat_video_coming_soon', $r) ? !empty($r['feat_video_coming_soon']) : true,
+            'voice' => array_key_exists('feat_voice_coming_soon', $r) ? !empty($r['feat_voice_coming_soon']) : true,
+            'more' => true,
+        ],
+        'sort_order' => (int) ($r['sort_order'] ?? 1),
+    ];
+}
+
+/** @return list<array<string,mixed>> */
+function souq_gemini_list_api_packages(PDO $pdo): array
+{
+    souq_gemini_ensure_tables($pdo);
+    $rows = $pdo->query('SELECT * FROM ai_api_packages ORDER BY sort_order ASC')->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    if (!$rows) {
+        return array_map('souq_gemini_package_row_to_array', souq_gemini_default_api_packages());
+    }
+
+    return array_map('souq_gemini_package_row_to_array', $rows);
 }
 
 function souq_gemini_default_provider(): array
@@ -88,7 +417,7 @@ function souq_gemini_default_config(): array
         'provider_id' => 'provider-gemini',
         'enabled' => false,
         'default_model' => 'gemini-2.5-flash-image',
-        'default_text_model' => 'gemini-flash-latest',
+        'default_text_model' => 'gemini-3.5-flash-lite',
         'default_image_model' => 'gemini-2.5-flash-image',
         'default_language' => 'ar',
         'default_image_quality' => 'balanced',
@@ -752,6 +1081,151 @@ function souq_gemini_dispatch(PDO $pdo, string $uri, string $method, string $sto
             'monthly_spending_limit_usd' => $limit,
             'actual_spending_this_month_usd' => 0,
             'spending_percentage' => 0,
+            'packages' => souq_gemini_list_api_packages($pdo),
+        ], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
+    if ($uri === '/master/gemini/packages' && $method === 'GET') {
+        $pkgs = souq_gemini_list_api_packages($pdo);
+        echo json_encode([
+            'ok' => true,
+            'packages' => $pkgs,
+            'count' => count($pkgs),
+            'master_only' => true,
+        ], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
+    if ($uri === '/master/gemini/store-gates' && $method === 'GET') {
+        souq_gemini_ensure_tables($pdo);
+        $stores = [];
+        try {
+            $stores = $pdo->query('SELECT id, name FROM stores ORDER BY name ASC')->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        } catch (Throwable $e) {
+            $stores = [];
+        }
+        $gates = [];
+        foreach ($stores as $s) {
+            $sid = (string) $s['id'];
+            $st = $pdo->prepare('SELECT * FROM ai_api_store_gates WHERE store_id = ? LIMIT 1');
+            $st->execute([$sid]);
+            $g = $st->fetch(PDO::FETCH_ASSOC);
+            $gates[] = [
+                'store_id' => $sid,
+                'store_name' => $s['name'] ?? $sid,
+                'packages_enabled' => $g ? !empty($g['packages_enabled']) : true,
+                'payment_enabled' => $g ? !empty($g['payment_enabled']) : true,
+                'ai_usage_enabled' => $g ? !empty($g['ai_usage_enabled']) : true,
+                'disabled_reason' => $g['disabled_reason'] ?? null,
+            ];
+        }
+        echo json_encode(['ok' => true, 'gates' => $gates, 'count' => count($gates)], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
+    if ($uri === '/master/gemini/store-gates' && $method === 'POST') {
+        souq_gemini_ensure_tables($pdo);
+        $storeId = trim((string) ($input['store_id'] ?? ''));
+        if ($storeId === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'store_id required']);
+
+            return true;
+        }
+        $st = $pdo->prepare('SELECT * FROM ai_api_store_gates WHERE store_id = ? LIMIT 1');
+        $st->execute([$storeId]);
+        $existing = $st->fetch(PDO::FETCH_ASSOC);
+        $pkgOn = array_key_exists('packages_enabled', $input) ? (!empty($input['packages_enabled']) ? 1 : 0) : ($existing ? (int) $existing['packages_enabled'] : 1);
+        $payOn = array_key_exists('payment_enabled', $input) ? (!empty($input['payment_enabled']) ? 1 : 0) : ($existing ? (int) $existing['payment_enabled'] : 1);
+        $useOn = array_key_exists('ai_usage_enabled', $input) ? (!empty($input['ai_usage_enabled']) ? 1 : 0) : ($existing ? (int) $existing['ai_usage_enabled'] : 1);
+        $reason = array_key_exists('disabled_reason', $input) ? ($input['disabled_reason'] ?: null) : ($existing['disabled_reason'] ?? null);
+        $now = souq_gemini_now();
+        if ($existing) {
+            $pdo->prepare('UPDATE ai_api_store_gates SET packages_enabled=?, payment_enabled=?, ai_usage_enabled=?, disabled_reason=?, updated_at=? WHERE store_id=?')
+                ->execute([$pkgOn, $payOn, $useOn, $reason, $now, $storeId]);
+        } else {
+            $id = 'aigate-' . substr(bin2hex(random_bytes(8)), 0, 12);
+            $pdo->prepare('INSERT INTO ai_api_store_gates (id, store_id, packages_enabled, payment_enabled, ai_usage_enabled, disabled_reason, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)')
+                ->execute([$id, $storeId, $pkgOn, $payOn, $useOn, $reason, $now, $now]);
+        }
+        echo json_encode([
+            'ok' => true,
+            'message' => 'Store AI gate updated.',
+            'gate' => [
+                'store_id' => $storeId,
+                'packages_enabled' => (bool) $pkgOn,
+                'payment_enabled' => (bool) $payOn,
+                'ai_usage_enabled' => (bool) $useOn,
+                'disabled_reason' => $reason,
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
+    if (preg_match('#^/master/gemini/packages/([^/]+)$#', $uri, $pm) && $method === 'PUT') {
+        souq_gemini_ensure_tables($pdo);
+        $pkgId = urldecode($pm[1]);
+        $st = $pdo->prepare('SELECT * FROM ai_api_packages WHERE id = ? OR code = ? LIMIT 1');
+        $st->execute([$pkgId, $pkgId]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            http_response_code(404);
+            echo json_encode(['message' => 'Package not found.']);
+
+            return true;
+        }
+        $fields = [
+            'label_en', 'label_ar', 'includes_en', 'includes_ar', 'billing',
+            'text_model', 'image_model', 'video_model', 'offer_ends_at',
+        ];
+        $nums = [
+            'list_price_sar', 'price_sar', 'chat_messages', 'image_quota', 'video_quota', 'text_tokens',
+            'auto_questions', 'calling_minutes', 'credits', 'expiry_days', 'sort_order',
+        ];
+        $bools = [
+            'is_enabled', 'offer_enabled', 'payment_enabled', 'sales_enabled',
+            'feat_chat', 'feat_customer_support', 'feat_images', 'feat_video',
+            'feat_voice', 'feat_video_coming_soon', 'feat_voice_coming_soon',
+            'feat_fix_assistant', 'feat_automation', 'feat_product_copy',
+        ];
+        $sets = [];
+        $vals = [];
+        foreach ($fields as $f) {
+            if (array_key_exists($f, $input)) {
+                $sets[] = "`$f`=?";
+                $vals[] = $input[$f];
+            }
+        }
+        foreach ($nums as $f) {
+            if (array_key_exists($f, $input)) {
+                $sets[] = "`$f`=?";
+                $vals[] = is_numeric($input[$f]) ? $input[$f] : 0;
+            }
+        }
+        foreach ($bools as $f) {
+            if (array_key_exists($f, $input)) {
+                $sets[] = "`$f`=?";
+                $vals[] = !empty($input[$f]) ? 1 : 0;
+            }
+        }
+        if ($sets) {
+            $sets[] = '`updated_at`=?';
+            $vals[] = souq_gemini_now();
+            $vals[] = $row['id'];
+            $pdo->prepare('UPDATE ai_api_packages SET ' . implode(',', $sets) . ' WHERE id=?')->execute($vals);
+        }
+        $st2 = $pdo->prepare('SELECT * FROM ai_api_packages WHERE id = ? LIMIT 1');
+        $st2->execute([$row['id']]);
+        $fresh = $st2->fetch(PDO::FETCH_ASSOC) ?: $row;
+        echo json_encode([
+            'ok' => true,
+            'message' => 'Package updated.',
+            'package' => souq_gemini_package_row_to_array($fresh),
         ], JSON_UNESCAPED_UNICODE);
 
         return true;
@@ -799,6 +1273,178 @@ function souq_gemini_dispatch(PDO $pdo, string $uri, string $method, string $sto
 
     http_response_code(404);
     echo json_encode(['message' => 'Gemini master route not found', 'uri' => $uri]);
+
+    return true;
+}
+
+/**
+ * Master Multi-Provider AI Hub — overview + stub keys (Grok/Cursor).
+ * Keys never returned raw — masked / has_key only.
+ *
+ * @return bool true if handled
+ */
+function souq_ai_providers_dispatch(PDO $pdo, string $uri, string $method, string $storeId, array $input): bool
+{
+    if (!str_starts_with($uri, '/master/ai-providers')) {
+        return false;
+    }
+
+    $portal = strtolower(trim((string) ($_SERVER['HTTP_X_PORTAL'] ?? '')));
+    if ($portal !== 'master') {
+        http_response_code(403);
+        echo json_encode(['message' => 'Master portal required.']);
+
+        return true;
+    }
+    if (!function_exists('souq_require_master_bearer_ops')) {
+        require_once __DIR__ . '/master_phase1_ops.php';
+    }
+    if (!souq_require_master_bearer_ops($pdo)) {
+        return true;
+    }
+
+    if (!function_exists('souq_openai_key_status')) {
+        require_once __DIR__ . '/openai_management.php';
+    }
+
+    $mask = static function (string $raw): array {
+        $raw = trim($raw);
+        if ($raw === '') {
+            return ['has_key' => false, 'masked' => '', 'preview' => 'Not Configured'];
+        }
+        $len = strlen($raw);
+        $masked = $len <= 8
+            ? str_repeat('*', $len)
+            : substr($raw, 0, 3).str_repeat('*', max(4, $len - 7)).substr($raw, -4);
+
+        return ['has_key' => true, 'masked' => $masked, 'preview' => $masked];
+    };
+
+    if ($uri === '/master/ai-providers/overview' && $method === 'GET') {
+        souq_gemini_ensure_tables($pdo);
+        $geminiKey = souq_gemini_raw_key($pdo);
+        $geminiMasked = souq_gemini_mask_key($geminiKey);
+        $openai = function_exists('souq_openai_key_status') ? souq_openai_key_status() : ['configured' => false, 'masked' => null];
+
+        $env = function_exists('souq_load_root_env') ? souq_load_root_env() : [];
+        $grokRaw = trim((string) ($env['GROK_API_KEY'] ?? getenv('GROK_API_KEY') ?: ''));
+        $cursorRaw = trim((string) ($env['CURSOR_CLOUD_API_KEY'] ?? getenv('CURSOR_CLOUD_API_KEY') ?: ''));
+
+        echo json_encode([
+            'providers' => [
+                [
+                    'id' => 'gemini',
+                    'name_en' => 'Google Gemini (AI Studio)',
+                    'name_ar' => 'جوجل جيميني (AI Studio)',
+                    'status' => !empty($geminiMasked['has_key']) ? 'configured' : 'missing',
+                    'tier' => 'free_eligible',
+                    'wired' => true,
+                    'features' => ['chat', 'images', 'customer_support'],
+                    'api_key' => $geminiMasked,
+                    'settings_tab' => 'gemini-settings',
+                    'note_en' => 'Free tier until Google/Master free window ends. Platform key for all stores.',
+                    'note_ar' => 'طبقة مجانية حتى ينتهي عرض Google/الماستر. مفتاح واحد لكل المتاجر.',
+                ],
+                [
+                    'id' => 'openai',
+                    'name_en' => 'OpenAI (ChatGPT)',
+                    'name_ar' => 'OpenAI (ChatGPT)',
+                    'status' => !empty($openai['configured']) ? 'configured' : 'missing',
+                    'tier' => 'paid',
+                    'wired' => true,
+                    'features' => ['chat', 'customer_support', 'product_copy'],
+                    'api_key' => [
+                        'has_key' => (bool) ($openai['configured'] ?? false),
+                        'masked' => $openai['masked'] ?? '',
+                        'preview' => $openai['masked'] ?? 'Not Configured',
+                    ],
+                    'settings_tab' => 'openai-ai',
+                    'note_en' => 'Paid models — show real SAR package prices. Stores unlock via Master payment Done.',
+                    'note_ar' => 'نماذج مدفوعة — أسعار ر.س الحقيقية. التفعيل بعد دفع الماستر.',
+                ],
+                [
+                    'id' => 'grok',
+                    'name_en' => 'Grok (xAI)',
+                    'name_ar' => 'Grok (xAI)',
+                    'status' => $grokRaw !== '' ? 'key_saved_unwired' : 'coming_soon',
+                    'tier' => 'paid',
+                    'wired' => false,
+                    'features' => ['chat'],
+                    'api_key' => array_merge(
+                        $mask($grokRaw),
+                        ['preview' => $grokRaw !== '' ? $mask($grokRaw)['masked'] : 'Coming Soon']
+                    ),
+                    'settings_tab' => null,
+                    'note_en' => 'Coming Soon — catalog + price only until adapter is live. Never fake Connected.',
+                    'note_ar' => 'قريباً — الكتالوج والسعر فقط حتى يربط المحوّل. بلا اتصال وهمي.',
+                ],
+                [
+                    'id' => 'cursor_cloud',
+                    'name_en' => 'Cursor Cloud',
+                    'name_ar' => 'Cursor Cloud',
+                    'status' => 'coming_soon',
+                    'tier' => 'paid',
+                    'wired' => false,
+                    'features' => ['fix_assistant'],
+                    'api_key' => array_merge($mask($cursorRaw), ['preview' => 'Coming Soon']),
+                    'settings_tab' => null,
+                    'note_en' => 'Coming Soon — Master vault stub only (not a merchant storefront API).',
+                    'note_ar' => 'قريباً — خزنة الماستر فقط (ليست واجهة متجر للعملاء).',
+                ],
+            ],
+            'free_gemini_active' => true,
+            'policy_en' => 'Master holds all keys. Stores buy packages; Master marks payment Done to enable features + limits per store_id.',
+            'policy_ar' => 'المفاتيح عند الماستر. المتجر يشتري الباقة؛ الماستر يؤكد الدفع لتفعيل الميزات والحدود لكل متجر.',
+        ], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
+    if (preg_match('#^/master/ai-providers/(grok|cursor_cloud)/api-key$#', $uri, $pm) && $method === 'POST') {
+        $provider = $pm[1];
+        $key = trim((string) ($input['api_key'] ?? ''));
+        if (strlen($key) < 8) {
+            http_response_code(422);
+            echo json_encode(['message' => 'Valid API key required.']);
+
+            return true;
+        }
+        $envName = $provider === 'grok' ? 'GROK_API_KEY' : 'CURSOR_CLOUD_API_KEY';
+        $candidates = [
+            __DIR__ . '/.env',
+            dirname(__DIR__) . '/.env',
+            dirname(__DIR__, 2) . '/.env',
+        ];
+        $written = false;
+        foreach ($candidates as $path) {
+            if (!is_file($path) || !is_writable($path)) {
+                continue;
+            }
+            $content = (string) file_get_contents($path);
+            if (preg_match('/^'.preg_quote($envName, '/').'=/m', $content)) {
+                $content = preg_replace('/^'.preg_quote($envName, '/').'=.*/m', $envName.'='.$key, $content);
+            } else {
+                $content = rtrim($content)."\n{$envName}={$key}\n";
+            }
+            file_put_contents($path, $content);
+            $written = true;
+            break;
+        }
+        echo json_encode([
+            'ok' => true,
+            'message' => $written
+                ? 'Key saved for future wiring. Provider stays Coming Soon until adapter is enabled.'
+                : 'Key accepted in-memory only (.env not writable). Provider stays Coming Soon.',
+            'provider' => $provider,
+            'wired' => false,
+            'status' => 'coming_soon',
+        ], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
+    http_response_code(404);
+    echo json_encode(['message' => 'AI providers route not found', 'uri' => $uri]);
 
     return true;
 }

@@ -9,11 +9,13 @@ import { MasterSidebar } from './components/master/MasterSidebar';
 import { MasterTopBar } from './components/master/MasterTopBar';
 import { StoreSidebar } from './components/store/StoreSidebar';
 import { StoreTopBar } from './components/store/StoreTopBar';
+import { StoreTabPageHeader } from './components/store/StoreTabPageHeader';
 import { SocialOAuthDialogView } from './components/store/SocialOAuthDialogView';
 import { isClerkConfigured } from './auth/clerkSession';
 import { PortalLogin } from './components/auth/PortalLogin';
 import { PortalRegister } from './components/auth/PortalRegister';
 import { PortalPasswordReset } from './components/auth/PortalPasswordReset';
+import { AuthHandoff } from './components/auth/AuthHandoff';
 import { PortalGate } from './components/auth/PortalGate';
 import { StatusErrorBoundary } from './components/status/StatusErrorBoundary';
 import { ToastProvider } from './components/common/ToastProvider';
@@ -25,6 +27,7 @@ import { STORE_TAB_ABILITY, MASTER_TAB_ABILITY } from './auth/modules';
 import { readAuthSession, clearAuthSession, writeAuthSession } from './auth/session';
 import type { AuthPortal, AuthSession } from './auth/session';
 import { logoutPortal, clearAppCache } from './auth/api';
+import { clearAllPaymentViewUnlocks } from './components/store/payments/paymentViewSerial';
 import { isMasterAdminHost, isMasterAdminPath, redirectToCentralMaster } from './auth/masterHost';
 import {
   adminDashboardHref,
@@ -51,7 +54,7 @@ import { lazyWithRetry, reloadOnceForStaleChunk } from './utils/lazyWithRetry';
 import { Lock, ShieldAlert } from 'lucide-react';
 import { CORE_STORE_CONTROL_IDS, isStoreControlEnabled, syncStoreControlsFromBackend } from './services/storeControlService';
 import { getDefaultStoreTheme } from './auth/defaultTheme';
-import { isStoreTabComingSoon } from './config/storeTabVisibility';
+import { isCoffeeAiToolsPageHidden, isStoreTabComingSoon, resolveCoffeeHiddenStoreTab } from './config/storeTabVisibility';
 import { adminHomeHref, isAdminChromePath, isStorefrontPath } from './utils/spaNavigationGuard';
 import { useAdminInnerLayer } from './hooks/useAdminInnerLayer';
 import { KeepAlivePane, useTabKeepAlive } from './hooks/useTabKeepAlive';
@@ -123,6 +126,11 @@ const MasterProducts = lazyWithRetry(() =>
 const MasterAccountManagement = lazyWithRetry(() =>
   import('./components/master/MasterAccountManagement').then((m) => ({
     default: m.MasterAccountManagement,
+  })),
+);
+const MasterKycReview = lazyWithRetry(() =>
+  import('./components/master/MasterKycReview').then((m) => ({
+    default: m.MasterKycReview,
   })),
 );
 const MasterPlansSubscriptions = lazyWithRetry(() =>
@@ -230,6 +238,9 @@ const StoreSEO = lazyWithRetry(() =>
 const StoreProducts = lazyWithRetry(() =>
   import('./components/store/StoreProducts').then((m) => ({ default: m.StoreProducts })),
 );
+const StoreAiProductImport = lazyWithRetry(() =>
+  import('./components/store/StoreAiProductImport').then((m) => ({ default: m.StoreAiProductImport })),
+);
 const StoreInventory = lazyWithRetry(() =>
   import('./components/store/StoreInventory').then((m) => ({ default: m.StoreInventory })),
 );
@@ -239,8 +250,13 @@ const StoreMediaLibrary = lazyWithRetry(() =>
 const StoreCanvaStudio = lazyWithRetry(() =>
   import('./components/store/StoreCanvaStudio').then((m) => ({ default: m.StoreCanvaStudio })),
 );
+const StoreDesignAiGenerator = lazyWithRetry(() =>
+  import('./components/store/StoreDesignAiGenerator').then((m) => ({ default: m.StoreDesignAiGenerator })),
+);
 const StoreGrowthAdvisor = lazyWithRetry(() =>
-  import('./components/store/StoreGrowthAdvisor').then((m) => ({ default: m.StoreGrowthAdvisor })),
+  import('./components/store/StoreGrowthAdvisor').then((m) => ({
+    default: m.StoreGrowthAdvisor as React.ComponentType<any>,
+  })),
 );
 // Lazy + spa chunk resolve (vite-chunk-resolve / spa-bundle) — keep main dashboard bundle lean.
 const StoreAiToolsHub = lazyWithRetry(() =>
@@ -309,8 +325,17 @@ const StorePages = lazyWithRetry(() =>
 const StoreBlogManagement = lazyWithRetry(() =>
   import('./components/store/blog/StoreBlogManagement').then((m) => ({ default: m.StoreBlogManagement })),
 );
+const StorefrontBlogPage = lazyWithRetry(() =>
+  import('./components/storefront/StorefrontBlogPage').then((m) => ({ default: m.StorefrontBlogPage })),
+);
 const StoreWhatsAppManager = lazyWithRetry(() =>
   import('./components/store/whatsapp/StoreWhatsAppManager').then((m) => ({ default: m.StoreWhatsAppManager })),
+);
+const StoreEmailAgent = lazyWithRetry(() =>
+  import('./components/store/email/StoreEmailAgent').then((m) => ({ default: m.StoreEmailAgent })),
+);
+const StoreLiveChatInbox = lazyWithRetry(() =>
+  import('./components/store/StoreLiveChatInbox').then((m) => ({ default: m.StoreLiveChatInbox })),
 );
 const StoreTabComingSoon = lazyWithRetry(() =>
   import('./components/store/StoreTabComingSoon').then((m) => ({ default: m.StoreTabComingSoon })),
@@ -338,6 +363,17 @@ const MasterSettings = lazyWithRetry(() =>
 );
 const StoreSettings = lazyWithRetry(() =>
   import('./components/store/StoreSettings').then((m) => ({ default: m.StoreSettings })),
+);
+const StoreEmployees = lazyWithRetry(() =>
+  import('./components/store/employees/StoreEmployees').then((m) => ({ default: m.StoreEmployees })),
+);
+const StoreRolesPermissions = lazyWithRetry(() =>
+  import('./components/store/employees/StoreRolesPermissions').then((m) => ({
+    default: m.StoreRolesPermissions,
+  })),
+);
+const StoreKyc = lazyWithRetry(() =>
+  import('./components/store/StoreKyc').then((m) => ({ default: m.StoreKyc })),
 );
 const DynamicThemeRenderer = lazyWithRetry(() =>
   import('./components/storefront/DynamicThemeRenderer').then((m) => ({
@@ -426,14 +462,66 @@ function TabFallback() {
     typeof window !== 'undefined'
       ? (new URLSearchParams(window.location.search).get('tab') || '').toLowerCase()
       : '';
-  const isCardsTab =
+  const isCanvaTab =
     currentTab === 'canva' ||
     currentTab === 'canva-studio' ||
     currentTab === 'canva-banner' ||
     currentTab === 'canva-logo' ||
-    currentTab === 'canva-product-card' ||
-    currentTab === 'media' ||
-    currentTab === 'products';
+    currentTab === 'canva-product-card';
+  const isCardsTab = isCanvaTab || currentTab === 'media' || currentTab === 'products';
+
+  /* Design Studio: lean hero bone (no cards FOUC) — wallpaper stays visible */
+  if (isCanvaTab) {
+    return (
+      <div
+        className="w-full min-h-[50vh] max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 pb-8"
+        aria-busy="true"
+        role="status"
+      >
+        <div
+          className="rounded-3xl mt-2 mb-5 px-4 sm:px-8 pt-10 pb-8 flex flex-col items-center gap-4 border"
+          style={{
+            background: 'rgba(255,255,255,0.88)',
+            borderColor: 'rgba(15,23,42,0.08)',
+          }}
+        >
+          <div className="h-8 w-[min(70%,22rem)] rounded-full bg-slate-200/80 animate-pulse" />
+          <div className="flex gap-2">
+            <div className="h-7 w-20 rounded-full bg-slate-200/70 animate-pulse" />
+            <div className="h-7 w-24 rounded-full bg-slate-200/60 animate-pulse" />
+          </div>
+          <div className="h-10 w-full max-w-xl rounded-full bg-slate-100 animate-pulse" />
+          <div className="flex gap-3 pt-2 overflow-hidden max-w-full">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="flex flex-col items-center gap-1.5 shrink-0 w-14">
+                <div className="w-12 h-12 rounded-full bg-slate-200/80 animate-pulse" />
+                <div className="h-2 w-8 rounded bg-slate-100 animate-pulse" />
+              </div>
+            ))}
+          </div>
+        </div>
+        {slow ? (
+          <div className="flex justify-center pt-2">
+            <button
+              type="button"
+              className="text-xs font-semibold underline underline-offset-2 px-3 py-1.5 rounded-lg bg-[var(--surface,#ffffff)] shadow-sm border border-[var(--border,#cbd5e1)]"
+              style={{ color: 'var(--muted, #64748b)' }}
+              onClick={() => {
+                try {
+                  sessionStorage.removeItem('chunk_lazy_reload');
+                } catch {
+                  /* ignore */
+                }
+                window.location.reload();
+              }}
+            >
+              {isAr ? 'التحميل بطيء — إعادة المحاولة' : 'Still loading — tap to retry'}
+            </button>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -464,6 +552,20 @@ function TabFallback() {
     </div>
   );
 }
+
+const MARKETING_PAGES_WITHOUT_TAB_HEADER = new Set([
+  'marketing',
+  'coupons',
+  'promotions',
+  'cashback',
+  'gifting',
+  'loyalty',
+  'repurchase-reminders',
+  'campaigns',
+  'affiliate',
+  'social',
+  'appstore',
+]);
 
 function AdminContent() {
   const {
@@ -823,10 +925,12 @@ function AdminContent() {
         // Coming-soon tabs stay selectable — content shows StoreTabComingSoon
         return tab;
       };
-      const q = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
-      if (q) return normalize(q);
+      const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+      const storeQ = params?.get('store') || null;
+      const q = params?.get('tab') || null;
+      if (q) return resolveCoffeeHiddenStoreTab(normalize(q), storeQ);
       const saved = typeof localStorage !== 'undefined' && localStorage.getItem('unityteck_store_tab');
-      if (saved) return normalize(saved);
+      if (saved) return resolveCoffeeHiddenStoreTab(normalize(saved), storeQ);
       return 'dashboard';
     } catch {
       return 'dashboard';
@@ -914,6 +1018,7 @@ function AdminContent() {
         'social',
         'seo',
         'products',
+        'ai-product-import',
         'inventory',
         'media',
         'canva',
@@ -921,6 +1026,8 @@ function AdminContent() {
         'canva-banner',
         'canva-logo',
         'canva-product-card',
+        'design-image-gen',
+        'design-video-gen',
         'growth-advisor',
         'ai-media',
         'ai-studio',
@@ -945,13 +1052,17 @@ function AdminContent() {
         'direct-orders',
         'themes',
         'pages',
+        'kyc',
         'blog',
         'commerce-tools',
         'appstore',
+        'theme-store',
         'mobile-app',
         'marketplace',
         'payments',
         'settings',
+        'employees',
+        'roles-permissions',
       ]),
     [],
   );
@@ -960,6 +1071,17 @@ function AdminContent() {
     let targetTab = tab === 'storefront' || tab === 'builder' ? 'dashboard' : tab;
     // Coming-soon tabs remain navigable (sidebar shows Soon; page is Coming Soon panel)
     if (!STORE_KNOWN_TABS.has(targetTab)) targetTab = 'dashboard';
+    const hideStoreId =
+      activeStoreId ||
+      activeStore?.id ||
+      (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('store') : null);
+    targetTab = resolveCoffeeHiddenStoreTab(targetTab, hideStoreId);
+    // Help chat must not stick open on Growth Advisor / other tabs.
+    try {
+      window.dispatchEvent(new CustomEvent('souq-close-help-center'));
+    } catch {
+      /* ignore */
+    }
     setStoreTabState(targetTab);
     // Rest-tier commerce (shipping/pay/coupons/seo/…) — load on demand, never on dashboard boot.
     const restTabs = new Set([
@@ -995,6 +1117,17 @@ function AdminContent() {
   }, [STORE_KNOWN_TABS, activeStoreId, activeStore?.id, ensureStoreRestData, revalidateResource]);
 
   useEffect(() => {
+    const storeKey =
+      activeStore?.id ||
+      activeStoreId ||
+      (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('store') : null);
+    if (!isCoffeeAiToolsPageHidden(storeKey)) return;
+    const tabParam =
+      typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
+    if (storeTab === 'ai-media' || tabParam === 'ai-media') setStoreTab('dashboard');
+  }, [storeTab, activeStore?.id, activeStoreId, setStoreTab]);
+
+  useEffect(() => {
     const onOpenStoreTab = (e: Event) => {
       const tab = (e as CustomEvent<string>).detail;
       if (typeof tab === 'string' && tab.trim()) setStoreTab(tab.trim());
@@ -1026,6 +1159,8 @@ function AdminContent() {
     if (mode !== 'store') return;
     const warm = () => {
       void import('./components/store/StoreSettings');
+      void import('./components/store/employees/StoreEmployees');
+      void import('./components/store/employees/StoreRolesPermissions');
     };
     const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
       .requestIdleCallback;
@@ -1111,6 +1246,7 @@ function AdminContent() {
         path === '/masteradmin/'));
   const isStoreLogin =
     path === '/store/login' || (!session && (path === '/store' || path === '/store/'));
+  const isAuthHandoff = path === '/auth/handoff';
   const isAdminLogin =
     !session &&
     (path === '/admin' ||
@@ -1189,10 +1325,13 @@ function AdminContent() {
     path.startsWith('/product/') ||
     path === '/buy' ||
     path.startsWith('/buy/') ||
-    path.startsWith('/category/');
+    path.startsWith('/category/') ||
+    path === '/blog' ||
+    path.startsWith('/blog/');
   const isAuthPage =
     isMasterLogin ||
     isStoreLogin ||
+    isAuthHandoff ||
     isAdminLogin ||
     isStoreRegister ||
     isPasswordFlow ||
@@ -1201,21 +1340,30 @@ function AdminContent() {
     isClearCache ||
     isPublicStorefront;
 
-  // Browser Back inside admin/master: stay on dashboard — never dump to storefront
+  // Lifetime: once inside admin/master, browser Back never leaves that portal.
   useEffect(() => {
     if (isPublicStorefront || isAuthPage) return;
     if (mode !== 'store' && mode !== 'master') return;
+
+    const surface = mode === 'store' ? 'admin' : 'master';
+    const seedHref = `${window.location.pathname}${window.location.search}`;
+    try {
+      // Seed so the first Back stays on the current admin URL (not storefront / prior site).
+      window.history.replaceState({ unityteckSpa: surface, guard: true }, '', seedHref);
+      window.history.pushState({ unityteckSpa: surface, guard: true }, '', seedHref);
+    } catch {}
 
     const onPop = () => {
       try {
         const popPath = window.location.pathname;
         const params = new URLSearchParams(window.location.search);
         const tabParam = (params.get('tab') || '').trim();
+        const curHref = `${window.location.pathname}${window.location.search}`;
 
         if (mode === 'store') {
           if (!isAdminChromePath(popPath) || isStorefrontPath(popPath)) {
             const href = adminHomeHref('admin');
-            window.history.pushState({ unityteckSpa: 'admin', tab: 'dashboard' }, '', href);
+            window.history.pushState({ unityteckSpa: 'admin', tab: 'dashboard', guard: true }, '', href);
             setStoreTabState('dashboard');
             try {
               localStorage.setItem('unityteck_store_tab', 'dashboard');
@@ -1232,25 +1380,20 @@ function AdminContent() {
           try {
             localStorage.setItem('unityteck_store_tab', next);
           } catch {}
-          // Stay on current admin URL — do NOT re-push dashboard (that stacked
-          // fake entries and made one Back jump out of every inner page).
-          if (next === 'dashboard') {
-            const href = adminHomeHref('admin');
-            const cur = `${window.location.pathname}${window.location.search}`;
-            if (cur !== href.split('#')[0]) {
-              window.history.replaceState(
-                { unityteckSpa: 'admin', tab: 'dashboard' },
-                '',
-                href,
-              );
-            }
-          }
+          // Re-assert admin URL + guard entry so continuous Back cannot escape.
+          const stayHref =
+            next === 'dashboard'
+              ? adminHomeHref('admin')
+              : curHref.includes('/admin')
+                ? curHref
+                : adminHomeHref('admin');
+          window.history.pushState({ unityteckSpa: 'admin', tab: next, guard: true }, '', stayHref);
           return;
         }
 
         if (!popPath.includes('/master')) {
           const href = adminHomeHref('master');
-          window.history.pushState({ unityteckSpa: 'master', tab: 'dashboard' }, '', href);
+          window.history.pushState({ unityteckSpa: 'master', tab: 'dashboard', guard: true }, '', href);
           setMasterTabState('dashboard');
           try {
             localStorage.setItem('unityteck_master_tab', 'dashboard');
@@ -1262,17 +1405,13 @@ function AdminContent() {
         try {
           localStorage.setItem('unityteck_master_tab', next);
         } catch {}
-        if (next === 'dashboard') {
-          const href = adminHomeHref('master');
-          const cur = `${window.location.pathname}${window.location.search}`;
-          if (cur !== href.split('#')[0]) {
-            window.history.replaceState(
-              { unityteckSpa: 'master', tab: 'dashboard' },
-              '',
-              href,
-            );
-          }
-        }
+        const stayHref =
+          next === 'dashboard'
+            ? adminHomeHref('master')
+            : curHref.includes('/master')
+              ? curHref
+              : adminHomeHref('master');
+        window.history.pushState({ unityteckSpa: 'master', tab: next, guard: true }, '', stayHref);
       } catch {}
     };
 
@@ -1344,7 +1483,7 @@ function AdminContent() {
     } else if (path === '/store' || path === '/store/') {
       navigate(`/admin${search}`, { replace: true });
     } else if (path === '/master' || path === '/master/') {
-      if (!session) {
+      if (!session || session.portal !== 'master') {
         navigate(`/master/login${search}`, { replace: true });
       }
     } else if (path === '/masteradmin' || path === '/masteradmin/') {
@@ -1860,29 +1999,39 @@ function AdminContent() {
   }, [session?.portal, session?.storeId, mode, activeStoreId, activeStore?.id, setMode, switchToStore]);
 
   // Favicon + <title> per portal (docs/21) — Master platform vs Store brand
+  // Store tab icon = dedicated favicon OR same-store logo (never stuck on /favicon.ico)
   useEffect(() => {
-    if (!session) return;
-    if (mode === 'master' || session.portal === 'master') {
-      applyPortalHead({ portal: 'master' });
-      return;
-    }
-    let faviconUrl: string | null = activeStore?.favicon || null;
-    let storeName =
-      (locale === 'ar'
-        ? activeStore?.nameAr || activeStore?.name
-        : activeStore?.nameEn || activeStore?.name) || null;
-    if (activeStore?.id) {
-      const identity = readStoreIdentity(activeStore.id, activeStore);
-      faviconUrl = identity.faviconUrl || faviconUrl;
-      storeName =
-        resolveStoreDisplayName(identity, locale === 'ar', storeName || '') || storeName;
-    }
-    applyPortalHead({
-      portal: 'store',
-      storeName,
-      faviconUrl,
-    });
-  }, [session, mode, activeStore?.id, activeStore?.name, activeStore?.nameAr, activeStore?.nameEn, activeStore?.favicon, locale]);
+    const paintStoreHead = () => {
+      if (!session) return;
+      if (mode === 'master' || session.portal === 'master') {
+        applyPortalHead({ portal: 'master' });
+        return;
+      }
+      let faviconUrl: string | null = activeStore?.favicon || null;
+      let logoUrl: string | null = activeStore?.logo || null;
+      let storeName =
+        (locale === 'ar'
+          ? activeStore?.nameAr || activeStore?.name
+          : activeStore?.nameEn || activeStore?.name) || null;
+      if (activeStore?.id) {
+        const identity = readStoreIdentity(activeStore.id, activeStore);
+        faviconUrl = identity.faviconUrl || faviconUrl;
+        logoUrl = identity.logoUrl || logoUrl;
+        storeName =
+          resolveStoreDisplayName(identity, locale === 'ar', storeName || '') || storeName;
+      }
+      applyPortalHead({
+        portal: 'store',
+        storeName,
+        faviconUrl,
+        logoUrl,
+      });
+    };
+
+    paintStoreHead();
+    window.addEventListener('unityteck-store-updated', paintStoreHead);
+    return () => window.removeEventListener('unityteck-store-updated', paintStoreHead);
+  }, [session, mode, activeStore?.id, activeStore?.name, activeStore?.nameAr, activeStore?.nameEn, activeStore?.favicon, activeStore?.logo, locale]);
 
   const handleLogout = useCallback(async () => {
     const wasMaster = session?.portal === 'master';
@@ -1892,6 +2041,8 @@ function AdminContent() {
     setSession(null);
     clearAuthSession(true);
     try {
+      // Payments + Estimated Profit unlock must reset — locked look after re-login
+      clearAllPaymentViewUnlocks();
       localStorage.setItem('unityteck_explicit_logout', '1');
       localStorage.removeItem('unityteck_auth');
       localStorage.removeItem('unityteck_auth_lifetime_backup');
@@ -1900,6 +2051,7 @@ function AdminContent() {
       localStorage.removeItem('unityteck_store_tab');
       localStorage.removeItem('unityteck_master_tab');
       sessionStorage.clear();
+      clearAllPaymentViewUnlocks();
       window.dispatchEvent(new Event('unityteck-auth'));
     } catch {
       /* ignore */
@@ -2026,6 +2178,29 @@ function AdminContent() {
     );
   }
 
+  if (isAuthHandoff) {
+    return (
+      <AuthHandoff
+        onSuccess={(liveSession) => {
+          handleLoginSuccess(liveSession.portal, liveSession.storeId, liveSession);
+        }}
+      />
+    );
+  }
+
+  // Store / customer session must not keep merchant chrome on /master*.
+  if (isMasterAdminPath(path) && session && session.portal !== 'master') {
+    return (
+      <PortalLogin
+        portal="master"
+        storeHint={null}
+        onSuccess={handleLoginSuccess}
+        onSwitchPortal={handleSwitchLoginPortal}
+        onForgotPassword={() => navigate('/master/forgot-password')}
+      />
+    );
+  }
+
   if (!session && (isMasterLogin || isStoreLogin || isAdminLogin)) {
     const adminStoreHint = (() => {
       if (typeof window === 'undefined') return null;
@@ -2100,14 +2275,17 @@ function AdminContent() {
           : '') ||
         '',
     ).toLowerCase();
-    // Customize = ANY merchant on Selia pack (ahad · souq-default · flowers · new installs).
-    // Theme-id is truth; known Selia hosts only while theme map still hydrating.
+    // Customize = ANY merchant on Selia pack (flowers · coffee · car/bleco · ahad · souq-default · all new installs).
+    // Default platform theme is Selia, so empty/hydrating or Selia theme activates StudioBar for store owner only.
+    const explicitNonSeliaTheme =
+      Boolean(urlTheme) &&
+      !urlTheme.toLowerCase().includes('selia') &&
+      urlTheme.toLowerCase() !== 'theme-souq-selia-default';
     const seliaStudioThemeActive =
-      activeThemeForStudio.includes('selia') ||
-      activeThemeForStudio === 'theme-souq-selia-default' ||
-      (!activeThemeForStudio &&
-        (storefrontStoreId === 'store-ahadstore' ||
-          storefrontStoreId === 'store-souq-default'));
+      !explicitNonSeliaTheme &&
+      (!activeThemeForStudio ||
+        activeThemeForStudio.includes('selia') ||
+        activeThemeForStudio === 'theme-souq-selia-default');
     const storefrontIsAdmin = Boolean(merchantOwnsThisStore && seliaStudioThemeActive);
 
     return (
@@ -2130,12 +2308,16 @@ function AdminContent() {
                 />
               }
             >
-              <DynamicThemeRenderer
-                storeId={storefrontStoreId}
-                themeId={urlTheme || undefined}
-                initialPage={urlPage || undefined}
-                isAdmin={storefrontIsAdmin}
-              />
+              {path === '/blog' || path.startsWith('/blog/') ? (
+                <StorefrontBlogPage storeId={storefrontStoreId} />
+              ) : (
+                <DynamicThemeRenderer
+                  storeId={storefrontStoreId}
+                  themeId={urlTheme || undefined}
+                  initialPage={urlPage || undefined}
+                  isAdmin={storefrontIsAdmin}
+                />
+              )}
             </Suspense>
           </div>
         </div>
@@ -2192,6 +2374,9 @@ function AdminContent() {
                   </KeepAlivePane>
                   <KeepAlivePane tabId="accounts" activeTab={masterTab} kept={masterKeptTabs}>
                     <MasterAccountManagement onOpenOnboarding={() => setMasterTab('onboarding')} />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="kyc" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterKycReview />
                   </KeepAlivePane>
                   <KeepAlivePane tabId="stores" activeTab={masterTab} kept={masterKeptTabs}>
                     <MasterStores onOpenCreateStore={() => setIsCreateStoreOpen(true)} />
@@ -2300,6 +2485,7 @@ function AdminContent() {
                   {![
                     'dashboard',
                     'accounts',
+                    'kyc',
                     'stores',
                     'plans',
                     'services-points',
@@ -2389,61 +2575,121 @@ function AdminContent() {
                 canAccessMaster={showMasterChrome}
                 onSignOut={() => void requestLogout()}
                 onOpenProducts={() => setStoreTab('products')}
-                onCustomizeTheme={
-                  activeStore?.id === 'store-ahadstore' ||
-                  activeStore?.id === 'store-souq-default' ||
-                  String(storeActiveTheme[activeStore?.id || ''] || '').includes('selia')
-                    ? () => {
-                        const storeSlug =
-                          activeStore?.slug ||
-                          (activeStore?.id === 'store-coffee'
-                            ? 'coffee'
-                            : activeStore?.id === 'store-bleco'
-                              ? 'bleco'
-                              : activeStore?.id === 'store-ahadstore'
-                                ? 'ahadstore'
-                                : activeStore?.id === 'store-souq-default'
-                                  ? 'souq-default'
-                                  : 'flowers');
-                        window.open(
-                          buildStorefrontHomeUrl({ storeSlug }),
-                          '_blank',
-                          'noopener,noreferrer',
-                        );
-                      }
-                    : handleOpenCustomizeTheme
-                }
-                onOpenThemeCustomizer={
-                  activeStore?.id === 'store-ahadstore' ||
-                  activeStore?.id === 'store-souq-default' ||
-                  String(storeActiveTheme[activeStore?.id || ''] || '').includes('selia')
-                    ? () => {
-                        const storeSlug =
-                          activeStore?.slug ||
-                          (activeStore?.id === 'store-coffee'
-                            ? 'coffee'
-                            : activeStore?.id === 'store-bleco'
-                              ? 'bleco'
-                              : activeStore?.id === 'store-ahadstore'
-                                ? 'ahadstore'
-                                : activeStore?.id === 'store-souq-default'
-                                  ? 'souq-default'
-                                  : 'flowers');
-                        window.open(
-                          buildStorefrontHomeUrl({ storeSlug }),
-                          '_blank',
-                          'noopener,noreferrer',
-                        );
-                      }
-                    : handleOpenThemeCustomizer
-                }
                 onNavigateTab={setStoreTab}
                 onMobileMenuOpen={() => setMobileNavOpen(true)}
                 searchPlaceholder={
                   storeTab === 'customers' ? t('searchCustomers') : t('searchStore')
                 }
               />
-              <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden pb-5 touch-pan-y overscroll-y-contain">
+              <main
+                className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden pb-5 touch-pan-y overscroll-y-contain"
+                data-has-tab-header={
+                  !isThemeCustomizerOpen &&
+                  storeTab &&
+                  storeTab !== 'dashboard' &&
+                  !MARKETING_PAGES_WITHOUT_TAB_HEADER.has(storeTab)
+                    ? '1'
+                    : undefined
+                }
+              >
+                {/* Home-style icon + page title — every store tab except dashboard (locked overview header) */}
+                {!isThemeCustomizerOpen &&
+                storeTab &&
+                storeTab !== 'dashboard' &&
+                !MARKETING_PAGES_WITHOUT_TAB_HEADER.has(storeTab) ? (
+                  <div
+                    className="px-3 sm:px-5 lg:px-6 pt-3 sm:pt-5 lg:pt-6 max-w-[1650px] mx-auto w-full min-w-0"
+                    data-store-tab-header-wrap="1"
+                  >
+                    <StoreTabPageHeader
+                      tabId={storeTab}
+                      actions={
+                        storeTab === 'employees' ? (
+                          <button
+                            type="button"
+                            onClick={() => setStoreTab('roles-permissions')}
+                            className="u-emp-ghost"
+                          >
+                            {locale === 'ar' ? 'الأدوار والصلاحيات' : 'Roles & Permissions'}
+                          </button>
+                        ) : storeTab === 'roles-permissions' ? (
+                          <button
+                            type="button"
+                            onClick={() => setStoreTab('employees')}
+                            className="u-emp-ghost"
+                          >
+                            {locale === 'ar' ? 'الموظفون' : 'Employees'}
+                          </button>
+                        ) : storeTab === 'categories' ? (
+                          <div
+                            data-categories-header-actions="1"
+                            className="flex items-center w-full sm:w-auto"
+                          />
+                        ) : storeTab === 'products' ? (
+                          <div
+                            data-products-header-actions="1"
+                            className="flex items-center w-full min-w-0 max-w-full"
+                          />
+                        ) : storeTab === 'kyc' ? (
+                          <div
+                            data-kyc-header-actions="1"
+                            className="flex items-center w-full min-w-0 max-w-full"
+                          />
+                        ) : storeTab === 'brands' ? (
+                          <div
+                            data-brands-header-actions="1"
+                            className="flex items-center w-full min-w-0 max-w-full justify-end"
+                          />
+                        ) : storeTab === 'pages' ? (
+                          <div
+                            data-pages-header-actions="1"
+                            className="flex items-center w-full min-w-0 max-w-full justify-end"
+                          />
+                        ) : storeTab === 'inventory' ? (
+                          <div
+                            data-inventory-header-actions="1"
+                            className="flex items-center w-full min-w-0 max-w-full"
+                          />
+                        ) : storeTab === 'orders' ? (
+                          <div
+                            data-orders-header-actions="1"
+                            className="flex items-center w-full min-w-0 max-w-full justify-end"
+                          />
+                        ) : storeTab === 'payments' ? (
+                          <div
+                            data-payments-header-actions="1"
+                            className="flex items-center w-full min-w-0 max-w-full justify-end"
+                          />
+                        ) : storeTab === 'customers' ? (
+                          <div
+                            data-customers-header-actions="1"
+                            className="flex items-center w-full min-w-0 max-w-full justify-end"
+                          />
+                        ) : storeTab === 'shipping' ? (
+                          <div
+                            data-shipping-header-actions="1"
+                            className="flex items-center w-full min-w-0 max-w-full justify-end"
+                          />
+                        ) : storeTab === 'blog' ? (
+                          <div
+                            data-blog-header-actions="1"
+                            className="flex items-center w-full min-w-0 max-w-full justify-end"
+                          />
+                        ) : storeTab === 'growth-advisor' ? (
+                          <div
+                            data-growth-header-actions="1"
+                            className="flex items-center w-full min-w-0 max-w-full justify-end"
+                          />
+                        ) : storeTab === 'whatsapp' ? (
+                          <div
+                            data-whatsapp-header-actions="1"
+                            className="flex items-center w-full min-w-0 max-w-full justify-end"
+                          />
+                        ) : null
+                      }
+                    />
+                  </div>
+                ) : null}
                 {/* Unmount heavy store tabs while customizer fullscreen is open */}
                 {isThemeCustomizerOpen ? null : (
                 <Suspense fallback={<TabFallback />}>
@@ -2454,12 +2700,12 @@ function AdminContent() {
                         <Lock className="w-8 h-8" />
                       </div>
                       <h2 className="text-xl font-black" style={{ color: 'var(--text)' }}>
-                        {locale === 'ar' ? 'تم تعطيل هذه الصفحة بواسطة منصة سوق' : 'Page Disabled by Souq Platform'}
+                        {locale === 'ar' ? 'تم تعطيل هذه الصفحة بواسطة سوق بوينت' : 'Page Disabled by Souq Point'}
                       </h2>
                       <p className="text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
                         {locale === 'ar'
-                          ? 'قامت إدارة منصة سوق بتعطيل هذه الصفحة مؤقتاً لهذا المتجر. يرجى مراجعة إدارة المنصة لطلب التفعيل.'
-                          : 'This module has been temporarily disabled by Souq Platform for this store. Please contact platform administration if you need access.'}
+                          ? 'قامت إدارة سوق بوينت بتعطيل هذه الصفحة مؤقتاً لهذا المتجر. يرجى مراجعة إدارة المنصة لطلب التفعيل.'
+                          : 'This module has been temporarily disabled by Souq Point for this store. Please contact platform administration if you need access.'}
                       </p>
                       <button
                         type="button"
@@ -2498,6 +2744,12 @@ function AdminContent() {
                       <KeepAlivePane tabId="whatsapp" activeTab={storeTab} kept={storeKeptTabs}>
                         <StoreWhatsAppManager onNavigateTab={setStoreTab} />
                       </KeepAlivePane>
+                      <KeepAlivePane tabId="email" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreEmailAgent onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="live-chat" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreLiveChatInbox onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
                       <KeepAlivePane tabId="social" activeTab={storeTab} kept={storeKeptTabs}>
                         <StoreSocialPublisher onNavigateTab={setStoreTab} />
                       </KeepAlivePane>
@@ -2505,7 +2757,14 @@ function AdminContent() {
                         <StoreSEO onNavigateTab={setStoreTab} />
                       </KeepAlivePane>
                       <KeepAlivePane tabId="products" activeTab={storeTab} kept={storeKeptTabs}>
-                        <StoreProducts onNavigateTab={setStoreTab} />
+                        <StoreProducts
+                          onNavigateTab={setStoreTab}
+                          externalSearch={storeSearch}
+                          onExternalSearchChange={setStoreSearch}
+                        />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="ai-product-import" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreAiProductImport />
                       </KeepAlivePane>
                       <KeepAlivePane tabId="inventory" activeTab={storeTab} kept={storeKeptTabs}>
                         <StoreInventory />
@@ -2517,12 +2776,20 @@ function AdminContent() {
                       <KeepAlivePane tabId="canva" activeTab={storeTabKeepId} kept={storeKeptTabs}>
                         <StoreCanvaStudio onNavigateTab={setStoreTab} />
                       </KeepAlivePane>
+                      <KeepAlivePane tabId="design-image-gen" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreDesignAiGenerator kind="image" />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="design-video-gen" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreDesignAiGenerator kind="video" />
+                      </KeepAlivePane>
                       <KeepAlivePane tabId="growth-advisor" activeTab={storeTab} kept={storeKeptTabs}>
                         <StoreGrowthAdvisor onNavigateTab={setStoreTab} />
                       </KeepAlivePane>
-                      <KeepAlivePane tabId="ai-media" activeTab={storeTab} kept={storeKeptTabs}>
-                        <StoreAiToolsHub onNavigateTab={setStoreTab} />
-                      </KeepAlivePane>
+                      {!isCoffeeAiToolsPageHidden(activeStore?.id || activeStoreId) ? (
+                        <KeepAlivePane tabId="ai-media" activeTab={storeTab} kept={storeKeptTabs}>
+                          <StoreAiToolsHub onNavigateTab={setStoreTab} />
+                        </KeepAlivePane>
+                      ) : null}
                       <KeepAlivePane tabId="ai-studio" activeTab={storeTab} kept={storeKeptTabs}>
                         <StoreAiStudio />
                       </KeepAlivePane>
@@ -2551,7 +2818,7 @@ function AdminContent() {
                         <StoreHostingDomain />
                       </KeepAlivePane>
                       <KeepAlivePane tabId="marketplace" activeTab={storeTab} kept={storeKeptTabs}>
-                        <StoreMarketplacePlans />
+                        <StoreMarketplacePlans onOpenAppStore={() => setStoreTab('appstore')} />
                       </KeepAlivePane>
                       <KeepAlivePane tabId="coupons" activeTab={storeTab} kept={storeKeptTabs}>
                         <StoreCoupons onNavigateTab={setStoreTab} />
@@ -2607,20 +2874,9 @@ function AdminContent() {
                               'noopener,noreferrer',
                             );
                           }}
-                          onCustomizeTheme={
-                            activeStore?.id === 'store-ahadstore' ||
-                            activeStore?.id === 'store-souq-default' ||
-                            String(storeActiveTheme[activeStore?.id || ''] || '').includes('selia')
-                              ? undefined
-                              : (tid, page) => handleOpenCustomizeTheme(tid, page)
-                          }
-                          onOpenThemeCustomizer={
-                            activeStore?.id === 'store-ahadstore' ||
-                            activeStore?.id === 'store-souq-default' ||
-                            String(storeActiveTheme[activeStore?.id || ''] || '').includes('selia')
-                              ? undefined
-                              : handleOpenThemeCustomizer
-                          }
+                          /* Always pass dashboard Customize — StoreThemes routes Selia Edit to Selia Studio by theme id. */
+                          onCustomizeTheme={(tid, page) => handleOpenCustomizeTheme(tid, page)}
+                          onOpenThemeCustomizer={handleOpenThemeCustomizer}
                         />
                       </KeepAlivePane>
                       <KeepAlivePane tabId="pages" activeTab={storeTab} kept={storeKeptTabs}>
@@ -2645,6 +2901,7 @@ function AdminContent() {
                       ) : null}
                       <KeepAlivePane tabId="appstore" activeTab={storeTab} kept={storeKeptTabs}>
                         <StoreAppStore
+                          section="apps"
                           onOpenStorefront={() => {
                             const storeSlug =
                               activeStore?.slug ||
@@ -2661,8 +2918,36 @@ function AdminContent() {
                           }}
                         />
                       </KeepAlivePane>
+                      <KeepAlivePane tabId="theme-store" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreAppStore
+                          section="themes"
+                          onOpenStorefront={() => {
+                            const storeSlug =
+                              activeStore?.slug ||
+                              (activeStore?.id === 'store-coffee'
+                                ? 'coffee'
+                                : activeStore?.id === 'store-bleco'
+                                  ? 'bleco'
+                                  : 'flowers');
+                            window.open(
+                              buildStorefrontHomeUrl({ storeSlug }),
+                              '_blank',
+                              'noopener,noreferrer',
+                            );
+                          }}
+                        />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="kyc" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreKyc />
+                      </KeepAlivePane>
                       <KeepAlivePane tabId="settings" activeTab={storeTab} kept={storeKeptTabs}>
-                        <StoreSettings />
+                        <StoreSettings onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="employees" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreEmployees />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="roles-permissions" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreRolesPermissions onNavigateEmployees={() => setStoreTab('employees')} />
                       </KeepAlivePane>
                     </>
                   )}
@@ -2712,6 +2997,11 @@ function AdminContent() {
           <WordPressThemeCustomizer
             isOpen={isThemeCustomizerOpen}
             initialSectionId={customizerSectionId}
+            targetThemeId={
+              visualBuilderThemeId && !String(visualBuilderThemeId).includes('[object')
+                ? visualBuilderThemeId
+                : undefined
+            }
             onClose={requestCloseThemeCustomizer}
           />
         </Suspense>

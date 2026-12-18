@@ -11,6 +11,7 @@ use App\Models\PaymentGateway;
 use App\Models\Product;
 use App\Models\SeoConfig;
 use App\Models\ShippingMethod;
+use App\Models\ShippingZone;
 use App\Models\SocialAccount;
 use App\Models\SocialPost;
 use App\Models\Store;
@@ -18,6 +19,7 @@ use App\Models\StoreSetting;
 use App\Models\ThemePage;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Live Store Data Ingestion Engine.
@@ -41,8 +43,14 @@ class StoreDataCollectorService
         // 1. Catalog Metrics
         $totalProducts = Product::query()->forStore($storeId)->count();
         $activeProducts = Product::query()->forStore($storeId)->where('is_active', true)->count();
-        $outOfStockCount = Product::query()->forStore($storeId)->where('stock', '<=', 0)->count();
-        $lowStockCount = Product::query()->forStore($storeId)->where('stock', '>', 0)->where('stock', '<=', 5)->count();
+        $outOfStockCount = Product::query()->forStore($storeId)->where('is_active', true)->where('stock', '<=', 0)->count();
+        $lowStockCount = Product::query()->forStore($storeId)->where('is_active', true)->where('stock', '>', 0)->where('stock', '<=', 5)->count();
+        $productsMissingImages = Product::query()->forStore($storeId)
+            ->where('is_active', true)
+            ->where(function ($q) {
+                $q->whereNull('image_url')->orWhere('image_url', '');
+            })
+            ->count();
         $categoriesCount = Category::query()->forStore($storeId)->count();
         $topSellingProduct = DB::table('order_items')
             ->join('orders', 'order_items.order_id', '=', 'orders.id')
@@ -82,6 +90,12 @@ class StoreDataCollectorService
             })
             ->where('created_at', '>=', Carbon::now()->subDays(30))
             ->sum('total_amount');
+
+        // Forgotten / stuck orders (critical SLA): pending/processing older than 3 days
+        $stalePendingOrders = Order::query()->forStore($storeId)
+            ->whereIn('status', ['pending', 'processing', 'confirmed', 'new'])
+            ->where('created_at', '<=', Carbon::now()->subDays(3))
+            ->count();
 
         // Single-item orders percentage (cross-selling indicator)
         $singleItemOrders = DB::table('orders')
@@ -123,12 +137,29 @@ class StoreDataCollectorService
         // 5. Shipping Configuration
         $shippingMethods = ShippingMethod::query()->forStore($storeId)->get();
         $activeShippingMethods = $shippingMethods->where('is_active', true)->count();
+        $activeShippingZones = 0;
+        if (Schema::hasTable('shipping_zones')) {
+            $activeShippingZones = ShippingZone::query()->forStore($storeId)->where('is_active', true)->count();
+        }
 
-        // 6. Payment Gateways
+        // 6. Payment Gateways — connected is truth (not enabled-only / not fake Instant Connected)
         $paymentGateways = PaymentGateway::query()->forStore($storeId)->get();
-        $activeGateways = $paymentGateways->where('is_enabled', true)->count();
+        $enabledGateways = $paymentGateways->where('is_enabled', true)->count();
+        $connectedGateways = $paymentGateways->filter(function ($gw) {
+            $status = strtolower(trim((string) ($gw->status ?? '')));
+            $enabled = (bool) ($gw->is_enabled ?? false);
+
+            return $enabled && in_array($status, ['connected', 'active', 'live', 'ok'], true);
+        })->count();
+        $failedGateways = $paymentGateways->filter(function ($gw) {
+            $status = strtolower(trim((string) ($gw->status ?? '')));
+
+            return in_array($status, ['failed', 'error', 'disconnected', 'revoked', 'expired'], true);
+        })->count();
+        // Health + critical signals use connected truth only (never invent Connected).
+        $activeGateways = $connectedGateways;
         $hasTabbyOrTamara = $paymentGateways->where('is_enabled', true)
-            ->filter(fn($gw) => in_array(strtolower($gw->provider ?? ''), ['tabby', 'tamara']))
+            ->filter(fn ($gw) => in_array(strtolower((string) ($gw->provider ?? '')), ['tabby', 'tamara'], true))
             ->count() > 0;
 
         // 7. Store Design & Dynamic Page Builder
@@ -139,9 +170,21 @@ class StoreDataCollectorService
         $hasUpsellWidget = false;
         $hasHeroBanner = false;
 
+        $themeRow = \App\Models\StoreTheme::query()->forStore($storeId)->first();
+        $themeSettings = is_array($themeRow?->settings) ? $themeRow->settings : [];
+        $themeJson = strtolower((string) json_encode($themeSettings, JSON_UNESCAPED_UNICODE));
+        if ($themeJson !== '' && $themeJson !== '[]' && $themeJson !== '{}') {
+            if (str_contains($themeJson, 'hero') || str_contains($themeJson, 'banner') || str_contains($themeJson, 'slider') || str_contains($themeJson, 'slides')) {
+                $hasHeroBanner = true;
+            }
+            if ($homeSections === [] && $themeSettings !== []) {
+                $homeSections = ['theme-settings'];
+            }
+        }
+
         if ($homePage && is_array($homePage->published_layout)) {
             $sections = $homePage->published_layout['sections'] ?? [];
-            if (is_array($sections)) {
+            if (is_array($sections) && $sections !== []) {
                 $homeSections = $sections;
                 foreach ($sections as $sec) {
                     $type = strtolower($sec['type'] ?? '');
@@ -162,6 +205,7 @@ class StoreDataCollectorService
         $seoConfig = SeoConfig::query()->forStore($storeId)->first();
         $isGlobalSeoConfigured = !empty($seoConfig?->meta_title) && !empty($seoConfig?->meta_description);
         $productsMissingSeo = Product::query()->forStore($storeId)
+            ->where('is_active', true)
             ->where(function ($q) {
                 $q->whereNull('seo_title')->orWhere('seo_title', '');
             })
@@ -178,12 +222,19 @@ class StoreDataCollectorService
         // 11. WhatsApp / Notifications Configuration
         $storeSetting = StoreSetting::query()->where('store_id', $storeId)->first();
         $settings = is_array($storeSetting?->settings) ? $storeSetting->settings : [];
-        $whatsappConfigured = !empty($settings['whatsapp']['phone_number_id']) || !empty(config('services.whatsapp.phone_number_id'));
+        $wa = is_array($settings['whatsapp'] ?? null) ? $settings['whatsapp'] : [];
+        $whatsappConfigured = !empty($wa['phone_number_id'])
+            || !empty($wa['phone'])
+            || !empty($wa['number'])
+            || !empty($settings['whatsappNumber']);
+
+        $lifecycle = (new StoreLifecycleCollector())->collect($storeId);
 
         // Calculate Genuine Store Health Score (0 - 100)
         $healthScore = $this->calculateHealthScore([
             'active_gateways' => $activeGateways,
             'active_shipping' => $activeShippingMethods,
+            'shipping_zones_ok' => $activeShippingZones > 0,
             'active_products' => $activeProducts,
             'out_of_stock' => $outOfStockCount,
             'is_seo_configured' => $isGlobalSeoConfigured,
@@ -192,6 +243,7 @@ class StoreDataCollectorService
             'abandonment_rate' => $abandonmentRate,
             'active_promotions' => ($activeCoupons + $activeCashback),
             'whatsapp_configured' => $whatsappConfigured,
+            'has_orders' => ($paidOrders + $unpaidOrders) > 0,
         ]);
 
         return [
@@ -206,6 +258,7 @@ class StoreDataCollectorService
                 'active_products' => $activeProducts,
                 'out_of_stock_count' => $outOfStockCount,
                 'low_stock_count' => $lowStockCount,
+                'products_missing_images' => $productsMissingImages,
                 'categories_count' => $categoriesCount,
                 'top_seller' => $topSellingProduct ? [
                     'product_id' => $topSellingProduct->product_id,
@@ -217,6 +270,7 @@ class StoreDataCollectorService
                 'total_orders' => $totalOrders,
                 'paid_orders' => $paidOrders,
                 'unpaid_orders' => $unpaidOrders,
+                'stale_pending_orders' => $stalePendingOrders,
                 'total_revenue_sar' => $totalRevenue,
                 'average_order_value_sar' => $averageOrderValue,
                 'single_item_orders_pct' => $singleItemOrdersPct,
@@ -231,7 +285,11 @@ class StoreDataCollectorService
             ],
             'operations' => [
                 'active_shipping_methods' => $activeShippingMethods,
+                'active_shipping_zones' => $activeShippingZones,
                 'active_payment_gateways' => $activeGateways,
+                'connected_payment_gateways' => $connectedGateways,
+                'enabled_payment_gateways' => $enabledGateways,
+                'failed_payment_gateways' => $failedGateways,
                 'has_bnpl_gateway' => $hasTabbyOrTamara,
                 'whatsapp_configured' => $whatsappConfigured,
             ],
@@ -252,6 +310,7 @@ class StoreDataCollectorService
                 'social_accounts' => $socialAccounts,
                 'scheduled_posts' => $scheduledPosts,
             ],
+            'lifecycle' => $lifecycle,
             'collected_at' => Carbon::now()->toIso8601String(),
         ];
     }
@@ -277,6 +336,11 @@ class StoreDataCollectorService
 
         // 2. Shipping Readiness (max 15 pts)
         $shipPts = $data['active_shipping'] > 0 ? 15 : 0;
+        if (!empty($data['shipping_zones_ok'])) {
+            $shipPts = min(15, $shipPts + 0);
+        } elseif ($data['active_shipping'] > 0) {
+            $shipPts = 8;
+        }
         $breakdown['shipping'] = $shipPts;
 
         // 3. Catalog & Inventory Health (max 20 pts)
@@ -298,7 +362,7 @@ class StoreDataCollectorService
         }
         if ($data['products_missing_seo'] === 0 && $data['active_products'] > 0) {
             $seoPts += 6;
-        } elseif ($data['products_missing_seo'] < 5) {
+        } elseif ($data['active_products'] > 0 && $data['products_missing_seo'] < 5) {
             $seoPts += 3;
         }
         $breakdown['seo'] = min(15, $seoPts);
@@ -308,9 +372,9 @@ class StoreDataCollectorService
         if ($data['has_cross_sell']) {
             $convPts += 8;
         }
-        if ($data['abandonment_rate'] < 50.0 && $data['abandonment_rate'] > 0) {
+        if (($data['has_orders'] ?? false) && $data['abandonment_rate'] < 50.0 && $data['abandonment_rate'] > 0) {
             $convPts += 7;
-        } elseif ($data['abandonment_rate'] <= 70.0) {
+        } elseif (($data['has_orders'] ?? false) && $data['abandonment_rate'] <= 70.0) {
             $convPts += 4;
         }
         $breakdown['conversion'] = min(15, $convPts);

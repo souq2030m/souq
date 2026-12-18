@@ -8,6 +8,7 @@ import { coffeeWhatsAppDigits, resolveHeroDeviceStyle } from '../../settings/cof
 import { resolveStoreContact } from '../../settings/storeContact';
 import { resolveCustomMadeWhatsAppHref } from '../customMadeWhatsApp';
 import { learnMoreHref } from '../learnMoreHref';
+import { productHasLearnMoreContent } from '../../../utils/coffeeLearnMoreFields';
 import {
   coffeeHeroWallpaperJpgFallback,
   coffeeHeroWallpaperUrl,
@@ -736,6 +737,8 @@ export const HeroSlider3D: React.FC<HeroSlider3DProps> = ({
   const matchedProduct = activeSlide.productId
     ? catalogProducts.find((p) => p.id === activeSlide.productId)
     : undefined;
+  const heroShowLearnMore =
+    activeSlide.learnMoreEnabled !== false && productHasLearnMoreContent(matchedProduct);
   const activeTagline =
     language === 'AR'
       ? activeSlide.taglineAr || matchedProduct?.taglineAr || ''
@@ -969,7 +972,8 @@ export const HeroSlider3D: React.FC<HeroSlider3DProps> = ({
                       </button>
                       ) : null}
 
-                      {/* Desktop Learn More button */}
+                      {/* Desktop Learn More — only when this product has Learn More content */}
+                      {heroShowLearnMore ? (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -989,10 +993,12 @@ export const HeroSlider3D: React.FC<HeroSlider3DProps> = ({
                           style={{ color: linkInk }}
                         />
                       </button>
+                      ) : null}
                     </div>
 
                     {/* 5. Mobile Learn More & Custom Made Link */}
                     <div className="mt-2 xs:mt-2.5 sm:mt-3.5 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+                      {heroShowLearnMore ? (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -1010,6 +1016,7 @@ export const HeroSlider3D: React.FC<HeroSlider3DProps> = ({
                           }`}
                         />
                       </button>
+                      ) : null}
 
                       {/* Custom Made → Store Settings / Identity WhatsApp only (per store_id) */}
                       <button

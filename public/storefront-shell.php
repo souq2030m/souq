@@ -41,6 +41,7 @@ $gtm = null;
 $ga4 = null;
 $gsc = null;
 $ogImage = '';
+$favicon = '';
 
 $pathLower = strtolower($path);
 $isMasterPortal = $pathLower === '/master' || str_starts_with($pathLower, '/master/');
@@ -49,6 +50,8 @@ $isAdminPortal =
     || str_starts_with($pathLower, '/admin/')
     || $pathLower === '/store/login'
     || str_starts_with($pathLower, '/store/login')
+    || $pathLower === '/auth/handoff'
+    || str_starts_with($pathLower, '/auth/handoff')
     || $pathLower === '/store/forgot-password'
     || $pathLower === '/store/reset-password'
     || $pathLower === '/master/forgot-password'
@@ -81,6 +84,8 @@ if ($isMasterPortal) {
         $ga4 = $resolved['ga4'];
         $gsc = $resolved['gsc'];
         $ogImage = $resolved['og_image'];
+        // Same-store logo as tab icon when dedicated favicon empty
+        $favicon = trim((string) ($resolved['favicon'] ?? $resolved['og_image'] ?? ''));
     }
 }
 
@@ -110,9 +115,46 @@ $html = $setMeta($html, 'property', 'og:description', $description);
 $html = $setMeta($html, 'property', 'og:url', $canonical);
 if ($ogImage !== '') {
     $html = $setMeta($html, 'property', 'og:image', $ogImage);
+    $html = $setMeta($html, 'name', 'twitter:image', $ogImage);
 }
 $html = $setMeta($html, 'name', 'twitter:title', $title);
 $html = $setMeta($html, 'name', 'twitter:description', $description);
+
+// Per-store favicon (= store logo when no dedicated icon) — replace platform default links
+if ($favicon !== '' && !$isMasterPortal) {
+    $favEsc = $esc($favicon);
+    $favType = 'image/png';
+    $favLower = strtolower(explode('?', $favicon, 2)[0]);
+    if (str_ends_with($favLower, '.svg')) {
+        $favType = 'image/svg+xml';
+    } elseif (str_ends_with($favLower, '.webp')) {
+        $favType = 'image/webp';
+    } elseif (str_ends_with($favLower, '.jpg') || str_ends_with($favLower, '.jpeg')) {
+        $favType = 'image/jpeg';
+    } elseif (str_ends_with($favLower, '.ico')) {
+        $favType = 'image/x-icon';
+    }
+    $html = preg_replace(
+        '/<link\s+rel=["\']icon["\'][^>]*>/i',
+        '<link rel="icon" type="' . $esc($favType) . '" href="' . $favEsc . '" />',
+        $html,
+        1
+    ) ?? $html;
+    if (!preg_match('/rel=["\']apple-touch-icon["\']/i', $html)) {
+        $html = str_replace(
+            '</head>',
+            '    <link rel="apple-touch-icon" href="' . $favEsc . "\" />\n  </head>",
+            $html
+        );
+    } else {
+        $html = preg_replace(
+            '/<link\s+rel=["\']apple-touch-icon["\'][^>]*>/i',
+            '<link rel="apple-touch-icon" href="' . $favEsc . '" />',
+            $html,
+            1
+        ) ?? $html;
+    }
+}
 if ($gsc) {
     $html = $setMeta($html, 'name', 'google-site-verification', (string) $gsc);
 }

@@ -20,7 +20,8 @@ import {
 
 export type ThemeMode = 'light' | 'dark';
 export type AppLocale = 'en' | 'ar';
-export type DisplayCurrency = 'SAR' | 'USD' | 'PKR' | 'EUR' | 'GBP' | 'AED';
+/** KSA platform — Saudi Riyal only. */
+export type DisplayCurrency = 'SAR';
 
 export type CurrencyMeta = {
   code: DisplayCurrency;
@@ -40,46 +41,6 @@ export const CURRENCIES: Record<DisplayCurrency, CurrencyMeta> = {
     rate: 1,
     label: 'Saudi Riyal',
     labelAr: 'ريال سعودي',
-  },
-  USD: {
-    code: 'USD',
-    symbol: '$',
-    symbolAr: '$',
-    rate: 0.2667,
-    label: 'US Dollar ($)',
-    labelAr: 'دولار أمريكي ($)',
-  },
-  PKR: {
-    code: 'PKR',
-    symbol: 'PKR',
-    symbolAr: 'ر.ب',
-    rate: 74.20,
-    label: 'Pakistani Rupee (PKR)',
-    labelAr: 'روبية باكستانية',
-  },
-  EUR: {
-    code: 'EUR',
-    symbol: '€',
-    symbolAr: '€',
-    rate: 0.245,
-    label: 'Euro (€)',
-    labelAr: 'يورو (€)',
-  },
-  GBP: {
-    code: 'GBP',
-    symbol: '£',
-    symbolAr: '£',
-    rate: 0.210,
-    label: 'British Pound (£)',
-    labelAr: 'جنيه إسترليني (£)',
-  },
-  AED: {
-    code: 'AED',
-    symbol: 'AED',
-    symbolAr: 'د.إ',
-    rate: 0.98,
-    label: 'UAE Dirham (AED)',
-    labelAr: 'درهم إماراتي (د.إ)',
   },
 };
 
@@ -138,6 +99,7 @@ function parseBrand(raw: unknown): BrandState {
   };
   const customBgHex = normalizeHex(b.customBgHex);
   const customTextHex = normalizeHex(b.customTextHex);
+  const customModalHeaderHex = normalizeHex(b.customModalHeaderHex);
   const customFontFamilyAr =
     typeof b.customFontFamilyAr === 'string' && b.customFontFamilyAr.trim()
       ? b.customFontFamilyAr.trim().slice(0, 80)
@@ -147,6 +109,10 @@ function parseBrand(raw: unknown): BrandState {
     /^https:\/\//i.test(b.customFontUrlAr.trim())
       ? b.customFontUrlAr.trim().slice(0, 500)
       : null;
+  const fontSizePxRaw = typeof b.fontSizePx === 'number' ? b.fontSizePx : Number(b.fontSizePx);
+  const fontSizePx = Number.isFinite(fontSizePxRaw)
+    ? Math.min(20, Math.max(13, Math.round(fontSizePxRaw)))
+    : 16;
   return {
     palette,
     font,
@@ -158,8 +124,10 @@ function parseBrand(raw: unknown): BrandState {
     customScrollbarHex,
     customBgHex,
     customTextHex,
+    customModalHeaderHex,
     customFontFamilyAr,
     customFontUrlAr,
+    fontSizePx,
   };
 }
 
@@ -172,9 +140,7 @@ export function readPrefs(): PrefsState {
       // Admin chrome is light-only — never restore dark from localStorage.
       theme: 'light',
       locale: parsed.locale === 'ar' ? 'ar' : 'en',
-      currency: parsed.currency && CURRENCIES[parsed.currency as DisplayCurrency]
-        ? (parsed.currency as DisplayCurrency)
-        : 'SAR',
+      currency: 'SAR',
       brand: parseBrand(parsed.brand),
     };
   } catch {
@@ -183,7 +149,7 @@ export function readPrefs(): PrefsState {
 }
 
 export function writePrefs(prefs: PrefsState): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...prefs, theme: 'light' }));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...prefs, theme: 'light', currency: 'SAR' }));
 }
 
 export function applyDocumentPrefs(
@@ -207,35 +173,23 @@ export function applyDocumentPrefs(
 }
 
 /**
- * Universal localized money formatter:
- * Handles SAR (official U+20C1 symbol AR/EN),
- * USD ($), PKR (ر.ب in Arabic, PKR in English),
- * EUR (€), and GBP (£).
+ * Universal localized money formatter — Saudi Riyal only (official U+20C1 AR/EN).
  */
 export function formatMoney(
   amountSar: number,
   currency: DisplayCurrency = 'SAR',
   locale: AppLocale = 'en',
 ): string {
-  const meta = CURRENCIES[currency] ?? CURRENCIES.SAR;
+  void currency;
+  const meta = CURRENCIES.SAR;
   const converted = amountSar * meta.rate;
   const numLocale = locale === 'ar' ? 'ar-SA' : 'en-US';
   const formatted = new Intl.NumberFormat(numLocale, {
-    minimumFractionDigits: currency === 'SAR' || currency === 'PKR' ? 0 : 2,
+    minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   }).format(converted);
 
-  if (locale === 'ar') {
-    if (currency === 'SAR') return `${formatted} ${meta.symbolAr}`;
-    if (currency === 'PKR') return `${formatted} ${meta.symbolAr}`;
-    if (currency === 'USD' || currency === 'EUR' || currency === 'GBP') return `${meta.symbol}${formatted}`;
-    return `${formatted} ${meta.symbolAr}`;
-  }
-
-  // English default
-  if (currency === 'USD' || currency === 'EUR' || currency === 'GBP') {
-    return `${meta.symbol}${formatted}`;
-  }
+  if (locale === 'ar') return `${formatted} ${meta.symbolAr}`;
   return `${meta.symbol} ${formatted}`;
 }
 
@@ -245,11 +199,12 @@ export function formatAmount(
   currency: DisplayCurrency = 'SAR',
   locale: AppLocale = 'en',
 ): string {
-  const meta = CURRENCIES[currency] ?? CURRENCIES.SAR;
+  void currency;
+  const meta = CURRENCIES.SAR;
   const converted = amountSar * meta.rate;
   const numLocale = locale === 'ar' ? 'ar-SA' : 'en-US';
   return new Intl.NumberFormat(numLocale, {
-    minimumFractionDigits: currency === 'SAR' || currency === 'PKR' ? 0 : 2,
+    minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   }).format(converted);
 }

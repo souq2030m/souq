@@ -108,16 +108,21 @@ export function productCategoryPickerOptions(
   return ordered.map((c) => {
     const depth = getCategoryDepth(categories, c.id);
     const own = pickLocaleName(isAr, c.name, c.nameAr) || c.slug;
-    let label = own;
-    if (c.parentId && byId.has(c.parentId)) {
-      const parent = byId.get(c.parentId)!;
-      const parentName = pickLocaleName(isAr, parent.name, parent.nameAr) || parent.slug;
-      label = `${parentName} › ${own}`;
+    // Full breadcrumb for nested: Root › Sub › Nested
+    const parts: string[] = [own];
+    let walk = c.parentId;
+    let guard = 0;
+    while (walk && byId.has(walk) && guard < 8) {
+      const p = byId.get(walk)!;
+      parts.unshift(pickLocaleName(isAr, p.name, p.nameAr) || p.slug);
+      walk = p.parentId ?? null;
+      guard++;
     }
+    const label = parts.join(' › ');
     return {
       id: c.id,
       value: own,
-      label: depth > 0 ? `${'— '.repeat(depth)}${label}` : label,
+      label: depth > 0 ? `${'— '.repeat(Math.min(depth, 6))}${label}` : label,
       depth,
     };
   });

@@ -4,6 +4,8 @@ import type { BlogArticleItem, BlogPostSettings, BlogSeoSettings } from '../../.
 import { usePrefs } from '../../../i18n/PrefsContext';
 import { GlobalModal } from '../../common/GlobalModal';
 import { PRODUCT_DESCRIPTION_PROSE_CLASS, looksLikeHtml } from '../../common/RichTextEditor';
+import { StorefrontArticleTools } from '../../storefront/StorefrontArticleTools';
+import { useTenant } from '../../../context/TenantContext';
 
 interface ArticlePreviewModalProps {
   isOpen: boolean;
@@ -26,6 +28,7 @@ export const ArticlePreviewModal: React.FC<ArticlePreviewModalProps> = ({
 }) => {
   const { locale } = usePrefs();
   const isAr = locale === 'ar';
+  const { activeStore } = useTenant();
   const [deviceMode, setDeviceMode] = useState<'desktop' | 'mobile'>('desktop');
 
   return (
@@ -242,6 +245,7 @@ export const ArticlePreviewModal: React.FC<ArticlePreviewModalProps> = ({
                     {isAr ? 'لا يوجد محتوى مكتوب بعد.' : 'No content written yet.'}
                   </p>
                 )}
+                {activeStore?.id ? <StorefrontArticleTools storeId={activeStore.id} article={article} /> : null}
               </div>
             ) : null}
           </div>

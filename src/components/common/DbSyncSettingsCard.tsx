@@ -5,8 +5,8 @@ import { usePrefs } from '../../i18n/PrefsContext';
 import { useToast } from './ToastProvider';
 
 /**
- * Live DB status + Refresh — Master-only (MasterSettings / MasterGeneralView).
- * Merchants must not see this card (P0-06).
+ * Live DB status + Refresh — Souq Point Master Admin only.
+ * Merchant / store portal must not show this platform diagnostics card.
  */
 export const DbSyncSettingsCard: React.FC = () => {
   const {
@@ -24,7 +24,7 @@ export const DbSyncSettingsCard: React.FC = () => {
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
 
-  if (dataSource !== 'api') return null;
+  if (mode !== 'master' || dataSource !== 'api') return null;
 
   const statusText = apiError
     ? `${t('dbSyncIssue')}: ${apiError}`

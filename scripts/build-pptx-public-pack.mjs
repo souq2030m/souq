@@ -80,7 +80,8 @@ function main() {
       const ext = mime.includes('jpeg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png';
       const b64 = bg.imageUrl.split(',')[1];
       if (b64) {
-        const imgName = `${item.packKey}.${ext}`.slice(0, 120);
+        // ASCII-only filenames — Hostinger FTP + browsers mishandle Arabic basenames (404 / wrong file).
+        const imgName = `pack-bg-${String(items.length + 1).padStart(2, '0')}.${ext}`;
         fs.writeFileSync(path.join(OUT_IMG, imgName), Buffer.from(b64, 'base64'));
         bgUrl = `/pptx-studio-pack/images/${imgName}`;
       }

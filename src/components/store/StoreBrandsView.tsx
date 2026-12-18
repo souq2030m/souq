@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Search,
   Plus,
@@ -11,13 +12,11 @@ import {
   Tag,
   Upload,
   Trash2,
-  HelpCircle,
 } from 'lucide-react';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { AdminPageShell } from '../common/AdminPageHeader';
 import { useToast } from '../common/ToastProvider';
 import { GlobalModal } from '../common/GlobalModal';
-import { PageDocsGuideModal } from '../common/PageDocsGuideModal';
 import { bumpStore } from '../../api/cacheTags';
 import type { CustomFieldType } from '../../utils/customFieldTypes';
 
@@ -33,6 +32,10 @@ export interface BrandItem {
   productsCount: number;
   showInChannels: boolean;
   status: 'active' | 'inactive';
+  /** SEO slug for brand page URL */
+  slug?: string;
+  metaTitle?: string;
+  metaDescription?: string;
 }
 
 export interface CustomFieldItem {
@@ -60,7 +63,7 @@ export const BrandLogoImage: React.FC<{
   logo: string;
   name: string;
   className?: string;
-}> = ({ logo, name, className = 'w-full h-full object-contain' }) => {
+}> = ({ logo, name, className = 'w-full h-full object-cover' }) => {
   const [hasError, setHasError] = useState(false);
   const initials = useMemo(() => {
     return (name || '')
@@ -354,6 +357,19 @@ export const CAR_CUSTOM_FIELDS: CustomFieldItem[] = [
 // ── COFFEE STORE SEED (store-coffee: Specialty Coffee Roasters) ───────────────
 export const COFFEE_STORE_BRANDS: BrandItem[] = [
   {
+    id: 'b-cof-hibrew',
+    name: 'HiBrew',
+    nameEn: 'HiBrew',
+    nameAr: 'هاي برو',
+    description: 'HiBrew espresso machines, mills, and barista kits for home and café.',
+    descriptionEn: 'HiBrew espresso machines, mills, and barista kits for home and café.',
+    descriptionAr: 'مكائن إسبريسو ومطاحن وأدوات باريستا من هاي برو للمنزل والمقاهي.',
+    logo: '',
+    productsCount: 0,
+    showInChannels: true,
+    status: 'active',
+  },
+  {
     id: 'b-cof-1',
     name: 'Hario Japan',
     nameEn: 'Hario Japan',
@@ -512,7 +528,82 @@ export const COFFEE_CUSTOM_FIELDS: CustomFieldItem[] = [
 export const INITIAL_BRANDS = FLOWER_STORE_BRANDS;
 export const INITIAL_CUSTOM_FIELDS = FLOWER_CUSTOM_FIELDS;
 
+function ensureCoffeeHibrewBrand(brands: BrandItem[]): BrandItem[] {
+  const hasHibrew = brands.some((b) =>
+    /hibrew/i.test(String(b.nameEn || b.name || '')),
+  );
+  if (hasHibrew) return brands;
+  const hibrew = COFFEE_STORE_BRANDS.find((b) => b.id === 'b-cof-hibrew');
+  return hibrew ? [hibrew, ...brands] : brands;
+}
+
+/** Create/update a brand from product editor (name + optional logo). Per store_id. */
+export function upsertStoreBrand(
+  storeId: string,
+  input: { name: string; nameAr?: string; logo?: string },
+): BrandItem[] {
+  const name = String(input.name || '').trim();
+  if (!storeId || !name) return getStoreBrands(storeId);
+  const existing = getStoreBrands(storeId);
+  const key = name.toLowerCase();
+  const hit = existing.find(
+    (b) =>
+      String(b.name || '').toLowerCase() === key ||
+      String(b.nameEn || '').toLowerCase() === key ||
+      String(b.nameAr || '').toLowerCase() === key,
+  );
+  let next: BrandItem[];
+  if (hit) {
+    next = existing.map((b) =>
+      b.id === hit.id
+        ? {
+            ...b,
+            name,
+            nameEn: name,
+            nameAr: input.nameAr?.trim() || b.nameAr || name,
+            logo: input.logo?.trim() || b.logo,
+            status: 'active' as const,
+            showInChannels: true,
+          }
+        : b,
+    );
+  } else {
+    next = [
+      {
+        id: `b-${Date.now()}`,
+        name,
+        nameEn: name,
+        nameAr: input.nameAr?.trim() || name,
+        description: '',
+        logo: input.logo?.trim() || '',
+        productsCount: 0,
+        showInChannels: true,
+        status: 'active',
+      },
+      ...existing,
+    ];
+  }
+  try {
+    localStorage.setItem(`unityteck_store_brands_${storeId}`, JSON.stringify(next));
+    window.dispatchEvent(
+      new CustomEvent('unityteck-brands-updated', { detail: { storeId, brands: next } }),
+    );
+  } catch {
+    /* ignore quota */
+  }
+  return next;
+}
+
 export function getStoreBrands(storeId: string, storeSlug?: string, category?: string): BrandItem[] {
+  const sid = (storeId || '').toLowerCase();
+  const slug = (storeSlug || '').toLowerCase();
+  const cat = (category || '').toLowerCase();
+  const isCoffee =
+    sid === 'store-coffee' ||
+    slug.includes('coffee') ||
+    slug.includes('hibrew') ||
+    cat.includes('coffee');
+
   try {
     const saved = localStorage.getItem(`unityteck_store_brands_${storeId}`);
     if (saved) {
@@ -520,19 +611,17 @@ export function getStoreBrands(storeId: string, storeSlug?: string, category?: s
       if (Array.isArray(parsed) && parsed.length > 0) {
         // Upgrade stale unsplash links or unlocalized records
         const hasBrokenUnsplash = parsed.some((p: any) => p.logo && (p.logo.includes('unsplash.com') || !p.nameEn));
-        if (!hasBrokenUnsplash) return parsed;
+        if (!hasBrokenUnsplash) {
+          return isCoffee ? ensureCoffeeHibrewBrand(parsed as BrandItem[]) : parsed;
+        }
       }
     }
   } catch {}
 
-  const sid = (storeId || '').toLowerCase();
-  const slug = (storeSlug || '').toLowerCase();
-  const cat = (category || '').toLowerCase();
-
   if (sid === 'store-bleco' || slug.includes('bleco') || slug.includes('car') || cat.includes('car') || cat.includes('auto')) {
     return CAR_STORE_BRANDS;
   }
-  if (sid === 'store-coffee' || slug.includes('coffee') || slug.includes('hibrew') || cat.includes('coffee')) {
+  if (isCoffee) {
     return COFFEE_STORE_BRANDS;
   }
   if (sid === 'store-1' || slug.includes('flower') || slug.includes('hadaya') || cat.includes('flower') || cat.includes('gift')) {
@@ -575,14 +664,27 @@ interface StoreBrandsViewProps {
   onBackToProducts: () => void;
 }
 
-export const StoreBrandsView: React.FC<StoreBrandsViewProps> = ({ onBackToProducts }) => {
+export const StoreBrandsView: React.FC<StoreBrandsViewProps> = () => {
   const { activeStore } = useTenant();
-  const { t, locale } = usePrefs();
+  const { locale } = usePrefs();
   const { toast } = useToast();
   const isAr = locale === 'ar';
-
-  // Docs Guide Modal State
-  const [isGuideOpen, setIsGuideOpen] = useState(false);
+  const [headerActionsHost, setHeaderActionsHost] = useState<HTMLElement | null>(() => {
+    if (typeof document === 'undefined') return null;
+    const host = document.querySelector('[data-brands-header-actions="1"]');
+    return host instanceof HTMLElement ? host : null;
+  });
+  useLayoutEffect(() => {
+    const syncHost = () => {
+      const host = document.querySelector('[data-brands-header-actions="1"]');
+      setHeaderActionsHost(host instanceof HTMLElement ? host : null);
+    };
+    syncHost();
+    const wrap = document.querySelector('[data-store-tab-header-wrap="1"]') || document.body;
+    const obs = new MutationObserver(syncHost);
+    obs.observe(wrap, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
 
   // Store-isolated Brands State with lifetime persistence
   const [brands, setBrands] = useState<BrandItem[]>(() =>
@@ -608,6 +710,9 @@ export const StoreBrandsView: React.FC<StoreBrandsViewProps> = ({ onBackToProduc
   const [newBrandName, setNewBrandName] = useState('');
   const [newBrandDesc, setNewBrandDesc] = useState('');
   const [newBrandLogo, setNewBrandLogo] = useState('');
+  const [newBrandSlug, setNewBrandSlug] = useState('');
+  const [newBrandMetaTitle, setNewBrandMetaTitle] = useState('');
+  const [newBrandMetaDesc, setNewBrandMetaDesc] = useState('');
 
   // Edit Brand Form State
   const [editBrandName, setEditBrandName] = useState('');
@@ -615,6 +720,9 @@ export const StoreBrandsView: React.FC<StoreBrandsViewProps> = ({ onBackToProduc
   const [editBrandLogo, setEditBrandLogo] = useState('');
   const [editBrandStatus, setEditBrandStatus] = useState<'active' | 'inactive'>('active');
   const [editBrandChannels, setEditBrandChannels] = useState(true);
+  const [editBrandSlug, setEditBrandSlug] = useState('');
+  const [editBrandMetaTitle, setEditBrandMetaTitle] = useState('');
+  const [editBrandMetaDesc, setEditBrandMetaDesc] = useState('');
 
   // File input refs for logo upload
   const addLogoInputRef = useRef<HTMLInputElement>(null);
@@ -669,6 +777,13 @@ export const StoreBrandsView: React.FC<StoreBrandsViewProps> = ({ onBackToProduc
     }
   };
 
+  const slugifyBrand = (name: string) =>
+    String(name || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9\u0600-\u06ff]+/gi, '-')
+      .replace(/^-+|-+$/g, '');
+
   // Open Edit Brand Modal
   const openEditBrandModal = (brand: BrandItem) => {
     setEditingBrand(brand);
@@ -677,6 +792,9 @@ export const StoreBrandsView: React.FC<StoreBrandsViewProps> = ({ onBackToProduc
     setEditBrandLogo(brand.logo);
     setEditBrandStatus(brand.status);
     setEditBrandChannels(brand.showInChannels);
+    setEditBrandSlug(brand.slug || slugifyBrand(brand.nameEn || brand.name));
+    setEditBrandMetaTitle(brand.metaTitle || '');
+    setEditBrandMetaDesc(brand.metaDescription || '');
     setIsEditBrandOpen(true);
   };
 
@@ -684,20 +802,29 @@ export const StoreBrandsView: React.FC<StoreBrandsViewProps> = ({ onBackToProduc
   const handleAddBrandSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newBrandName.trim()) return;
+    const name = newBrandName.trim();
     const newBrand: BrandItem = {
       id: `b-${Date.now()}`,
-      name: newBrandName.trim(),
-      description: newBrandDesc.trim() || 'Brand description…',
+      name,
+      nameEn: name,
+      nameAr: name,
+      description: newBrandDesc.trim() || '',
       logo: newBrandLogo.trim() || '',
       productsCount: 0,
       showInChannels: true,
       status: 'active',
+      slug: newBrandSlug.trim() || slugifyBrand(name),
+      metaTitle: newBrandMetaTitle.trim() || undefined,
+      metaDescription: newBrandMetaDesc.trim() || undefined,
     };
     saveBrands([newBrand, ...brands]);
     setIsAddBrandOpen(false);
     setNewBrandName('');
     setNewBrandDesc('');
     setNewBrandLogo('');
+    setNewBrandSlug('');
+    setNewBrandMetaTitle('');
+    setNewBrandMetaDesc('');
     toast(isAr ? 'تمت إضافة العلامة التجارية بنجاح' : 'Brand added successfully', 'success');
   };
 
@@ -705,15 +832,20 @@ export const StoreBrandsView: React.FC<StoreBrandsViewProps> = ({ onBackToProduc
   const handleEditBrandSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingBrand || !editBrandName.trim()) return;
+    const name = editBrandName.trim();
     const updated = brands.map((b) =>
       b.id === editingBrand.id
         ? {
             ...b,
-            name: editBrandName.trim(),
+            name,
+            nameEn: name,
             description: editBrandDesc.trim(),
             logo: editBrandLogo.trim() || b.logo,
             status: editBrandStatus,
             showInChannels: editBrandChannels,
+            slug: editBrandSlug.trim() || slugifyBrand(name),
+            metaTitle: editBrandMetaTitle.trim() || undefined,
+            metaDescription: editBrandMetaDesc.trim() || undefined,
           }
         : b
     );
@@ -748,77 +880,26 @@ export const StoreBrandsView: React.FC<StoreBrandsViewProps> = ({ onBackToProduc
     return list;
   }, [brands, statusFilter, searchBrand, sortBy, isAr]);
 
+  const addBrandBtn = (
+    <button
+      type="button"
+      onClick={() => setIsAddBrandOpen(true)}
+      className="px-3 sm:px-4 py-2 text-xs font-bold text-white rounded-xl flex items-center gap-1.5 shadow-xs cursor-pointer hover:opacity-90 shrink-0 whitespace-nowrap"
+      style={{ background: 'var(--portal-cta)' }}
+    >
+      <Plus className="w-4 h-4" />
+      <span>{isAr ? '+ إضافة علامة تجارية' : '+ Add Brand'}</span>
+    </button>
+  );
+
   return (
     <AdminPageShell className="pb-16 max-w-[1600px] mx-auto space-y-8">
-      {/* ── BREADCRUMBS & TOP ACTIONS ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-semibold" style={{ color: 'var(--muted)' }}>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onBackToProducts}
-            className="hover:underline flex items-center gap-1 cursor-pointer transition-colors"
-            style={{ color: 'var(--accent)' }}
-          >
-            <ChevronLeft className="w-3.5 h-3.5 rtl:rotate-180" />
-            <span>{t('productsTitle')}</span>
-          </button>
-          <span>/</span>
-          <span className="font-bold" style={{ color: 'var(--text)' }}>
-            {isAr ? 'العلامات التجارية' : 'Brands'}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setIsGuideOpen(true)}
-          className="px-3 py-1.5 rounded-xl border flex items-center gap-1.5 shadow-2xs hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer self-start sm:self-auto"
-          style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
-        >
-          <HelpCircle className="w-4 h-4 text-blue-500" />
-          <span>{isAr ? '📘 دليل الاستخدام المصور' : '📘 Docs & How to Use'}</span>
-        </button>
-      </div>
+      {headerActionsHost ? createPortal(addBrandBtn, headerActionsHost) : addBrandBtn}
 
       {/* ══════════════════════════════════════════════════════════════════ */}
       {/* ── SECTION 1: BRANDS ── */}
       {/* ══════════════════════════════════════════════════════════════════ */}
       <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight" style={{ color: 'var(--text)' }}>
-                {isAr ? 'العلامات التجارية' : 'Brands'}
-              </h1>
-              <span
-                className="text-xs px-2.5 py-1 rounded-full font-bold border flex items-center gap-1.5"
-                style={{
-                  background: 'color-mix(in srgb, var(--accent) 12%, transparent)',
-                  borderColor: 'var(--accent)',
-                  color: 'var(--accent)',
-                }}
-              >
-                <Tag className="w-3 h-3" />
-                <span>{activeStore.name}</span>
-                <span className="opacity-75 text-[10px]">({brands.length} {isAr ? 'علامة' : 'brands'})</span>
-              </span>
-            </div>
-            <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--muted)' }}>
-              {isAr
-                ? 'إدارة العلامات التجارية لهذا المتجر. معزولة بالكامل ومخصصة لهذا المتجر فقط.'
-                : 'Manage product brands for this store. Fully isolated per tenant and theme.'}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setIsAddBrandOpen(true)}
-            className="px-4 py-2 text-xs font-bold text-white rounded-xl flex items-center gap-1.5 shadow-xs cursor-pointer hover:opacity-90 shrink-0"
-            style={{ background: 'var(--portal-cta)' }}
-          >
-            <Plus className="w-4 h-4" />
-            <span>{isAr ? '+ إضافة علامة تجارية' : '+ Add Brand'}</span>
-          </button>
-        </div>
 
         {/* Filter Controls Row */}
         <div
@@ -920,7 +1001,7 @@ export const StoreBrandsView: React.FC<StoreBrandsViewProps> = ({ onBackToProduc
                       </td>
                       <td className="py-3 px-3">
                         <div
-                          className="w-10 h-10 rounded-xl border flex items-center justify-center p-1 overflow-hidden shadow-2xs relative group cursor-pointer"
+                          className="w-10 h-10 rounded-xl border flex items-center justify-center overflow-hidden shadow-2xs relative group cursor-pointer"
                           style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}
                           onClick={() => openEditBrandModal(b)}
                           title={isAr ? 'انقر لتعديل الشعار' : 'Click to edit logo'}
@@ -1126,7 +1207,7 @@ export const StoreBrandsView: React.FC<StoreBrandsViewProps> = ({ onBackToProduc
 
                   {newBrandLogo ? (
                     <div className="flex flex-col items-center gap-2">
-                      <div className="w-16 h-16 rounded-xl border overflow-hidden p-1 bg-white shadow-xs">
+                      <div className="w-16 h-16 rounded-xl border overflow-hidden bg-white shadow-xs">
                         <BrandLogoImage logo={newBrandLogo} name={newBrandName || 'New Brand'} />
                       </div>
                       <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
@@ -1148,17 +1229,59 @@ export const StoreBrandsView: React.FC<StoreBrandsViewProps> = ({ onBackToProduc
                   )}
                 </div>
 
-                {/* Alternative URL Input */}
-                <div className="pt-1">
-                  <span className="text-[10px] opacity-60 block mb-1">
-                    {isAr ? 'أو أدخل رابط الصورة المباشر:' : 'Or enter direct image URL:'}
-                  </span>
+              </div>
+
+              {/* SEO */}
+              <div className="space-y-3 rounded-2xl border p-3" style={{ borderColor: 'var(--border)' }}>
+                <p className="text-[11px] font-extrabold" style={{ color: 'var(--text)' }}>
+                  {isAr ? 'تحسين محركات البحث' : 'SEO'}
+                </p>
+                <div>
+                  <label className="block font-bold mb-1" style={{ color: 'var(--text)' }}>
+                    {isAr ? 'المعرّف (Slug)' : 'Slug'}
+                  </label>
                   <input
-                    type="url"
-                    value={newBrandLogo}
-                    onChange={(e) => setNewBrandLogo(e.target.value)}
-                    placeholder="https://... or /images/coffee-brands/..."
-                    className="w-full px-3 py-1.5 text-[11px] rounded-xl border focus:outline-none font-mono"
+                    type="text"
+                    value={newBrandSlug}
+                    onChange={(e) => setNewBrandSlug(e.target.value)}
+                    onBlur={() => {
+                      if (!newBrandSlug.trim() && newBrandName.trim()) {
+                        setNewBrandSlug(slugifyBrand(newBrandName));
+                      }
+                    }}
+                    placeholder={isAr ? 'مثال: hibrew' : 'e.g. hibrew'}
+                    className="w-full px-3 py-2 rounded-xl border focus:outline-none font-mono"
+                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                    dir="ltr"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1" style={{ color: 'var(--text)' }}>
+                    {isAr ? 'عنوان تحسين محركات البحث' : 'SEO title'}
+                  </label>
+                  <input
+                    type="text"
+                    value={newBrandMetaTitle}
+                    onChange={(e) => setNewBrandMetaTitle(e.target.value)}
+                    placeholder={isAr ? 'عنوان يظهر في نتائج البحث' : 'Title shown in search results'}
+                    className="w-full px-3 py-2 rounded-xl border focus:outline-none"
+                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1" style={{ color: 'var(--text)' }}>
+                    {isAr ? 'وصف تحسين محركات البحث' : 'SEO description'}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={newBrandMetaDesc}
+                    onChange={(e) => setNewBrandMetaDesc(e.target.value)}
+                    placeholder={
+                      isAr
+                        ? 'وصف قصير لمحركات البحث…'
+                        : 'Short description for search engines…'
+                    }
+                    className="w-full px-3 py-2 rounded-xl border focus:outline-none"
                     style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
                   />
                 </div>
@@ -1274,7 +1397,7 @@ export const StoreBrandsView: React.FC<StoreBrandsViewProps> = ({ onBackToProduc
                   />
 
                   <div className="flex flex-col items-center gap-2">
-                    <div className="w-16 h-16 rounded-xl border overflow-hidden p-1 bg-white shadow-xs">
+                    <div className="w-16 h-16 rounded-xl border overflow-hidden bg-white shadow-xs">
                       <BrandLogoImage logo={editBrandLogo} name={editBrandName || 'Brand'} />
                     </div>
                     <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400">
@@ -1283,14 +1406,62 @@ export const StoreBrandsView: React.FC<StoreBrandsViewProps> = ({ onBackToProduc
                   </div>
                 </div>
 
-                <input
-                  type="url"
-                  value={editBrandLogo}
-                  onChange={(e) => setEditBrandLogo(e.target.value)}
-                  placeholder="https://... or /images/coffee-brands/..."
-                  className="w-full px-3 py-1.5 text-[11px] rounded-xl border focus:outline-none font-mono"
-                  style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                />
+              </div>
+
+              {/* SEO */}
+              <div className="space-y-3 rounded-2xl border p-3" style={{ borderColor: 'var(--border)' }}>
+                <p className="text-[11px] font-extrabold" style={{ color: 'var(--text)' }}>
+                  {isAr ? 'تحسين محركات البحث' : 'SEO'}
+                </p>
+                <div>
+                  <label className="block font-bold mb-1" style={{ color: 'var(--text)' }}>
+                    {isAr ? 'المعرّف (Slug)' : 'Slug'}
+                  </label>
+                  <input
+                    type="text"
+                    value={editBrandSlug}
+                    onChange={(e) => setEditBrandSlug(e.target.value)}
+                    onBlur={() => {
+                      if (!editBrandSlug.trim() && editBrandName.trim()) {
+                        setEditBrandSlug(slugifyBrand(editBrandName));
+                      }
+                    }}
+                    placeholder={isAr ? 'مثال: hibrew' : 'e.g. hibrew'}
+                    className="w-full px-3 py-2 rounded-xl border focus:outline-none font-mono"
+                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                    dir="ltr"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1" style={{ color: 'var(--text)' }}>
+                    {isAr ? 'عنوان تحسين محركات البحث' : 'SEO title'}
+                  </label>
+                  <input
+                    type="text"
+                    value={editBrandMetaTitle}
+                    onChange={(e) => setEditBrandMetaTitle(e.target.value)}
+                    placeholder={isAr ? 'عنوان يظهر في نتائج البحث' : 'Title shown in search results'}
+                    className="w-full px-3 py-2 rounded-xl border focus:outline-none"
+                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1" style={{ color: 'var(--text)' }}>
+                    {isAr ? 'وصف تحسين محركات البحث' : 'SEO description'}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={editBrandMetaDesc}
+                    onChange={(e) => setEditBrandMetaDesc(e.target.value)}
+                    placeholder={
+                      isAr
+                        ? 'وصف قصير لمحركات البحث…'
+                        : 'Short description for search engines…'
+                    }
+                    className="w-full px-3 py-2 rounded-xl border focus:outline-none"
+                    style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
+                  />
+                </div>
               </div>
 
               {/* Status and Channels Toggles */}
@@ -1348,12 +1519,6 @@ export const StoreBrandsView: React.FC<StoreBrandsViewProps> = ({ onBackToProduc
         </GlobalModal>
       )}
 
-      {/* Docs Guide Modal */}
-      <PageDocsGuideModal
-        isOpen={isGuideOpen}
-        onClose={() => setIsGuideOpen(false)}
-        pageId="brands"
-      />
     </AdminPageShell>
   );
 };

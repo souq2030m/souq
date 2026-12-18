@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { AiSupportChat } from './components/storefront/AiSupportChat';
 import {
   GiftCardsAndLoyaltySection,
@@ -12,7 +12,10 @@ import {
 import { BlogArticlesSection } from './components/storefront/BlogArticlesSection';
 import { BoutiqueLocatorMap } from './components/storefront/BoutiqueLocatorMap';
 import { LuxuryBrandsAndClientsSection } from './components/storefront/BrandIconsAndClients';
+import { BrandBrowsePage } from './components/storefront/BrandBrowsePage';
+import { CategoryBrowsePage } from './components/storefront/CategoryBrowsePage';
 import { FeaturedCategories } from './components/storefront/FeaturedCategories';
+import { brandSlugOf } from './utils/brandsClientsRail';
 import { Header } from './components/storefront/Header';
 import { HeroSlider } from './components/storefront/HeroSlider';
 import {
@@ -51,17 +54,22 @@ import {
   WhatsAppConcierge,
 } from './components/storefront/StorefrontSections';
 import { TopBar } from './components/storefront/TopBar';
-import {
-  BackupRestoreModal,
-  ThemeRevisionSummary,
-} from './components/studio/BackupRestoreModal';
+import type { ThemeRevisionSummary } from './components/studio/BackupRestoreModal';
 import { ClipboardPaste, X } from 'lucide-react';
 import { CustomizerTab, StudioBar } from './components/studio/StudioBar';
-import { ThemeCustomizerDrawer } from './components/studio/ThemeCustomizerDrawer';
 import {
   GlobalComponentStudioBar,
   VisualSectionWrapper,
 } from './components/studio/VisualSectionWrapper';
+
+const BackupRestoreModal = React.lazy(() =>
+  import('./components/studio/BackupRestoreModal').then((m) => ({ default: m.BackupRestoreModal })),
+);
+const ThemeCustomizerDrawer = React.lazy(() =>
+  import('./components/studio/ThemeCustomizerDrawer').then((m) => ({
+    default: m.ThemeCustomizerDrawer,
+  })),
+);
 import { useThemeStore } from './hooks/useThemeStore';
 import { StorefrontBootSkeleton } from './components/storefront/StorefrontSkeleton';
 import { DEFAULT_THEME_CONFIG } from './data/defaultTheme';
@@ -72,6 +80,7 @@ import {
   CustomerOrder,
   DeletedSectionRecord,
   FaqTemplateId,
+  BrandsClientsBrandItem,
   FeaturedCategoryItem,
   HeroSlide,
   LookbookVideoItem,
@@ -90,20 +99,30 @@ import {
   ThemeConfig,
   TrustStripTemplateId,
 } from './types/theme';
-import { apiUrl, isExternalHref, sanitizeSafeHref } from './services/apiClient';
+import { apiUrl, getLaravelApiBase, isExternalHref, sanitizeSafeHref } from './services/apiClient';
 import { mapSouqCatalogRowToSeliaProduct } from './mapApiProduct';
 import {
   loadSeliaThemeFromApi,
   publishSeliaToApi,
   saveSeliaDraftToApi,
 } from './seliaPersist';
-import { fetchStorefrontPaymentMethodsApi } from '../../api/tenantApi';
+import {
+  fetchStorefrontCustomerOrders,
+  fetchStorefrontPaymentMethodsApi,
+} from '../../api/tenantApi';
 import { adminSlugFromStoreId } from '../../auth/storeTenantSlug';
 import {
   fetchStoreCategoryMedia,
   mergeSeliaFeaturedCategoriesWithCatalog,
 } from '../shared/hydrateThemeCategoryMedia';
 import { getActiveDeviceConfig, SmoothScrollProgress } from './utils/responsiveStyles';
+import {
+  applyCoffeeStoreContentPreset,
+  buildCoffeeFullBleedHero,
+  COFFEE_AI_CATEGORY_IMAGES,
+  COFFEE_AI_PRODUCT_IMAGES,
+  isCoffeePlaceholderImage,
+} from './coffeeStorePreset';
 
 /** Public storefront URL for Live View — never invent flowers.mieraf (giftshop is truth). */
 function seliaLiveViewUrl(storeId: string): string {
@@ -143,9 +162,13 @@ export type SeliaAppProps = {
   storeId?: string;
   isAdmin?: boolean;
   initialPage?: string;
-  /** Live tenant display names — override pack default SELIA MAISON for ALL merchants. */
+  /** Live tenant display identity from Dashboard — override pack defaults for ALL merchants. */
   merchantNameEn?: string;
   merchantNameAr?: string;
+  merchantLogoUrl?: string;
+  merchantPhone?: string;
+  merchantEmail?: string;
+  merchantAccentColor?: string;
 };
 
 function isPackDefaultStoreName(en?: string, ar?: string): boolean {
@@ -155,8 +178,10 @@ function isPackDefaultStoreName(en?: string, ar?: string): boolean {
   return (
     e === 'selia maison' ||
     e === 'selia' ||
+    e === 'my store' ||
     e.includes('selia maison') ||
     a === 'دار سيليا' ||
+    a === 'متجري' ||
     a.includes('سيليا')
   );
 }
@@ -167,11 +192,22 @@ export function SeliaApp({
   initialPage = 'home',
   merchantNameEn = '',
   merchantNameAr = '',
+  merchantLogoUrl = '',
+  merchantPhone = '',
+  merchantEmail = '',
+  merchantAccentColor = '',
 }: SeliaAppProps) {
   const {
     config,
     updateConfig,
     replaceConfig,
+    undoTheme,
+    redoTheme,
+    jumpThemeHistory,
+    canUndo,
+    canRedo,
+    historyEntries,
+    historyTick,
     locale,
     toggleLocale,
     currency,
@@ -200,6 +236,7 @@ export function SeliaApp({
     lastSavedNotice,
     setLastSavedNotice,
   } = useThemeStore(storeId);
+  void historyTick;
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [backupModalOpen, setBackupModalOpen] = useState(false);
@@ -251,6 +288,8 @@ export function SeliaApp({
     (initialPage as StorePageRoute) || 'home',
   );
   const [activeCategorySlug, setActiveCategorySlug] = useState<string>('all');
+  const [activeBrandSlug, setActiveBrandSlug] = useState<string>('all');
+  const [activeBrandItem, setActiveBrandItem] = useState<BrandsClientsBrandItem | null>(null);
   const [activeProductId, setActiveProductId] = useState<string>(config.catalog[0]?.id ?? '');
   const [lastPlacedOrder, setLastPlacedOrder] = useState<CustomerOrder | null>(orders[0] ?? null);
   const [trackingOrderId, setTrackingOrderId] = useState<string>(orders[0]?.orderId ?? '');
@@ -287,48 +326,106 @@ export function SeliaApp({
     }
   }, [isAdmin, role, handleRoleChange]);
 
-  /** ALL merchants: replace pack “SELIA MAISON” identity with live store name. */
+  /**
+   * Platform Souq Point mark = Master-only (`SOUQ_POINT_BRAND` / admin chrome).
+   * Storefront identity logo = merchant store logo (Customize Brand) — do NOT force-overwrite.
+   * Coffee HiBrew logo stays locked via coffee preset below.
+   */
+
+  /** Instant Coffee preset + LCP hero preload on first paint (no placeholder flash). */
+  useEffect(() => {
+    if (storeId !== 'store-coffee') return;
+    updateConfig((prev) => applyCoffeeStoreContentPreset(prev));
+    if (typeof document === 'undefined') return;
+    const href = '/images/coffee_banner_white_gray_1.webp';
+    const existing = document.querySelector(`link[rel="preload"][href="${href}"]`);
+    if (existing) return;
+    const link = document.createElement('link');
+    link.rel = 'preload';
+    link.as = 'image';
+    link.href = href;
+    link.setAttribute('fetchpriority', 'high');
+    document.head.appendChild(link);
+    return () => {
+      try {
+        link.remove();
+      } catch {
+        /* ignore */
+      }
+    };
+  }, [storeId, updateConfig]);
+
+  /** ALL merchants: replace pack defaults with live store identity from Dashboard / Laravel API. */
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       let en = String(merchantNameEn || '').trim();
       let ar = String(merchantNameAr || '').trim();
+      let logo = String(merchantLogoUrl || '').trim();
+      let phone = String(merchantPhone || '').trim();
+      let email = String(merchantEmail || '').trim();
+      let accent = String(merchantAccentColor || '').trim();
+
       if (!en && !ar) {
         try {
           const host =
             typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
+          const isLocal = host === 'localhost' || host.startsWith('127.') || host.endsWith('.local');
           const domain =
-            storeId === 'store-1' || host.includes('giftshop') || host.includes('makkahfresh')
+            storeId === 'store-1'
               ? 'giftshop-sa.com'
-              : storeId === 'store-ahadstore' || host.includes('ahadstore')
-                ? 'ahadstore.mieraf-ksa.com'
-                : storeId === 'store-souq-default' || host.includes('souq-default')
-                  ? 'souq-default.mieraf-ksa.com'
-                  : host || '';
+              : storeId === 'store-coffee'
+                ? 'mieraf-ksa.com'
+                : storeId === 'store-bleco'
+                  ? 'tanjeedmakkah.com'
+                  : storeId === 'store-ahadstore'
+                    ? 'ahadstore.mieraf-ksa.com'
+                    : storeId === 'store-souq-default'
+                      ? 'souq-default.mieraf-ksa.com'
+                      : !isLocal && host
+                        ? host
+                        : '';
           if (domain) {
+            const apiBase = getLaravelApiBase(storeId);
             const r = await fetch(
-              `https://mieraf-ksa.com/api/storefront/resolve-domain?domain=${encodeURIComponent(domain)}`,
+              `${apiBase}/storefront/resolve-domain?domain=${encodeURIComponent(domain)}`,
               { headers: { Accept: 'application/json' }, cache: 'no-store' },
             );
             if (r.ok) {
               const j = (await r.json()) as {
                 store_id?: string;
                 store_name?: string;
-                store?: { name?: string; name_ar?: string; nameAr?: string; name_en?: string };
+                store?: {
+                  name?: string;
+                  name_ar?: string;
+                  nameAr?: string;
+                  name_en?: string;
+                  logo?: string;
+                  phone?: string;
+                  email?: string;
+                  accent_color?: string;
+                };
               };
-              if (!j.store_id || j.store_id === storeId) {
+              if (j.store_id && j.store_id === storeId) {
                 en = String(j.store?.name_en || j.store?.name || j.store_name || '').trim();
                 ar = String(
                   j.store?.name_ar || j.store?.nameAr || j.store?.name || j.store_name || '',
                 ).trim();
+                const rawLogo = String(j.store?.logo || '').trim();
+                if (!logo && rawLogo && rawLogo !== 'store' && (rawLogo.startsWith('http') || rawLogo.startsWith('/'))) {
+                  logo = rawLogo;
+                }
+                if (!phone && j.store?.phone) phone = String(j.store.phone).trim();
+                if (!email && j.store?.email) email = String(j.store.email).trim();
+                if (!accent && j.store?.accent_color) accent = String(j.store.accent_color).trim();
               }
             }
           }
         } catch {
-          /* keep pack until merchant sets Brand */
+          /* keep neutral pack defaults until merchant configures Brand */
         }
       }
-      if (cancelled || (!en && !ar)) return;
+      if (cancelled || (!en && !ar && !logo && !phone && !email)) return;
       const nameEn = en || ar;
       const nameAr = ar || en;
       updateConfig((prev) => {
@@ -338,25 +435,30 @@ export function SeliaApp({
         );
         const footEn = String(prev.footer?.copyrightText?.en || '');
         const footAr = String(prev.footer?.copyrightText?.ar || '');
-        const packFooter = /selia\s*maison|دار\s*سيليا/i.test(footEn + footAr);
-        const packEmail = /seliamaison|selia\.sa|@selia/i.test(
-          String(prev.identity?.email || ''),
-        );
-        const packPhone = /^\+?966\s*50\s*123\s*4567$/.test(
+        const packFooter = /selia\s*maison|دار\s*سيليا|my\s*store|متجري/i.test(footEn + footAr);
+        const packEmail = !prev.identity?.email || /seliamaison|selia\.sa|@selia/i.test(String(prev.identity?.email || ''));
+        const packPhone = !prev.identity?.phone || /^\+?966\s*50\s*123\s*4567$/.test(
           String(prev.identity?.phone || '').replace(/\s+/g, ' ').trim(),
         );
-        if (!packBrand && !packFooter && !packEmail && !packPhone) return prev;
+        const needsLogo = !prev.identity?.logoUrl && Boolean(logo);
+        const needsWhatsapp = !prev.whatsapp?.phoneNumber && Boolean(phone);
+        if (!packBrand && !packFooter && !packEmail && !packPhone && !needsLogo && !needsWhatsapp) {
+          return prev;
+        }
+        const cleanDigits = phone.replace(/[^\d]/g, '');
         const nextIdentity = {
           ...prev.identity,
           tenantId: storeId || prev.identity.tenantId,
-          storeName: packBrand
+          storeName: packBrand && (nameEn || nameAr)
             ? { en: nameEn, ar: nameAr }
             : prev.identity.storeName,
-          email: packEmail ? '' : prev.identity.email,
-          phone: packPhone ? '' : prev.identity.phone,
+          logoUrl: needsLogo ? logo : prev.identity.logoUrl,
+          logoType: needsLogo ? ('image' as const) : prev.identity.logoType,
+          email: packEmail ? email : prev.identity.email,
+          phone: packPhone ? phone : prev.identity.phone,
         };
         const nextFooter =
-          packFooter && prev.footer
+          packFooter && (nameEn || nameAr) && prev.footer
             ? {
                 ...prev.footer,
                 copyrightText: {
@@ -365,18 +467,27 @@ export function SeliaApp({
                 },
               }
             : prev.footer;
-        return { ...prev, identity: nextIdentity, footer: nextFooter };
+        const nextWhatsapp =
+          needsWhatsapp && cleanDigits.length >= 8
+            ? { ...prev.whatsapp, phoneNumber: cleanDigits }
+            : prev.whatsapp;
+        return {
+          ...prev,
+          identity: nextIdentity,
+          footer: nextFooter,
+          whatsapp: nextWhatsapp,
+        };
       });
     })();
     return () => {
       cancelled = true;
     };
-  }, [storeId, merchantNameEn, merchantNameAr, updateConfig]);
+  }, [storeId, merchantNameEn, merchantNameAr, merchantLogoUrl, merchantPhone, merchantEmail, merchantAccentColor, updateConfig]);
 
   /** Live Hostinger catalog for this store_id — empty = empty (zero mock). */
   useEffect(() => {
     let cancelled = false;
-    const apex = 'https://mieraf-ksa.com/api';
+    const apex = getLaravelApiBase(storeId);
     void (async () => {
       try {
         const r = await fetch(
@@ -394,26 +505,50 @@ export function SeliaApp({
         const mapped = rows
           .filter((row): row is Record<string, unknown> => !!row && typeof row === 'object')
           .map(mapSouqCatalogRowToSeliaProduct)
-          .filter((p) => p.id);
+          .filter((p) => p.id)
+          .map((p) => ({ ...p, storeId: p.storeId || storeId }))
+          .map((p) => {
+            if (storeId !== 'store-coffee') return p;
+            const aiImg = COFFEE_AI_PRODUCT_IMAGES[p.id];
+            if (!aiImg || !isCoffeePlaceholderImage(p.primaryImage)) return p;
+            const nextGallery = Array.isArray(p.galleryImages)
+              ? [aiImg, ...p.galleryImages.filter((u) => u && u !== p.primaryImage && u !== aiImg)]
+              : [aiImg];
+            return {
+              ...p,
+              primaryImage: aiImg,
+              hoverImage: p.hoverImage === p.primaryImage ? aiImg : p.hoverImage,
+              galleryImages: nextGallery,
+            };
+          });
         if (!cancelled) {
           updateConfig((prev) => {
             let next = { ...prev, catalog: mapped };
-            // Pack fashion hero → fill from this store's real product images (ALL merchants)
+            // Placeholder/pack hero → hydrate from this store's own real product images (ALL merchants with catalog; blank new stores stay neutral SVG)
             const slides = Array.isArray(prev.hero?.slides) ? prev.hero.slides : [];
-            const packHero = slides.some((s) =>
-              /\/images\/souq-selia\//i.test(String(s?.desktopImage || s?.mobileImage || '')),
+            const isPlaceholderOrPack = (url: string) =>
+              /\/images\/souq-selia\/|\/images\/souq-placeholder-hero/i.test(url);
+            const hasPlaceholderHero = slides.some((s) =>
+              isPlaceholderOrPack(String(s?.desktopImage || s?.mobileImage || '')),
             );
+            if (storeId === 'store-coffee' && hasPlaceholderHero) {
+              next = {
+                ...next,
+                hero: buildCoffeeFullBleedHero(prev.hero),
+              };
+              return next;
+            }
             const imgs = mapped
               .map((p) => String(p.primaryImage || '').trim())
               .filter((u) => u && !/souq-placeholder/i.test(u) && !/\/images\/souq-selia\//i.test(u));
-            if (packHero && imgs.length > 0) {
+            if (hasPlaceholderHero && imgs.length > 0) {
               let i = 0;
               next = {
                 ...next,
                 hero: {
                   ...prev.hero,
                   slides: slides.map((s) => {
-                    const isPack = /\/images\/souq-selia\//i.test(
+                    const isPack = isPlaceholderOrPack(
                       String(s?.desktopImage || s?.mobileImage || ''),
                     );
                     if (!isPack) return s;
@@ -566,8 +701,48 @@ export function SeliaApp({
       if (loaded.config && typeof loaded.config === 'object') {
         const raw = loaded.config as ThemeConfig & { catalog?: unknown };
         // Drop persisted empty/mock catalog — live fetch owns products (store_id isolated)
-        const { catalog: _drop, ...themeOnly } = raw;
+        const { catalog: _drop, ...rawThemeOnly } = raw;
+        // Sanitize leftover fashion/Selia Maison pack defaults from previously saved DB rows
+        const sanitizedIdentity = rawThemeOnly.identity
+          ? {
+              ...rawThemeOnly.identity,
+              email: /seliamaison|selia\.sa|@selia/i.test(String(rawThemeOnly.identity.email || ''))
+                ? ''
+                : rawThemeOnly.identity.email,
+              phone: /^\+?966\s*50\s*123\s*4567$/.test(
+                String(rawThemeOnly.identity.phone || '').replace(/\s+/g, ' ').trim(),
+              )
+                ? ''
+                : rawThemeOnly.identity.phone,
+            }
+          : rawThemeOnly.identity;
+        const sanitizedCategories = rawThemeOnly.featuredCategories
+          ? {
+              ...rawThemeOnly.featuredCategories,
+              sectionKicker: /riyadh\s*season/i.test(
+                String(rawThemeOnly.featuredCategories.sectionKicker?.en || ''),
+              )
+                ? DEFAULT_THEME_CONFIG.featuredCategories.sectionKicker
+                : rawThemeOnly.featuredCategories.sectionKicker,
+              sectionSubtitle: /contemporary\s*couture/i.test(
+                String(rawThemeOnly.featuredCategories.sectionSubtitle?.en || ''),
+              )
+                ? DEFAULT_THEME_CONFIG.featuredCategories.sectionSubtitle
+                : rawThemeOnly.featuredCategories.sectionSubtitle,
+            }
+          : rawThemeOnly.featuredCategories;
+        const themeOnly = {
+          ...rawThemeOnly,
+          identity: sanitizedIdentity,
+          featuredCategories: sanitizedCategories,
+        };
         nextCfg = themeOnly;
+        // Drop stale browser cache of fashion pack defaults once Hostinger published config loads.
+        try {
+          localStorage.removeItem('selia_saas_tenant_theme_v7');
+        } catch {
+          /* ignore */
+        }
         // Keep live merchant brand when saved theme still has pack “SELIA MAISON”
         if (merchantNameEn || merchantNameAr) {
           const nameEn = merchantNameEn || merchantNameAr;
@@ -608,10 +783,25 @@ export function SeliaApp({
           }
         }
         replaceConfig(nextCfg);
+        if (storeId === 'store-coffee') {
+          updateConfig((prev) => applyCoffeeStoreContentPreset(prev));
+        }
+      } else if (storeId === 'store-coffee') {
+        updateConfig((prev) => applyCoffeeStoreContentPreset(prev));
       }
       // ALL merchants: category images from MySQL categories (like products) after theme switch
       try {
-        const cats = await fetchStoreCategoryMedia(storeId);
+        const rawCats = await fetchStoreCategoryMedia(storeId);
+        const cats =
+          storeId === 'store-coffee'
+            ? rawCats.map((c) => {
+                const aiCatImg =
+                  COFFEE_AI_CATEGORY_IMAGES[c.id] ||
+                  COFFEE_AI_CATEGORY_IMAGES[String(c.slug || '').toLowerCase()];
+                if (!aiCatImg || !isCoffeePlaceholderImage(c.imageUrl)) return c;
+                return { ...c, imageUrl: aiCatImg };
+              })
+            : rawCats;
         if (!active || cats.length === 0) return;
         const baseFc =
           (nextCfg?.featuredCategories as ThemeConfig['featuredCategories'] | undefined) ||
@@ -798,43 +988,106 @@ export function SeliaApp({
     [locale, pushAlert, tenantAuthHeaders]
   );
 
-  const refreshAuthData = useCallback(async (token: string) => {
-    const headers = { Authorization: `Bearer ${token}` };
-    try {
-      const [ordersResp, loyaltyResp, giftResp] = await Promise.all([
-        fetch('/api/orders/my', { headers }),
-        fetch('/api/loyalty/me', { headers }),
-        fetch('/api/gift-cards/my', { headers }),
-      ]);
-
-      if (ordersResp.ok) {
-        const data = await ordersResp.json();
-        if (Array.isArray(data.orders)) {
-          setServerOrders(data.orders);
-        }
-      }
-      if (loyaltyResp.ok) {
-        const data = await loyaltyResp.json();
-        if (typeof data.points === 'number') {
-          setLoyaltyWallet({
-            points: data.points,
-            sarValue: data.sarValue ?? Math.floor(data.points / 10),
-            earnRule: data.earnRule ?? { sarPerPoint: 10, pointsPerSar: 10 },
-            ledger: Array.isArray(data.ledger) ? data.ledger : [],
+  const refreshAuthData = useCallback(
+    async (_token: string, userOverride?: AuthUser | null) => {
+      const targetUser = userOverride ?? authUser;
+      if (!targetUser) return;
+      try {
+        const rows = await fetchStorefrontCustomerOrders(storeId, {
+          customer_id: targetUser.id || undefined,
+          email: targetUser.email || undefined,
+          phone: targetUser.phone || undefined,
+        });
+        if (Array.isArray(rows) && rows.length > 0) {
+          const mapped: CustomerOrder[] = rows.map((row) => {
+            const payRaw = String(row.payment_method || 'cod').toLowerCase();
+            const paymentMethod: CustomerOrder['paymentMethod'] = payRaw.includes('apple')
+              ? 'apple_pay'
+              : payRaw.includes('mada') || payRaw.includes('card')
+                ? 'mada'
+                : payRaw.includes('tabby')
+                  ? 'tabby'
+                  : payRaw.includes('tamara')
+                    ? 'tamara'
+                    : 'cod';
+            const payStatusRaw = String(row.payment_status || '').toLowerCase();
+            const paymentStatus: CustomerOrder['paymentStatus'] =
+              payStatusRaw === 'paid'
+                ? 'paid'
+                : paymentMethod === 'tabby' || paymentMethod === 'tamara'
+                  ? 'installments_active'
+                  : 'pending_cod';
+            const st = String(row.shipping_status || row.status || '').toLowerCase();
+            const shipmentStep =
+              st.includes('deliver') || st === 'completed'
+                ? 4
+                : st.includes('out_for')
+                  ? 3
+                  : st.includes('ship') || st.includes('transit')
+                    ? 2
+                    : st.includes('process') || st.includes('pack')
+                      ? 1
+                      : 0;
+            const totalSar = Number(row.total_amount || 0);
+            const shippingSar = Number(row.shipping_cost || 0);
+            return {
+              orderId: String(row.order_number || row.id),
+              createdAt: String(row.order_date || row.updated_at || new Date().toISOString()),
+              customerName: String(row.customer_name || targetUser.name || ''),
+              phone: String(row.customer_phone || targetUser.phone || ''),
+              city: {
+                en: String(row.delivery_location || targetUser.city || ''),
+                ar: String(row.delivery_location || targetUser.city || ''),
+              },
+              address: String(row.delivery_location || targetUser.address || ''),
+              items: (row.items || []).map((it, idx) => ({
+                id: String(it.product_id || it.id || `item_${idx}`),
+                title: {
+                  en: String(it.product_name || ''),
+                  ar: String(it.product_name || ''),
+                },
+                priceSar: Number(it.unit_price || 0),
+                qty: Number(it.quantity || 1),
+                image: String(it.image || ''),
+              })),
+              subtotalSar: Math.max(0, totalSar - shippingSar),
+              shippingSar,
+              discountSar: 0,
+              totalSar,
+              paymentMethod,
+              paymentStatus,
+              transactionRef: String(row.id || row.order_number || ''),
+              shipmentStep,
+              courierName: String(row.courier_code || (locale === 'ar' ? 'شحن المتجر' : 'Store Courier')),
+              trackingCode: String(row.tracking_number || row.awb_number || row.order_number || ''),
+              estimatedDelivery: { en: '1–3 business days', ar: '1–3 أيام عمل' },
+            };
           });
-          setAuthUser((prev) => (prev ? { ...prev, loyaltyPoints: data.points } : prev));
+          setServerOrders(mapped);
         }
+      } catch {
+        // Keep UI responsive
       }
-      if (giftResp.ok) {
-        const data = await giftResp.json();
-        if (Array.isArray(data.giftCards)) {
-          setMyGiftCards(data.giftCards);
-        }
+    },
+    [authUser, locale, storeId]
+  );
+
+  // Restore per-store customer session on reload (strictly isolated by storeId)
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(`selia_sf_customer:${storeId}`);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as AuthUser;
+      if (parsed && parsed.id && parsed.email) {
+        const tok = `sf_${storeId}_${parsed.id}`;
+        setAuthToken(tok);
+        setAuthUser(parsed);
+        void refreshAuthData(tok, parsed);
       }
     } catch {
-      // Keep UI responsive
+      /* ignore */
     }
-  }, []);
+  }, [storeId]);
 
   const handleOpenAuthModal = useCallback((reason?: string) => {
     setAuthReasonNotice(reason);
@@ -845,11 +1098,28 @@ export function SeliaApp({
     (token: string, user: AuthUser) => {
       setAuthToken(token);
       setAuthUser(user);
+      try {
+        sessionStorage.setItem(`selia_sf_customer:${storeId}`, JSON.stringify(user));
+      } catch {
+        /* ignore */
+      }
       setAuthModalOpen(false);
       setAuthReasonNotice(undefined);
-      refreshAuthData(token);
+      void refreshAuthData(token, user);
     },
-    [refreshAuthData]
+    [refreshAuthData, storeId]
+  );
+
+  const handleUpdateAuthUser = useCallback(
+    (next: AuthUser) => {
+      setAuthUser(next);
+      try {
+        sessionStorage.setItem(`selia_sf_customer:${storeId}`, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+    },
+    [storeId]
   );
 
   const handleSignOut = useCallback(() => {
@@ -858,16 +1128,25 @@ export function SeliaApp({
     setLoyaltyWallet(null);
     setMyGiftCards([]);
     setServerOrders([]);
+    try {
+      sessionStorage.removeItem(`selia_sf_customer:${storeId}`);
+    } catch {
+      /* ignore */
+    }
     pushAlert(
       'success',
       locale === 'ar' ? 'تم تسجيل الخروج بأمان' : 'Signed Out Securely',
       locale === 'ar'
         ? 'تم مسح جلسة الأمان من الذاكرة بالكامل.'
-        : 'Your encrypted session token has been cleared from memory.'
+        : 'Your session has been cleared.'
     );
-  }, [locale, pushAlert]);
+  }, [locale, pushAlert, storeId]);
 
   const navigateTo = useCallback((route: StorePageRoute) => {
+    if (route === 'brand') {
+      setActiveBrandSlug('all');
+      setActiveBrandItem(null);
+    }
     setActivePage(route);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -919,6 +1198,8 @@ export function SeliaApp({
         '/': 'home',
         '/home': 'home',
         '/shop': 'shop',
+        '/brands': 'brand',
+        '/brand': 'brand',
         '/cart': 'cart',
         '/checkout': 'checkout',
         '/tracking': 'tracking',
@@ -926,6 +1207,10 @@ export function SeliaApp({
       };
       const lower = clean.toLowerCase();
       if (routeMap[lower]) {
+        if (routeMap[lower] === 'brand') {
+          setActiveBrandSlug('all');
+          setActiveBrandItem(null);
+        }
         navigateTo(routeMap[lower]);
         return;
       }
@@ -1020,6 +1305,80 @@ export function SeliaApp({
     },
     [locale, pushAlert]
   );
+
+  /** Elementor-style Clear Editing — reset one section's style overrides */
+  const handleClearSectionEditing = useCallback(
+    (sectionId: string) => {
+      const target = config.homeSections.find((s) => s.id === sectionId);
+      updateConfig(
+        (prev) => ({
+          ...prev,
+          homeSections: prev.homeSections.map((s) =>
+            s.id === sectionId
+              ? { ...s, style: { paddingY: 'normal', textAlign: 'start' } }
+              : s
+          ),
+        }),
+        { label: target ? `Clear: ${target.label.en}` : 'Clear Editing' }
+      );
+      setSelectedSectionId(null);
+      setHasUnpublishedChanges(true);
+      pushAlert(
+        'success',
+        locale === 'ar' ? 'تم مسح التحرير' : 'Editing Cleared',
+        locale === 'ar'
+          ? 'أُعيد ضبط أنماط القسم المحدد'
+          : 'Section style overrides reset to default.',
+        2600
+      );
+    },
+    [config.homeSections, locale, pushAlert, updateConfig]
+  );
+
+  const handleClearCurrentEditing = useCallback(() => {
+    if (selectedSectionId) {
+      handleClearSectionEditing(selectedSectionId);
+      return;
+    }
+    setSelectedSectionId(null);
+    setCustomizerFocus(null);
+    pushAlert(
+      'success',
+      locale === 'ar' ? 'تم مسح التحرير' : 'Editing Cleared',
+      locale === 'ar' ? 'لا يوجد قسم محدد' : 'No section selected — selection cleared.',
+      2200
+    );
+  }, [handleClearSectionEditing, locale, pushAlert, selectedSectionId]);
+
+  // Elementor shortcuts: Ctrl+Z undo · Ctrl+Y / Ctrl+Shift+Z redo
+  useEffect(() => {
+    if (studioRole === 'customer') return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || target?.isContentEditable) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        if (undoTheme()) {
+          setHasUnpublishedChanges(true);
+          pushAlert('success', locale === 'ar' ? 'تراجع' : 'Undo', locale === 'ar' ? 'تمت استعادة الخطوة السابقة' : 'Restored previous step.', 1600);
+        }
+        return;
+      }
+      if (key === 'y' || (key === 'z' && e.shiftKey)) {
+        e.preventDefault();
+        if (redoTheme()) {
+          setHasUnpublishedChanges(true);
+          pushAlert('success', locale === 'ar' ? 'إعادة' : 'Redo', locale === 'ar' ? 'تمت إعادة الخطوة' : 'Re-applied next step.', 1600);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [locale, pushAlert, redoTheme, studioRole, undoTheme]);
 
   const handleVisualToggleLock = useCallback(
     (sectionId: string) => {
@@ -1431,9 +1790,31 @@ export function SeliaApp({
 
   const handleSelectCategory = useCallback(
     (category: FeaturedCategoryItem) => {
-      setActiveCategorySlug(category.slug);
+      setActiveCategorySlug(category.slug || category.id);
       trackEvent('category_click', `Category: ${category.title[locale]}`);
-      document.getElementById('products')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // Owner: dedicated category page (subs + products) — not scroll-only shortcut
+      navigateTo('category');
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [locale, navigateTo, trackEvent]
+  );
+
+  const handleSelectBrand = useCallback(
+    (brand: BrandsClientsBrandItem) => {
+      if (!brand || brand.id === 'all') {
+        setActiveBrandSlug('all');
+        setActiveBrandItem(null);
+      } else {
+        setActiveBrandItem(brand);
+        setActiveBrandSlug(brandSlugOf(brand) || brand.id);
+        trackEvent('brand_click', `Brand: ${brand.title?.[locale] || brand.id}`);
+      }
+      setActivePage('brand');
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     },
     [locale, trackEvent]
   );
@@ -1829,7 +2210,18 @@ export function SeliaApp({
     config.catalog.find((p) => p.id === activeProductId) ?? config.catalog[0];
 
   return (
-    <div className="min-h-screen bg-neutral-100 dark:bg-[#090A0B] text-[var(--theme-text)] transition-colors duration-200">
+    <div
+      className="min-h-screen w-full overflow-x-clip bg-neutral-100 dark:bg-[#090A0B] text-[var(--theme-text)] transition-colors duration-200"
+      onErrorCapture={(e) => {
+        const el = e.target as HTMLElement | null;
+        if (el && el.tagName === 'IMG') {
+          const img = el as HTMLImageElement;
+          if (img.dataset.fallbackApplied === '1') return;
+          img.dataset.fallbackApplied = '1';
+          img.src = '/images/souq-placeholder-product.svg';
+        }
+      }}
+    >
       {/* GPU Smooth Scroll Progress Hairline */}
       <SmoothScrollProgress enabled={config.general.enableAnimations} />
 
@@ -1856,6 +2248,44 @@ export function SeliaApp({
         liveViewUrl={seliaLiveViewUrl(storeId)}
         hideEditBars={hideEditBars}
         onToggleHideEditBars={handleToggleHideEditBars}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        historyEntries={historyEntries}
+        onUndo={() => {
+          if (undoTheme()) {
+            setHasUnpublishedChanges(true);
+            pushAlert(
+              'success',
+              locale === 'ar' ? 'تراجع' : 'Undo',
+              locale === 'ar' ? 'تمت استعادة الخطوة السابقة' : 'Restored previous step.',
+              1600
+            );
+          }
+        }}
+        onRedo={() => {
+          if (redoTheme()) {
+            setHasUnpublishedChanges(true);
+            pushAlert(
+              'success',
+              locale === 'ar' ? 'إعادة' : 'Redo',
+              locale === 'ar' ? 'تمت إعادة الخطوة' : 'Re-applied next step.',
+              1600
+            );
+          }
+        }}
+        onJumpHistory={(pastIndex) => {
+          if (jumpThemeHistory(pastIndex)) {
+            setHasUnpublishedChanges(true);
+            pushAlert(
+              'success',
+              locale === 'ar' ? 'تم الرجوع' : 'History Restored',
+              locale === 'ar' ? 'تمت استعادة هذه الخطوة' : 'Jumped to selected history step.',
+              1800
+            );
+          }
+        }}
+        onClearEditing={handleClearCurrentEditing}
+        clearEditingEnabled={Boolean(selectedSectionId)}
         onChangePage={navigateTo}
         onOpenBackupRestore={() => setBackupModalOpen(true)}
         onChangeViewport={setViewport}
@@ -1871,6 +2301,8 @@ export function SeliaApp({
       {/* Responsive Storefront Preview Surface — physical pr (not pe) so RTL never leaves a left blank column */}
       <div className={drawerOpen && studioRole !== 'customer' ? 'lg:pr-[410px]' : ''}>
         <div
+          data-store-id={storeId}
+          data-selia-viewport={viewport}
           dir={locale === 'ar' ? 'rtl' : 'ltr'}
           onContextMenu={(e) => {
             if (config.general.preventImageDownload && (e.target as HTMLElement).tagName === 'IMG') {
@@ -1897,6 +2329,16 @@ export function SeliaApp({
                   setActiveTab('navigation');
                   setCustomizerFocus('topbar');
                   setDrawerOpen(true);
+                }}
+                onClearEditing={() => {
+                  setSelectedSectionId(null);
+                  setCustomizerFocus(null);
+                  pushAlert(
+                    'success',
+                    locale === 'ar' ? 'تم مسح التحرير' : 'Editing Cleared',
+                    locale === 'ar' ? 'أُلغي تحديد الشريط العلوي' : 'Top Bar editing selection cleared.',
+                    2000
+                  );
                 }}
               />
               <div
@@ -1938,6 +2380,16 @@ export function SeliaApp({
               setActiveTab('navigation');
               setCustomizerFocus('header');
               setDrawerOpen(true);
+            }}
+            onClearEditing={() => {
+              setSelectedSectionId(null);
+              setCustomizerFocus(null);
+              pushAlert(
+                'success',
+                locale === 'ar' ? 'تم مسح التحرير' : 'Editing Cleared',
+                locale === 'ar' ? 'أُلغي تحديد الرأس' : 'Header editing selection cleared.',
+                2000
+              );
             }}
           />
           <div className="relative">
@@ -2016,7 +2468,7 @@ export function SeliaApp({
                           locale={locale}
                           isMobilePreview={isMobilePreview}
                           onSelectTemplate={
-                            config.general.showDesignSwitchersOnStorefront !== false
+                            studioRole !== 'customer' && config.general.showDesignSwitchersOnStorefront !== false
                               ? handleSelectTrustTemplate
                               : undefined
                           }
@@ -2052,6 +2504,11 @@ export function SeliaApp({
                           onOpenQuickView={handleOpenQuickView}
                           onOpenProductPage={handleOpenProductPage}
                           onViewAllShop={handleViewAllShop}
+                          onSelectTemplate={
+                            studioRole !== 'customer' && config.general.showDesignSwitchersOnStorefront !== false
+                              ? handleSelectProductTemplate
+                              : undefined
+                          }
                           onAskWhatsApp={handleAskWhatsAppProduct}
                           onNotifyMe={handleNotifyMe}
                         />
@@ -2066,7 +2523,7 @@ export function SeliaApp({
                           isMobilePreview={isMobilePreview}
                           onSelectOffer={handleSelectOffer}
                           onSelectTemplate={
-                            config.general.showDesignSwitchersOnStorefront !== false
+                            studioRole !== 'customer' && config.general.showDesignSwitchersOnStorefront !== false
                               ? handleSelectOfferTemplate
                               : undefined
                           }
@@ -2089,7 +2546,7 @@ export function SeliaApp({
                           onAskWhatsApp={handleAskWhatsAppProduct}
                           onTrackVideoPlay={handleTrackVideoPlay}
                           onSelectTemplate={
-                            config.general.showDesignSwitchersOnStorefront !== false
+                            studioRole !== 'customer' && config.general.showDesignSwitchersOnStorefront !== false
                               ? handleSelectVideoTemplate
                               : undefined
                           }
@@ -2122,6 +2579,7 @@ export function SeliaApp({
                           config={config}
                           locale={locale}
                           isMobilePreview={isMobilePreview}
+                          showDesignSwitchers={studioRole !== 'customer'}
                           onSelectProductById={handleOpenProductById}
                         />
                       );
@@ -2134,7 +2592,7 @@ export function SeliaApp({
                           locale={locale}
                           isMobilePreview={isMobilePreview}
                           onSelectTemplate={
-                            config.general.showDesignSwitchersOnStorefront !== false
+                            studioRole !== 'customer' && config.general.showDesignSwitchersOnStorefront !== false
                               ? handleSelectFaqTemplate
                               : undefined
                           }
@@ -2154,7 +2612,7 @@ export function SeliaApp({
                           locale={locale}
                           isMobilePreview={isMobilePreview}
                           onSelectTemplate={
-                            config.general.showDesignSwitchersOnStorefront !== false
+                            studioRole !== 'customer' && config.general.showDesignSwitchersOnStorefront !== false
                               ? handleSelectBlogTemplate
                               : undefined
                           }
@@ -2169,6 +2627,8 @@ export function SeliaApp({
                           config={config}
                           locale={locale}
                           isMobilePreview={isMobilePreview}
+                          showDesignSwitchers={studioRole !== 'customer'}
+                          onSelectBrand={handleSelectBrand}
                         />
                       );
                       break;
@@ -2184,16 +2644,16 @@ export function SeliaApp({
                             <div className="mb-6">
                               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--theme-primary)] mb-1">
                                 {locale === 'ar'
-                                  ? 'خريطة المعارض والبوتيكات في المملكة'
-                                  : 'Saudi Boutique & Flagship Locator'}
+                                  ? 'خريطة فروع المتجر'
+                                  : 'Store Location Map'}
                               </p>
                               <h2
                                 id="boutiques-map-heading"
                                 className="font-theme-display text-2xl sm:text-3xl font-semibold text-[var(--theme-text)]"
                               >
                                 {locale === 'ar'
-                                  ? 'زورينا في الرياض وجدة والخبر والعلا'
-                                  : 'Discover Luxury Boutiques Across Saudi Arabia'}
+                                  ? 'مواقع فروعنا ومعارضنا'
+                                  : 'Find Our Store Locations'}
                               </h2>
                             </div>
                             <BoutiqueLocatorMap
@@ -2306,6 +2766,7 @@ export function SeliaApp({
                       onPasteAfter={handleVisualPasteAfter}
                       onHide={handleVisualToggleSection}
                       onDelete={handleVisualDeleteSection}
+                      onClearEditing={handleClearSectionEditing}
                     >
                       {content}
                     </VisualSectionWrapper>
@@ -2327,6 +2788,38 @@ export function SeliaApp({
                   onQuickAdd={handleProductAddToCart}
                   onToggleWishlist={handleToggleWishlist}
                   onAskWhatsApp={handleAskWhatsAppProduct}
+                />
+              )}
+
+              {activePage === 'category' && (
+                <CategoryBrowsePage
+                  config={config}
+                  locale={locale}
+                  currency={currency}
+                  categorySlug={activeCategorySlug}
+                  wishlistIds={wishlistIds}
+                  onNavigate={navigateTo}
+                  onSelectSubcategory={(sub) => {
+                    setActiveCategorySlug(sub.slug || sub.id);
+                    trackEvent('category_click', `Subcategory: ${sub.title[locale]}`);
+                  }}
+                  onOpenProduct={handleOpenProductPage}
+                  onQuickAdd={handleProductAddToCart}
+                />
+              )}
+
+              {activePage === 'brand' && (
+                <BrandBrowsePage
+                  config={config}
+                  locale={locale}
+                  currency={currency}
+                  brandSlug={activeBrandSlug}
+                  selectedBrand={activeBrandItem}
+                  wishlistIds={wishlistIds}
+                  onNavigate={navigateTo}
+                  onSelectBrand={handleSelectBrand}
+                  onOpenProduct={handleOpenProductPage}
+                  onQuickAdd={handleProductAddToCart}
                 />
               )}
 
@@ -2405,6 +2898,7 @@ export function SeliaApp({
 
               {activePage === 'tracking' && (
                 <OrderTrackingPage
+                  storeId={storeId}
                   orders={allOrders}
                   initialOrderId={trackingOrderId}
                   config={config}
@@ -2417,6 +2911,7 @@ export function SeliaApp({
 
               {activePage === 'profile' && (
                 <ProfilePage
+                  storeId={storeId}
                   config={config}
                   locale={locale}
                   currency={currency}
@@ -2429,6 +2924,7 @@ export function SeliaApp({
                   myGiftCards={myGiftCards}
                   onRequireLogin={handleOpenAuthModal}
                   onSignOut={handleSignOut}
+                  onUpdateAuthUser={handleUpdateAuthUser}
                   onChangeRole={safeRoleChange}
                   onNavigate={navigateTo}
                   onTrackOrder={handleTrackOrder}
@@ -2461,6 +2957,16 @@ export function SeliaApp({
               setActiveTab('navigation');
               setCustomizerFocus('footer');
               setDrawerOpen(true);
+            }}
+            onClearEditing={() => {
+              setSelectedSectionId(null);
+              setCustomizerFocus(null);
+              pushAlert(
+                'success',
+                locale === 'ar' ? 'تم مسح التحرير' : 'Editing Cleared',
+                locale === 'ar' ? 'أُلغي تحديد التذييل' : 'Footer editing selection cleared.',
+                2000
+              );
             }}
           />
           <div
@@ -2546,6 +3052,7 @@ export function SeliaApp({
       {authModalOpen && (
         <LuxuryAuthModal
           open={authModalOpen}
+          storeId={storeId}
           onClose={() => {
             setAuthModalOpen(false);
             setAuthReasonNotice(undefined);
@@ -2636,114 +3143,118 @@ export function SeliaApp({
         onNavigateHref={(href) => navigateByHref(href, () => navigateTo('shop'))}
       />
 
-      {/* Conditionally Mounted SaaS Theme Customizer Drawer (Mobile + Desktop Studio) */}
+      {/* Conditionally Mounted SaaS Theme Customizer Drawer (Lazy-loaded for Merchant Admin ONLY) */}
       {drawerOpen && studioRole !== 'customer' && (
-        <ThemeCustomizerDrawer
-          open={drawerOpen}
-          activeTab={activeTab}
-          onChangeTab={setActiveTab}
-          onClose={() => setDrawerOpen(false)}
-          config={config}
-          storeId={storeId}
-          focusBlock={customizerFocus}
-          updateConfig={(updater) => {
-            updateConfig(updater);
-            setHasUnpublishedChanges(true);
-          }}
-          locale={locale}
-          isDark={isDark}
-          role={studioRole}
-          analytics={analytics}
-          webVitals={webVitals}
-          commerceStatus={commerceStatus}
-          selectedSectionId={selectedSectionId}
-          onSelectSection={setSelectedSectionId}
-          hasClipboard={Boolean(copiedSection)}
-          clipboardLabel={copiedSection?.label[locale]}
-          deletedSections={deletedSections}
-          onCopySection={handleVisualCopySection}
-          onPasteAtBottom={() => handleVisualPasteAfter('__bottom__')}
-          onDeleteSection={handleVisualDeleteSection}
-          onRestoreDeletedSection={handleRestoreDeletedSection}
-          onPurgeDeletedSection={handlePurgeDeletedSection}
-          onSwitchViewport={setViewport}
-          onResetAnalytics={() => {
-            resetAnalytics();
-            pushAlert('success', 'Analytics Reset', 'Session telemetry counters cleared.', 2600);
-          }}
-          onResetTheme={() => {
-            resetThemeDefaults();
-            setHasUnpublishedChanges(true);
-            pushAlert(
-              'success',
-              'Theme Defaults Restored',
-              'Restored default Selia theme schema. Click Save Draft or Publish to persist.',
-              3600
-            );
-          }}
-          onImportJson={(raw) => {
-            const ok = importThemeJson(raw);
-            if (ok) {
+        <Suspense fallback={null}>
+          <ThemeCustomizerDrawer
+            open={drawerOpen}
+            activeTab={activeTab}
+            onChangeTab={setActiveTab}
+            onClose={() => setDrawerOpen(false)}
+            config={config}
+            storeId={storeId}
+            focusBlock={customizerFocus}
+            updateConfig={(updater) => {
+              updateConfig(updater);
               setHasUnpublishedChanges(true);
-              pushAlert('success', 'Theme JSON Imported', 'Preview updated immediately.', 3400);
-            } else {
-              pushAlert('error', 'Invalid Theme JSON', 'File format is not a valid theme backup.', 3800);
-            }
-            return ok;
-          }}
-          onNotify={pushAlert}
-          onSaveDraft={handleSaveDraftToDb}
-          onPublishLive={() => handlePublishLiveToDb()}
-          saveBusy={backupBusy}
-          hasUnpublishedChanges={hasUnpublishedChanges}
-        />
-      )}
-
-      {/* Conditionally Mounted Backup, Restore & Live Publishing Center */}
-      {backupModalOpen && (
-        <BackupRestoreModal
-          open={backupModalOpen}
-          onClose={() => setBackupModalOpen(false)}
-          locale={locale}
-          config={config}
-          dbEngine={themeDbEngine}
-          hostingerConnected={themeHostingerConnected}
-          publishedVersion={publishedVersion}
-          hasUnpublishedChanges={hasUnpublishedChanges}
-          busy={backupBusy}
-          revisions={themeRevisions}
-          onSaveDraft={handleSaveDraftToDb}
-          onPublishLive={handlePublishLiveToDb}
-          onCreateBackup={handleCreateBackupCheckpoint}
-          onRestoreRevision={handleRestoreRevisionFromDb}
-          onDeleteRevision={handleDeleteRevisionFromDb}
-          onImportJson={(raw) => {
-            const ok = importThemeJson(raw);
-            if (ok) {
+            }}
+            locale={locale}
+            isDark={isDark}
+            role={studioRole}
+            analytics={analytics}
+            webVitals={webVitals}
+            commerceStatus={commerceStatus}
+            selectedSectionId={selectedSectionId}
+            onSelectSection={setSelectedSectionId}
+            hasClipboard={Boolean(copiedSection)}
+            clipboardLabel={copiedSection?.label[locale]}
+            deletedSections={deletedSections}
+            onCopySection={handleVisualCopySection}
+            onPasteAtBottom={() => handleVisualPasteAfter('__bottom__')}
+            onDeleteSection={handleVisualDeleteSection}
+            onRestoreDeletedSection={handleRestoreDeletedSection}
+            onPurgeDeletedSection={handlePurgeDeletedSection}
+            onSwitchViewport={setViewport}
+            onResetAnalytics={() => {
+              resetAnalytics();
+              pushAlert('success', 'Analytics Reset', 'Session telemetry counters cleared.', 2600);
+            }}
+            onResetTheme={() => {
+              resetThemeDefaults();
               setHasUnpublishedChanges(true);
               pushAlert(
                 'success',
-                locale === 'ar' ? 'تم استيراد ملف النسخة الاحتياطية' : 'JSON Backup Imported',
-                locale === 'ar'
-                  ? 'يمكنكِ معاينة التغييرات الآن ثم الضغط على نشر.'
-                  : 'Preview your restored layout and click Publish Live when ready.'
+                'Theme Defaults Restored',
+                'Restored default Selia theme schema. Click Save Draft or Publish to persist.',
+                3600
               );
-            } else {
-              pushAlert(
-                'error',
-                locale === 'ar' ? 'ملف غير صالح' : 'Invalid Backup File',
-                locale === 'ar'
-                  ? 'تأكدي من اختيار ملف JSON صحيح خاص بمتجر سيليا.'
-                  : 'Please choose a valid Selia Theme JSON backup file.'
-              );
-            }
-            return ok;
-          }}
-          onResetDefaults={() => {
-            resetThemeDefaults();
-            setHasUnpublishedChanges(true);
-          }}
-        />
+            }}
+            onImportJson={(raw) => {
+              const ok = importThemeJson(raw);
+              if (ok) {
+                setHasUnpublishedChanges(true);
+                pushAlert('success', 'Theme JSON Imported', 'Preview updated immediately.', 3400);
+              } else {
+                pushAlert('error', 'Invalid Theme JSON', 'File format is not a valid theme backup.', 3800);
+              }
+              return ok;
+            }}
+            onNotify={pushAlert}
+            onSaveDraft={handleSaveDraftToDb}
+            onPublishLive={() => handlePublishLiveToDb()}
+            saveBusy={backupBusy}
+            hasUnpublishedChanges={hasUnpublishedChanges}
+          />
+        </Suspense>
+      )}
+
+      {/* Conditionally Mounted Backup, Restore & Live Publishing Center (Lazy-loaded for Merchant Admin ONLY) */}
+      {backupModalOpen && studioRole !== 'customer' && (
+        <Suspense fallback={null}>
+          <BackupRestoreModal
+            open={backupModalOpen}
+            onClose={() => setBackupModalOpen(false)}
+            locale={locale}
+            config={config}
+            dbEngine={themeDbEngine}
+            hostingerConnected={themeHostingerConnected}
+            publishedVersion={publishedVersion}
+            hasUnpublishedChanges={hasUnpublishedChanges}
+            busy={backupBusy}
+            revisions={themeRevisions}
+            onSaveDraft={handleSaveDraftToDb}
+            onPublishLive={handlePublishLiveToDb}
+            onCreateBackup={handleCreateBackupCheckpoint}
+            onRestoreRevision={handleRestoreRevisionFromDb}
+            onDeleteRevision={handleDeleteRevisionFromDb}
+            onImportJson={(raw) => {
+              const ok = importThemeJson(raw);
+              if (ok) {
+                setHasUnpublishedChanges(true);
+                pushAlert(
+                  'success',
+                  locale === 'ar' ? 'تم استيراد ملف النسخة الاحتياطية' : 'JSON Backup Imported',
+                  locale === 'ar'
+                    ? 'يمكنكِ معاينة التغييرات الآن ثم الضغط على نشر.'
+                    : 'Preview your restored layout and click Publish Live when ready.'
+                );
+              } else {
+                pushAlert(
+                  'error',
+                  locale === 'ar' ? 'ملف غير صالح' : 'Invalid Backup File',
+                  locale === 'ar'
+                    ? 'تأكدي من اختيار ملف JSON صحيح خاص بمتجر سيليا.'
+                    : 'Please choose a valid Selia Theme JSON backup file.'
+                );
+              }
+              return ok;
+            }}
+            onResetDefaults={() => {
+              resetThemeDefaults();
+              setHasUnpublishedChanges(true);
+            }}
+          />
+        </Suspense>
       )}
 
       {/* Feedback Toast */}

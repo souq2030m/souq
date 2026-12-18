@@ -1,4 +1,10 @@
 import type { ProductItem } from './types/theme';
+import type {
+  ProductConditionalRuleDefinition,
+  ProductCustomField,
+  ProductOptionDefinition,
+  ProductVariation,
+} from '../../types';
 
 const MEDIA_ORIGIN_CENTRAL = 'https://mieraf-ksa.com';
 /** Flowers bouquet / hadaya media lives on giftshop Hostinger (not central). */
@@ -23,6 +29,16 @@ function absolutizeMediaUrl(raw: string): string {
   }
   const path = s.startsWith('/') ? s : `/${s.replace(/^\/+/, '')}`;
   if (isFlowersHostedPath(path)) return `${MEDIA_ORIGIN_FLOWERS}${path}`;
+  if (
+    typeof window !== 'undefined' &&
+    path.startsWith('/images/') &&
+    !/\/images\/uploads\//i.test(path)
+  ) {
+    const h = window.location.hostname.toLowerCase();
+    if (h === 'localhost' || h.startsWith('127.') || h.endsWith('.local')) {
+      return path;
+    }
+  }
   return `${MEDIA_ORIGIN_CENTRAL}${path}`;
 }
 
@@ -38,13 +54,21 @@ export function mapSouqCatalogRowToSeliaProduct(row: Record<string, unknown>): P
       row.image || row.imageUrl || row.image_url || (Array.isArray(row.images) ? row.images[0] : '') || '',
     ),
   );
-  const hover = absolutizeMediaUrl(
-    (Array.isArray(row.galleryUrls) && row.galleryUrls[1]
-      ? String(row.galleryUrls[1])
-      : Array.isArray(row.gallery_urls) && row.gallery_urls[1]
-        ? String(row.gallery_urls[1])
-        : '') || image,
+  const rawGallery: unknown[] = [
+    ...(Array.isArray(row.galleryUrls) ? row.galleryUrls : []),
+    ...(Array.isArray(row.gallery_urls) ? row.gallery_urls : []),
+    ...(Array.isArray(row.images) ? row.images : []),
+    ...(Array.isArray(row.additionalImages) ? row.additionalImages : []),
+    ...(Array.isArray(row.additional_images) ? row.additional_images : []),
+  ];
+  const galleryImages = Array.from(
+    new Set(
+      [image, ...rawGallery.map((u) => absolutizeMediaUrl(String(u || '')))]
+        .map((u) => u.trim())
+        .filter((u) => Boolean(u) && !/souq-placeholder/i.test(u)),
+    ),
   );
+  const hover = galleryImages[1] || image;
   const stock = Number(row.stock ?? row.quantity ?? row.stock_qty ?? 0);
   const inStock = row.inStock !== false && row.in_stock !== false && (stock > 0 || row.stock == null);
   const catEn = String(row.categoryName || row.category_name || row.category || '').trim();
@@ -56,8 +80,14 @@ export function mapSouqCatalogRowToSeliaProduct(row: Record<string, unknown>): P
   const createdAt = String(row.createdAt || row.created_at || row.updatedAt || row.updated_at || '');
   const discountEnd = String(row.discountEndsAt || row.discount_end_at || '');
 
+  const customFieldsRaw = row.customFields ?? row.custom_fields;
+  const productOptionsRaw = row.productOptions ?? row.product_options;
+  const conditionalRulesRaw = row.conditionalRules ?? row.conditional_rules;
+  const variationsRaw = row.variations;
+
   return {
     id,
+    storeId: String(row.storeId || row.store_id || ''),
     sku: String(row.sku || id),
     categorySlug: cat,
     categoryLabel: { en: catEn, ar: catAr },
@@ -89,6 +119,22 @@ export function mapSouqCatalogRowToSeliaProduct(row: Record<string, unknown>): P
     sizes: Array.isArray(row.sizes) ? (row.sizes as string[]).map(String) : [],
     primaryImage: image || absolutizeMediaUrl('/images/souq-placeholder-product.svg'),
     hoverImage: hover || image || absolutizeMediaUrl('/images/souq-placeholder-product.svg'),
+    galleryImages:
+      galleryImages.length > 0
+        ? galleryImages
+        : image
+          ? [image]
+          : [absolutizeMediaUrl('/images/souq-placeholder-product.svg')],
     discountEndsAt: discountEnd || undefined,
+    customFields: Array.isArray(customFieldsRaw)
+      ? (customFieldsRaw as ProductCustomField[])
+      : undefined,
+    productOptions: Array.isArray(productOptionsRaw)
+      ? (productOptionsRaw as ProductOptionDefinition[])
+      : undefined,
+    conditionalRules: Array.isArray(conditionalRulesRaw)
+      ? (conditionalRulesRaw as ProductConditionalRuleDefinition[])
+      : undefined,
+    variations: Array.isArray(variationsRaw) ? (variationsRaw as ProductVariation[]) : undefined,
   };
 }

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 64" fill="none" role="img" aria-label="HiBrew KSA Coffee Store">
+  <defs>
+    <linearGradient id="goldDark" x1="0" y1="0" x2="260" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B8843B"/>
+      <stop offset="50%" stop-color="#9A6828"/>
+      <stop offset="100%" stop-color="#7A4F1B"/>
+    </linearGradient>
+  </defs>
+  <!-- Emblem: Luxury Espresso Cup & Steam Crest -->
+  <g transform="translate(8, 7)">
+    <rect x="1" y="1" width="48" height="48" rx="14" stroke="url(#goldDark)" stroke-width="1.7" fill="#2A1D16"/>
+    <!-- Delicate Steam Curves -->
+    <path d="M19 16C19 13.5 21 13.5 21 11" stroke="#E5C07B" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M25 15C25 12 27.5 12 27.5 9.5" stroke="#E5C07B" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M31 16C31 13.5 33 13.5 33 11" stroke="#E5C07B" stroke-width="1.6" stroke-linecap="round"/>
+    <!-- Cup Body -->
+    <path d="M14 21H34V31C34 35.9706 29.9706 40 25 40H23C18.0294 40 14 35.9706 14 31V21Z" stroke="#FFFDF9" stroke-width="1.8" stroke-linejoin="round"/>
+    <!-- Cup Handle -->
+    <path d="M34 23.5H36.5C38.433 23.5 40 25.067 40 27C40 28.933 38.433 30.5 36.5 30.5H34" stroke="#E5C07B" stroke-width="1.8" stroke-linecap="round"/>
+    <!-- Saucer Line -->
+    <path d="M12 43.5H37" stroke="#E5C07B" stroke-width="1.6" stroke-linecap="round"/>
+  </g>
+  <!-- Brand Wordmark -->
+  <text x="69" y="34" fill="#241812" font-family="Georgia, 'Times New Roman', serif" font-size="23" font-weight="700" letter-spacing="4.2">HIBREW</text>
+  <line x1="70" y1="41" x2="108" y2="41" stroke="url(#goldDark)" stroke-width="1.3"/>
+  <text x="115" y="45" fill="#8C5D24" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="9.5" font-weight="700" letter-spacing="3.2">KSA COFFEE</text>
+</svg>

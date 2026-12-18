@@ -232,6 +232,10 @@ function souq_mp_plans_with_periods(): array
             continue;
         }
         $monthly = $plan['price_sar'] ?? null;
+        // Legacy Hostinger premium rows still store 500; catalog truth is 600.
+        if ($code === 'premium' && is_numeric($monthly) && (int) $monthly === 500) {
+            $monthly = 600;
+        }
         $periods = [];
         if ($monthly !== null && is_numeric($monthly) && (float) $monthly > 0) {
             foreach ([1, 6, 12] as $m) {
@@ -600,6 +604,12 @@ function souq_mp_ensure_schema(PDO $pdo): void
             } catch (Throwable) {
                 /* ignore */
             }
+            try {
+                $pdo->prepare("UPDATE plans SET price_sar = 600, updated_at = ? WHERE code = 'premium' AND price_sar = 500")
+                    ->execute([$now]);
+            } catch (Throwable) {
+                /* ignore */
+            }
         }
     } catch (Throwable) {
         /* degrade — handlers still return static catalogs */
@@ -611,7 +621,22 @@ function souq_mp_ensure_schema(PDO $pdo): void
  */
 function souq_marketplace_dispatch(PDO $pdo, string $uri, string $method, string $storeId, array $input): bool
 {
-    if (!str_starts_with($uri, '/storefront/marketplace') && $uri !== '/marketplace/addons' && !str_starts_with($uri, '/marketplace/themes/')) {
+    if (function_exists('souq_heal_premium_plan_price')) {
+        souq_heal_premium_plan_price($pdo);
+    }
+    // Laravel + FE use POST /themes/{id}/purchase; dual-path also accepts /marketplace/themes/{id}/purchase.
+    $isThemePurchase =
+        $method === 'POST'
+        && (
+            (bool) preg_match('#^/themes/([^/]+)/purchase$#', $uri)
+            || (bool) preg_match('#^/marketplace/themes/([^/]+)/purchase$#', $uri)
+        );
+    if (
+        !str_starts_with($uri, '/storefront/marketplace')
+        && $uri !== '/marketplace/addons'
+        && !str_starts_with($uri, '/marketplace/themes/')
+        && !$isThemePurchase
+    ) {
         return false;
     }
 
@@ -684,7 +709,13 @@ function souq_marketplace_dispatch(PDO $pdo, string $uri, string $method, string
         return true;
     }
 
-    if (preg_match('#^/marketplace/themes/([^/]+)/purchase$#', $uri, $m) && $method === 'POST') {
+    if (
+        $method === 'POST'
+        && (
+            preg_match('#^/themes/([^/]+)/purchase$#', $uri, $m)
+            || preg_match('#^/marketplace/themes/([^/]+)/purchase$#', $uri, $m)
+        )
+    ) {
         $themeId = rawurldecode($m[1]);
         $sid = trim($storeId !== '' ? $storeId : (string) ($input['store_id'] ?? ($_GET['store_id'] ?? '')));
         if ($sid === '') {
@@ -695,6 +726,7 @@ function souq_marketplace_dispatch(PDO $pdo, string $uri, string $method, string
         }
         $confirm = !empty($input['confirm_payment']);
         $source = (string) ($input['source'] ?? 'purchase');
+        // Merchant Buy = pending only (no Instant unlock). Master confirm_payment / grant unlocks.
         if ($source === 'purchase' && !$confirm) {
             echo json_encode([
                 'success' => true,

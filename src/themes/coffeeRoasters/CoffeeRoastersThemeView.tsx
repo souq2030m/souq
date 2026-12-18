@@ -16,7 +16,6 @@ import {
   normalizeStoreCustomCode,
 } from '../settings/storeScopedCustomCode';
 import { Header } from './components/Header';
-import { HomePage } from './components/HomePage';
 import { MiniCartDrawer } from './components/MiniCartDrawer';
 import { SearchModal } from './components/SearchModal';
 import { Footer } from './components/Footer';
@@ -30,6 +29,10 @@ import { LoyaltyGiftPointsPopup } from '../../components/storefront/LoyaltyGiftP
 import { readSfCustomer } from '../flowersPremium/sfCustomerSession';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
+/** Home pulls HeroSlider3D + rails — keep off buy/PDP sync graph for ultra-fast deep links. */
+const HomePage = lazyWithRetry(() =>
+  import('./components/HomePage').then((m) => ({ default: m.HomePage })),
+);
 const ProductsListPage = lazyWithRetry(() =>
   import('./components/ProductsListPage').then((m) => ({ default: m.ProductsListPage })),
 );
@@ -105,10 +108,13 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
                 ? 'حدث خطأ غير متوقع أثناء معالجة الصفحة. اضغط أدناه لإعادة التحميل.'
                 : 'An unexpected error occurred while loading this view. Click below to reload.'}
             </p>
-            {detail ? (
+            {/* EN-only debug detail — never mix English JS errors into Arabic chrome */}
+            {!isAr && detail ? (
               <p className="text-[11px] text-rose-700 mb-4 break-words font-mono text-start" data-hibrew-error={detail}>
                 {detail}
               </p>
+            ) : detail ? (
+              <span className="hidden" data-hibrew-error={detail} aria-hidden />
             ) : null}
             <button
               onClick={() => {
@@ -502,7 +508,7 @@ function CoffeeStorefrontContent({ initialPage, isAdmin = false }: { initialPage
 
       {/* 2. Main Route Content */}
       <main className="flex-1 w-full max-w-full">
-        <ErrorBoundary>
+        <ErrorBoundary key={currentRoute}>
           <Suspense fallback={<PageLoader />}>
             {currentRoute === 'home' && <HomePage />}
             {currentRoute === 'products' && <ProductsListPage />}

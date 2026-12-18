@@ -1,6 +1,7 @@
 /** Product Catalog preview/section — same chrome ProductsListPage binds via `shop`. */
 import React, { useMemo } from 'react';
 import { bi, shopGridClass, type ShopCatalogSettings } from '../../settings/coffeeModularSettings';
+import { productHasLearnMoreContent } from '../../../utils/coffeeLearnMoreFields';
 import {
   buildCatalogCategories,
   catalogColumns,
@@ -186,7 +187,7 @@ export const CoffeeProductCatalogSection: React.FC<{
                       {isAr ? 'أضف للسلة' : 'Add to Cart'}
                     </span>
                   ) : null}
-                  {flags.showLearnMore ? (
+                  {flags.showLearnMore && productHasLearnMoreContent(p) ? (
                     <span className="px-2 py-1 rounded-full text-[9px] font-semibold text-neutral-500">
                       {isAr ? 'اعرف المزيد' : 'Learn More'}
                     </span>

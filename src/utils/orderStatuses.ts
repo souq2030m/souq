@@ -87,6 +87,14 @@ export function orderStatusOptionLabel(value: string, isAr: boolean, storeId?: s
   return value;
 }
 
+/** Soft-deleted status (still in DB until permanent delete). */
+export function isSoftDeletedOrderStatus(status: string | null | undefined): boolean {
+  const s = String(status || '')
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+  return s === 'deleted';
+}
+
 /** KPI Delivered bucket — completed + delivered (same card count). */
 export function isOrderDoneStatus(status: string | null | undefined): boolean {
   const s = String(status || '')
@@ -116,12 +124,16 @@ export function orderMatchesStatusFilter(
   }
   if (tab === 'in_progress' || tab === 'inprogress') {
     return (
+      status === 'approved' ||
       status === 'processing' ||
       status === 'preparing' ||
       status === 'ready' ||
       status === 'shipped' ||
       status === 'out_for_delivery'
     );
+  }
+  if (tab === 'approved' || tab === 'approve') {
+    return status === 'approved';
   }
   if (tab === 'pending') {
     return status === 'pending' || status === 'awaiting_payment' || status === 'pending_payment';

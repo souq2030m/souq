@@ -300,11 +300,80 @@ export function getStoreDisplayOwner(store?: Partial<Store> | null, locale: stri
 
 export function getProductDisplayName(product?: Partial<Product> | null, locale: string = 'ar'): string {
   if (!product) return '';
+  // Prefer nameEn / map for EN; if merchant saved Arabic-only, show that (never invent "Product Item").
+  // AR prefers nameAr then name (merchant content).
+  return getLocalizedItemName(
+    {
+      name: product.name,
+      nameAr: product.nameAr,
+      nameEn: product.nameEn,
+      sku: product.sku,
+    },
+    locale,
+  );
+}
+
+type BrandLabelSource = {
+  name?: string | null;
+  nameEn?: string | null;
+  nameAr?: string | null;
+};
+
+/** Known Latin brand → Arabic chrome label (flagship catalog display only). */
+const BRAND_MAP_TO_AR: Record<string, string> = {
+  hibrew: 'هاي برو',
+  'hi brew': 'هاي برو',
+  'hibrew ksa': 'هاي برو',
+};
+
+/**
+ * Locale-aware brand cell for admin tables.
+ * Prefers nameAr / nameEn from brands registry; also splits "English (عربي)" merchant strings.
+ */
+export function getBrandDisplayLabel(
+  raw: string | null | undefined,
+  locale: string = 'ar',
+  brands?: BrandLabelSource[] | null,
+): string {
+  const value = String(raw || '').trim();
+  if (!value) return '';
   const isAr = locale === 'ar';
-  if (isAr) {
-    return product.nameAr || product.name || '';
+
+  const paren = value.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+  if (paren) {
+    const left = paren[1].trim();
+    const right = paren[2].trim();
+    const leftAr = /[\u0600-\u06FF]/.test(left);
+    const rightAr = /[\u0600-\u06FF]/.test(right);
+    if (isAr) {
+      if (rightAr) return right;
+      if (leftAr) return left;
+    } else {
+      if (!leftAr && /[A-Za-z]/.test(left)) return left;
+      if (!rightAr && /[A-Za-z]/.test(right)) return right;
+    }
   }
-  return product.nameEn || product.name || '';
+
+  if (brands && brands.length > 0) {
+    const key = value.toLowerCase();
+    const hit = brands.find((br) => {
+      const names = [br.name, br.nameEn, br.nameAr]
+        .map((n) => String(n || '').trim().toLowerCase())
+        .filter(Boolean);
+      return names.some((n) => n === key || n.startsWith(key) || key.startsWith(n));
+    });
+    if (hit) {
+      if (isAr) return String(hit.nameAr || hit.name || value).trim();
+      return String(hit.nameEn || hit.name || value).trim();
+    }
+  }
+
+  if (isAr) {
+    const mapped = BRAND_MAP_TO_AR[value.toLowerCase()];
+    if (mapped) return mapped;
+  }
+
+  return value;
 }
 
 export function getProductDisplayCategory(
@@ -336,9 +405,9 @@ export function getProductDisplayCategory(
   }
 
   if (CATEGORY_MAP_TO_EN[raw]) return CATEGORY_MAP_TO_EN[raw];
-  // Never leak Arabic into English chrome — unmapped AR → neutral label.
-  if (/[\u0600-\u06FF]/.test(raw)) return 'General';
-  return raw || 'General';
+  // Merchant category content: show typed label even when Arabic-only (no fake "General").
+  if (raw) return raw;
+  return 'General';
 }
 
 const CUSTOMER_NAME_EN_MAP: Record<string, string> = {
@@ -606,7 +675,7 @@ export function getLocalizedItemName(
   if (sku.includes('ROSE')) return 'Royal Dutch Red Roses Velvet Box';
   if (sku.includes('TRUF') || sku.includes('PAT')) return 'Patchi Luxury Truffles Collection 500g';
 
-  // Keyword hints when map miss (never leak Arabic into English chrome)
+  // Keyword hints when map miss (flagship coffee/flowers Latin aliases only).
   const blob = candidates.join(' ');
   if (
     /سيغنتشر|سيجنتشر/i.test(blob) ||
@@ -643,7 +712,9 @@ export function getLocalizedItemName(
     return 'Cold Brew Coffee Concentrate 500ml';
   }
 
-  return 'Product Item';
+  // Merchant catalog content: if only Arabic was saved, show it (do not invent "Product Item").
+  if (candidates[0]) return candidates[0];
+  return '';
 }
 
 export function getLocalizedWhatsAppMessage(rawContent?: string | null, locale: string = 'ar'): string {

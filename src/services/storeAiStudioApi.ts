@@ -72,9 +72,12 @@ export interface StudioHistoryItem {
   created_at: string;
 }
 
-export async function fetchStudioQuota(): Promise<{ data: StoreStudioQuota }> {
+const AI_GENERATE_TIMEOUT_MS = 120_000;
+
+export async function fetchStudioQuota(storeId?: string): Promise<{ data: StoreStudioQuota }> {
   const res = await apiFetch<{ data: StoreStudioQuota } | null>('/ai-studio/quota', {
     allowNotFound: true,
+    storeId,
   });
   if (!res?.data) {
     throw new Error('AI Studio quota unavailable');
@@ -82,16 +85,19 @@ export async function fetchStudioQuota(): Promise<{ data: StoreStudioQuota }> {
   return res as { data: StoreStudioQuota };
 }
 
-export async function generateStudioImage(payload: {
-  prompt: string;
-  model_id?: string;
-  aspect_ratio?: string;
-  image_size?: '1K' | '2K' | '4K';
-  style?: string;
-  action_type?: 'text_to_image' | 'edit' | 'remove_bg' | 'replace_bg' | 'banner' | 'lifestyle' | 'product_photography';
-  product_image_base64?: string;
-  product_image_mime?: string;
-}): Promise<{
+export async function generateStudioImage(
+  payload: {
+    prompt: string;
+    model_id?: string;
+    aspect_ratio?: string;
+    image_size?: '1K' | '2K' | '4K';
+    style?: string;
+    action_type?: 'text_to_image' | 'edit' | 'remove_bg' | 'replace_bg' | 'banner' | 'lifestyle' | 'product_photography';
+    product_image_base64?: string;
+    product_image_mime?: string;
+  },
+  storeId?: string,
+): Promise<{
   ok: boolean;
   image: StudioGeneratedImage;
   quota: StoreStudioQuota;
@@ -99,11 +105,13 @@ export async function generateStudioImage(payload: {
 }> {
   return apiFetch('/ai-studio/generate', {
     method: 'POST',
-    body: JSON.stringify(payload),
+    storeId,
+    timeoutMs: AI_GENERATE_TIMEOUT_MS,
+    body: payload,
   });
 }
 
-export async function fetchStudioHistory(page = 1): Promise<{
+export async function fetchStudioHistory(page = 1, storeId?: string): Promise<{
   data: StudioHistoryItem[];
   current_page: number;
   last_page: number;
@@ -114,7 +122,7 @@ export async function fetchStudioHistory(page = 1): Promise<{
     current_page: number;
     last_page: number;
     total: number;
-  } | null>(`/ai-studio/history?page=${page}`, { allowNotFound: true });
+  } | null>(`/ai-studio/history?page=${page}`, { allowNotFound: true, storeId });
   return {
     data: Array.isArray(res?.data) ? res.data : [],
     current_page: res?.current_page ?? page,
@@ -123,13 +131,18 @@ export async function fetchStudioHistory(page = 1): Promise<{
   };
 }
 
-export async function saveStudioImageToMedia(historyId: string, folder = 'ai-studio'): Promise<{
+export async function saveStudioImageToMedia(
+  historyId: string,
+  folder = 'ai-studio',
+  storeId?: string,
+): Promise<{
   ok: boolean;
   message: string;
   media: Record<string, unknown>;
 }> {
   return apiFetch('/ai-studio/save-to-media', {
     method: 'POST',
-    body: JSON.stringify({ history_id: historyId, folder }),
+    storeId,
+    body: { history_id: historyId, folder },
   });
 }

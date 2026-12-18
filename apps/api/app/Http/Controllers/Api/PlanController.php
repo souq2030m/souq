@@ -29,7 +29,7 @@ class PlanController extends Controller
                 'id' => $row?->id ?? $meta['id'],
                 'name' => $row?->name ?? $meta['name'],
                 'name_ar' => $meta['name_ar'] ?? null,
-                'price_sar' => $row?->price_sar ?? $meta['price_sar'],
+                'price_sar' => self::catalogPriceSar($code, $row?->price_sar ?? $meta['price_sar']),
                 'currency' => 'SAR',
                 'product_limit' => $custom ? ($row?->product_limit ?? $meta['product_limit']) : $meta['product_limit'],
                 'order_limit' => $meta['order_limit'],
@@ -89,5 +89,15 @@ class PlanController extends Controller
             'hosting' => HostingerCloud::domainPolicy($storeId),
             'store_id' => $storeId,
         ]);
+    }
+
+    /** Legacy Hostinger rows still store Premium 500; catalog truth is 600 unless Master set another price. */
+    private static function catalogPriceSar(string $code, mixed $price): mixed
+    {
+        if ($code === 'premium' && is_numeric($price) && (int) $price === 500) {
+            return 600;
+        }
+
+        return $price;
     }
 }

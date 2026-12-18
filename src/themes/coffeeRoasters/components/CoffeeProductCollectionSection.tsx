@@ -15,6 +15,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { bi, type ProductCollectionSettings } from '../../settings/coffeeModularSettings';
+import { productHasLearnMoreContent } from '../../../utils/coffeeLearnMoreFields';
 import {
   itemDisplayImage,
   itemDisplayName,
@@ -216,7 +217,7 @@ export const CoffeeProductCollectionSection: React.FC<{
                 {isAr ? 'السلة' : 'Cart'}
               </button>
             ) : null}
-            {settings?.showLearnMore !== false ? (
+            {settings?.showLearnMore !== false && productHasLearnMoreContent(cat) ? (
               <button
                 type="button"
                 className="px-2 py-1.5 text-[11px] font-semibold text-neutral-700"
@@ -246,7 +247,7 @@ export const CoffeeProductCollectionSection: React.FC<{
       <div
         ref={trackRef}
         className="flex overflow-x-auto scrollbar-hide snap-x snap-mandatory"
-        style={{ gap }}
+        style={{ gap, WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y pinch-zoom' }}
       >
         {productCards.map((node) => (
           <div

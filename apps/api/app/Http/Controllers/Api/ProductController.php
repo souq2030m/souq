@@ -495,6 +495,7 @@ class ProductController extends Controller
             'discount_fixed_price' => ['nullable', 'numeric', 'min:0'],
             'discount_buy_qty' => ['nullable', 'integer', 'min:1'],
             'discount_get_qty' => ['nullable', 'integer', 'min:0'],
+            'discount_get_reward' => ['nullable', 'string', Rule::in(['free', 'amount', 'percent'])],
             'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'image_url' => ['nullable', 'string'],
             'image_version' => ['nullable', 'string', 'max:64'],
@@ -537,6 +538,7 @@ class ProductController extends Controller
             'discount_fixed_price',
             'discount_buy_qty',
             'discount_get_qty',
+            'discount_get_reward',
             'tax_rate',
         ];
         $touched = false;

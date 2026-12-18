@@ -59,8 +59,8 @@ export const ShimmerImage: React.FC<ShimmerImageProps> = ({
   );
 };
 
-const bone = 'selia-skel-bone animate-pulse rounded-full bg-neutral-200/90 dark:bg-neutral-800/90';
-const boneRect = 'selia-skel-bone animate-pulse rounded-xl bg-neutral-200/90 dark:bg-neutral-800/90';
+const bone = 'selia-skel-bone animate-pulse rounded-full';
+const boneRect = 'selia-skel-bone animate-pulse rounded-xl';
 
 /**
  * Selia Maison same-to-same boot skeleton (Owner lock).

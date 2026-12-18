@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Mail,
@@ -12,15 +13,13 @@ import {
   Smartphone,
   MessagesSquare,
   Bell,
-  Sparkles,
+  Headphones,
+  PhoneCall,
+  MessageCircle,
 } from 'lucide-react';
 import { usePrefs } from '../../../i18n/PrefsContext';
-import { useTenant } from '../../../context/TenantContext';
 import { useAdminInnerLayer } from '../../../hooks/useAdminInnerLayer';
-import { getStoreDisplayName } from '../../../utils/storeLocalization';
 import { PortalHubCard } from '../../common/PortalHubCard';
-import { labelForNav, STORE_NAV_KEYS } from '../../../i18n/nav';
-import { STORE_COMM_CHANNEL_SOON_TABS } from '../../../config/storeTabVisibility';
 import { WhatsAppMessageCenter } from './WhatsAppMessageCenter';
 import { WhatsAppComposeTemplates } from './WhatsAppComposeTemplates';
 import { WhatsAppContactsSegments } from './WhatsAppContactsSegments';
@@ -29,6 +28,10 @@ import { WhatsAppAutomations } from './WhatsAppAutomations';
 import { WhatsAppCampaigns } from './WhatsAppCampaigns';
 import { WhatsAppAutoReply } from './WhatsAppAutoReply';
 import { Bot } from 'lucide-react';
+import { StoreAiSupportReply } from '../StoreAiSupportReply';
+import { StoreAiVoiceCalling } from '../StoreAiVoiceCalling';
+
+type CommChannel = 'email' | 'sms' | 'whatsapp' | 'live-chat' | 'calling' | 'in-app';
 
 /** Equal card grid — same columns for every hub section (no uneven rows). */
 const HUB_GRID =
@@ -66,28 +69,58 @@ export const StoreWhatsAppManager: React.FC<Props> = ({
 }) => {
   const { locale } = usePrefs();
   const isAr = locale === 'ar';
-  const { activeStore } = useTenant();
 
   // null = hub cards only (same pattern as Social Publishing)
   const [currentSubView, setCurrentSubView] = useState<WhatsAppSubView | null>(initialSubView);
   const [navContextData, setNavContextData] = useState<any>(null);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [channel, setChannel] = useState<CommChannel | null>(initialSubView ? 'whatsapp' : null);
+  const [headerActionsHost, setHeaderActionsHost] = useState<HTMLElement | null>(() => {
+    if (typeof document === 'undefined') return null;
+    const host = document.querySelector('[data-whatsapp-header-actions="1"]');
+    return host instanceof HTMLElement ? host : null;
+  });
 
   const backToHub = useCallback(() => {
+    if (currentSubView !== null) {
+      setNavContextData(null);
+      setCurrentSubView(null);
+      setChannel('whatsapp');
+      return;
+    }
     setNavContextData(null);
     setCurrentSubView(null);
-  }, []);
+    setSupportOpen(false);
+    setChannel(null);
+  }, [currentSubView]);
   const { requestClose: requestCloseWaInner } = useAdminInnerLayer(
-    currentSubView !== null,
+    currentSubView !== null || supportOpen || channel !== null,
     backToHub,
   );
+
+  useLayoutEffect(() => {
+    const syncHost = () => {
+      const host = document.querySelector('[data-whatsapp-header-actions="1"]');
+      setHeaderActionsHost(host instanceof HTMLElement ? host : null);
+    };
+    syncHost();
+    const wrap = document.querySelector('[data-store-tab-header-wrap="1"]') || document.body;
+    const obs = new MutationObserver(syncHost);
+    obs.observe(wrap, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
 
   useEffect(() => {
     const applyView = (view: string | null | undefined) => {
       if (view === 'hub' || view === 'home' || view === '') {
         setCurrentSubView(null);
+        setSupportOpen(false);
+        setChannel(null);
         return;
       }
       if (view && WA_VIEWS.includes(view as WhatsAppSubView)) {
+        setSupportOpen(false);
+        setChannel('whatsapp');
         setCurrentSubView(view as WhatsAppSubView);
       }
     };
@@ -113,19 +146,47 @@ export const StoreWhatsAppManager: React.FC<Props> = ({
   const handleNavigate = (view: string, initialData?: any) => {
     setNavContextData(initialData || null);
     if (WA_VIEWS.includes(view as WhatsAppSubView)) {
+      setSupportOpen(false);
+      setChannel('whatsapp');
       setCurrentSubView(view as WhatsAppSubView);
     }
   };
 
-  const storeName = getStoreDisplayName(activeStore, locale) || activeStore?.name || '';
-
-  const soonIcon = (id: string) => {
-    if (id === 'email') return Mail;
-    if (id === 'sms') return Smartphone;
-    if (id === 'live-chat') return MessagesSquare;
-    if (id === 'in-app-notifications') return Bell;
-    return Sparkles;
+  const openSupportReply = () => {
+    setNavContextData(null);
+    setCurrentSubView(null);
+    setChannel(null);
+    setSupportOpen(true);
   };
+
+  const openChannel = (next: CommChannel) => {
+    setSupportOpen(false);
+    setNavContextData(null);
+    setCurrentSubView(null);
+    if (next === 'email' && onNavigateTab) {
+      setChannel(null);
+      window.dispatchEvent(new Event('unityteck-email-open-hub'));
+      onNavigateTab('email');
+      return;
+    }
+    if (next === 'live-chat' && onNavigateTab) {
+      setChannel(null);
+      onNavigateTab('live-chat');
+      return;
+    }
+    setChannel(next);
+  };
+
+  const headerButton = (
+    <button
+      type="button"
+      onClick={openSupportReply}
+      className="unity-btn-primary px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+    >
+      <Headphones className="w-4 h-4" />
+      <span>{isAr ? 'مولد صياغة رد العملاء' : 'Customer reply composer'}</span>
+    </button>
+  );
 
   return (
     <div
@@ -133,206 +194,19 @@ export const StoreWhatsAppManager: React.FC<Props> = ({
       style={{ fontFamily: 'var(--font-ui)', color: 'var(--text)' }}
       dir={isAr ? 'rtl' : 'ltr'}
     >
-      {/* Header — same density as Social Publishing */}
-      <div
-        className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b"
-        style={{ borderColor: 'var(--border)' }}
-      >
-        <div className="min-w-0">
-          <div className="flex items-center gap-3">
-            <div
-              className="w-12 h-12 rounded-2xl text-white flex items-center justify-center shadow-lg shrink-0"
-              style={{ background: 'var(--portal-cta)' }}
-            >
-              <Mail className="w-6 h-6" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-black" style={{ color: 'var(--text)' }}>
-                  {isAr ? 'أدوات التواصل' : 'Communication Tools'}
-                </h1>
-                {storeName ? (
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
-                    {storeName}
-                  </span>
-                ) : null}
-              </div>
-              <p className="text-sm mt-0.5 font-semibold" style={{ color: 'var(--muted)' }}>
-                {isAr
-                  ? 'واتساب يعمل الآن لهذا المتجر. القنوات الأخرى قريباً. أدوات الذكاء الاصطناعي في صفحة واحدةحدة.'
-                  : 'WhatsApp is live for this store. Other channels coming soon. All AI tools are on one page.'}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Hub: equal-size cards · real WhatsApp vs soon channels · AI elsewhere */}
-      {currentSubView === null ? (
-        <div className="space-y-6">
-          <section className="space-y-3">
-            <div>
-              <h2 className="text-sm font-black" style={{ color: 'var(--text)' }}>
-                {isAr ? 'واتساب — يعمل الآن' : 'WhatsApp — live'}
-              </h2>
-              <p className="text-[11px] font-semibold mt-0.5" style={{ color: 'var(--muted)' }}>
-                {isAr
-                  ? 'رسائل حقيقية لهذا المتجر فقط (بدون بيانات وهمية).'
-                  : 'Real messaging for this store only (no fake data).'}
-              </p>
-            </div>
-            <div className={HUB_GRID}>
-              <PortalHubCard
-                icon={Inbox}
-                title={isAr ? 'مركز الرسائل' : 'Message Center'}
-                description={
-                  isAr
-                    ? 'عرض المحادثات وحالة التسليم لهذا المتجر.'
-                    : 'Inbox, delivery status and conversations for this store.'
-                }
-                onClick={() => handleNavigate('center')}
-                isAr={isAr}
-              />
-              <PortalHubCard
-                icon={PenSquare}
-                title={isAr ? 'إنشاء رسالة' : 'Compose Message'}
-                description={
-                  isAr
-                    ? 'كتابة وإرسال رسالة واتساب للعملاء.'
-                    : 'Write and send a WhatsApp message to customers.'
-                }
-                onClick={() => handleNavigate('compose')}
-                isAr={isAr}
-              />
-              <PortalHubCard
-                icon={LayoutTemplate}
-                title={isAr ? 'القوالب' : 'Templates'}
-                description={
-                  isAr
-                    ? 'قوالب الرسائل المعتمدة لهذا المتجر.'
-                    : 'Approved message templates for this store.'
-                }
-                onClick={() => handleNavigate('templates')}
-                isAr={isAr}
-              />
-              <PortalHubCard
-                icon={Zap}
-                title={isAr ? 'الأتمتة' : 'Automations'}
-                description={
-                  isAr
-                    ? 'ردود وقواعد تلقائية حسب أحداث المتجر.'
-                    : 'Auto replies and rules tied to store events.'
-                }
-                onClick={() => handleNavigate('automations')}
-                isAr={isAr}
-              />
-              <PortalHubCard
-                icon={Bot}
-                title={isAr ? 'الرد التلقائي على الأرقام' : 'Auto Reply & Real Numbers'}
-                description={
-                  isAr
-                    ? 'الرد الآلي على الأرقام الحقيقية ومساعد الذكاء الاصطناعي.'
-                    : 'Real-time auto reply and Gemini AI smart customer care.'
-                }
-                onClick={() => handleNavigate('auto-reply')}
-                isAr={isAr}
-              />
-              <PortalHubCard
-                icon={Megaphone}
-                title={isAr ? 'الحملات' : 'Campaigns'}
-                description={
-                  isAr
-                    ? 'بث حملات واتساب وجدولة الإرسال.'
-                    : 'Broadcast WhatsApp campaigns and schedule sends.'
-                }
-                onClick={() => handleNavigate('campaigns')}
-                isAr={isAr}
-              />
-              <PortalHubCard
-                icon={ContactRound}
-                title={isAr ? 'جهات الاتصال والشرائح' : 'Contacts & Segments'}
-                description={
-                  isAr
-                    ? 'قوائم العملاء والشرائح لهذا المتجر.'
-                    : 'Customer lists and segments for this store.'
-                }
-                onClick={() => handleNavigate('contacts')}
-                isAr={isAr}
-              />
-              <PortalHubCard
-                icon={Settings}
-                title={isAr ? 'الإعدادات' : 'Settings'}
-                description={
-                  isAr
-                    ? 'ربط واتساب وسجلات الإرسال لهذا المتجر.'
-                    : 'WhatsApp connection and send logs for this store.'
-                }
-                onClick={() => handleNavigate('settings')}
-                isAr={isAr}
-              />
-            </div>
-          </section>
-
-          {onNavigateTab ? (
-            <section className="space-y-3">
-              <div>
-                <h2 className="text-sm font-black" style={{ color: 'var(--text)' }}>
-                  {isAr ? 'قنوات أخرى — قريباً' : 'Other channels — soon'}
-                </h2>
-                <p className="text-[11px] font-semibold mt-0.5" style={{ color: 'var(--muted)' }}>
-                  {isAr
-                    ? 'ليست أدوات ذكاء اصطناعي — قنوات مراسلة إضافية لهذا المتجر.'
-                    : 'Not AI tools — extra messaging channels for this store.'}
-                </p>
-              </div>
-              <div className={HUB_GRID}>
-                {STORE_COMM_CHANNEL_SOON_TABS.map((id) => (
-                  <PortalHubCard
-                    key={id}
-                    icon={soonIcon(id)}
-                    title={`${labelForNav(locale, STORE_NAV_KEYS, id)} · ${isAr ? 'قريباً' : 'Soon'}`}
-                    description={
-                      isAr
-                        ? 'هذه القناة غير متاحة بعد لهذا المتجر.'
-                        : 'This channel is not available for this store yet.'
-                    }
-                    onClick={() => onNavigateTab(id)}
-                    isAr={isAr}
-                  />
-                ))}
-              </div>
-            </section>
-          ) : null}
-
-          {onNavigateTab ? (
-            <section className="space-y-3">
-              <div>
-                <h2 className="text-sm font-black" style={{ color: 'var(--text)' }}>
-                  {isAr ? 'أدوات الذكاء الاصطناعي' : 'AI Tools'}
-                </h2>
-                <p className="text-[11px] font-semibold mt-0.5" style={{ color: 'var(--muted)' }}>
-                  {isAr
-                    ? 'النص والصور والأتمتة والتشخيص — كلها في صفحة واحدةحدة.'
-                    : 'Text, images, automation, diagnostics — all on one page.'}
-                </p>
-              </div>
-              <div className={HUB_GRID}>
-                <PortalHubCard
-                  icon={Sparkles}
-                  title={isAr ? 'فتح أدوات الذكاء' : 'Open AI Tools'}
-                  description={
-                    isAr
-                      ? 'كل أدوات الذكاء الاصطناعي لهذا المتجر في مكان واحد.'
-                      : 'All AI tools for this store in one place.'
-                  }
-                  onClick={() => onNavigateTab('ai-media')}
-                  isAr={isAr}
-                />
-              </div>
-            </section>
-          ) : null}
-        </div>
-      ) : (
+      {headerActionsHost
+        ? createPortal(
+            <div className="flex items-center w-full min-w-0 justify-end" dir={isAr ? 'rtl' : 'ltr'}>
+              {headerButton}
+            </div>,
+            headerActionsHost,
+          )
+        : null}
+      {supportOpen ? (
+        <StoreAiSupportReply onBack={requestCloseWaInner} />
+      ) : channel === 'calling' && currentSubView === null ? (
+        <StoreAiVoiceCalling onBack={requestCloseWaInner} />
+      ) : currentSubView !== null ? (
         <div className="flex items-center gap-2.5 flex-wrap">
           <button
             type="button"
@@ -345,8 +219,49 @@ export const StoreWhatsAppManager: React.FC<Props> = ({
             }}
           >
             <ArrowLeft className={`w-4 h-4 ${isAr ? 'rotate-180' : ''}`} aria-hidden />
+            {isAr ? 'أدوات واتساب' : 'WhatsApp tools'}
+          </button>
+        </div>
+      ) : channel === null ? (
+        <div className={HUB_GRID}>
+          <PortalHubCard icon={Mail} title={isAr ? 'البريد الإلكتروني' : 'Email'} onClick={() => openChannel('email')} isAr={isAr} />
+          <PortalHubCard icon={Smartphone} title={isAr ? 'الرسائل النصية' : 'Text messages'} badge={isAr ? 'قريبًا' : 'Soon'} soon isAr={isAr} />
+          <PortalHubCard icon={MessageCircle} title={isAr ? 'واتساب' : 'WhatsApp'} onClick={() => openChannel('whatsapp')} isAr={isAr} />
+          <PortalHubCard icon={MessagesSquare} title={isAr ? 'المحادثة المباشرة' : 'Live chat'} onClick={() => openChannel('live-chat')} isAr={isAr} />
+          <PortalHubCard icon={PhoneCall} title={isAr ? 'الاتصال بالذكاء الاصطناعي' : 'AI calling'} badge={isAr ? 'قريبًا' : 'Soon'} soon isAr={isAr} />
+          <PortalHubCard icon={Bell} title={isAr ? 'إشعارات داخل التطبيق' : 'In-app notifications'} badge={isAr ? 'قريبًا' : 'Soon'} soon isAr={isAr} />
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <button
+            type="button"
+            onClick={() => requestCloseWaInner()}
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer shadow-xs"
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+          >
+            <ArrowLeft className={`w-4 h-4 ${isAr ? 'rotate-180' : ''}`} aria-hidden />
             {isAr ? 'كل أقسام التواصل' : 'All communication sections'}
           </button>
+          <div className={HUB_GRID}>
+            {channel === 'whatsapp' ? (
+              <>
+                <PortalHubCard icon={Inbox} title={isAr ? 'مركز الرسائل' : 'Message Center'} description={isAr ? 'عرض المحادثات وحالة التسليم لهذا المتجر.' : 'Inbox, delivery status and conversations for this store.'} onClick={() => handleNavigate('center')} isAr={isAr} />
+                <PortalHubCard icon={PenSquare} title={isAr ? 'إنشاء رسالة' : 'Compose Message'} description={isAr ? 'كتابة وإرسال رسالة واتساب للعملاء.' : 'Write and send a WhatsApp message to customers.'} onClick={() => handleNavigate('compose')} isAr={isAr} />
+                <PortalHubCard icon={LayoutTemplate} title={isAr ? 'القوالب' : 'Templates'} description={isAr ? 'قوالب الرسائل المعتمدة لهذا المتجر.' : 'Approved message templates for this store.'} onClick={() => handleNavigate('templates')} isAr={isAr} />
+                <PortalHubCard icon={Zap} title={isAr ? 'الأتمتة' : 'Automations'} description={isAr ? 'ردود وقواعد تلقائية حسب أحداث المتجر.' : 'Auto replies and rules tied to store events.'} onClick={() => handleNavigate('automations')} isAr={isAr} />
+                <PortalHubCard icon={Bot} title={isAr ? 'الرد التلقائي على الأرقام' : 'Auto Reply & Real Numbers'} description={isAr ? 'الرد الآلي على الأرقام الحقيقية ومساعد الذكاء الاصطناعي.' : 'Real-time auto reply and Gemini AI smart customer care.'} onClick={() => handleNavigate('auto-reply')} isAr={isAr} />
+                <PortalHubCard icon={Megaphone} title={isAr ? 'الحملات' : 'Campaigns'} description={isAr ? 'بث حملات واتساب وجدولة الإرسال.' : 'Broadcast WhatsApp campaigns and schedule sends.'} onClick={() => handleNavigate('campaigns')} isAr={isAr} />
+                <PortalHubCard icon={ContactRound} title={isAr ? 'جهات الاتصال والشرائح' : 'Contacts & Segments'} description={isAr ? 'قوائم العملاء والشرائح لهذا المتجر.' : 'Customer lists and segments for this store.'} onClick={() => handleNavigate('contacts')} isAr={isAr} />
+                <PortalHubCard icon={Settings} title={isAr ? 'الإعدادات' : 'Settings'} description={isAr ? 'ربط واتساب وسجلات الإرسال لهذا المتجر.' : 'WhatsApp connection and send logs for this store.'} onClick={() => handleNavigate('settings')} isAr={isAr} />
+              </>
+            ) : null}
+            {channel === 'sms' && onNavigateTab ? (
+              <PortalHubCard icon={Smartphone} title={isAr ? 'الرسائل النصية · قريباً' : 'Text messages · Soon'} description={isAr ? 'هذه القناة غير متاحة بعد لهذا المتجر.' : 'This channel is not available for this store yet.'} onClick={() => onNavigateTab('sms')} isAr={isAr} />
+            ) : null}
+            {channel === 'in-app' && onNavigateTab ? (
+              <PortalHubCard icon={Bell} title={isAr ? 'إشعارات داخل التطبيق · قريباً' : 'In-app notifications · Soon'} description={isAr ? 'هذه القناة غير متاحة بعد لهذا المتجر.' : 'This channel is not available for this store yet.'} onClick={() => onNavigateTab('in-app-notifications')} isAr={isAr} />
+            ) : null}
+          </div>
         </div>
       )}
 

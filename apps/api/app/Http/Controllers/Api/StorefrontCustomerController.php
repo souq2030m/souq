@@ -31,23 +31,50 @@ class StorefrontCustomerController extends Controller
         }
 
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:191'],
+            'name' => ['nullable', 'string', 'max:191'],
             'email' => ['required', 'email', 'max:191'],
-            'phone' => ['required', 'string', 'max:32'],
-            'city' => ['required', 'string', 'max:100'],
+            'phone' => ['nullable', 'string', 'max:32'],
+            'city' => ['nullable', 'string', 'max:100'],
             'country' => ['nullable', 'string', 'max:100'],
             'source' => ['nullable', 'in:google,email'],
+            /** login = must exist · register = must be new · upsert = create-or-update (Google) */
+            'intent' => ['nullable', 'in:login,register,upsert'],
         ]);
+        $intent = (string) ($data['intent'] ?? 'upsert');
 
         $email = Str::lower(trim($data['email']));
-        $phone = trim($data['phone']);
-        if (strlen(preg_replace('/\D+/', '', $phone) ?? '') < 8) {
-            return response()->json(['message' => 'A real phone number is required.'], 422);
+        if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return response()->json([
+                'message' => 'Email format is invalid.',
+                'code' => 'EMAIL_FORMAT',
+            ], 422);
         }
+        $domain = Str::lower((string) Str::after($email, '@'));
+        $blockedDomains = [
+            'mailinator.com', 'guerrillamail.com', 'tempmail.com', 'temp-mail.org',
+            '10minutemail.com', 'yopmail.com', 'trashmail.com', 'getnada.com',
+            'maildrop.cc', 'example.com', 'example.org', 'test.com', 'email.invalid',
+        ];
+        if (in_array($domain, $blockedDomains, true)) {
+            return response()->json([
+                'message' => 'Temporary / fake email addresses are not allowed.',
+                'code' => 'EMAIL_DISPOSABLE',
+            ], 422);
+        }
+        $phone = trim((string) ($data['phone'] ?? ''));
+        if ($phone !== '' && strlen(preg_replace('/\D+/', '', $phone) ?? '') < 8) {
+            return response()->json(['message' => 'Phone number is invalid.', 'code' => 'PHONE_INVALID'], 422);
+        }
+        $name = trim((string) ($data['name'] ?? ''));
+        if ($name === '') {
+            $local = strstr($email, '@', true);
+            $name = $local !== false && $local !== '' ? $local : $email;
+        }
+        $city = trim((string) ($data['city'] ?? ''));
 
         $key = 'sf-customer:'.$storeId.':'.$request->ip();
         if (RateLimiter::tooManyAttempts($key, 12)) {
-            return response()->json(['message' => 'Too many attempts. Try again shortly.'], 429);
+            return response()->json(['message' => 'Too many attempts. Try again shortly.', 'code' => 'RATE_LIMIT'], 429);
         }
         RateLimiter::hit($key, 60);
 
@@ -57,23 +84,47 @@ class StorefrontCustomerController extends Controller
             ->where('store_id', $storeId)
             ->where('email', $email)
             ->first();
+        $existing = (bool) $customer;
+
+        if ($intent === 'login' && ! $customer) {
+            return response()->json([
+                'message' => 'No account found for this email.',
+                'code' => 'NOT_FOUND',
+                'existing' => false,
+            ], 404);
+        }
+        if ($intent === 'register' && $customer) {
+            return response()->json([
+                'message' => 'This email is already registered. Please sign in.',
+                'code' => 'ALREADY_EXISTS',
+                'existing' => true,
+                'data' => $customer,
+            ], 409);
+        }
 
         if ($customer) {
-            $customer->fill([
-                'name' => trim($data['name']),
-                'phone' => $phone,
-                'city' => trim($data['city']),
-                'country' => isset($data['country']) ? trim((string) $data['country']) : $customer->country,
+            $patch = [
+                'name' => $name,
                 'acquisition_source' => $customer->acquisition_source ?: $source,
-            ])->save();
+            ];
+            if ($phone !== '') {
+                $patch['phone'] = $phone;
+            }
+            if ($city !== '') {
+                $patch['city'] = $city;
+            }
+            if (isset($data['country'])) {
+                $patch['country'] = trim((string) $data['country']);
+            }
+            $customer->fill($patch)->save();
         } else {
             $customer = Customer::query()->create([
                 'id' => $this->newId('cust'),
                 'store_id' => $storeId,
-                'name' => trim($data['name']),
+                'name' => $name,
                 'email' => $email,
-                'phone' => $phone,
-                'city' => trim($data['city']),
+                'phone' => $phone !== '' ? $phone : null,
+                'city' => $city !== '' ? $city : null,
                 'country' => isset($data['country']) && trim((string) $data['country']) !== ''
                     ? trim((string) $data['country'])
                     : null,
@@ -89,6 +140,7 @@ class StorefrontCustomerController extends Controller
         return response()->json([
             'data' => $customer->fresh(),
             'store_id' => $storeId,
+            'existing' => $existing,
         ]);
     }
 }

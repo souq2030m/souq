@@ -94,7 +94,7 @@ export const CONTROL_SECTIONS = [
   { id: 'merchants', nameEn: '2. Merchant Management', nameAr: '٢. إدارة التجار الشاملة', icon: Users },
   { id: 'stores', nameEn: '3. Store Management', nameAr: '٣. إدارة المتاجر المركزية', icon: Store },
   { id: 'global-settings', nameEn: '4. Global Settings', nameAr: '٤. الإعدادات العامة للمنصة', icon: Settings },
-  { id: 'store-plans', nameEn: '5. Store Plan Management', nameAr: '٥. باقات المتاجر (١٠٠-٣٠٠-٥٠٠)', icon: Crown },
+  { id: 'store-plans', nameEn: '5. Store Plan Management', nameAr: '٥. باقات المتاجر (١٠٠-٣٠٠-٦٠٠)', icon: Crown },
   { id: 'ai-subscriptions', nameEn: '6. AI Subscription Management', nameAr: '٦. اشتراكات الذكاء (٦ باقات)', icon: Sparkles },
   { id: 'ai-features', nameEn: '7. AI Feature Management', nameAr: '٧. سجل خدمات الذكاء الاصطناعي', icon: Cpu },
   { id: 'ai-credits', nameEn: '8. AI Credit Management', nameAr: '٨. إدارة أرصدة ومحافظ الذكاء', icon: Coins },
@@ -246,7 +246,7 @@ export const SuperAdminControlCenter: React.FC = () => {
           </div>
           <div>
             <h1 className="text-lg font-black tracking-tight flex items-center gap-2" style={{ color: 'var(--text)' }}>
-              <span>{isAr ? 'منصة سوق — مركز التحكم المركزي للماستر' : 'SOUQ PLATFORM — MASTER ADMIN CENTRAL CONTROL'}</span>
+              <span>{isAr ? 'سوق بوينت — مركز التحكم المركزي للماستر' : 'SOUQ POINT — MASTER ADMIN CENTRAL CONTROL'}</span>
               <span
                 className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full border"
                 style={{ color: '#059669', borderColor: '#a7f3d0', background: '#ecfdf5' }}
@@ -622,7 +622,7 @@ export const SuperAdminControlCenter: React.FC = () => {
               <div className="master-cc-banner p-4 rounded-2xl flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold" style={{ color: 'var(--text, #0f172a)' }}>
-                    {isAr ? 'إدارة باقات المتاجر الرسمية (١٠٠ - ٣٠٠ - ٥٠٠ ر.س)' : 'Default Store Plans (100, 300, 500 SAR)'}
+                    {isAr ? 'إدارة باقات المتاجر الرسمية (١٠٠ - ٣٠٠ - ٦٠٠ ر.س)' : 'Default Store Plans (100, 300, 600 SAR)'}
                   </h3>
                   <p className="text-xs" style={{ color: 'var(--muted, #64748b)' }}>
                     {isAr

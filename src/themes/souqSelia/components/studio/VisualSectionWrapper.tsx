@@ -6,6 +6,7 @@ import {
   ClipboardPaste,
   Copy,
   CopyPlus,
+  Eraser,
   EyeOff,
   Globe,
   Lock,
@@ -16,6 +17,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import { Locale, PageSectionInstance, SectionMotionEffect, UserRole } from '../../types/theme';
+import { ShapeDivider } from './ShapeDivider';
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
@@ -107,6 +109,8 @@ interface VisualSectionWrapperProps {
   onPasteAfter: (id: string) => void;
   onHide: (id: string) => void;
   onDelete: (id: string) => void;
+  /** Elementor-style Clear Editing — reset this section's style overrides */
+  onClearEditing?: (id: string) => void;
   children: React.ReactNode;
 }
 
@@ -132,6 +136,7 @@ export const VisualSectionWrapper: React.FC<VisualSectionWrapperProps> = ({
   onPasteAfter,
   onHide,
   onDelete,
+  onClearEditing,
   children,
 }) => {
   const prefersReducedMotion = useReducedMotion();
@@ -160,6 +165,16 @@ export const VisualSectionWrapper: React.FC<VisualSectionWrapperProps> = ({
   if (section.style?.fontFamily) {
     customStyle.fontFamily = section.style.fontFamily;
   }
+  if (section.style?.textAlign) {
+    customStyle.textAlign = section.style.textAlign;
+  }
+  if (section.style?.borderRadius) {
+    customStyle.borderRadius = section.style.borderRadius;
+    customStyle.overflow = customStyle.overflow ?? 'hidden';
+  }
+  if (section.style?.boxShadow) {
+    customStyle.boxShadow = section.style.boxShadow;
+  }
   if (section.style?.iconColor) {
     (customStyle as React.CSSProperties & Record<string, string>)['--theme-icon'] =
       section.style.iconColor;
@@ -175,13 +190,31 @@ export const VisualSectionWrapper: React.FC<VisualSectionWrapperProps> = ({
   if (section.style?.buttonText) {
     (customStyle as React.CSSProperties & Record<string, string>)['--section-btn-text'] =
       section.style.buttonText;
+    (customStyle as React.CSSProperties & Record<string, string>)['--theme-on-primary'] =
+      section.style.buttonText;
   }
+
+  const shapeH = section.style?.shapeDividerHeight || 56;
+  const shapeColor =
+    section.style?.shapeDividerColor ||
+    section.style?.backgroundColor ||
+    'var(--theme-bg)';
+  const shapeTop = section.style?.shapeDividerTop;
+  const shapeBottom = section.style?.shapeDividerBottom;
 
   const renderAnimatedBody = () => {
     const perfClass = section.type === 'hero' ? '' : 'perf-section';
+    const sectionClass = `${perfClass} ${paddingClass} selia-section-skin relative`.trim();
+    const shapes = (
+      <>
+        <ShapeDivider kind={shapeTop} position="top" color={shapeColor} heightPx={shapeH} />
+        <ShapeDivider kind={shapeBottom} position="bottom" color={shapeColor} heightPx={shapeH} />
+      </>
+    );
     if (!shouldAnimate) {
       return (
-        <div style={customStyle} className={`${perfClass} ${paddingClass}`.trim()}>
+        <div style={customStyle} className={sectionClass} data-selia-section={section.type}>
+          {shapes}
           {children}
         </div>
       );
@@ -192,12 +225,14 @@ export const VisualSectionWrapper: React.FC<VisualSectionWrapperProps> = ({
       <motion.div
         key={`${section.id}-${effectiveMotion}`}
         style={customStyle}
-        className={`${perfClass} ${paddingClass}`.trim()}
+        className={sectionClass}
+        data-selia-section={section.type}
         initial={preset.initial}
         whileInView={preset.whileInView}
         viewport={{ once: true, amount: 0.01, margin: '120px 0px' }}
         transition={preset.transition}
       >
+        {shapes}
         {children}
       </motion.div>
     );
@@ -293,6 +328,18 @@ export const VisualSectionWrapper: React.FC<VisualSectionWrapperProps> = ({
             <Pencil className="h-3 w-3" aria-hidden="true" />
             <span>Edit</span>
           </button>
+
+          {onClearEditing && (
+            <button
+              type="button"
+              onClick={() => onClearEditing(section.id)}
+              title={locale === 'ar' ? 'مسح التحرير' : 'Clear Editing'}
+              className="inline-flex h-6 items-center gap-1 rounded-md border border-rose-300/70 dark:border-rose-800/60 bg-white dark:bg-neutral-900 px-2 font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+            >
+              <Eraser className="h-3 w-3" aria-hidden="true" />
+              <span className="hidden sm:inline">{locale === 'ar' ? 'مسح' : 'Clear'}</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -421,6 +468,7 @@ interface GlobalComponentStudioBarProps {
   hideControls?: boolean;
   onToggleLock: () => void;
   onEdit: () => void;
+  onClearEditing?: () => void;
   onHideAllBars?: () => void;
 }
 
@@ -431,6 +479,7 @@ export const GlobalComponentStudioBar: React.FC<GlobalComponentStudioBarProps> =
   hideControls = false,
   onToggleLock,
   onEdit,
+  onClearEditing,
   onHideAllBars,
 }) => {
   if (role === 'customer' || hideControls) return null;
@@ -446,6 +495,9 @@ export const GlobalComponentStudioBar: React.FC<GlobalComponentStudioBarProps> =
     >
       <div className="flex items-center gap-1.5 min-w-0">
         <Globe className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1 rounded bg-emerald-600/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-200">
+          Live Edit
+        </span>
         <span className="font-semibold truncate">{label}</span>
         <span className="hidden sm:inline opacity-70">
           {locked
@@ -485,6 +537,18 @@ export const GlobalComponentStudioBar: React.FC<GlobalComponentStudioBarProps> =
           <Pencil className="h-2.5 w-2.5" aria-hidden="true" />
           <span>Edit</span>
         </button>
+
+        {onClearEditing && (
+          <button
+            type="button"
+            onClick={onClearEditing}
+            title="Clear Editing"
+            className="inline-flex h-5 items-center gap-1 rounded border border-rose-300/60 bg-white/90 dark:bg-neutral-900/80 px-2 font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-50 cursor-pointer"
+          >
+            <Eraser className="h-2.5 w-2.5" aria-hidden="true" />
+            <span>Clear</span>
+          </button>
+        )}
 
         <button
           type="button"

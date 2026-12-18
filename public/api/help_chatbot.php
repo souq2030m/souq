@@ -122,6 +122,7 @@ function souq_ensure_help_chat_tables(PDO $pdo): void
         }
 
         // Session intent: ask_ai | fix_problem | contact_human
+        // Channel: merchant_help (store→Master) | storefront (customer→merchant)
         if (souq_table_exists($pdo, 'help_chat_sessions') && function_exists('souq_table_has_column')) {
             if (!souq_table_has_column($pdo, 'help_chat_sessions', 'intent')) {
                 try {
@@ -132,6 +133,14 @@ function souq_ensure_help_chat_tables(PDO $pdo): void
             if (!souq_table_has_column($pdo, 'help_chat_sessions', 'assignee')) {
                 try {
                     $pdo->exec("ALTER TABLE `help_chat_sessions` ADD COLUMN `assignee` VARCHAR(191) NULL AFTER `ticket_id`");
+                } catch (Throwable) {
+                }
+            }
+            if (!souq_table_has_column($pdo, 'help_chat_sessions', 'channel')) {
+                try {
+                    $pdo->exec(
+                        "ALTER TABLE `help_chat_sessions` ADD COLUMN `channel` VARCHAR(32) NOT NULL DEFAULT 'merchant_help' AFTER `store_id`"
+                    );
                 } catch (Throwable) {
                 }
             }
@@ -247,19 +256,14 @@ function souq_help_support_entitlement(PDO $pdo, string $storeId): array
 }
 
 /**
- * Free = no AI chat. Paid=100 / Pro=300 / Premium|Custom=500 AI replies per month (Asia/Riyadh).
+ * Help Chat AI is free for ALL merchants (Owner) — no monthly point / reply quota.
+ * Usage may still be recorded for analytics; it never blocks replies.
  *
- * @return array{plan_code:string,ai_enabled:bool,limit:int,used:int,remaining:int,period_key:string}
+ * @return array{plan_code:string,ai_enabled:bool,limit:int,used:int,remaining:int|null,period_key:string,unlimited:bool}
  */
 function souq_help_chat_ai_entitlement(PDO $pdo, string $storeId): array
 {
     $plan = function_exists('souq_store_plan_code') ? souq_store_plan_code($pdo, $storeId) : 'free';
-    $limit = match ($plan) {
-        'paid' => 100,
-        'pro' => 300,
-        'premium', 'custom' => 500,
-        default => 0, // free
-    };
     $period = function_exists('souq_ai_period_key') ? souq_ai_period_key() : date('Y-m');
     $used = 0;
     try {
@@ -272,11 +276,12 @@ function souq_help_chat_ai_entitlement(PDO $pdo, string $storeId): array
 
     return [
         'plan_code' => $plan,
-        'ai_enabled' => $limit > 0,
-        'limit' => $limit,
+        'ai_enabled' => true,
+        'limit' => 0,
         'used' => $used,
-        'remaining' => max(0, $limit - $used),
+        'remaining' => null,
         'period_key' => $period,
+        'unlimited' => true,
     ];
 }
 
@@ -292,6 +297,66 @@ function souq_help_chat_ai_consume(PDO $pdo, string $storeId): void
         )->execute([$storeId, $period, $now]);
     } catch (Throwable) {
     }
+}
+
+/**
+ * Switch Ask AI / Fix / Contact Human on one open session without wiping Q&A history.
+ *
+ * @param array<string,mixed> $session
+ * @param array<string,mixed> $entitlement
+ * @return array<string,mixed>
+ */
+function souq_help_chat_apply_intent(PDO $pdo, array $session, string $intent, array $entitlement): array
+{
+    if (!in_array($intent, ['ask_ai', 'fix_problem', 'contact_human'], true)) {
+        return $session;
+    }
+    $id = (string) ($session['id'] ?? '');
+    if ($id === '') {
+        return $session;
+    }
+    $status = (string) ($session['status'] ?? 'ai_active');
+    $aiOn = !empty($entitlement['ai_enabled']);
+    $now = date('Y-m-d H:i:s');
+    $nextStatus = $status;
+
+    if ($intent === 'contact_human') {
+        // Keep human_active if Master already joined; otherwise wait for human.
+        if ($status !== 'human_active') {
+            $nextStatus = 'waiting_human';
+        }
+    } elseif ($aiOn && in_array($intent, ['ask_ai', 'fix_problem'], true)) {
+        // Resume AI only when not mid human conversation.
+        if ($status === 'waiting_human') {
+            $nextStatus = 'ai_active';
+        } elseif ($status === 'ai_active') {
+            $nextStatus = 'ai_active';
+        }
+        // human_active stays — merchant still sees Master thread; intent stored for UI.
+    }
+
+    if ($nextStatus === $status && (string) ($session['intent'] ?? '') === $intent) {
+        return $session;
+    }
+
+    try {
+        $pdo->prepare(
+            'UPDATE help_chat_sessions SET intent = ?, status = ?, updated_at = ? WHERE id = ?'
+        )->execute([$intent, $nextStatus, $now, $id]);
+        $session['intent'] = $intent;
+        $session['status'] = $nextStatus;
+        $session['updated_at'] = $now;
+    } catch (Throwable) {
+        try {
+            $pdo->prepare('UPDATE help_chat_sessions SET status = ?, updated_at = ? WHERE id = ?')
+                ->execute([$nextStatus, $now, $id]);
+            $session['status'] = $nextStatus;
+            $session['updated_at'] = $now;
+        } catch (Throwable) {
+        }
+    }
+
+    return $session;
 }
 
 /** @return array<string,mixed> */
@@ -312,6 +377,46 @@ function souq_help_chat_default_settings(?string $storeId = null): array
         'human_handoff_enabled' => 1,
         'primary_color' => null,
         'updated_at' => null,
+    ];
+}
+
+/**
+ * Master → Platform WhatsApp Support (public digits only when enabled).
+ * Empty / disabled → enabled=false — never invent a number.
+ *
+ * @return array{enabled:bool,digits:string}
+ */
+function souq_help_support_whatsapp(PDO $pdo): array
+{
+    $enabled = false;
+    $digits = '';
+    try {
+        if (function_exists('souq_platform_settings_merged')) {
+            $p = souq_platform_settings_merged($pdo);
+            $enabled = !empty($p['whatsappEnabled']);
+            $digits = preg_replace('/\D+/', '', (string) ($p['whatsappNumber'] ?? '')) ?: '';
+        } elseif (function_exists('souq_table_exists') && souq_table_exists($pdo, 'platform_settings')) {
+            $st = $pdo->query("SELECT settings FROM platform_settings WHERE id = 'platform' LIMIT 1");
+            $row = $st ? $st->fetch(PDO::FETCH_ASSOC) : null;
+            $saved = [];
+            if ($row && isset($row['settings'])) {
+                $decoded = is_string($row['settings']) ? json_decode($row['settings'], true) : $row['settings'];
+                $saved = is_array($decoded) ? $decoded : [];
+            }
+            $enabled = !empty($saved['whatsappEnabled']);
+            $digits = preg_replace('/\D+/', '', (string) ($saved['whatsappNumber'] ?? '')) ?: '';
+        }
+    } catch (Throwable) {
+        $enabled = false;
+        $digits = '';
+    }
+    if ($digits === '') {
+        $enabled = false;
+    }
+
+    return [
+        'enabled' => (bool) $enabled,
+        'digits' => $enabled ? $digits : '',
     ];
 }
 
@@ -665,9 +770,9 @@ function souq_help_chat_ai_reply(
             'contents' => $contents,
             'generationConfig' => souq_gemini_text_generation_config($model, [
                 'temperature' => 0.4,
-                'maxOutputTokens' => 1024,
+                'maxOutputTokens' => 900,
             ]),
-        ], 35, $apiKey);
+        ], 16, $apiKey);
 
         if ($res['raw'] === false || $res['status'] < 200 || $res['status'] >= 300) {
             $msg = $res['err'] !== '' ? $res['err'] : 'AI reply failed.';
@@ -697,6 +802,12 @@ function souq_help_chat_ai_reply(
     return $lastFail;
 }
 
+function souq_help_chat_channel_of(array $session): string
+{
+    $c = strtolower(trim((string) ($session['channel'] ?? 'merchant_help')));
+    return $c === 'storefront' ? 'storefront' : 'merchant_help';
+}
+
 function souq_help_chat_escalate(PDO $pdo, array $session, string $reason = '', bool $silentSystem = false): array
 {
     $sessionId = (string) $session['id'];
@@ -704,6 +815,8 @@ function souq_help_chat_escalate(PDO $pdo, array $session, string $reason = '', 
     $now = date('Y-m-d H:i:s');
     $locale = (string) ($session['locale'] ?? 'en');
     $wantAr = str_starts_with(strtolower($locale), 'ar');
+    $channel = souq_help_chat_channel_of($session);
+    $isStorefront = $channel === 'storefront';
 
     $messages = souq_help_chat_list_messages($pdo, $sessionId, $storeId, 40);
     $snippet = '';
@@ -718,13 +831,16 @@ function souq_help_chat_escalate(PDO $pdo, array $session, string $reason = '', 
     }
 
     $subject = mb_substr(
-        ($wantAr ? 'محادثة مساعدة: ' : 'Help chat: ') . $snippet,
+        ($isStorefront
+            ? ($wantAr ? 'محادثة عميل: ' : 'Customer chat: ')
+            : ($wantAr ? 'محادثة مساعدة: ' : 'Help chat: ')) . $snippet,
         0,
         180
     );
 
     $ticketId = (string) ($session['ticket_id'] ?? '');
-    if ($ticketId === '' && function_exists('souq_ensure_phase1_ops_tables')) {
+    // Storefront customer→merchant stays on the store Live Chat tab — no Master ticket.
+    if (!$isStorefront && $ticketId === '' && function_exists('souq_ensure_phase1_ops_tables')) {
         souq_ensure_phase1_ops_tables($pdo);
         $ticketId = 'tkt-' . bin2hex(random_bytes(8));
         $descParts = [];
@@ -763,13 +879,17 @@ function souq_help_chat_escalate(PDO $pdo, array $session, string $reason = '', 
     )->execute(['waiting_human', 'unsatisfied', $ticketId !== '' ? $ticketId : null, $now, $subject, $now, $sessionId]);
 
     if (!$silentSystem) {
-        $sysBody = $wantAr
-            ? 'تم تحويل محادثتك إلى الإدارة. سيظهر السؤال في لوحة التحكم الرئيسية وسيصلك إشعار فور الرد.'
-            : 'Your chat was escalated to Master Admin. They will see this store question and you will get a notification when they reply.';
+        $sysBody = $isStorefront
+            ? ($wantAr
+                ? 'تم تحويل محادثتك إلى تاجر المتجر. سيظهر سؤالك في لوحة المحادثة المباشرة وسيصلك الرد هنا.'
+                : 'Your chat was handed to the store merchant. They will see it under Live Chat and reply here.')
+            : ($wantAr
+                ? 'تم تحويل محادثتك إلى الإدارة. سيظهر السؤال في لوحة التحكم الرئيسية وسيصلك إشعار فور الرد.'
+                : 'Your chat was escalated to Master Admin. They will see this store question and you will get a notification when they reply.');
         souq_help_chat_insert_message($pdo, $sessionId, $storeId, 'system', $sysBody);
     }
 
-    if (function_exists('souq_notify_platform')) {
+    if (!$isStorefront && function_exists('souq_notify_platform')) {
         $storeLabel = $storeId;
         try {
             if (function_exists('souq_store_row')) {
@@ -926,7 +1046,8 @@ function souq_help_chatbot_dispatch(PDO $pdo, string $uri, string $method, strin
         $replyText = '';
         $models = function_exists('souq_gemini_text_model_candidates')
             ? souq_gemini_text_model_candidates()
-            : ['gemini-2.0-flash', 'gemini-1.5-flash'];
+            : ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
+        // Keep total under nginx ~60s: short per-model budget, fail fast to next lite model.
         foreach ($models as $model) {
             $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode((string) $model) . ':generateContent';
             if (!function_exists('souq_gemini_curl_json_retry')) {
@@ -935,13 +1056,13 @@ function souq_help_chatbot_dispatch(PDO $pdo, string $uri, string $method, strin
             $genCfg = function_exists('souq_gemini_text_generation_config')
                 ? souq_gemini_text_generation_config((string) $model, [
                     'temperature' => 0.35,
-                    'maxOutputTokens' => 900,
+                    'maxOutputTokens' => 700,
                 ])
-                : ['temperature' => 0.35, 'maxOutputTokens' => 900];
+                : ['temperature' => 0.35, 'maxOutputTokens' => 700];
             $res = souq_gemini_curl_json_retry($url, [
                 'contents' => $contents,
                 'generationConfig' => $genCfg,
-            ], 35, $apiKey);
+            ], 16, $apiKey);
             if ($res['raw'] === false || $res['status'] < 200 || $res['status'] >= 300) {
                 $msg = $res['err'] !== '' ? $res['err'] : 'AI reply failed.';
                 $decoded = json_decode((string) $res['raw'], true);
@@ -991,6 +1112,256 @@ function souq_help_chatbot_dispatch(PDO $pdo, string $uri, string $method, strin
         return true;
     }
 
+    // ── Storefront customer → real merchant handoff (Live Chat tab) ──
+    if ($uri === '/support-chat/handoff' && $method === 'POST') {
+        souq_ensure_help_chat_tables($pdo);
+        $sid = trim((string) ($input['store_id'] ?? $storeId ?? ''));
+        if ($sid === '') {
+            http_response_code(422);
+            echo json_encode([
+                'error' => 'store_id is required.',
+                'message' => 'store_id is required.',
+                'message_ar' => 'معرّف المتجر مطلوب.',
+            ], JSON_UNESCAPED_UNICODE);
+            return true;
+        }
+
+        $locale = strtolower(trim((string) ($input['locale'] ?? 'en')));
+        if (!in_array($locale, ['ar', 'en'], true)) {
+            $locale = 'en';
+        }
+        $wantAr = $locale === 'ar';
+        $resumeId = trim((string) ($input['session_id'] ?? ''));
+        $message = trim((string) ($input['message'] ?? ''));
+        $reqName = trim((string) ($input['requester_name'] ?? '')) ?: null;
+        $reqEmail = trim((string) ($input['requester_email'] ?? '')) ?: null;
+        $now = date('Y-m-d H:i:s');
+
+        $session = null;
+        if ($resumeId !== '') {
+            $st = $pdo->prepare(
+                "SELECT * FROM help_chat_sessions WHERE id = ? AND store_id = ? AND channel = 'storefront' LIMIT 1"
+            );
+            $st->execute([$resumeId, $sid]);
+            $session = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+        }
+        if (!$session) {
+            $st = $pdo->prepare(
+                "SELECT * FROM help_chat_sessions
+                 WHERE store_id = ? AND channel = 'storefront'
+                   AND status IN ('waiting_human','human_active','ai_active')
+                 ORDER BY updated_at DESC LIMIT 1"
+            );
+            $st->execute([$sid]);
+            $session = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+        }
+
+        if (!$session) {
+            $id = souq_help_chat_id('sfc');
+            try {
+                $pdo->prepare(
+                    'INSERT INTO help_chat_sessions
+                        (id, store_id, channel, requester_name, requester_email, locale, intent, status, subject, escalated_at, created_at, updated_at, last_message_at)
+                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'
+                )->execute([
+                    $id,
+                    $sid,
+                    'storefront',
+                    $reqName,
+                    $reqEmail,
+                    $locale,
+                    'contact_human',
+                    'waiting_human',
+                    $wantAr ? 'محادثة عميل من المتجر' : 'Storefront customer chat',
+                    $now,
+                    $now,
+                    $now,
+                    $now,
+                ]);
+            } catch (Throwable) {
+                // Older schema without channel — still isolate via subject/intent + store_id
+                $pdo->prepare(
+                    'INSERT INTO help_chat_sessions
+                        (id, store_id, requester_name, requester_email, locale, intent, status, subject, escalated_at, created_at, updated_at, last_message_at)
+                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)'
+                )->execute([
+                    $id,
+                    $sid,
+                    $reqName,
+                    $reqEmail,
+                    $locale,
+                    'contact_human',
+                    'waiting_human',
+                    'storefront:' . ($wantAr ? 'محادثة عميل' : 'Customer chat'),
+                    $now,
+                    $now,
+                    $now,
+                    $now,
+                ]);
+            }
+            $st = $pdo->prepare('SELECT * FROM help_chat_sessions WHERE id = ? LIMIT 1');
+            $st->execute([$id]);
+            $session = $st->fetch(PDO::FETCH_ASSOC) ?: ['id' => $id, 'store_id' => $sid, 'channel' => 'storefront', 'status' => 'waiting_human', 'locale' => $locale];
+            $session['channel'] = 'storefront';
+
+            souq_help_chat_insert_message(
+                $pdo,
+                (string) $session['id'],
+                $sid,
+                'system',
+                $wantAr
+                    ? 'تم ربطك بتاجر المتجر. اكتب سؤالك وسيظهر في لوحة المحادثة المباشرة.'
+                    : 'You are connected to the store merchant. Write your question — it appears on their Live Chat page.',
+                null,
+                null,
+                [
+                    'kind' => 'storefront_handoff',
+                    'from' => 'store_merchant',
+                    'label_en' => 'Store merchant',
+                    'label_ar' => 'تاجر المتجر',
+                ]
+            );
+        } else {
+            $pdo->prepare(
+                "UPDATE help_chat_sessions SET status = 'waiting_human', intent = 'contact_human', updated_at = ?, last_message_at = ? WHERE id = ?"
+            )->execute([$now, $now, $session['id']]);
+            $session['status'] = 'waiting_human';
+            $session['updated_at'] = $now;
+        }
+
+        // Seed AI transcript only on brand-new storefront threads (avoid duplicates on resume)
+        // Fresh insert already has system welcome — count <= 1 means new
+        $priorCount = count(souq_help_chat_list_messages($pdo, (string) $session['id'], $sid, 20));
+        if ($priorCount <= 1 && is_array($input['history'] ?? null)) {
+            foreach (array_slice($input['history'], -10) as $h) {
+                if (!is_array($h)) {
+                    continue;
+                }
+                $role = (($h['role'] ?? '') === 'assistant') ? 'assistant' : 'user';
+                $text = trim((string) ($h['text'] ?? $h['body'] ?? ''));
+                if ($text === '') {
+                    continue;
+                }
+                souq_help_chat_insert_message(
+                    $pdo,
+                    (string) $session['id'],
+                    $sid,
+                    $role,
+                    mb_substr($text, 0, 4000),
+                    null,
+                    null,
+                    ['kind' => 'ai_transcript']
+                );
+            }
+        }
+
+        if ($message !== '') {
+            souq_help_chat_insert_message($pdo, (string) $session['id'], $sid, 'user', mb_substr($message, 0, 4000));
+            $pdo->prepare(
+                'UPDATE help_chat_sessions SET subject = ?, updated_at = ?, last_message_at = ? WHERE id = ?'
+            )->execute([
+                mb_substr(($wantAr ? 'محادثة عميل: ' : 'Customer chat: ') . $message, 0, 180),
+                $now,
+                $now,
+                $session['id'],
+            ]);
+        }
+
+        $st = $pdo->prepare('SELECT * FROM help_chat_sessions WHERE id = ? LIMIT 1');
+        $st->execute([$session['id']]);
+        $session = $st->fetch(PDO::FETCH_ASSOC) ?: $session;
+
+        echo json_encode([
+            'ok' => true,
+            'data' => [
+                'session' => $session,
+                'messages' => souq_help_chat_list_messages($pdo, (string) $session['id'], $sid),
+            ],
+            'store_id' => $sid,
+        ], JSON_UNESCAPED_UNICODE);
+        return true;
+    }
+
+    if (preg_match('#^/support-chat/session/([^/]+)$#', $uri, $m) && $method === 'GET') {
+        souq_ensure_help_chat_tables($pdo);
+        $sid = trim((string) ($_GET['store_id'] ?? $storeId ?? ''));
+        $sessionId = $m[1];
+        if ($sid === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'store_id is required.'], JSON_UNESCAPED_UNICODE);
+            return true;
+        }
+        $st = $pdo->prepare(
+            "SELECT * FROM help_chat_sessions WHERE id = ? AND store_id = ? AND (channel = 'storefront' OR subject LIKE 'storefront:%') LIMIT 1"
+        );
+        $st->execute([$sessionId, $sid]);
+        $session = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$session) {
+            http_response_code(404);
+            echo json_encode(['message' => 'Session not found.'], JSON_UNESCAPED_UNICODE);
+            return true;
+        }
+        echo json_encode([
+            'data' => [
+                'session' => $session,
+                'messages' => souq_help_chat_list_messages($pdo, $sessionId, $sid),
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+        return true;
+    }
+
+    if (preg_match('#^/support-chat/session/([^/]+)/messages$#', $uri, $m) && $method === 'POST') {
+        souq_ensure_help_chat_tables($pdo);
+        $sid = trim((string) ($input['store_id'] ?? $storeId ?? ''));
+        $sessionId = $m[1];
+        if ($sid === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'store_id is required.'], JSON_UNESCAPED_UNICODE);
+            return true;
+        }
+        $st = $pdo->prepare(
+            "SELECT * FROM help_chat_sessions WHERE id = ? AND store_id = ? AND (channel = 'storefront' OR subject LIKE 'storefront:%') LIMIT 1"
+        );
+        $st->execute([$sessionId, $sid]);
+        $session = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$session) {
+            http_response_code(404);
+            echo json_encode(['message' => 'Session not found.'], JSON_UNESCAPED_UNICODE);
+            return true;
+        }
+        $body = trim((string) ($input['body'] ?? $input['message'] ?? ''));
+        if ($body === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'message is required.'], JSON_UNESCAPED_UNICODE);
+            return true;
+        }
+        $now = date('Y-m-d H:i:s');
+        $userMsg = souq_help_chat_insert_message($pdo, $sessionId, $sid, 'user', mb_substr($body, 0, 4000));
+        $status = (string) ($session['status'] ?? 'waiting_human');
+        if (!in_array($status, ['waiting_human', 'human_active'], true)) {
+            $status = 'waiting_human';
+        }
+        $pdo->prepare(
+            'UPDATE help_chat_sessions SET status = ?, subject = ?, updated_at = ?, last_message_at = ? WHERE id = ?'
+        )->execute([
+            $status,
+            mb_substr((($session['locale'] ?? '') === 'ar' ? 'محادثة عميل: ' : 'Customer chat: ') . $body, 0, 180),
+            $now,
+            $now,
+            $sessionId,
+        ]);
+        $st->execute([$sessionId, $sid]);
+        echo json_encode([
+            'ok' => true,
+            'data' => [
+                'user_message' => $userMsg,
+                'session' => $st->fetch(PDO::FETCH_ASSOC) ?: $session,
+                'mode' => 'merchant',
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+        return true;
+    }
+
     if (!str_starts_with($uri, '/help-chat') && !str_starts_with($uri, '/master/help-chat')) {
         return false;
     }
@@ -1027,6 +1398,7 @@ function souq_help_chatbot_dispatch(PDO $pdo, string $uri, string $method, strin
         echo json_encode([
             'data' => $settings,
             'entitlement' => $entitlement,
+            'support_whatsapp' => souq_help_support_whatsapp($pdo),
             'store_id' => $storeId,
         ], JSON_UNESCAPED_UNICODE);
         return true;
@@ -1122,17 +1494,22 @@ function souq_help_chatbot_dispatch(PDO $pdo, string $uri, string $method, strin
 
         $resumeId = trim((string) ($input['session_id'] ?? ''));
         if ($resumeId !== '') {
-            $st = $pdo->prepare('SELECT * FROM help_chat_sessions WHERE id = ? AND store_id = ? LIMIT 1');
+            $st = $pdo->prepare(
+                "SELECT * FROM help_chat_sessions WHERE id = ? AND store_id = ?
+                 AND (channel IS NULL OR channel = '' OR channel = 'merchant_help') LIMIT 1"
+            );
             $st->execute([$resumeId, $storeId]);
             $existing = $st->fetch(PDO::FETCH_ASSOC);
             if ($existing) {
                 $existing = $migrateFreeHuman($pdo, $existing, $entitlement);
+                $existing = souq_help_chat_apply_intent($pdo, $existing, $intent, $entitlement);
                 echo json_encode([
                     'data' => [
                         'session' => $existing,
                         'messages' => souq_help_chat_list_messages($pdo, $resumeId, $storeId),
                         'settings' => $publicSettings,
                         'entitlement' => $entitlement,
+                        'support_whatsapp' => souq_help_support_whatsapp($pdo),
                         'faq' => souq_help_kb_list($pdo, $storeId, true, 8),
                     ],
                 ], JSON_UNESCAPED_UNICODE);
@@ -1140,22 +1517,27 @@ function souq_help_chatbot_dispatch(PDO $pdo, string $uri, string $method, strin
             }
         }
 
-        // Prefer open session for this store (one active thread)
+        // Prefer open merchant→Master session (never pick storefront customer threads)
         $st = $pdo->prepare(
             "SELECT * FROM help_chat_sessions
              WHERE store_id = ? AND status IN ('ai_active','waiting_human','human_active')
+               AND (channel IS NULL OR channel = '' OR channel = 'merchant_help')
              ORDER BY updated_at DESC LIMIT 1"
         );
         $st->execute([$storeId]);
         $open = $st->fetch(PDO::FETCH_ASSOC);
         if ($open) {
             $open = $migrateFreeHuman($pdo, $open, $entitlement);
+            // Apply button intent on the SAME thread so Ask AI / Fix / Contact Human
+            // keep full message history (Master dashboard replies stay visible).
+            $open = souq_help_chat_apply_intent($pdo, $open, $intent, $entitlement);
             echo json_encode([
                 'data' => [
                     'session' => $open,
                     'messages' => souq_help_chat_list_messages($pdo, (string) $open['id'], $storeId),
                     'settings' => $publicSettings,
                     'entitlement' => $entitlement,
+                    'support_whatsapp' => souq_help_support_whatsapp($pdo),
                     'faq' => souq_help_kb_list($pdo, $storeId, true, 8),
                 ],
             ], JSON_UNESCAPED_UNICODE);
@@ -1171,11 +1553,12 @@ function souq_help_chatbot_dispatch(PDO $pdo, string $uri, string $method, strin
         try {
             $pdo->prepare(
                 'INSERT INTO help_chat_sessions
-                    (id, store_id, requester_name, requester_email, locale, intent, status, created_at, updated_at, last_message_at)
-                 VALUES (?,?,?,?,?,?,?,?,?,?)'
+                    (id, store_id, channel, requester_name, requester_email, locale, intent, status, created_at, updated_at, last_message_at)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?)'
             )->execute([
                 $id,
                 $storeId,
+                'merchant_help',
                 trim((string) ($input['requester_name'] ?? '')) ?: null,
                 trim((string) ($input['requester_email'] ?? '')) ?: null,
                 $locale,
@@ -1186,21 +1569,40 @@ function souq_help_chatbot_dispatch(PDO $pdo, string $uri, string $method, strin
                 $now,
             ]);
         } catch (Throwable) {
-            $pdo->prepare(
-                'INSERT INTO help_chat_sessions
-                    (id, store_id, requester_name, requester_email, locale, status, created_at, updated_at, last_message_at)
-                 VALUES (?,?,?,?,?,?,?,?,?)'
-            )->execute([
-                $id,
-                $storeId,
-                trim((string) ($input['requester_name'] ?? '')) ?: null,
-                trim((string) ($input['requester_email'] ?? '')) ?: null,
-                $locale,
-                $startStatus,
-                $now,
-                $now,
-                $now,
-            ]);
+            try {
+                $pdo->prepare(
+                    'INSERT INTO help_chat_sessions
+                        (id, store_id, requester_name, requester_email, locale, intent, status, created_at, updated_at, last_message_at)
+                     VALUES (?,?,?,?,?,?,?,?,?,?)'
+                )->execute([
+                    $id,
+                    $storeId,
+                    trim((string) ($input['requester_name'] ?? '')) ?: null,
+                    trim((string) ($input['requester_email'] ?? '')) ?: null,
+                    $locale,
+                    $intent,
+                    $startStatus,
+                    $now,
+                    $now,
+                    $now,
+                ]);
+            } catch (Throwable) {
+                $pdo->prepare(
+                    'INSERT INTO help_chat_sessions
+                        (id, store_id, requester_name, requester_email, locale, status, created_at, updated_at, last_message_at)
+                     VALUES (?,?,?,?,?,?,?,?,?)'
+                )->execute([
+                    $id,
+                    $storeId,
+                    trim((string) ($input['requester_name'] ?? '')) ?: null,
+                    trim((string) ($input['requester_email'] ?? '')) ?: null,
+                    $locale,
+                    $startStatus,
+                    $now,
+                    $now,
+                    $now,
+                ]);
+            }
         }
 
         $welcome = souq_help_chat_welcome_text(
@@ -1239,6 +1641,7 @@ function souq_help_chatbot_dispatch(PDO $pdo, string $uri, string $method, strin
                 'messages' => $messages ?: souq_help_chat_list_messages($pdo, $id, $storeId),
                 'settings' => $publicSettings,
                 'entitlement' => $entitlement,
+                'support_whatsapp' => souq_help_support_whatsapp($pdo),
                 'faq' => souq_help_kb_list($pdo, $storeId, true, 8),
             ],
         ], JSON_UNESCAPED_UNICODE);
@@ -1317,9 +1720,9 @@ function souq_help_chatbot_dispatch(PDO $pdo, string $uri, string $method, strin
         $assistantMsg = null;
         $aiMeta = null;
         $entitlement = souq_help_support_entitlement($pdo, $storeId);
+        // Quota retired — only route to human when session is already in human mode or AI disabled.
         $wantHumanQueue = in_array($status, ['waiting_human', 'human_active'], true)
-            || !$entitlement['ai_enabled']
-            || (int) ($entitlement['remaining'] ?? 0) <= 0;
+            || empty($entitlement['ai_enabled']);
 
         if ($wantHumanQueue) {
             // Free / human / quota: one Master ack after first problem message, then wait for human.
@@ -1405,8 +1808,8 @@ function souq_help_chatbot_dispatch(PDO $pdo, string $uri, string $method, strin
             $aiMeta = ['ok' => true, 'model' => $ai['model'] ?? null];
         } else {
             $failText = $locale === 'ar'
-                ? 'تعذر الرد الآلي حالياً. يمكنك الضغط على «تحدّث مع إنسان» لإرسال سؤالك للإدارة.'
-                : 'AI could not reply right now. Tap Talk to human to send your question to Master Admin.';
+                ? 'تعذر الرد الآلي حالياً. يمكنك الضغط على «تواصل مع الدعم البشري» لإرسال سؤالك للإدارة.'
+                : 'AI could not reply right now. Tap Contact Human Support to send your question to Master Admin.';
             $assistantMsg = souq_help_chat_insert_message(
                 $pdo,
                 $sessionId,
@@ -1485,6 +1888,183 @@ function souq_help_chatbot_dispatch(PDO $pdo, string $uri, string $method, strin
         return true;
     }
 
+    // ── Store merchant: customer Live Chat inbox (storefront channel only) ──
+    if ($uri === '/help-chat/customer-inbox' && $method === 'GET') {
+        if ($storeId === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'store_id is required.']);
+            return true;
+        }
+        $status = trim((string) ($_GET['status'] ?? ''));
+        $search = trim((string) ($_GET['q'] ?? $_GET['search'] ?? ''));
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $perPage = max(1, min(100, (int) ($_GET['per_page'] ?? 25)));
+        $where = " WHERE store_id = ? AND (channel = 'storefront' OR subject LIKE 'storefront:%')";
+        $params = [$storeId];
+        if ($status !== '' && $status !== 'all') {
+            $where .= ' AND status = ?';
+            $params[] = $status;
+        }
+        if ($search !== '') {
+            $where .= ' AND (subject LIKE ? OR requester_email LIKE ? OR requester_name LIKE ? OR id LIKE ?)';
+            $like = '%' . $search . '%';
+            array_push($params, $like, $like, $like, $like);
+        }
+        $total = 0;
+        $waiting = 0;
+        try {
+            $cst = $pdo->prepare('SELECT COUNT(*) FROM help_chat_sessions' . $where);
+            $cst->execute($params);
+            $total = (int) $cst->fetchColumn();
+            $wst = $pdo->prepare(
+                "SELECT COUNT(*) FROM help_chat_sessions
+                 WHERE store_id = ? AND (channel = 'storefront' OR subject LIKE 'storefront:%')
+                   AND status IN ('waiting_human','human_active')"
+            );
+            $wst->execute([$storeId]);
+            $waiting = (int) $wst->fetchColumn();
+        } catch (Throwable) {
+        }
+        $offset = ($page - 1) * $perPage;
+        $rows = [];
+        try {
+            $st = $pdo->prepare(
+                'SELECT * FROM help_chat_sessions' . $where . ' ORDER BY updated_at DESC LIMIT ' . (int) $perPage . ' OFFSET ' . (int) $offset
+            );
+            $st->execute($params);
+            $rows = $st->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        } catch (Throwable) {
+            $rows = [];
+        }
+        echo json_encode([
+            'data' => $rows,
+            'meta' => [
+                'total' => $total,
+                'waiting' => $waiting,
+                'page' => $page,
+                'per_page' => $perPage,
+                'page_count' => max(1, (int) ceil($total / max(1, $perPage))),
+                'source' => 'storefront',
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+        return true;
+    }
+
+    if (preg_match('#^/help-chat/customer-inbox/([^/]+)$#', $uri, $m) && $method === 'GET') {
+        if ($storeId === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'store_id is required.']);
+            return true;
+        }
+        $sessionId = $m[1];
+        $st = $pdo->prepare(
+            "SELECT * FROM help_chat_sessions WHERE id = ? AND store_id = ?
+             AND (channel = 'storefront' OR subject LIKE 'storefront:%') LIMIT 1"
+        );
+        $st->execute([$sessionId, $storeId]);
+        $session = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$session) {
+            http_response_code(404);
+            echo json_encode(['message' => 'Session not found.']);
+            return true;
+        }
+        echo json_encode([
+            'data' => [
+                'session' => $session,
+                'messages' => souq_help_chat_list_messages($pdo, $sessionId, $storeId),
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+        return true;
+    }
+
+    if (preg_match('#^/help-chat/customer-inbox/([^/]+)/reply$#', $uri, $m) && $method === 'POST') {
+        if ($storeId === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'store_id is required.']);
+            return true;
+        }
+        $sessionId = $m[1];
+        $st = $pdo->prepare(
+            "SELECT * FROM help_chat_sessions WHERE id = ? AND store_id = ?
+             AND (channel = 'storefront' OR subject LIKE 'storefront:%') LIMIT 1"
+        );
+        $st->execute([$sessionId, $storeId]);
+        $session = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$session) {
+            http_response_code(404);
+            echo json_encode(['message' => 'Session not found.']);
+            return true;
+        }
+        $body = trim((string) ($input['body'] ?? ''));
+        if ($body === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'body is required.']);
+            return true;
+        }
+        $now = date('Y-m-d H:i:s');
+        $msg = souq_help_chat_insert_message(
+            $pdo,
+            $sessionId,
+            $storeId,
+            'human',
+            mb_substr($body, 0, 4000),
+            trim((string) ($input['attachment_url'] ?? '')) ?: null,
+            trim((string) ($input['attachment_type'] ?? '')) ?: null,
+            [
+                'from' => 'store_merchant',
+                'label_en' => 'Store merchant',
+                'label_ar' => 'تاجر المتجر',
+            ]
+        );
+        $pdo->prepare(
+            "UPDATE help_chat_sessions SET status = 'human_active', updated_at = ?, last_message_at = ? WHERE id = ?"
+        )->execute([$now, $now, $sessionId]);
+        $st->execute([$sessionId, $storeId]);
+        echo json_encode([
+            'data' => [
+                'message' => $msg,
+                'session' => $st->fetch(PDO::FETCH_ASSOC) ?: $session,
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+        return true;
+    }
+
+    if (preg_match('#^/help-chat/customer-inbox/([^/]+)$#', $uri, $m) && in_array($method, ['PATCH', 'PUT'], true)) {
+        if ($storeId === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'store_id is required.']);
+            return true;
+        }
+        $sessionId = $m[1];
+        $st = $pdo->prepare(
+            "SELECT * FROM help_chat_sessions WHERE id = ? AND store_id = ?
+             AND (channel = 'storefront' OR subject LIKE 'storefront:%') LIMIT 1"
+        );
+        $st->execute([$sessionId, $storeId]);
+        $session = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$session) {
+            http_response_code(404);
+            echo json_encode(['message' => 'Session not found.']);
+            return true;
+        }
+        $status = strtolower(trim((string) ($input['status'] ?? '')));
+        $now = date('Y-m-d H:i:s');
+        if (in_array($status, ['resolved', 'closed', 'waiting_human', 'human_active'], true)) {
+            if ($status === 'resolved' || $status === 'closed') {
+                $pdo->prepare(
+                    'UPDATE help_chat_sessions SET status = ?, resolved_at = ?, updated_at = ? WHERE id = ?'
+                )->execute(['resolved', $now, $now, $sessionId]);
+            } else {
+                $pdo->prepare(
+                    'UPDATE help_chat_sessions SET status = ?, updated_at = ? WHERE id = ?'
+                )->execute([$status, $now, $sessionId]);
+            }
+        }
+        $st->execute([$sessionId, $storeId]);
+        echo json_encode(['data' => $st->fetch(PDO::FETCH_ASSOC) ?: $session], JSON_UNESCAPED_UNICODE);
+        return true;
+    }
+
     // ── Master: list sessions (paginated — scales toward 10k+) ──
     if ($uri === '/master/help-chat/sessions' && $method === 'GET') {
         if (!$needMaster()) {
@@ -1495,7 +2075,8 @@ function souq_help_chatbot_dispatch(PDO $pdo, string $uri, string $method, strin
         $search = trim((string) ($_GET['q'] ?? $_GET['search'] ?? ''));
         $page = max(1, (int) ($_GET['page'] ?? 1));
         $perPage = max(1, min(100, (int) ($_GET['per_page'] ?? 25)));
-        $where = ' WHERE 1=1';
+        // Master inbox = merchant→Master only (exclude storefront customer threads)
+        $where = " WHERE (channel IS NULL OR channel = '' OR channel = 'merchant_help')";
         $params = [];
         if ($status !== '' && $status !== 'all') {
             $where .= ' AND status = ?';
@@ -1518,7 +2099,9 @@ function souq_help_chatbot_dispatch(PDO $pdo, string $uri, string $method, strin
             $cst->execute($params);
             $total = (int) ($cst->fetchColumn() ?: 0);
             $wst = $pdo->query(
-                "SELECT COUNT(*) FROM help_chat_sessions WHERE status IN ('waiting_human','human_active')"
+                "SELECT COUNT(*) FROM help_chat_sessions
+                 WHERE status IN ('waiting_human','human_active')
+                   AND (channel IS NULL OR channel = '' OR channel = 'merchant_help')"
             );
             $waiting = (int) ($wst ? $wst->fetchColumn() : 0);
         } catch (Throwable) {

@@ -4,6 +4,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { flushSync } from 'react-dom';
@@ -170,15 +171,29 @@ export function PrefsProvider({
     }
   }, [allowedLocales, prefs.locale, applyLocale]);
 
+  const brandWriteTimer = useRef(0);
+  const brandWriteLatest = useRef<PrefsState | null>(null);
+
   const setBrand = useCallback(
     (brandPartial: Partial<BrandState>) => {
+      // Live CSS vars sync immediately; React tree + localStorage stay off the hot path.
       setPrefs((prev) => {
         const next = {
           ...prev,
           brand: { ...prev.brand, ...brandPartial },
         };
         applyDocumentPrefs(next, portal);
-        writePrefs(next);
+        brandWriteLatest.current = next;
+        if (typeof window !== 'undefined') {
+          if (brandWriteTimer.current) window.clearTimeout(brandWriteTimer.current);
+          brandWriteTimer.current = window.setTimeout(() => {
+            brandWriteTimer.current = 0;
+            const snap = brandWriteLatest.current;
+            if (snap) writePrefs(snap);
+          }, 280);
+        } else {
+          writePrefs(next);
+        }
         return next;
       });
     },
@@ -194,7 +209,7 @@ export function PrefsProvider({
       theme: 'light',
       setTheme: () => patch({ theme: 'light' }),
       setLocale: (nextLocale) => applyLocale(nextLocale),
-      setCurrency: (currency) => patch({ currency }),
+      setCurrency: () => patch({ currency: 'SAR' }),
       setBrand,
       setPalette: (palette) => setBrand({ palette, customAccentHex: null }),
       setFont: (font) => {

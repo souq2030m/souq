@@ -545,10 +545,10 @@ export const CreateStoreOrderModal: React.FC<CreateStoreOrderModalProps> = ({
         <div
           className="unity-modal-header px-4 sm:px-6 py-3.5 sm:py-4.5 border-b flex items-start justify-between gap-2 shrink-0"
           style={{
-            background: 'var(--portal-cta)',
-            backgroundColor: 'var(--portal-600)',
+            background: 'var(--modal-header, #1d8b94)',
+            backgroundColor: 'var(--modal-header, #1d8b94)',
             borderColor: 'transparent',
-            color: '#fff',
+            color: 'var(--modal-header-fg, #fff)',
           }}
         >
           <div className="min-w-0 flex-1">

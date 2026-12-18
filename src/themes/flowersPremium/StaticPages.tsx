@@ -296,11 +296,11 @@ export const FlowersStaticPage: React.FC<Props> = ({ page, lang, onBack }) => {
           <div className="space-y-4 text-xs sm:text-sm text-slate-600 leading-relaxed bg-white p-6 rounded-2xl border border-slate-200">
             <div>
               <h3 className="font-black text-slate-900 mb-1">{isAr ? '١. الالتزام بنظام حماية البيانات السعودي:' : '1. Saudi PDPL Compliance:'}</h3>
-              <p>{isAr ? 'نحترم خصوصية عملائنا ونلتزم بنظام حماية البيانات الشخصية الصادر في المملكة العربية السعودية. تُجمع بيانات الاتصال والعنوان فقط لتنفيذ وتوصيل الطلبات وإصدار الفواتير الضريبية المعتمدة وفق هيئة الزكاة والضريبة والجمارك.' : 'We adhere strictly to KSA Personal Data Protection Law (PDPL). Customer data is collected solely for order delivery and official ZATCA tax invoice generation.'}</p>
+              <p>{isAr ? 'نحترم خصوصية عملائنا ونلتزم بنظام حماية البيانات الشخصية في المملكة. تُجمع بيانات الاتصال والعنوان لتنفيذ وتوصيل الطلبات وإصدار فواتير الطلب وفق إعدادات المتجر.' : 'We respect customer privacy under KSA Personal Data Protection Law (PDPL). Contact and address data are collected for order delivery and store order invoices.'}</p>
             </div>
             <div>
               <h3 className="font-black text-slate-900 mb-1">{isAr ? '٢. أمان المدفوعات والبطاقات البنكية:' : '2. Payment Security:'}</h3>
-              <p>{isAr ? 'تتم جميع المعاملات المالية عبر بوابات مشفرة ومعتمدة من البنك المركزي السعودي (مدى، أبل باي). لا نقوم بالاحتفاظ بأي بيانات بطاقات ائتمانية على خوادمنا.' : 'All financial transactions are handled via SAMA-approved encrypted gateways (Mada, Apple Pay). We never store payment card numbers.'}</p>
+              <p>{isAr ? 'تتم المعاملات المالية عبر بوابات الدفع التي يفعّلها المتجر فقط (مثل مدى وأبل باي عند الاتصال). لا نحتفظ بأرقام البطاقات على خوادمنا.' : 'Payments run only through gateways the store has connected (e.g. Mada, Apple Pay when enabled). We never store payment card numbers.'}</p>
             </div>
             <div>
               <h3 className="font-black text-slate-900 mb-1">{isAr ? '٣. سرية رسائل وبطاقات الإهداء:' : '3. Gift Message Confidentiality:'}</h3>

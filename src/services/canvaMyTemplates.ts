@@ -32,6 +32,8 @@ export interface CanvaMyTemplate {
   /** Known layer count when layers[] is still empty (lean stub) */
   layerCount?: number;
   previewDataUrl?: string;
+  /** Merchant uploaded this preview as the outside card cover. Auto thumbs must not replace it. */
+  customCover?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -172,7 +174,11 @@ export async function saveMyCanvaTemplate(
       typeof input.layerCount === 'number' && input.layerCount > 0
         ? input.layerCount
         : layers.length || undefined,
-    previewDataUrl: input.previewDataUrl ?? existingFull?.previewDataUrl,
+    previewDataUrl:
+      existingFull?.customCover && input.customCover !== true
+        ? existingFull.previewDataUrl
+        : (input.previewDataUrl ?? existingFull?.previewDataUrl),
+    customCover: input.customCover ?? existingFull?.customCover,
     createdAt: existing.find((e) => e.id === input.id)?.createdAt || now,
     updatedAt: now,
   };
@@ -190,11 +196,33 @@ export async function saveManyMyCanvaTemplates(
   inputs: Array<Omit<CanvaMyTemplate, 'id' | 'createdAt' | 'updatedAt'> & { id: string }>,
 ): Promise<void> {
   if (!storeId || inputs.length === 0) return;
+  // Prefetch existing rows outside the write tx so we never wipe full layers with lean stubs
+  const existingById = new Map<string, CanvaMyTemplate>();
+  await Promise.all(
+    inputs.map(async (input) => {
+      const row = await getMyCanvaTemplate(storeId, input.id);
+      if (row) existingById.set(input.id, row);
+    }),
+  );
+
   const db = await openDb();
   const tx = db.transaction(STORE, 'readwrite');
   const os = tx.objectStore(STORE);
   const now = new Date().toISOString();
   for (const input of inputs) {
+    const existing = existingById.get(input.id);
+    const nextLayers =
+      input.layers && input.layers.length > 0
+        ? input.layers
+        : existing?.layers && existing.layers.length > 0
+          ? existing.layers
+          : [];
+    const nextLayerCount =
+      nextLayers.length > 0
+        ? nextLayers.length
+        : typeof input.layerCount === 'number' && input.layerCount > 0
+          ? input.layerCount
+          : existing?.layerCount || undefined;
     const row: CanvaMyTemplate = {
       id: input.id,
       storeId,
@@ -205,19 +233,43 @@ export async function saveManyMyCanvaTemplates(
       height: input.height,
       source: input.source,
       fromMaster: Boolean(input.fromMaster) || input.source === 'master',
-      layers: input.layers || [],
-      layerCount:
-        typeof input.layerCount === 'number' && input.layerCount > 0
-          ? input.layerCount
-          : (input.layers || []).length || undefined,
-      previewDataUrl: input.previewDataUrl,
-      createdAt: now,
+      layers: nextLayers,
+      layerCount: nextLayerCount,
+      previewDataUrl:
+        existing?.customCover && input.customCover !== true
+          ? existing.previewDataUrl
+          : (input.previewDataUrl ?? existing?.previewDataUrl),
+      customCover: input.customCover ?? existing?.customCover,
+      createdAt: existing?.createdAt || now,
       updatedAt: now,
     };
     os.put(row);
   }
   await txDone(tx);
   db.close();
+}
+
+/** Patch Continue thumb only — keep updatedAt so sort order does not jump */
+export async function updateMyCanvaTemplatePreview(
+  storeId: string,
+  templateId: string,
+  previewDataUrl: string,
+  opts?: { customCover?: boolean },
+): Promise<boolean> {
+  if (!storeId || !templateId || !previewDataUrl) return false;
+  const existing = await getMyCanvaTemplate(storeId, templateId);
+  if (!existing || existing.storeId !== storeId) return false;
+  if (existing.customCover && !opts?.customCover) return false;
+  const db = await openDb();
+  const tx = db.transaction(STORE, 'readwrite');
+  tx.objectStore(STORE).put({
+    ...existing,
+    previewDataUrl,
+    customCover: opts?.customCover ?? existing.customCover,
+  });
+  await txDone(tx);
+  db.close();
+  return true;
 }
 
 export async function deleteMyCanvaTemplate(storeId: string, templateId: string): Promise<void> {

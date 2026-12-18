@@ -102,6 +102,54 @@ const PACK_KEY_TO_ENGLISH: Record<string, string> = {
 
 const ARABIC_CHAR_REGEX = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
 
+/** Reverse map: polished English title → primary packKey (for thumb / index match). */
+const ENGLISH_TITLE_TO_PACK_KEY: Record<string, string> = (() => {
+  const out: Record<string, string> = {};
+  for (const [key, en] of Object.entries(PACK_KEY_TO_ENGLISH)) {
+    const n = en.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (n && !out[n]) out[n] = key.includes('_') ? key.replace(/_/g, '-') : key;
+  }
+  return out;
+})();
+
+/** Resolve packKey from id / titles / English display name. */
+export function inferPackKeyFromTemplate(tpl: {
+  id?: string;
+  packKey?: string;
+  nameEn?: string;
+  nameAr?: string;
+  title?: string;
+  previewDataUrl?: string;
+}): string {
+  const direct = String(tpl.packKey || '').trim();
+  if (direct) return direct;
+
+  const id = String(tpl.id || '');
+  const fromId = id.replace(/^(mytpl-pptx-|dsd-pptx-[^-]+-)/, '').trim();
+  if (fromId && fromId !== id) return fromId;
+
+  const enTitle = resolveDesignTitle(
+    { id: tpl.id, packKey: tpl.packKey, nameEn: tpl.nameEn, nameAr: tpl.nameAr, title: tpl.title },
+    false,
+  )
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  if (enTitle && ENGLISH_TITLE_TO_PACK_KEY[enTitle]) return ENGLISH_TITLE_TO_PACK_KEY[enTitle];
+
+  const prev = String(tpl.previewDataUrl || '');
+  const m = prev.match(/\/pptx-studio-pack\/images\/([^/?#]+)/i);
+  if (m?.[1]) {
+    try {
+      const base = decodeURIComponent(m[1]).replace(/\.[a-z0-9]+$/i, '');
+      if (base && !/^pack-bg-\d+$/i.test(base)) return base;
+    } catch {
+      /* ignore */
+    }
+  }
+  return '';
+}
+
 /** Helper to clean raw filenames or snake_case/kebab-case into clean words */
 export function cleanRawTitle(raw: string): string {
   if (!raw) return '';

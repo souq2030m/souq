@@ -752,12 +752,59 @@ html[dir='rtl'] button span,
 [dir='rtl'] button span {
   min-width: 0;
 }
-/* Peer toggle: knob starts at inline-start; in RTL checked state must move left (−x) */
+/*
+ * Peer toggle knobs: default RTL pages used to mirror ON→left (looks misaligned).
+ * Payment / u-toggle-track + label[dir=ltr] keep physical LTR (OFF=left, ON=right).
+ */
 [dir='rtl'] input.peer:checked + div[class*='peer-checked:after:translate-x-full']::after {
   --tw-translate-x: -100% !important;
   transform: translate(var(--tw-translate-x), var(--tw-translate-y, 0))
     rotate(var(--tw-rotate, 0)) skewX(var(--tw-skew-x, 0)) skewY(var(--tw-skew-y, 0))
     scaleX(var(--tw-scale-x, 1)) scaleY(var(--tw-scale-y, 1)) !important;
+}
+[dir='ltr'] input.peer:checked + div[class*='peer-checked:after:translate-x-full']::after,
+label[dir='ltr'] input.peer:checked + div[class*='peer-checked:after:translate-x-full']::after,
+[dir='rtl'] label[dir='ltr'] input.peer:checked + div[class*='peer-checked:after:translate-x-full']::after,
+[dir='rtl'] input.peer:checked + div.u-toggle-track::after,
+label[dir='ltr'] input.peer:checked + div.u-toggle-track::after {
+  --tw-translate-x: 100% !important;
+  transform: translate(var(--tw-translate-x), var(--tw-translate-y, 0))
+    rotate(var(--tw-rotate, 0)) skewX(var(--tw-skew-x, 0)) skewY(var(--tw-skew-y, 0))
+    scaleX(var(--tw-scale-x, 1)) scaleY(var(--tw-scale-y, 1)) !important;
+}
+[dir='rtl'] div.u-toggle-track::after,
+label[dir='ltr'] div.u-toggle-track::after,
+div.u-toggle-track::after {
+  left: 3px !important;
+  right: auto !important;
+}
+/* Payment cards: elongated pill, circle stays inside the track on every card. */
+label[dir='ltr'] .u-toggle-track {
+  box-sizing: border-box !important;
+  width: 40px !important;
+  height: 22px !important;
+  min-width: 40px !important;
+  min-height: 22px !important;
+  border-radius: 999px !important;
+  overflow: hidden !important;
+  flex-shrink: 0 !important;
+}
+label[dir='ltr'] div.u-toggle-track::after {
+  box-sizing: border-box !important;
+  width: 16px !important;
+  height: 16px !important;
+  top: 3px !important;
+  left: 3px !important;
+  right: auto !important;
+  border-radius: 999px !important;
+  translate: none !important;
+  transform: none !important;
+}
+label[dir='ltr'] input.peer:checked + div.u-toggle-track::after {
+  left: auto !important;
+  right: 3px !important;
+  translate: none !important;
+  transform: none !important;
 }
 
 /* ── 3. LAPTOP & DESKTOP MODES ── */
@@ -867,6 +914,14 @@ html[dir='rtl'] button span,
 .builder-device-laptop .hibrew-theme-root img.object-contain,
 .builder-device-desktop .hibrew-theme-root img.object-contain {
   background-color: transparent !important;
+}
+
+/*
+ * ALL storefront themes — horizontal rails must not block vertical page scroll.
+ * Tailwind `touch-pan-x` (= pan-x only) hangs swipe-up on product carousels (mobile).
+ */
+.touch-pan-x {
+  touch-action: pan-x pan-y pinch-zoom !important;
 }
 
 /* ── Equal-height section cards in one dashboard row (no staggered / age-peeche edges) ── */

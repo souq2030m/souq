@@ -414,8 +414,8 @@ export const ArticleEditorModal: React.FC<ArticleEditorModalProps> = ({
                   {isAr ? 'أدوات التجارة للمقال:' : 'Article Commerce Tools:'}
                 </span>{' '}
                 {isAr
-                  ? 'يمكنك ربط المنتجات والكوبونات والمقارنة لهذا المقال.'
-                  : 'Add interactive product cards, bundles, quiz, and coupons.'}
+                  ? 'يمكنك إضافة المنتجات والكوبون والأسئلة الشائعة والمحتويات والبانر لهذا المقال.'
+                  : 'Add products, a coupon, FAQ, contents, and a banner to this article.'}
               </div>
               <button
                 type="button"

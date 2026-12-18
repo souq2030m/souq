@@ -54,7 +54,9 @@ export interface ProductDynamicPurchaseProps {
   selected: Record<string, string>;
   onSelect: (next: Record<string, string>) => void;
   fieldValues: FieldValueMap;
-  onFieldValues: (next: FieldValueMap) => void;
+  onFieldValues: (
+    next: FieldValueMap | ((prev: FieldValueMap) => FieldValueMap),
+  ) => void;
   isAr: boolean;
   tone: 'coffee' | 'mecca';
   basePrice: number;
@@ -128,8 +130,17 @@ export const ProductDynamicPurchase: React.FC<ProductDynamicPurchaseProps> = ({
   );
   if (options.length === 0 && visibleFields.length === 0) return null;
 
-  const setField = (id: string, value: FieldValueMap[string]) => {
-    onFieldValues({ ...fieldValues, [id]: value });
+  /** Functional update — multi-select must read latest map (stale closures drop sibling picks). */
+  const setField = (
+    id: string,
+    value:
+      | FieldValueMap[string]
+      | ((prev: FieldValueMap[string] | undefined) => FieldValueMap[string]),
+  ) => {
+    onFieldValues((prev) => ({
+      ...prev,
+      [id]: typeof value === 'function' ? value(prev[id]) : value,
+    }));
   };
 
   const requiredMark = (required?: boolean) =>
@@ -333,11 +344,16 @@ export const ProductDynamicPurchase: React.FC<ProductDynamicPurchaseProps> = ({
           multiple ? many.includes(label) : selectedOne === label;
         const toggle = (opt: string) => {
           if (!multiple) {
-            setField(field.id, selectedOne === opt ? '' : opt);
+            setField(field.id, (cur) => {
+              const one = Array.isArray(cur) ? String(cur[0] || '') : String(cur ?? '');
+              return one === opt ? '' : opt;
+            });
             return;
           }
-          const next = many.includes(opt) ? many.filter((item) => item !== opt) : [...many, opt];
-          setField(field.id, next);
+          setField(field.id, (cur) => {
+            const list = Array.isArray(cur) ? cur : [];
+            return list.includes(opt) ? list.filter((item) => item !== opt) : [...list, opt];
+          });
         };
 
         const coffeeHonorList =
@@ -732,6 +748,7 @@ export const ProductDynamicPurchase: React.FC<ProductDynamicPurchaseProps> = ({
                           hex={swatch}
                           selected={on}
                           label={swatchLabel}
+                          multiple={multiple}
                           onClick={() => toggle(item.label)}
                         />
                       );

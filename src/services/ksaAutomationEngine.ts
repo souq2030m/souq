@@ -800,17 +800,36 @@ export function getOrCreateCustomerGamifiedProfile(
   fallback?: { name?: string; phone?: string; email?: string; city?: string },
 ): CustomerGamifiedProfile {
   const map = getStoreGamifiedProfiles(storeId);
-  if (map[customerId]) return map[customerId];
+  if (map[customerId]) {
+    const existing = { ...map[customerId] };
+    // Strip legacy invented Mada demo card / dummy phone / dummy city
+    existing.savedCards = (existing.savedCards || []).filter(
+      (c) =>
+        c?.id !== 'card-mada-default' &&
+        String(c?.last4 || '') !== '4821' &&
+        String(c?.holderName || '') !== 'KSA Cardholder',
+    );
+    if (existing.phone === '+966 50 000 0000') existing.phone = fallback?.phone || '';
+    if (existing.city === 'Riyadh' && !fallback?.city && !(existing.locationAllowed)) {
+      existing.city = fallback?.city || '';
+    }
+    if (existing.name === 'Store Visitor' && fallback?.name) existing.name = fallback.name;
+    if (fallback?.phone) existing.phone = fallback.phone;
+    if (fallback?.email) existing.email = fallback.email;
+    if (fallback?.name) existing.name = fallback.name;
+    return existing;
+  }
 
   const cardSuffix = String(Math.abs(customerId.split('').reduce((a, c) => a + c.charCodeAt(0), 0)) % 9000 + 1000);
+  // Zero mock: never invent phone/city/Mada cards — empty until real customer/API data exists.
   const created: CustomerGamifiedProfile = {
     customerId,
     storeId,
-    phone: fallback?.phone || '+966 50 000 0000',
-    name: fallback?.name || 'Store Visitor',
+    phone: fallback?.phone || '',
+    name: fallback?.name || '',
     email: fallback?.email || '',
     locationAllowed: false,
-    city: fallback?.city || 'Riyadh',
+    city: fallback?.city || '',
     coordinates: null,
     notificationsAllowed: false,
     loyaltyCardNumber: `KSA-${storeId.slice(-3).toUpperCase()}-${cardSuffix}`,
@@ -819,16 +838,7 @@ export function getOrCreateCustomerGamifiedProfile(
     totalCoinsEarned: 0,
     totalCoinsRedeemed: 0,
     lastGameSpinAt: null,
-    savedCards: [
-      {
-        id: 'card-mada-default',
-        brand: 'Mada',
-        last4: '4821',
-        holderName: fallback?.name || 'KSA Cardholder',
-        expiry: '08/28',
-        bonusCoinsPerUse: 30,
-      },
-    ],
+    savedCards: [],
     activeCoupons: [],
     cartStage: 'browsing',
     updatedAt: new Date().toISOString(),

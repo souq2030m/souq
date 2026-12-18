@@ -103,8 +103,17 @@ export const Header: React.FC<HeaderProps> = React.memo(function Header({
       Boolean(hero.transparentHeaderOverlay && header.mergeWithHero));
 
   const isMergedActive = isTransparentHeroActive;
+  const firstActiveHeroSlide = hero.slides.find((s) => s.enabled) || hero.slides[0];
+  const isLightNoShadeHero =
+    hero.selectedTemplate === 'hero_transparent_editorial' &&
+    Boolean(
+      firstActiveHeroSlide &&
+        (firstActiveHeroSlide.backgroundMode === 'image' ||
+          firstActiveHeroSlide.overlayOpacity === 0),
+    );
   const useInvertedText =
     isMergedActive &&
+    !isLightNoShadeHero &&
     (hero.selectedTemplate === 'hero_transparent_editorial' || header.darkHeroOverlay);
 
   const CartIconComponent =
@@ -123,9 +132,32 @@ export const Header: React.FC<HeaderProps> = React.memo(function Header({
 
   const handleNavClick = (e: React.MouseEvent, href: string, label: string) => {
     onTrackEvent('nav_click', label);
+    const lower = href.trim().toLowerCase();
     if (href === '#products' || href === '#shop') {
       e.preventDefault();
       onNavigate('shop');
+      return;
+    }
+    if (
+      lower === '/brands' ||
+      lower === '/brand' ||
+      lower === '#brands' ||
+      lower === '#clients-brands'
+    ) {
+      e.preventDefault();
+      onNavigate('brand');
+      return;
+    }
+    if (href === '#categories') {
+      e.preventDefault();
+      if (activePage !== 'home') {
+        onNavigate('home');
+        window.setTimeout(() => {
+          document.querySelector('#categories')?.scrollIntoView({ behavior: 'smooth' });
+        }, 80);
+      } else {
+        document.querySelector('#categories')?.scrollIntoView({ behavior: 'smooth' });
+      }
       return;
     }
     if (activePage !== 'home' && href.startsWith('#')) {
@@ -155,7 +187,7 @@ export const Header: React.FC<HeaderProps> = React.memo(function Header({
           style={{
             height: `${Math.min(isMobilePreview ? 30 : 48, Math.max(22, identity.logoHeightPx))}px`,
           }}
-          className="w-auto max-w-[155px] sm:max-w-[200px] object-contain"
+          className="selia-logo-img bg-transparent w-auto max-w-[155px] sm:max-w-[200px] object-contain"
         />
       ) : (
         <span
@@ -304,11 +336,11 @@ export const Header: React.FC<HeaderProps> = React.memo(function Header({
                 ? 'تسجيل الدخول'
                 : 'Sign In'
           }
-          className={`${
+          className={`inline-flex items-center justify-center opacity-90 transition-opacity hover:opacity-100 cursor-pointer ${
             isMobilePreview
-              ? 'inline-flex h-9 w-9 items-center justify-center rounded-md'
-              : 'hidden sm:inline-flex h-10 items-center gap-1.5 rounded-full px-2.5'
-          } opacity-90 transition-opacity hover:opacity-100 cursor-pointer`}
+              ? 'h-9 w-9 rounded-md'
+              : 'h-9 w-9 rounded-md sm:h-10 sm:w-auto sm:gap-1.5 sm:rounded-full sm:px-2.5'
+          }`}
         >
           <User className="h-[17px] w-[17px] shrink-0" aria-hidden="true" />
           {!isMobilePreview && (
@@ -479,6 +511,7 @@ export const Header: React.FC<HeaderProps> = React.memo(function Header({
                     [
                       { route: 'home', en: 'Home', ar: 'الرئيسية' },
                       { route: 'shop', en: 'Shop All Pieces', ar: 'المتجر الكامل' },
+                      { route: 'brand', en: 'Brands', ar: 'العلامات التجارية' },
                       { route: 'tracking', en: 'Track Order & Payment', ar: 'تتبع الطلب والدفع' },
                       { route: 'profile', en: 'Customer Profile', ar: 'الملف الشخصي' },
                       { route: 'cart', en: 'Shopping Bag', ar: 'حقيبة التسوق' },
@@ -529,12 +562,6 @@ export const Header: React.FC<HeaderProps> = React.memo(function Header({
                   >
                     <option value="SAR" className="text-neutral-900">
                       SAR
-                    </option>
-                    <option value="AED" className="text-neutral-900">
-                      AED
-                    </option>
-                    <option value="USD" className="text-neutral-900">
-                      USD
                     </option>
                   </select>
                 </div>

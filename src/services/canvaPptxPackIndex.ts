@@ -4,7 +4,12 @@
  */
 
 import { optimizeHomeThumb, renderLayersToCompositeThumb } from './canvaStudioPreview';
-import { cleanRawTitle, hasArabicChars, resolveDesignTitle } from './canvaTemplateTitles';
+import {
+  cleanRawTitle,
+  hasArabicChars,
+  inferPackKeyFromTemplate,
+  resolveDesignTitle,
+} from './canvaTemplateTitles';
 
 export type PptxPackPreviewLayer = {
   type?: string;
@@ -72,7 +77,7 @@ function norm(s: string): string {
 async function fetchIndex(bust = false): Promise<PptxPackIndexItem[]> {
   if (typeof fetch === 'undefined') return [];
   try {
-    const res = await fetch(`${PACK_INDEX_URL}?v=${bust ? Date.now() : 4}`, {
+    const res = await fetch(`${PACK_INDEX_URL}?v=${bust ? Date.now() : 5}`, {
       cache: bust ? 'no-store' : 'force-cache',
     });
     if (!res.ok) return [];
@@ -133,9 +138,10 @@ export function matchPptxPackIndexItem(tpl: {
   nameEn?: string;
   nameAr?: string;
   title?: string;
+  previewDataUrl?: string;
 }): PptxPackIndexItem | undefined {
   if (!indexCache.length) return undefined;
-  const packKey = String(tpl.packKey || '').trim();
+  const packKey = inferPackKeyFromTemplate(tpl) || String(tpl.packKey || '').trim();
   if (packKey) {
     const byKey = indexCache.find((it) => it.packKey === packKey || norm(it.packKey) === norm(packKey));
     if (byKey) return byKey;
@@ -145,12 +151,13 @@ export function matchPptxPackIndexItem(tpl: {
     tpl.nameEn,
     tpl.nameAr,
     tpl.title,
+    packKey,
     resolveDesignTitle(
-      { nameEn: tpl.nameEn, nameAr: tpl.nameAr, title: tpl.title, packKey: tpl.packKey, id: tpl.id },
+      { nameEn: tpl.nameEn, nameAr: tpl.nameAr, title: tpl.title, packKey: packKey || tpl.packKey, id: tpl.id },
       false,
     ),
     resolveDesignTitle(
-      { nameEn: tpl.nameEn, nameAr: tpl.nameAr, title: tpl.title, packKey: tpl.packKey, id: tpl.id },
+      { nameEn: tpl.nameEn, nameAr: tpl.nameAr, title: tpl.title, packKey: packKey || tpl.packKey, id: tpl.id },
       true,
     ),
   ]
@@ -164,7 +171,8 @@ export function matchPptxPackIndexItem(tpl: {
         norm(it.nameEn) === c ||
         norm(it.nameAr) === c ||
         norm(it.nameEn).includes(c) ||
-        c.includes(norm(it.nameEn)),
+        c.includes(norm(it.nameEn)) ||
+        norm(resolveDesignTitle({ packKey: it.packKey, nameEn: it.nameEn, nameAr: it.nameAr }, false)) === c,
     );
     if (hit) return hit;
   }
@@ -191,16 +199,38 @@ export function resolvePackThumbUrl(tpl: {
   nameAr?: string;
   title?: string;
   previewDataUrl?: string;
+  source?: string;
 }): string | undefined {
+  const prev = tpl.previewDataUrl;
   const item = matchPptxPackIndexItem(tpl);
-  // 1) Always prefer real pack artwork when index is loaded (fixes blank SVG wireframes)
+  const id = String(tpl.id || '');
+  const isPack =
+    tpl.source === 'pptx' ||
+    tpl.source === 'master' ||
+    Boolean(item) ||
+    id.startsWith('mytpl-pptx-') ||
+    id.startsWith('dsd-pptx-');
+
+  // Home / For you: always prefer index ASCII bgUrl (pack-bg-*) over legacy Arabic image paths
+  if (isPack && item?.bgUrl) {
+    if (!prev || !prev.startsWith('data:image/')) return item.bgUrl;
+    if (prev.length < 180_000) return item.bgUrl;
+  }
+
+  // Studio Continue: sharp merchant composite wins
+  if (prev && prev.startsWith('data:image/')) return prev;
+
+  // Pack artwork when no saved composite yet (fixes blank SVG wireframes)
   if (item?.bgUrl) return item.bgUrl;
 
-  const prev = tpl.previewDataUrl;
   if (prev) {
-    // Keep canvas composites / photo thumbs; skip sparse /previews/*.svg wireframes
-    if (prev.startsWith('data:image/')) return prev;
-    if (prev.includes('/pptx-studio-pack/images/')) return prev;
+    // Legacy Arabic / non pack-bg image paths → rewrite via index when possible
+    if (prev.includes('/pptx-studio-pack/images/')) {
+      if (/\/pptx-studio-pack\/images\/pack-bg-\d+\./i.test(prev)) return prev;
+      // Prefer matched ASCII bg; never keep broken Arabic basenames on live Hostinger
+      if (item?.bgUrl) return item.bgUrl;
+      return undefined;
+    }
     if (prev.startsWith('http') && !prev.includes('/pptx-studio-pack/previews/')) return prev;
     if (prev.startsWith('/') && !prev.includes('/pptx-studio-pack/previews/')) return prev;
   }

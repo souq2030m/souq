@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\MediaFolderController;
 use App\Http\Controllers\Api\AiMediaController;
 use App\Http\Controllers\Api\StoreAiStudioController;
 use App\Http\Controllers\Api\MasterGeminiController;
+use App\Http\Controllers\Api\MasterAiProvidersController;
 use App\Http\Controllers\Api\StoreAiSuiteController;
 use App\Http\Controllers\Api\MasterOpenAiController;
 use App\Http\Controllers\Api\MasterAiDeveloperController;
@@ -27,9 +28,11 @@ use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\DesignTemplatesController;
 use App\Http\Controllers\Api\SocialController;
+use App\Http\Controllers\Api\SocialAiAgentController;
 use App\Http\Controllers\Api\TikTokOAuthController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ProductGroupController;
+use App\Http\Controllers\Api\ProductImportController;
 use App\Http\Controllers\Api\ProductVariationController;
 use App\Http\Controllers\Api\SeoController;
 use App\Http\Controllers\Api\EnterpriseSeoController;
@@ -52,10 +55,13 @@ use App\Http\Controllers\Api\StoreThemeController;
 use App\Http\Controllers\Api\SouqMarketplaceController;
 use App\Http\Controllers\Api\ThemePageController;
 use App\Http\Controllers\Api\StoreSettingsController;
+use App\Http\Controllers\Api\StoreTeamController;
+use App\Http\Controllers\Api\StoreKycController;
 use App\Http\Controllers\Api\StoreReviewsController;
 use App\Http\Controllers\Api\DomainController;
 use App\Http\Controllers\Api\BlogController;
 use App\Http\Controllers\Api\NotificationSettingsController;
+use App\Http\Controllers\Api\StoreEmailAgentController;
 use App\Http\Controllers\Api\WhatsAppController;
 use App\Http\Controllers\Api\AffiliateController;
 use App\Http\Controllers\Api\LoyaltyController;
@@ -104,6 +110,8 @@ Route::middleware('throttle:5,1')->group(function () {
     Route::post('/auth/otp/request', [AuthController::class, 'requestOtp']);
     Route::post('/auth/otp/verify', [AuthController::class, 'verifyOtp']);
     Route::post('/auth/clerk/exchange', [AuthController::class, 'exchangeClerkSession']);
+    Route::post('/auth/store/lookup', [AuthController::class, 'lookupStoreEmail']);
+    Route::post('/auth/handoff/consume', [AuthController::class, 'consumeHandoff']);
 });
 
 Route::middleware('auth:sanctum')->group(function () {
@@ -135,6 +143,12 @@ Route::middleware(['auth:sanctum', 'store.id'])->group(function () {
     Route::post('/social/posts/{id}/cancel', [SocialController::class, 'cancel']);
     Route::get('/social/tiktok/oauth/status', [TikTokOAuthController::class, 'configStatus']);
     Route::post('/social/tiktok/oauth/start', [TikTokOAuthController::class, 'start']);
+    Route::get('/social/ai-agents/settings', [SocialAiAgentController::class, 'settings']);
+    Route::put('/social/ai-agents/settings', [SocialAiAgentController::class, 'updateSettings']);
+    Route::post('/social/ai-agents/run', [SocialAiAgentController::class, 'run'])->middleware('throttle:12,1');
+    Route::get('/social/ai-agents/drafts', [SocialAiAgentController::class, 'drafts']);
+    Route::post('/social/ai-agents/drafts/{id}/approve', [SocialAiAgentController::class, 'approve'])->middleware('throttle:20,1');
+    Route::post('/social/ai-agents/drafts/{id}/reject', [SocialAiAgentController::class, 'reject'])->middleware('throttle:30,1');
     });
     Route::get('/subscriptions/current', [SubscriptionController::class, 'current']);
     Route::get('/subscriptions', [SubscriptionController::class, 'index']);
@@ -152,6 +166,7 @@ Route::middleware(['auth:sanctum', 'store.id'])->group(function () {
 
     Route::middleware('role.can:products.read')->group(function () {
         Route::get('/products', [ProductController::class, 'index']);
+        Route::get('/products/import/history', [ProductImportController::class, 'history']);
         Route::get('/products/{id}', [ProductController::class, 'show']);
         Route::get('/products/{productId}/variations', [ProductVariationController::class, 'index']);
         Route::get('/products/{parentId}/group-members', [ProductGroupController::class, 'index']);
@@ -162,6 +177,8 @@ Route::middleware(['auth:sanctum', 'store.id'])->group(function () {
         'subscription.writable',
     ])->group(function () {
         Route::post('/products', [ProductController::class, 'store']);
+        Route::post('/products/import/analyze', [ProductImportController::class, 'analyze'])->middleware('throttle:20,1');
+        Route::post('/products/import/history', [ProductImportController::class, 'saveHistory'])->middleware('throttle:30,1');
         Route::post('/products/ai-suggest', [ProductController::class, 'suggestCopy'])->middleware('throttle:30,1');
         Route::patch('/products/{id}', [ProductController::class, 'update']);
         Route::delete('/products/{id}', [ProductController::class, 'destroy']);
@@ -266,6 +283,26 @@ Route::middleware(['auth:sanctum', 'store.id'])->group(function () {
         Route::delete('/bank-accounts/{id}', [StoreBankAccountController::class, 'destroy']);
     });
 
+    // Employees & Permissions — store_id isolated team membership
+    Route::middleware('role.can:team.read')->group(function () {
+        Route::get('/store/team', [StoreTeamController::class, 'index']);
+        Route::get('/store/team/roles', [StoreTeamController::class, 'roles']);
+    });
+    Route::middleware(['role.can:team.write', 'subscription.writable'])->group(function () {
+        Route::post('/store/team', [StoreTeamController::class, 'store']);
+        Route::patch('/store/team/{id}', [StoreTeamController::class, 'update']);
+        Route::delete('/store/team/{id}', [StoreTeamController::class, 'destroy']);
+    });
+
+    // KSA merchant KYC — dual-path with public/api/store_kyc_ops.php
+    Route::middleware('role.can:stores.read')->get('/store/kyc', [StoreKycController::class, 'show']);
+    Route::middleware(['role.can:settings.write', 'subscription.writable'])
+        ->post('/store/kyc', [StoreKycController::class, 'upsert'])
+        ->middleware('throttle:20,1');
+    Route::middleware(['role.can:settings.write', 'subscription.writable'])
+        ->put('/store/kyc', [StoreKycController::class, 'upsert'])
+        ->middleware('throttle:20,1');
+
     // Order installments — read with orders.read; record payment only with orders.write
     Route::middleware('role.can:orders.read')->get('/orders/{id}/installments', [OrderInstallmentController::class, 'index']);
     Route::middleware([
@@ -359,6 +396,9 @@ Route::middleware(['auth:sanctum', 'store.id'])->group(function () {
     Route::post('/growth-advisor/analyze', [StoreGrowthAdvisorController::class, 'analyze'])->middleware('throttle:15,1');
     Route::get('/growth-advisor/recommendations', [StoreGrowthAdvisorController::class, 'recommendations']);
     Route::get('/growth-advisor/recommendations/{id}/plan', [StoreGrowthAdvisorController::class, 'plan']);
+    Route::post('/growth-advisor/recommendations/{id}/chat', [StoreGrowthAdvisorController::class, 'chat'])->middleware('throttle:30,1');
+    Route::post('/growth-advisor/recommendations/{id}/accept', [StoreGrowthAdvisorController::class, 'accept'])->middleware('throttle:30,1');
+    Route::post('/growth-advisor/recommendations/{id}/verify', [StoreGrowthAdvisorController::class, 'verify'])->middleware('throttle:30,1');
     Route::post('/growth-advisor/recommendations/{id}/execute', [StoreGrowthAdvisorController::class, 'execute'])->middleware('throttle:20,1');
     Route::post('/growth-advisor/recommendations/{id}/skip', [StoreGrowthAdvisorController::class, 'skip']);
     Route::post('/growth-advisor/actions/{id}/rollback', [StoreGrowthAdvisorController::class, 'rollback'])->middleware('throttle:10,1');
@@ -378,10 +418,15 @@ Route::middleware(['auth:sanctum', 'store.id'])->group(function () {
     Route::post('/google/properties', [GoogleIntegrationController::class, 'saveProperties']);
     Route::post('/google/sync', [GoogleIntegrationController::class, 'sync']);
     Route::post('/google/disconnect', [GoogleIntegrationController::class, 'disconnect']);
-    Route::get('/google/analytics', [GoogleIntegrationController::class, 'getAnalytics'])->middleware('plan.feature:analytics');
+    // Site Kit GA4 metrics — connected stores must read snapshot even if plan.feature:analytics row missing
+    Route::get('/google/analytics', [GoogleIntegrationController::class, 'getAnalytics']);
     Route::get('/google/search-console', [GoogleIntegrationController::class, 'getSearchConsole']);
     Route::get('/google/pagespeed', [GoogleIntegrationController::class, 'getPageSpeed']);
     Route::post('/google/indexing', [GoogleIntegrationController::class, 'requestIndexing']);
+
+    // Google Calendar — e-commerce delivery / appointment / follow-up (store-scoped token)
+    Route::get('/google/calendar/events', [GoogleIntegrationController::class, 'listCalendarEvents'])->middleware('throttle:60,1');
+    Route::post('/google/calendar/events', [GoogleIntegrationController::class, 'createCalendarEvent'])->middleware('throttle:30,1');
 
     // Google Ads — store-isolated campaigns / budgets / ROAS (real API only)
     Route::get('/google/ads/overview', [\App\Http\Controllers\Api\GoogleAdsController::class, 'overview']);
@@ -459,6 +504,8 @@ Route::middleware(['auth:sanctum', 'store.id'])->group(function () {
     // Theme & Page Builder Persistence (Phase 2.2)
     Route::get('/themes-catalog', [StoreThemeController::class, 'catalog']);
     Route::post('/themes/{themeId}/purchase', [SouqMarketplaceController::class, 'purchaseTheme']);
+    // Alias for Hostinger dual-path / older FE clients
+    Route::post('/marketplace/themes/{themeId}/purchase', [SouqMarketplaceController::class, 'purchaseTheme']);
     Route::get('/marketplace/addons', [SouqMarketplaceController::class, 'storeAddOns']);
     Route::get('/theme-settings', [StoreThemeController::class, 'show']);
     Route::put('/theme-settings', [StoreThemeController::class, 'update']);
@@ -524,6 +571,11 @@ Route::middleware(['auth:sanctum', 'store.id'])->group(function () {
     Route::post('/notifications/test', [NotificationSettingsController::class, 'sendTestNotification']);
     Route::get('/notifications/deliveries', [NotificationSettingsController::class, 'listDeliveries']);
     Route::post('/notifications/deliveries/mark-read', [NotificationSettingsController::class, 'markDeliveriesRead']);
+
+    // Merchant Email Agent — OTP connect + compose send (AI draft via /ai-suite/text)
+    Route::post('/email-agent/connect/request-otp', [StoreEmailAgentController::class, 'requestConnectOtp'])->middleware('throttle:10,1');
+    Route::post('/email-agent/connect/verify-otp', [StoreEmailAgentController::class, 'verifyConnectOtp'])->middleware('throttle:20,1');
+    Route::post('/email-agent/compose-send', [StoreEmailAgentController::class, 'composeSend'])->middleware('throttle:30,1');
 
     // WhatsApp Store Management (auth + plan)
     Route::middleware('plan.feature:whatsapp')->group(function () {
@@ -798,6 +850,8 @@ Route::middleware(['auth:sanctum', 'role.can:stores.read'])->group(function () {
     Route::get('/master/gemini/models', [MasterGeminiController::class, 'models']);
     Route::get('/master/gemini/merchant-limits', [MasterGeminiController::class, 'merchantLimits']);
     Route::get('/master/gemini/pricing', [MasterGeminiController::class, 'pricing']);
+    Route::get('/master/gemini/packages', [MasterGeminiController::class, 'packages']);
+    Route::get('/master/gemini/store-gates', [MasterGeminiController::class, 'storeGates']);
     Route::get('/master/gemini/analytics', [MasterGeminiController::class, 'analytics']);
     Route::get('/master/gemini/logs', [MasterGeminiController::class, 'logs']);
     Route::get('/master/gemini/history', [MasterGeminiController::class, 'history']);
@@ -808,8 +862,19 @@ Route::middleware(['auth:sanctum', 'role.can:stores.write'])->group(function () 
     Route::post('/master/gemini/api-key', [MasterGeminiController::class, 'updateApiKey'])->middleware('throttle:10,1');
     Route::post('/master/gemini/models/refresh', [MasterGeminiController::class, 'refreshModels'])->middleware('throttle:15,1');
     Route::put('/master/gemini/models/{id}', [MasterGeminiController::class, 'updateModel'])->middleware('throttle:30,1');
+    Route::put('/master/gemini/packages/{id}', [MasterGeminiController::class, 'updatePackage'])->middleware('throttle:30,1');
+    Route::post('/master/gemini/store-gates', [MasterGeminiController::class, 'updateStoreGate'])->middleware('throttle:30,1');
     Route::post('/master/gemini/merchant-limits', [MasterGeminiController::class, 'updateMerchantLimits'])->middleware('throttle:30,1');
     Route::post('/master/gemini/merchant-credits/adjust', [MasterGeminiController::class, 'adjustMerchantCredits'])->middleware('throttle:20,1');
+});
+
+// Master Multi-Provider AI Hub (Gemini · OpenAI · Grok stub · Cursor stub)
+Route::middleware(['auth:sanctum', 'role.can:stores.read'])->group(function () {
+    Route::get('/master/ai-providers/overview', [MasterAiProvidersController::class, 'overview']);
+});
+Route::middleware(['auth:sanctum', 'role.can:stores.write'])->group(function () {
+    Route::post('/master/ai-providers/{provider}/api-key', [MasterAiProvidersController::class, 'updateStubKey'])
+        ->middleware('throttle:10,1');
 });
 
 // Master Admin: Enterprise Multi-Store SEO, AEO, GEO & Search Visibility Management
@@ -860,6 +925,10 @@ Route::middleware(['auth:sanctum', 'role.can:stores.read'])->group(function () {
     // 7. Payment Approvals
     Route::get('/master/payments', [MasterPaymentManagementController::class, 'index']);
 
+    // 7b. Merchant KYC queue (Master review)
+    Route::get('/master/kyc', [StoreKycController::class, 'masterIndex']);
+    Route::get('/master/kyc/{idOrStore}', [StoreKycController::class, 'masterShow']);
+
     // 8. Page Visibility Registry
     Route::get('/master/pages', [MasterPageVisibilityController::class, 'index']);
 
@@ -900,6 +969,9 @@ Route::middleware(['auth:sanctum', 'role.can:stores.write'])->group(function () 
     // Payment Approval Actions
     Route::post('/master/payments/{id}/approve', [MasterPaymentManagementController::class, 'approve']);
     Route::post('/master/payments/{id}/reject', [MasterPaymentManagementController::class, 'reject']);
+
+    // Merchant KYC Master review
+    Route::patch('/master/kyc/{idOrStore}', [StoreKycController::class, 'masterPatch'])->middleware('throttle:30,1');
 
     // Page Visibility Actions
     Route::patch('/master/pages/{id}/toggle-global', [MasterPageVisibilityController::class, 'toggleGlobal']);

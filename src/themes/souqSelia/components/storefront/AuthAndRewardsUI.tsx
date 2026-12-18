@@ -5,7 +5,6 @@ import {
   Check,
   Copy,
   Gift,
-  KeyRound,
   Lock,
   Mail,
   Phone,
@@ -24,14 +23,20 @@ import {
   ThemeConfig,
 } from '../../types/theme';
 import { formatCurrency, formatNumerals } from '../../utils/formatters';
+import { getLaravelApiBase } from '../../services/apiClient';
 import type { PopupAlertVariant } from './LuxuryAlertPopups';
+import {
+  emailGuardMessage,
+  guardStorefrontEmail,
+} from '../../../../utils/emailGuard';
 
 /* ============================================================================
- * 1. HIGH-SECURITY SIGN IN / CREATE ACCOUNT MODAL (Mandatory Before Ordering)
- *    Token is kept strictly in React memory — NEVER stored in localStorage.
+ * 1. STOREFRONT CUSTOMER SIGN IN / CREATE ACCOUNT MODAL (Live Hostinger MySQL)
+ *    Creates / syncs real customer row in MySQL `customers` isolated per store_id.
  * ========================================================================== */
 export const LuxuryAuthModal: React.FC<{
   open: boolean;
+  storeId: string;
   onClose: () => void;
   locale: Locale;
   initialMode?: 'login' | 'register';
@@ -40,6 +45,7 @@ export const LuxuryAuthModal: React.FC<{
   onNotify: (variant: PopupAlertVariant, title: string, message: string) => void;
 }> = ({
   open,
+  storeId,
   onClose,
   locale,
   initialMode = 'login',
@@ -51,7 +57,7 @@ export const LuxuryAuthModal: React.FC<{
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('+966 5');
-  const [password, setPassword] = useState('');
+  const [city, setCity] = useState('Riyadh');
   const [submitting, setSubmitting] = useState(false);
 
   if (!open) return null;
@@ -59,30 +65,131 @@ export const LuxuryAuthModal: React.FC<{
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
+    const emailCheck = guardStorefrontEmail(email);
+    if (!emailCheck.ok) {
+      onNotify(
+        'warning',
+        locale === 'ar' ? 'البريد الإلكتروني' : 'Email',
+        emailGuardMessage(emailCheck.code, locale === 'ar'),
+      );
+      return;
+    }
+    const cleanEmail = emailCheck.email;
+    const cleanPhone = phone.trim();
+    const cleanName = name.trim() || cleanEmail.split('@')[0] || 'Customer';
+    const cleanCity = city.trim();
+    if (cleanPhone.replace(/\D+/g, '').length < 8) {
+      onNotify(
+        'warning',
+        locale === 'ar' ? 'أكمل البيانات' : 'Complete Details',
+        locale === 'ar'
+          ? 'يرجى إدخال رقم جوال صالح (8 أرقام على الأقل).'
+          : 'Please enter a valid mobile number (at least 8 digits).',
+      );
+      return;
+    }
+    if (mode === 'register' && !cleanCity) {
+      onNotify(
+        'warning',
+        locale === 'ar' ? 'المدينة مطلوبة' : 'City required',
+        locale === 'ar' ? 'اختر مدينتك قبل إنشاء الحساب.' : 'Select your city before creating an account.',
+      );
+      return;
+    }
     setSubmitting(true);
     try {
-      const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
-      const payload =
-        mode === 'register'
-          ? { name: name.trim(), email: email.trim(), phone: phone.trim(), password }
-          : { email: email.trim(), password };
-
-      const resp = await fetch(endpoint, {
+      const apiBase = getLaravelApiBase(storeId);
+      const resp = await fetch(`${apiBase}/storefront/customers`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-Store-Id': storeId,
+        },
+        body: JSON.stringify({
+          store_id: storeId,
+          name: cleanName,
+          email: cleanEmail,
+          phone: cleanPhone,
+          city: cleanCity || undefined,
+          country: 'Saudi Arabia',
+          source: 'email',
+          intent: mode === 'login' ? 'login' : 'register',
+        }),
       });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || !data.token || !data.user) {
+      const data = (await resp.json().catch(() => ({}))) as {
+        data?: {
+          id?: string;
+          name?: string;
+          email?: string;
+          phone?: string;
+          city?: string;
+          created_at?: string;
+        };
+        message?: string;
+        code?: string;
+        existing?: boolean;
+      };
+      if (!resp.ok) {
+        if (data.code === 'ALREADY_EXISTS' || resp.status === 409) {
+          onNotify(
+            'warning',
+            locale === 'ar' ? 'الحساب مسجّل مسبقاً' : 'Already registered',
+            locale === 'ar'
+              ? 'هذا البريد مسجّل مسبقاً. استخدم تبويب تسجيل الدخول.'
+              : 'This email is already registered. Please use the Sign In tab.',
+          );
+          setMode('login');
+          return;
+        }
+        if (data.code === 'NOT_FOUND' || resp.status === 404) {
+          onNotify(
+            'warning',
+            locale === 'ar' ? 'لا يوجد حساب' : 'No account found',
+            locale === 'ar'
+              ? 'لم نجد حساباً بهذا البريد. أنشئ حساباً جديداً أولاً.'
+              : 'No account found for this email. Please create an account first.',
+          );
+          setMode('register');
+          return;
+        }
+        const msg =
+          data.code === 'EMAIL_DISPOSABLE'
+            ? emailGuardMessage('DISPOSABLE', locale === 'ar')
+            : data.code === 'EMAIL_FORMAT'
+              ? emailGuardMessage('FORMAT', locale === 'ar')
+              : data.message ||
+                (locale === 'ar' ? 'تحقق من البيانات المدخلة.' : 'Please check your details.');
         onNotify(
           'error',
           locale === 'ar' ? 'تعذر المصادقة' : 'Authentication Failed',
-          locale === 'ar' ? data.errorAr || data.error || 'تحقق من البيانات' : data.error || 'Please check your details.'
+          msg,
         );
         return;
       }
+      if (!data.data?.id) {
+        onNotify(
+          'error',
+          locale === 'ar' ? 'تعذر المصادقة' : 'Authentication Failed',
+          locale === 'ar' ? 'تحقق من البيانات المدخلة.' : 'Please check your details.',
+        );
+        return;
+      }
+      const row = data.data;
+      const user: AuthUser = {
+        id: String(row.id),
+        name: String(row.name || cleanName),
+        email: String(row.email || cleanEmail),
+        phone: String(row.phone || cleanPhone),
+        city: String(row.city || cleanCity || ''),
+        role: 'customer',
+        loyaltyPoints: 0,
+        createdAt: String(row.created_at || new Date().toISOString()),
+      };
 
-      onAuthSuccess(data.token, data.user);
+      const sessionToken = `sf_${storeId}_${user.id}`;
+
+      onAuthSuccess(sessionToken, user);
       onNotify(
         'success',
         mode === 'register'
@@ -90,21 +197,20 @@ export const LuxuryAuthModal: React.FC<{
             ? 'تم إنشاء حسابك بنجاح'
             : 'Account Created & Signed In'
           : locale === 'ar'
-            ? 'أهلاً بعودتك إلى دار سيليا'
+            ? 'تم تسجيل الدخول بنجاح'
             : 'Signed In Successfully',
         locale === 'ar'
-          ? `مرحباً ${data.user.name} — يمكنك الآن إتمام الطلبات وكسب نقاط الولاء.`
-          : `Welcome ${data.user.name} — secure checkout, orders & loyalty points are now unlocked.`
+          ? `مرحباً ${user.name} — حسابك وطلباتك محفوظة الآن في قاعدة البيانات.`
+          : `Welcome ${user.name} — your account, orders & tracking are now synced.`,
       );
-      setPassword('');
       onClose();
     } catch {
       onNotify(
         'error',
         locale === 'ar' ? 'خطأ في الاتصال' : 'Connection Error',
         locale === 'ar'
-          ? 'تعذر الوصول للخادم الآمن. يرجى المحاولة مجدداً.'
-          : 'Unable to reach the authentication server. Please try again.'
+          ? 'تعذر الوصول للخادم. يرجى المحاولة مجدداً.'
+          : 'Unable to reach the store server. Please try again.',
       );
     } finally {
       setSubmitting(false);
@@ -197,7 +303,7 @@ export const LuxuryAuthModal: React.FC<{
                     minLength={2}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder={locale === 'ar' ? 'مثال: نورة القحطاني' : 'e.g. Noura Al-Qahtani'}
+                    placeholder={locale === 'ar' ? 'مثال: فيصل العتيبي' : 'e.g. Faisal Al-Otaibi'}
                     className="w-full rounded-xl border border-[var(--theme-border)] bg-transparent ps-9 pe-3 py-2.5 text-xs focus:border-[var(--theme-primary)] focus:outline-none"
                   />
                 </div>
@@ -205,23 +311,41 @@ export const LuxuryAuthModal: React.FC<{
 
               <div>
                 <label className="block text-xs font-medium text-[var(--theme-text-muted)] mb-1">
-                  {locale === 'ar' ? 'رقم الجوال السعودي / الخليجي' : 'Saudi / GCC Mobile'}
+                  {locale === 'ar' ? 'المدينة / الموقع' : 'City / Location'}
                 </label>
-                <div className="relative">
-                  <Phone className="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 h-4 w-4 text-[var(--theme-text-muted)]" />
-                  <input
-                    type="tel"
-                    required
-                    minLength={8}
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+966 55 123 4567"
-                    className="w-full rounded-xl border border-[var(--theme-border)] bg-transparent ps-9 pe-3 py-2.5 text-xs font-theme-mono focus:border-[var(--theme-primary)] focus:outline-none"
-                  />
-                </div>
+                <select
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-header-bg)] px-3 py-2.5 text-xs focus:border-[var(--theme-primary)] focus:outline-none"
+                >
+                  <option value="Riyadh">{locale === 'ar' ? 'الرياض' : 'Riyadh'}</option>
+                  <option value="Jeddah">{locale === 'ar' ? 'جدة' : 'Jeddah'}</option>
+                  <option value="Makkah">{locale === 'ar' ? 'مكة المكرمة' : 'Makkah'}</option>
+                  <option value="Dammam">{locale === 'ar' ? 'الدمام' : 'Dammam'}</option>
+                  <option value="Al-Khobar">{locale === 'ar' ? 'الخبر' : 'Al-Khobar'}</option>
+                  <option value="Madinah">{locale === 'ar' ? 'المدينة المنورة' : 'Madinah'}</option>
+                </select>
               </div>
             </>
           )}
+
+          <div>
+            <label className="block text-xs font-medium text-[var(--theme-text-muted)] mb-1">
+              {locale === 'ar' ? 'رقم الجوال السعودي / الخليجي' : 'Saudi / GCC Mobile'}
+            </label>
+            <div className="relative">
+              <Phone className="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 h-4 w-4 text-[var(--theme-text-muted)]" />
+              <input
+                type="tel"
+                required
+                minLength={8}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+966 55 123 4567"
+                className="w-full rounded-xl border border-[var(--theme-border)] bg-transparent ps-9 pe-3 py-2.5 text-xs font-theme-mono focus:border-[var(--theme-primary)] focus:outline-none"
+              />
+            </div>
+          </div>
 
           <div>
             <label className="block text-xs font-medium text-[var(--theme-text-muted)] mb-1">
@@ -240,23 +364,11 @@ export const LuxuryAuthModal: React.FC<{
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-[var(--theme-text-muted)] mb-1">
-              {locale === 'ar' ? 'كلمة المرور (8 أحرف على الأقل)' : 'Password (min 8 characters)'}
-            </label>
-            <div className="relative">
-              <KeyRound className="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 h-4 w-4 text-[var(--theme-text-muted)]" />
-              <input
-                type="password"
-                required
-                minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full rounded-xl border border-[var(--theme-border)] bg-transparent ps-9 pe-3 py-2.5 text-xs focus:border-[var(--theme-primary)] focus:outline-none"
-              />
-            </div>
-          </div>
+          <p className="text-[11px] text-[var(--theme-text-muted)] leading-relaxed rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-secondary)]/50 px-3 py-2">
+            {locale === 'ar'
+              ? 'الدخول عبر البريد والجوال المسجّلين فقط — بدون كلمة مرور وهمية. البريد المؤقت مرفوض.'
+              : 'Sign in with your registered email and mobile only — no fake password field. Temporary emails are rejected.'}
+          </p>
 
           <button
             type="submit"

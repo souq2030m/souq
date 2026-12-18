@@ -3,6 +3,9 @@ import { useCart } from '../context/CartContext';
 import { useTenant } from '../../../context/TenantContext';
 import { Product } from '../types';
 import { handleImageError } from '../../../utils/imageFallback';
+import { resolveCoffeeThemeSettings } from '../../settings/coffeeThemeDefaults';
+import { shopCardFlags } from './coffeeProductCatalogLogic';
+import { productHasLearnMoreContent } from '../../../utils/coffeeLearnMoreFields';
 import {
   Zap,
   ShoppingBag,
@@ -10,15 +13,16 @@ import {
   ChevronRight,
   Coffee,
   Sparkles,
-  SlidersHorizontal,
   Flame,
-  CheckCircle2,
 } from 'lucide-react';
 
 interface SliderCardProps {
   product: Product;
   currency: string;
   isAr: boolean;
+  showBuyNow: boolean;
+  showAddToCart: boolean;
+  showLearnMore: boolean;
   onBuyNow: (product: Product) => void;
   onAddToCart: (e: React.MouseEvent, product: Product) => void;
   onNavigate: (route: string, id?: string) => void;
@@ -28,6 +32,9 @@ const SliderCard: React.FC<SliderCardProps> = ({
   product,
   currency,
   isAr,
+  showBuyNow,
+  showAddToCart,
+  showLearnMore,
   onBuyNow,
   onAddToCart,
   onNavigate,
@@ -41,11 +48,14 @@ const SliderCard: React.FC<SliderCardProps> = ({
 
   const prodTitle = isAr ? product.nameAr || product.name : product.name;
   const prodSlug = (product as any).slug || String(product.id) || (product.name || '').toLowerCase().replace(/\s+/g, '-');
+  const showCtaRow = showBuyNow || showAddToCart;
+  const learnMoreActive = showLearnMore && productHasLearnMoreContent(product);
 
   return (
     <div
       onClick={() => onNavigate('product-detail', String(product.id))}
       className="w-[260px] sm:w-[290px] md:w-[310px] min-h-[340px] sm:min-h-[360px] shrink-0 snap-start bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border-0 shadow-xs hover:shadow-xl transition-all duration-300 flex flex-col group cursor-pointer text-start select-none relative overflow-hidden self-stretch"
+      data-shop-slider-card={String(product.id)}
     >
       {/* Top: Product Image Showcase */}
       <div className="relative w-full h-40 sm:h-48 shrink-0 flex items-center justify-center p-2 mb-2 bg-[#FAFAFA] rounded-xl sm:rounded-2xl overflow-hidden group-hover:bg-neutral-50 transition-colors">
@@ -84,48 +94,67 @@ const SliderCard: React.FC<SliderCardProps> = ({
         </p>
       </div>
 
-      {/* Bottom Action Row: PRICE, ADD TO CART, BUY NOW — ALL 3 TOGETHER IN ONE LINE WITH BLACK BUTTONS */}
-      <div className="pt-3 border-0 flex items-center justify-between gap-2 w-full mt-auto shrink-0">
-        {/* 1. Price */}
-        <div className="flex flex-col text-start shrink-0 min-w-0">
-          <div className="flex items-baseline gap-1">
-            <span className="font-black text-sm sm:text-base text-neutral-950 font-sans tracking-tight">
-              {price.toLocaleString()}
-            </span>
-            <span className="text-[11px] font-bold text-neutral-800">{currency}</span>
-          </div>
-          {product.originalPrice && Number(product.originalPrice) > price && (
-            <span className="text-[10px] text-neutral-400 line-through font-sans">
+      {/* Bottom: price + active CTAs (Add to Cart / Buy / Learn More) */}
+      <div className="pt-3 space-y-2 w-full mt-auto shrink-0">
+        <div className="flex items-baseline gap-1 min-w-0">
+          <span className="font-black text-sm sm:text-base text-neutral-950 font-sans tracking-tight">
+            {price.toLocaleString()}
+          </span>
+          <span className="text-[11px] font-bold text-neutral-800">{currency}</span>
+          {product.originalPrice && Number(product.originalPrice) > price ? (
+            <span className="text-[10px] text-neutral-400 line-through font-sans ms-1">
               {Number(product.originalPrice).toLocaleString()} {currency}
             </span>
-          )}
+          ) : null}
         </div>
 
-        {/* 2 & 3. Add to Cart + Buy Now Buttons (Black Buttons Together) */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          {/* Add to Cart Button (Black) */}
-          <button
-            type="button"
-            onClick={(e) => onAddToCart(e, product)}
-            title={isAr ? 'أضف للسلة' : 'Add to Cart'}
-            className="p-2 sm:px-2.5 sm:py-2 bg-neutral-900 hover:bg-black text-white rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs flex items-center justify-center gap-1"
+        {showCtaRow ? (
+          <div
+            className={`grid gap-1.5 ${showBuyNow && showAddToCart ? 'grid-cols-2' : 'grid-cols-1'}`}
+            data-shop-slider-ctas
           >
-            <ShoppingBag className="w-3.5 h-3.5 text-white" />
-          </button>
+            {showBuyNow ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onBuyNow(product);
+                }}
+                className="w-full min-w-0 px-2 py-2 bg-black hover:bg-neutral-800 text-white rounded-xl text-[11px] sm:text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs flex items-center justify-center gap-1"
+              >
+                <Zap className="w-3 h-3 text-amber-300 shrink-0" />
+                <span className="truncate">{isAr ? 'اشتر الآن' : 'Buy Now'}</span>
+              </button>
+            ) : null}
 
-          {/* Buy Now Button (Black) */}
+            {showAddToCart ? (
+              <button
+                type="button"
+                onClick={(e) => onAddToCart(e, product)}
+                className="w-full min-w-0 px-2 py-2 bg-neutral-900 hover:bg-black text-white rounded-xl text-[11px] sm:text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs flex items-center justify-center gap-1"
+                data-shop-slider-add-cart
+              >
+                <ShoppingBag className="w-3.5 h-3.5 text-white shrink-0" />
+                <span className="truncate">{isAr ? 'أضف للسلة' : 'Add to Cart'}</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {learnMoreActive ? (
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onBuyNow(product);
+              onNavigate('product-detail', String(product.id));
             }}
-            className="px-3 sm:px-4 py-2 bg-black hover:bg-neutral-800 text-white rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs flex items-center justify-center gap-1 whitespace-nowrap"
+            className="w-full py-1.5 px-2 rounded-xl text-[11px] sm:text-xs font-semibold text-neutral-600 hover:text-black bg-neutral-50 hover:bg-neutral-100 transition-all flex items-center justify-center gap-1 cursor-pointer"
+            data-shop-slider-learn-more
           >
-            <Zap className="w-3 h-3 text-amber-300" />
-            <span>{isAr ? 'شراء' : 'Buy Now'}</span>
+            <span>{isAr ? 'اعرف المزيد' : 'Learn More'}</span>
+            <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${isAr ? 'rotate-180' : ''}`} />
           </button>
-        </div>
+        ) : null}
       </div>
     </div>
   );
@@ -140,6 +169,9 @@ interface SliderGroupProps {
   products: Product[];
   currency: string;
   isAr: boolean;
+  showBuyNow: boolean;
+  showAddToCart: boolean;
+  showLearnMore: boolean;
   onBuyNow: (product: Product) => void;
   onAddToCart: (e: React.MouseEvent, product: Product) => void;
   onNavigate: (route: string, id?: string) => void;
@@ -154,6 +186,9 @@ const SingleProductSlider: React.FC<SliderGroupProps> = ({
   products,
   currency,
   isAr,
+  showBuyNow,
+  showAddToCart,
+  showLearnMore,
   onBuyNow,
   onAddToCart,
   onNavigate,
@@ -227,8 +262,8 @@ const SingleProductSlider: React.FC<SliderGroupProps> = ({
       {/* Horizontal Carousel Track */}
       <div
         ref={scrollRef}
-        className="w-full flex items-stretch gap-3 sm:gap-4 overflow-x-auto overscroll-x-contain snap-x snap-proximity py-1 px-0.5 no-scrollbar touch-pan-x"
-        style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pinch-zoom', scrollBehavior: 'auto' }}
+        className="w-full flex items-stretch gap-3 sm:gap-4 overflow-x-auto overscroll-x-contain snap-x snap-proximity py-1 px-0.5 no-scrollbar"
+        style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y pinch-zoom', scrollBehavior: 'auto' }}
       >
         {products.map((prod) => (
           <SliderCard
@@ -236,6 +271,9 @@ const SingleProductSlider: React.FC<SliderGroupProps> = ({
             product={prod}
             currency={currency}
             isAr={isAr}
+            showBuyNow={showBuyNow}
+            showAddToCart={showAddToCart}
+            showLearnMore={showLearnMore}
             onBuyNow={onBuyNow}
             onAddToCart={onAddToCart}
             onNavigate={onNavigate}
@@ -253,6 +291,13 @@ export const ShopTripleSlidersSection: React.FC = () => {
   const isAr = language === 'AR';
   const currencyCode = activeStore?.currency || 'SAR';
   const currency = currencyCode === 'SAR' ? '\u20C1' : currencyCode;
+  const shopSettings = activeStore?.id
+    ? resolveCoffeeThemeSettings(activeStore.id, activeStore).shop
+    : undefined;
+  const shopFlags = shopCardFlags(shopSettings);
+  const showBuyNow = shopFlags.showBuyNow;
+  const showAddToCart = shopFlags.showAddToCart;
+  const showLearnMore = shopFlags.showLearnMore;
 
   // Dynamic products catalog
   const catalog: Product[] = useMemo(() => {
@@ -352,6 +397,9 @@ export const ShopTripleSlidersSection: React.FC = () => {
         products={machinesList}
         currency={currency}
         isAr={isAr}
+        showBuyNow={showBuyNow}
+        showAddToCart={showAddToCart}
+        showLearnMore={showLearnMore}
         onBuyNow={handleBuyNow}
         onAddToCart={handleAddToCart}
         onNavigate={navigateTo}
@@ -367,6 +415,9 @@ export const ShopTripleSlidersSection: React.FC = () => {
         products={millsList}
         currency={currency}
         isAr={isAr}
+        showBuyNow={showBuyNow}
+        showAddToCart={showAddToCart}
+        showLearnMore={showLearnMore}
         onBuyNow={handleBuyNow}
         onAddToCart={handleAddToCart}
         onNavigate={navigateTo}
@@ -382,6 +433,9 @@ export const ShopTripleSlidersSection: React.FC = () => {
         products={stationsList}
         currency={currency}
         isAr={isAr}
+        showBuyNow={showBuyNow}
+        showAddToCart={showAddToCart}
+        showLearnMore={showLearnMore}
         onBuyNow={handleBuyNow}
         onAddToCart={handleAddToCart}
         onNavigate={navigateTo}

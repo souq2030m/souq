@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" role="img" aria-label="AI credit banner">
+  <defs>
+    <linearGradient id="aiBg" x1="0" y1="420" x2="960" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0C2238"/>
+      <stop offset="50%" stop-color="#132E4B"/>
+      <stop offset="100%" stop-color="#24587A"/>
+    </linearGradient>
+    <linearGradient id="aiCard" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F4FBFC"/>
+      <stop offset="100%" stop-color="#87C8CC"/>
+    </linearGradient>
+    <radialGradient id="aiGlow" cx="80%" cy="30%" r="40%">
+      <stop offset="0%" stop-color="#87C8CC" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#87C8CC" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="420" fill="url(#aiBg)"/>
+  <rect width="960" height="420" fill="url(#aiGlow)"/>
+  <circle cx="140" cy="80" r="70" fill="#87C8CC" fill-opacity="0.16"/>
+  <g transform="translate(28 70)">
+    <rect x="36" y="46" width="168" height="128" rx="16" fill="#0C2238" transform="rotate(-8 120 110)"/>
+    <rect x="70" y="28" width="176" height="136" rx="16" fill="url(#aiCard)"/>
+    <circle cx="112" cy="78" r="18" fill="#132E4B"/>
+    <path d="M92 132c18-28 46-28 68 0" fill="none" stroke="#132E4B" stroke-width="8" stroke-linecap="round"/>
+    <rect x="168" y="58" width="54" height="10" rx="5" fill="#87C8CC"/>
+    <rect x="168" y="78" width="40" height="8" rx="4" fill="#D5EEEF"/>
+    <g transform="translate(248 168)">
+      <rect x="0" y="18" width="78" height="52" rx="12" fill="#0C2238"/>
+      <circle cx="39" cy="44" r="16" fill="#87C8CC"/>
+      <circle cx="39" cy="44" r="7" fill="#132E4B"/>
+      <rect x="24" y="8" width="30" height="14" rx="4" fill="#1B4468"/>
+    </g>
+    <path d="M28 34l6 12 13 2-10 9 3 13-12-7-12 7 3-13-10-9 13-2z" fill="#C6A872"/>
+    <path d="M292 24l4 8 9 1-7 6 2 9-8-4-8 4 2-9-7-6 9-1z" fill="#E4D2AE"/>
+  </g>
+</svg>

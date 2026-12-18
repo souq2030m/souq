@@ -271,11 +271,11 @@ export const CoffeeHomeModules: React.FC<{
             <p className="text-sm text-neutral-500 text-center mt-1 mb-5">{bi(lang, carousel.subtitleEn, carousel.subtitleAr)}</p>
           )}
           <div
-            className={`flex overflow-x-auto overscroll-x-contain touch-pan-x py-2 ${carousel.enableTouchSwipe === false ? '' : 'no-scrollbar'}`}
+            className={`flex overflow-x-auto overscroll-x-contain py-2 ${carousel.enableTouchSwipe === false ? '' : 'no-scrollbar'}`}
             style={{
               gap: carousel.itemSpacing ?? 16,
               WebkitOverflowScrolling: 'touch',
-              touchAction: carousel.enableTouchSwipe === false ? undefined : 'pan-x pinch-zoom',
+              touchAction: carousel.enableTouchSwipe === false ? undefined : 'pan-x pan-y pinch-zoom',
               scrollBehavior: 'auto',
             }}
           >

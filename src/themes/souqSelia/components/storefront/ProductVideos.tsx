@@ -416,6 +416,7 @@ export const ProductVideos: React.FC<ProductVideosProps> = memo(function Product
                     src={currentVideo.posterImage}
                     alt={currentVideo.title[locale]}
                     referrerPolicy="no-referrer"
+                    loading="lazy"
                     decoding="async"
                     className="h-full w-full object-cover object-top"
                   />

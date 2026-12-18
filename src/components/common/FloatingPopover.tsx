@@ -223,7 +223,10 @@ export const FloatingPopover: React.FC<FloatingPopoverProps> = ({
         left: pos.left,
         width,
         maxHeight: pos.maxHeight,
-        // Scroll only when content truly exceeds available viewport space.
+        // Single scrollbar only on this panel — children must stay overflow:visible
+        // (nested .u-dropdown-list scroll caused double bars on Order Filters).
+        // Do NOT set overflowX:hidden here — CSS would force overflowY:auto even when
+        // content fits (classic double/ghost scrollbar).
         overflowY: measuredHeightRef.current > pos.maxHeight + 2 ? 'auto' : 'visible',
         // Clear the unused edge so flip below↔above never leaves a stuck offset
         top: pos.top ?? 'auto',

@@ -4,28 +4,38 @@
 
 ## Platform defaults (login / logout / local / live / ALL stores)
 Locked in `PLATFORM_CHROME_DEFAULTS` + `defaultStoreChrome()`:
-- **Custom color:** `#1e293b`
-- **Glass wallpaper:** `/images/shell-wallpaper-default.webp` (mountain photo)
+- **Custom accent / Button color:** Holst teal `#1d8b94` (Owner 2026-12-18 — navy/slate `#1e293b` retired; legacy rows migrate)
+- **Solid shell (no photo):** `PLATFORM_SOLID_SHELL_BG` `#e2e8f0` (or merchant `pageBgColor`)
+- **Glass wallpaper (first install / Reset):** `/images/shell-wallpaper-default.webp` (mountain photo)
 - **Blur:** `10px` · **Opacity:** `92%`
 - **Fill:** `custom` (not random palette)
-- **Title / page text:** Dark text (`shellTextMode: 'light'`, ink `#0f172a`) — not Auto
+- **Title / page text:** Dark text (`shellTextMode: 'light'`, ink `#0f172a`) — merchant may set `pageTextColor`
 - **Look:** Single platform glass shell (`ensurePlatformGlassShell`) — **Glass Soft / Night Luxe toggle buttons retired**
 - Desktop = mobile same glass (no Night Luxe brown bar; no mobile-only white override)
+- **Ban:** Platform paint forcing navy `#1e293b` / black `#0f172a` CTA over Holst tokens
 
-Merchant wallpaper / sidebar photo / fonts stay per `store_id`. **Reset to default wallpaper** returns to the platform image above. Never borrow Store A’s upload as Store B’s default row.
+Merchant wallpaper / sidebar photo / fonts / **page BG + text colors** stay per `store_id`.  
+**Remove wallpaper image** → solid global color (`pageBgColor` or `#e2e8f0`) — **not** forced mountain again.  
+**Reset to defaults** returns to the platform mountain image + cleared page color overrides. Never borrow Store A’s upload as Store B’s default row.
 
 ## Locked behaviors
 - Custom **picture wallpaper** must sample brightness (`shellWallpaperLuma`) — never hardcode `shell-luma=dark` for every photo (white titles on light sky = banned).
-- Store owner **page BG + text color + title mode** (`pageBgColor` / `pageTextColor` / `shellTextMode`) persist per `store_id` in `chromeBrand`.
-- `paint()` must **not** wipe owner `data-custom-text` / `data-custom-bg`.
+- **Store Appearance colors (Owner unlock):** page **BG** + **text** pickers in BrandingPanel (storeScoped). No sidebar design packs / gradient presets / 15-palette grid on store (Master keeps those).
+- Appearance surfaces: **BG/text colors + wallpaper + blur/opacity + sidebar image + Reset + Save appearance**.
+- Empty `shellWallpaper` = `data-shell-wallpaper="none"` solid mode — CSS must not paint mountain `::before` fallback.
+- Sidebar image paint must never `?v=`-bust `blob:` / `data:` URLs (breaks object URL → image vanishes).
+- `paint()` must **not** wipe owner `data-custom-text` / `data-custom-bg` on Master; store keeps `pageBgColor` / `pageTextColor` through `ensurePlatformGlassShell`.
 - Appearance: **Save appearance** button — no auto-save spam; chrome media upload stays IndexedDB-first on localhost (no CORS force to mieraf).
 - Empty remote MySQL must not wipe local durable wallpaper/sidebar images while chrome-idb pending.
 
 ## Do not
+- Force mountain wallpaper again after merchant clears image (solid color must stick)
+- Wipe `pageBgColor` / `pageTextColor` on bind/save
+- Re-enable store sidebar-design / gradient / 15-palette pickers without Owner unlock
 - Re-enable debounce auto `saveStoreChrome` on every slider tick
 - Force white page titles on all custom wallpapers
 - Cross-store borrow of chrome images / brand colors
-- Change platform default color/wallpaper/blur/opacity without Owner ask
+- Change platform default accent/wallpaper/blur/opacity without Owner ask
 
 ## Fonts
 EN/AR fonts + weights stay in BrandingPanel (global CSS vars) — extend, do not rebuild.

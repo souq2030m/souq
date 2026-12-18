@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Boxes,
   Search,
@@ -130,6 +131,22 @@ export const StoreInventory: React.FC = () => {
   const isAr = locale === 'ar';
 
   const [view, setView] = useState<InventoryView>(() => readInventoryView());
+  const [headerActionsHost, setHeaderActionsHost] = useState<HTMLElement | null>(() => {
+    if (typeof document === 'undefined') return null;
+    const host = document.querySelector('[data-inventory-header-actions="1"]');
+    return host instanceof HTMLElement ? host : null;
+  });
+  useLayoutEffect(() => {
+    const syncHost = () => {
+      const host = document.querySelector('[data-inventory-header-actions="1"]');
+      setHeaderActionsHost(host instanceof HTMLElement ? host : null);
+    };
+    syncHost();
+    const wrap = document.querySelector('[data-store-tab-header-wrap="1"]') || document.body;
+    const obs = new MutationObserver(syncHost);
+    obs.observe(wrap, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'low' | 'out' | 'in'>('all');
   const [filterCategory, setFilterCategory] = useState('all');
@@ -416,106 +433,120 @@ export const StoreInventory: React.FC = () => {
 
   return (
     <div
-      className="u-page p-4 md:p-8 space-y-6 max-w-7xl mx-auto w-full min-w-0"
+      className="u-page u-inventory-align py-4 sm:py-5 lg:py-6 space-y-6 w-full min-w-0"
       style={{ fontFamily: 'var(--font-ui)' }}
       data-inventory-module="c1-c2"
     >
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-xl md:text-2xl font-black text-[color:var(--text)] flex items-center gap-2.5">
-            <Boxes className="w-6 h-6 shrink-0" style={{ color: 'var(--accent)' }} />
-            <span>
-              {view === 'all'
-                ? isAr
-                  ? 'كل المخزون'
-                  : 'All Inventory'
-                : view === 'warehouses'
-                  ? isAr
-                    ? 'المستودعات'
-                    : 'Warehouses'
-                  : view === 'movements'
-                    ? isAr
-                      ? 'حركات المخزون'
-                      : 'Stock Movements'
-                    : view === 'transfers'
-                      ? isAr
-                        ? 'نقل المخزون'
-                        : 'Stock Transfers'
-                      : view === 'adjustments'
-                        ? isAr
-                          ? 'تعديل المخزون والجرد'
-                          : 'Inventory Adjustment & Stocktaking'
-                        : view === 'settings'
-                          ? isAr
-                            ? 'إعدادات المخزون والمستودعات'
-                            : 'Inventory & Warehouse Settings'
-                          : isAr
-                            ? 'المخزون والمستودعات'
-                            : 'Inventory & Warehouses'}
-            </span>
-          </h1>
-          <p className="text-xs md:text-sm text-[color:var(--muted)] mt-1">
-            {view === 'all'
-              ? isAr
-                ? 'عرض وإدارة كميات المنتجات ومراقبة مستويات المخزون'
-                : 'View and manage product quantities and monitor inventory levels'
-              : view === 'warehouses'
-                ? isAr
-                  ? 'إدارة مواقع التخزين ومتابعة المنتجات والكميات في كل مستودع'
-                  : 'Manage storage locations and monitor products and quantities in each warehouse'
-                : view === 'movements'
-                  ? isAr
-                    ? 'تتبع كل العمليات والتغييرات على كميات المنتجات'
-                    : 'Track all operations and changes affecting product quantities'
-                  : view === 'transfers'
-                    ? isAr
-                      ? 'نقل المنتجات والكميات بين المستودعات ومتابعة حالة الطلبات'
-                      : 'Transfer products between warehouses and monitor request statuses'
-                    : view === 'adjustments'
-                      ? isAr
-                        ? 'تعديل الكميات وتسجيل الفروقات ومطابقة الجرد'
-                        : 'Adjust quantities, record discrepancies, and reconcile stocktaking'
-                      : view === 'settings'
-                        ? isAr
-                          ? 'ضبط تتبع المخزون وقواعد المستودعات والإشعارات'
-                          : 'Configure inventory tracking, warehouse rules, and notifications'
-                        : isAr
-                          ? 'إدارة مخزون المنتجات، مراقبة الكميات، والتحكم في عمليات التخزين من مكان واحد'
-                          : 'Manage product inventory, monitor stock quantities, and handle storage operations from one place'}
-          </p>
-        </div>
+      {headerActionsHost
+        ? createPortal(
+            <div
+              className="flex items-center justify-center gap-1.5 p-1 rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] flex-wrap w-fit max-w-full mx-auto"
+              dir={isAr ? 'rtl' : 'ltr'}
+              data-inventory-view-tabs="1"
+            >
+              {(
+                [
+                  { id: 'dashboard' as const, icon: LayoutDashboard, ar: 'لوحة المخزون', en: 'Dashboard' },
+                  { id: 'all' as const, icon: List, ar: 'كل المخزون', en: 'All Inventory' },
+                  { id: 'warehouses' as const, icon: Warehouse, ar: 'المستودعات', en: 'Warehouses' },
+                  { id: 'movements' as const, icon: History, ar: 'الحركات', en: 'Movements' },
+                  { id: 'transfers' as const, icon: ArrowLeftRight, ar: 'النقل', en: 'Transfers' },
+                  { id: 'adjustments' as const, icon: SlidersHorizontal, ar: 'التعديل', en: 'Adjust' },
+                  { id: 'settings' as const, icon: Settings, ar: 'الإعدادات', en: 'Settings' },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = view === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setInventoryView(tab.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      active ? 'text-white' : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                    }`}
+                    style={active ? { background: 'var(--portal-cta)' } : undefined}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    {isAr ? tab.ar : tab.en}
+                  </button>
+                );
+              })}
+            </div>,
+            headerActionsHost,
+          )
+        : null}
 
-        <div className="flex items-center gap-1.5 p-1 rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] shrink-0 flex-wrap">
-          {(
-            [
-              { id: 'dashboard' as const, icon: LayoutDashboard, ar: 'لوحة المخزون', en: 'Dashboard' },
-              { id: 'all' as const, icon: List, ar: 'كل المخزون', en: 'All Inventory' },
-              { id: 'warehouses' as const, icon: Warehouse, ar: 'المستودعات', en: 'Warehouses' },
-              { id: 'movements' as const, icon: History, ar: 'الحركات', en: 'Movements' },
-              { id: 'transfers' as const, icon: ArrowLeftRight, ar: 'النقل', en: 'Transfers' },
-              { id: 'adjustments' as const, icon: SlidersHorizontal, ar: 'التعديل', en: 'Adjust' },
-              { id: 'settings' as const, icon: Settings, ar: 'الإعدادات', en: 'Settings' },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = view === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setInventoryView(tab.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                  active ? 'text-white' : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
-                }`}
-                style={active ? { background: 'var(--portal-cta)' } : undefined}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {isAr ? tab.ar : tab.en}
-              </button>
-            );
-          })}
+      {view === 'transfers' ? null : view === 'all' ? (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 text-start">
+            <h1 className="text-xl md:text-2xl font-black text-[color:var(--text)] flex items-center gap-2.5">
+              <Boxes className="w-6 h-6 shrink-0" style={{ color: 'var(--accent)' }} />
+              <span>{isAr ? 'كل المخزون' : 'All Inventory'}</span>
+            </h1>
+            <p className="text-xs md:text-sm text-[color:var(--muted)] mt-1">
+              {isAr
+                ? 'عرض وإدارة كميات المنتجات ومراقبة مستويات المخزون'
+                : 'View and manage product quantities and monitor inventory levels'}
+            </p>
+          </div>
+          <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto sm:justify-start">
+            <button
+              type="button"
+              onClick={() => setInventoryView('all')}
+              className="unity-btn-primary px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer"
+            >
+              <PackagePlus className="w-3.5 h-3.5" />
+              {isAr ? 'إضافة مخزون' : 'Add Stock'}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                toast(
+                  isAr
+                    ? 'حدّث الكميات مباشرة من عمود الكمية أدناه'
+                    : 'Update quantities directly in the Qty column below',
+                  'info',
+                )
+              }
+              className="px-3.5 py-2 rounded-xl text-xs font-bold border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] flex items-center gap-2 cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              {isAr ? 'تحديث كميات جماعي' : 'Bulk Update Quantities'}
+            </button>
+            <button
+              type="button"
+              onClick={goWarehouses}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] flex items-center gap-2 cursor-pointer"
+            >
+              <Warehouse className="w-3.5 h-3.5" />
+              {isAr ? 'المستودعات' : 'Warehouses'}
+            </button>
+            <button
+              type="button"
+              onClick={handleExport}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] flex items-center gap-2 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {isAr ? 'تصدير المخزون' : 'Export Inventory'}
+            </button>
+          </div>
         </div>
-      </div>
+      ) : view === 'dashboard' ? (
+        <div className="text-center">
+          <div className="min-w-0 mx-auto max-w-3xl">
+            <h1 className="text-xl md:text-2xl font-black text-[color:var(--text)] flex items-center justify-center gap-2.5">
+              <Boxes className="w-6 h-6 shrink-0" style={{ color: 'var(--accent)' }} />
+              <span>{isAr ? 'المخزون والمستودعات' : 'Inventory & Warehouses'}</span>
+            </h1>
+            <p className="text-xs md:text-sm text-[color:var(--muted)] mt-1">
+              {isAr
+                ? 'إدارة مخزون المنتجات، مراقبة الكميات، والتحكم في عمليات التخزين من مكان واحد'
+                : 'Manage product inventory, monitor stock quantities, and handle storage operations from one place'}
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {view === 'warehouses' && activeStore?.id && (
         <InventoryWarehousesPanel
@@ -675,48 +706,6 @@ export const StoreInventory: React.FC = () => {
 
       {view === 'all' && (
         <>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setInventoryView('all')}
-              className="unity-btn-primary px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer"
-            >
-              <PackagePlus className="w-3.5 h-3.5" />
-              {isAr ? 'إضافة مخزون' : 'Add Stock'}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                toast(
-                  isAr
-                    ? 'حدّث الكميات مباشرة من عمود الكمية أدناه'
-                    : 'Update quantities directly in the Qty column below',
-                  'info',
-                )
-              }
-              className="px-3.5 py-2 rounded-xl text-xs font-bold border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] flex items-center gap-2 cursor-pointer"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              {isAr ? 'تحديث كميات جماعي' : 'Bulk Update Quantities'}
-            </button>
-            <button
-              type="button"
-              onClick={goWarehouses}
-              className="px-3.5 py-2 rounded-xl text-xs font-bold border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] flex items-center gap-2 cursor-pointer"
-            >
-              <Warehouse className="w-3.5 h-3.5" />
-              {isAr ? 'المستودعات' : 'Warehouses'}
-            </button>
-            <button
-              type="button"
-              onClick={handleExport}
-              className="px-3.5 py-2 rounded-xl text-xs font-bold border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] flex items-center gap-2 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              {isAr ? 'تصدير المخزون' : 'Export Inventory'}
-            </button>
-          </div>
-
           <div className="p-3 rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[160px] max-w-md">
               <Search className="w-4 h-4 text-[color:var(--muted)] absolute start-3 top-1/2 -translate-y-1/2" />

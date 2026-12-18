@@ -347,11 +347,11 @@ export const ReportsOverview: React.FC<ReportsOverviewProps> = ({
   return (
     <div className="space-y-5" dir={dir}>
       {/* ═══════════════════════════════════════════════════════════════ */}
-      {/* SECTION: KPI STAT CARDS — 2 per row                            */}
+      {/* SECTION: KPI STAT CARDS — 6 in one row on wide screens         */}
       {/* ═══════════════════════════════════════════════════════════════ */}
-      <div className="grid grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         {/* Card 1: Total Revenue */}
-        <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
+        <div className="min-w-0 p-3 xl:p-3.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
             <span className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
               <DollarSign className="w-5 h-5" />
@@ -374,7 +374,7 @@ export const ReportsOverview: React.FC<ReportsOverviewProps> = ({
         </div>
 
         {/* Card 2: Total Orders */}
-        <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
+        <div className="min-w-0 p-3 xl:p-3.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
             <span className="w-10 h-10 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
               <ShoppingCart className="w-5 h-5" />
@@ -397,7 +397,7 @@ export const ReportsOverview: React.FC<ReportsOverviewProps> = ({
         </div>
 
         {/* Card 3: Conversion Rate */}
-        <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
+        <div className="min-w-0 p-3 xl:p-3.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
             <span className="w-10 h-10 rounded-full bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center">
               <Filter className="w-5 h-5" />
@@ -420,7 +420,7 @@ export const ReportsOverview: React.FC<ReportsOverviewProps> = ({
         </div>
 
         {/* Card 4: Average Order Value */}
-        <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
+        <div className="min-w-0 p-3 xl:p-3.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
             <span className="w-10 h-10 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
               <ShoppingBag className="w-5 h-5" />
@@ -443,7 +443,7 @@ export const ReportsOverview: React.FC<ReportsOverviewProps> = ({
         </div>
 
         {/* Card 5: New Customers */}
-        <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
+        <div className="min-w-0 p-3 xl:p-3.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
             <span className="w-10 h-10 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center">
               <Users className="w-5 h-5" />
@@ -466,7 +466,7 @@ export const ReportsOverview: React.FC<ReportsOverviewProps> = ({
         </div>
 
         {/* Card 6: Net Profit (Est.) */}
-        <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
+        <div className="min-w-0 p-3 xl:p-3.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
             <span className="w-10 h-10 rounded-full bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 flex items-center justify-center">
               <TrendingUp className="w-5 h-5" />

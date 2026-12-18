@@ -73,6 +73,41 @@ const TopBarInner: React.FC<TopBarProps> = ({
   const formattedCountdown = `${formatNumerals(countdown.days, general.useArabicNumerals)}d : ${formatNumerals(countdown.hours, general.useArabicNumerals)}h : ${formatNumerals(countdown.minutes, general.useArabicNumerals)}m : ${formatNumerals(countdown.seconds, general.useArabicNumerals)}s`;
   const formattedCountdownAr = `${formatNumerals(countdown.days, general.useArabicNumerals)}ي : ${formatNumerals(countdown.hours, general.useArabicNumerals)}س : ${formatNumerals(countdown.minutes, general.useArabicNumerals)}د : ${formatNumerals(countdown.seconds, general.useArabicNumerals)}ث`;
 
+  const renderLocaleToggle = () => (
+    <button
+      type="button"
+      dir="ltr"
+      role="switch"
+      aria-checked={locale === 'ar'}
+      onClick={onToggleLocale}
+      aria-label={locale === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'}
+      className="group relative inline-flex h-[26px] items-center rounded-full border border-white/22 bg-white/10 p-[2px] backdrop-blur-md shadow-[inset_0_1px_2px_rgba(0,0,0,0.28)] transition-all duration-300 hover:border-[#DDB677]/60 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#DDB677] shrink-0 cursor-pointer"
+    >
+      {/* Sliding Luminous Gold Pill */}
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute top-[2px] left-[2px] h-[20px] w-[42px] rounded-full bg-gradient-to-r from-[#F5DFB0] via-[#E5C384] to-[#D4A459] shadow-[0_2px_8px_rgba(221,182,119,0.45)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          locale === 'ar' ? 'translate-x-[42px]' : 'translate-x-0'
+        }`}
+      />
+      <span
+        className={`relative z-10 inline-flex h-[20px] w-[42px] items-center justify-center gap-1 rounded-full text-[10.5px] font-bold tracking-wider transition-colors duration-200 ${
+          locale === 'en' ? 'text-[#1A120D]' : 'text-white/75 group-hover:text-white'
+        }`}
+      >
+        <Globe className="h-2.5 w-2.5 shrink-0 opacity-85" aria-hidden="true" />
+        <span>EN</span>
+      </span>
+      <span
+        className={`relative z-10 inline-flex h-[20px] w-[42px] items-center justify-center rounded-full text-[10.5px] font-bold transition-colors duration-200 ${
+          locale === 'ar' ? 'text-[#1A120D]' : 'text-white/75 group-hover:text-white'
+        }`}
+      >
+        عربي
+      </span>
+    </button>
+  );
+
   return (
     <div
       role="region"
@@ -85,15 +120,7 @@ const TopBarInner: React.FC<TopBarProps> = ({
         /* Design 01: Luxury Minimal Editorial Top Bar */
         <div className="mx-auto flex h-full max-w-[1380px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="hidden items-center gap-3 md:flex shrink-0">
-            <button
-              type="button"
-              onClick={onToggleLocale}
-              className="inline-flex items-center gap-1.5 opacity-85 transition-opacity hover:opacity-100 whitespace-nowrap shrink-0 cursor-pointer"
-              aria-label={locale === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'}
-            >
-              <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="font-medium">{locale === 'ar' ? 'English' : 'العربية'}</span>
-            </button>
+            {renderLocaleToggle()}
             <span aria-hidden="true" className="opacity-30">
               ·
             </span>
@@ -108,12 +135,6 @@ const TopBarInner: React.FC<TopBarProps> = ({
             >
               <option value="SAR" className="text-neutral-900">
                 SAR
-              </option>
-              <option value="AED" className="text-neutral-900">
-                AED
-              </option>
-              <option value="USD" className="text-neutral-900">
-                USD
               </option>
             </select>
           </div>
@@ -149,8 +170,8 @@ const TopBarInner: React.FC<TopBarProps> = ({
         /* Design 02: Animated Marquee + Live Countdown Bar */
         <div className="mx-auto flex h-full max-w-[1380px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           {topBar.countdownEnabled && (
-            <div className="flex items-center gap-2 shrink-0 whitespace-nowrap border-e border-current/15 pe-3">
-              <span className="opacity-75 hidden sm:inline">
+            <div className="hidden sm:flex items-center gap-2 shrink-0 whitespace-nowrap border-e border-current/15 pe-3">
+              <span className="opacity-75 hidden md:inline">
                 {locale === 'ar' ? 'ينتهي العرض:' : 'Season Offer:'}
               </span>
               <span className="font-theme-mono text-[11px] font-semibold tracking-tight tabular-nums">
@@ -193,13 +214,7 @@ const TopBarInner: React.FC<TopBarProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0 border-s border-current/15 ps-3">
-            <button
-              type="button"
-              onClick={onToggleLocale}
-              className="text-xs font-medium opacity-85 hover:opacity-100 whitespace-nowrap cursor-pointer"
-            >
-              {locale === 'ar' ? 'EN' : 'عربي'}
-            </button>
+            {renderLocaleToggle()}
             {topBar.showCloseButton && (
               <button
                 type="button"

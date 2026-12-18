@@ -56,8 +56,24 @@ export function generateStoreSEO(options: {
 
   const isArabic = lang === 'ar';
   const customDomain = store.custom_domain ? `https://${store.custom_domain}` : null;
-  const baseUrl = customDomain || (typeof window !== 'undefined' ? `${window.location.origin}/?store=${store.slug || store.id}` : `https://${store.slug || 'store'}.saudi-stores.com`);
-  const primaryImage = activeProduct?.image || products[0]?.image || '/images/brand-logo.png';
+  const baseUrl = customDomain || (typeof window !== 'undefined' ? `${window.location.origin}/?store=${store.slug || store.id}` : `https://${store.slug || 'store'}.mieraf-ksa.com`);
+  // OG/Twitter image: product → this store logo only (never invent cross-tenant brand art)
+  const storeLogo = String(store.logo || '').trim();
+  const primaryImage =
+    String(activeProduct?.image || '').trim() ||
+    storeLogo ||
+    String(products[0]?.image || '').trim() ||
+    '';
+  const configuredTitle = (
+    isArabic
+      ? seoConfig?.metaTitleAr || seoConfig?.metaTitle || seoConfig?.metaTitleEn
+      : seoConfig?.metaTitleEn || seoConfig?.metaTitle || seoConfig?.metaTitleAr
+  )?.trim() || '';
+  const configuredDescription = (
+    isArabic
+      ? seoConfig?.metaDescriptionAr || seoConfig?.metaDescription || seoConfig?.metaDescriptionEn
+      : seoConfig?.metaDescriptionEn || seoConfig?.metaDescription || seoConfig?.metaDescriptionAr
+  )?.trim() || '';
 
   const isCoffeeStore = store.id === 'store-coffee' || store.slug?.includes('coffee') || store.slug?.includes('hibrew');
   const isCarStore = store.id === 'store-bleco' || store.slug?.includes('alsaeedi') || store.slug?.includes('car') || store.slug?.includes('bleco');
@@ -167,11 +183,21 @@ export function generateStoreSEO(options: {
   // Merchant product SEO overrides (dashboard fields) — never invent
   if (activeProduct?.seoTitle?.trim()) {
     title = activeProduct.seoTitle.trim();
+  } else if (
+    configuredTitle &&
+    !activeProduct &&
+    (!selectedCategory || selectedCategory === 'All' || selectedCategory === 'الكل') &&
+    (!page || page === 'home' || page === 'index')
+  ) {
+    // Dashboard SEO → title tags (home only; product/cart pages keep page-specific titles)
+    title = configuredTitle;
   }
 
   // 2. Dynamic Meta Description (140-160 chars, compelling and natural)
   let description = '';
-  if (isCoffeeStore) {
+  if (configuredDescription && !activeProduct) {
+    description = configuredDescription;
+  } else if (isCoffeeStore) {
     description = isArabic
       ? 'متجر هايبرو السعودية الرسمي. متخصصون في مكائن القهوة 20 بار، مطاحن البن التيتانيوم، وأركان ودواليب القهوة الفاخرة مع توصيل سريع لجميع مناطق المملكة.'
       : 'Official HiBrew KSA store. High-performance 20-bar espresso machines, titanium conical burr grinders, and luxury coffee stations across Saudi Arabia.';

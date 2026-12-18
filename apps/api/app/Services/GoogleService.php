@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 
 class GoogleService
 {
-    /** Site Kit–style scopes: one consent → GSC / GA4 / GTM / Ads / Indexing */
+    /** Site Kit–style scopes: one consent → GSC / GA4 / GTM / Ads / Indexing / Calendar (e-commerce) */
     public const SCOPES = [
         'openid',
         'https://www.googleapis.com/auth/userinfo.email',
@@ -22,7 +22,12 @@ class GoogleService
         'https://www.googleapis.com/auth/tagmanager.readonly',
         'https://www.googleapis.com/auth/adwords',
         'https://www.googleapis.com/auth/indexing',
+        // E-commerce: delivery / appointment / follow-up events on merchant Calendar
+        'https://www.googleapis.com/auth/calendar.events',
+        'https://www.googleapis.com/auth/calendar.readonly',
     ];
+
+    public const CALENDAR_EVENTS_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 
     public function getClientId(): string
     {
@@ -757,5 +762,258 @@ class GoogleService
             Log::warning('Indexing API exception: ' . $e->getMessage());
         }
         return false;
+    }
+
+    /**
+     * Probe whether the token can use Google Calendar (real API — never invent Connected).
+     *
+     * @return array{ready: bool, calendar_id: ?string, error: ?string}
+     */
+    public function probeCalendarAccess(string $accessToken): array
+    {
+        try {
+            $res = Http::withToken($accessToken)
+                ->timeout(15)
+                ->get('https://www.googleapis.com/calendar/v3/users/me/calendarList', [
+                    'maxResults' => 5,
+                    'minAccessRole' => 'writer',
+                ]);
+
+            if ($res->status() === 403 || $res->status() === 401) {
+                return [
+                    'ready' => false,
+                    'calendar_id' => null,
+                    'error' => 'calendar_scope_missing',
+                ];
+            }
+
+            if (!$res->successful()) {
+                return [
+                    'ready' => false,
+                    'calendar_id' => null,
+                    'error' => 'calendar_probe_failed',
+                ];
+            }
+
+            $items = $res->json('items') ?? [];
+            $primary = null;
+            foreach ($items as $item) {
+                if (!empty($item['primary'])) {
+                    $primary = (string) ($item['id'] ?? 'primary');
+                    break;
+                }
+            }
+            if ($primary === null && !empty($items[0]['id'])) {
+                $primary = (string) $items[0]['id'];
+            }
+
+            return [
+                'ready' => true,
+                'calendar_id' => $primary ?: 'primary',
+                'error' => null,
+            ];
+        } catch (\Throwable $e) {
+            Log::warning('Calendar probe exception: ' . $e->getMessage());
+
+            return [
+                'ready' => false,
+                'calendar_id' => null,
+                'error' => 'calendar_probe_exception',
+            ];
+        }
+    }
+
+    /**
+     * List upcoming events from the merchant primary calendar (store-scoped token).
+     *
+     * @return array{ok: bool, events: list<array<string, mixed>>, error: ?string, calendar_id: ?string}
+     */
+    public function listCalendarEvents(string $accessToken, int $maxResults = 25, ?string $timeMin = null, ?string $timeMax = null): array
+    {
+        $probe = $this->probeCalendarAccess($accessToken);
+        if (!$probe['ready']) {
+            return [
+                'ok' => false,
+                'events' => [],
+                'error' => $probe['error'] ?? 'not_connected',
+                'calendar_id' => null,
+            ];
+        }
+
+        $calendarId = $probe['calendar_id'] ?: 'primary';
+        $params = [
+            'maxResults' => max(1, min(50, $maxResults)),
+            'singleEvents' => 'true',
+            'orderBy' => 'startTime',
+            'timeMin' => $timeMin ?: now()->subHours(1)->toIso8601String(),
+        ];
+        if ($timeMax) {
+            $params['timeMax'] = $timeMax;
+        }
+
+        try {
+            $res = Http::withToken($accessToken)
+                ->timeout(20)
+                ->get(
+                    'https://www.googleapis.com/calendar/v3/calendars/' . rawurlencode($calendarId) . '/events',
+                    $params
+                );
+
+            if (!$res->successful()) {
+                Log::warning('Calendar list failed: ' . $res->body());
+
+                return [
+                    'ok' => false,
+                    'events' => [],
+                    'error' => 'calendar_list_failed',
+                    'calendar_id' => $calendarId,
+                ];
+            }
+
+            $raw = $res->json('items') ?? [];
+            $events = [];
+            foreach ($raw as $item) {
+                if (!is_array($item)) {
+                    continue;
+                }
+                $events[] = [
+                    'id' => $item['id'] ?? null,
+                    'summary' => $item['summary'] ?? '',
+                    'description' => $item['description'] ?? '',
+                    'location' => $item['location'] ?? '',
+                    'html_link' => $item['htmlLink'] ?? null,
+                    'status' => $item['status'] ?? null,
+                    'start' => $item['start']['dateTime'] ?? ($item['start']['date'] ?? null),
+                    'end' => $item['end']['dateTime'] ?? ($item['end']['date'] ?? null),
+                    'attendees' => array_values(array_filter(array_map(
+                        static fn ($a) => is_array($a) ? ($a['email'] ?? null) : null,
+                        $item['attendees'] ?? []
+                    ))),
+                ];
+            }
+
+            return [
+                'ok' => true,
+                'events' => $events,
+                'error' => null,
+                'calendar_id' => $calendarId,
+            ];
+        } catch (\Throwable $e) {
+            Log::warning('Calendar list exception: ' . $e->getMessage());
+
+            return [
+                'ok' => false,
+                'events' => [],
+                'error' => 'calendar_list_exception',
+                'calendar_id' => $calendarId,
+            ];
+        }
+    }
+
+    /**
+     * Create an e-commerce calendar event (delivery / appointment / follow-up).
+     *
+     * @param  array{
+     *   summary: string,
+     *   description?: string,
+     *   location?: string,
+     *   start: string,
+     *   end: string,
+     *   timezone?: string,
+     *   attendee_email?: string,
+     *   order_number?: string,
+     *   event_type?: string
+     * }  $payload
+     * @return array{ok: bool, event: ?array<string, mixed>, error: ?string}
+     */
+    public function createCalendarEvent(string $accessToken, array $payload): array
+    {
+        $probe = $this->probeCalendarAccess($accessToken);
+        if (!$probe['ready']) {
+            return [
+                'ok' => false,
+                'event' => null,
+                'error' => $probe['error'] ?? 'calendar_scope_missing',
+            ];
+        }
+
+        $calendarId = $probe['calendar_id'] ?: 'primary';
+        $tz = trim((string) ($payload['timezone'] ?? 'Asia/Riyadh')) ?: 'Asia/Riyadh';
+        $summary = trim((string) ($payload['summary'] ?? ''));
+        $start = trim((string) ($payload['start'] ?? ''));
+        $end = trim((string) ($payload['end'] ?? ''));
+
+        if ($summary === '' || $start === '' || $end === '') {
+            return ['ok' => false, 'event' => null, 'error' => 'missing_fields'];
+        }
+
+        $desc = trim((string) ($payload['description'] ?? ''));
+        $eventType = trim((string) ($payload['event_type'] ?? 'ecommerce'));
+        $orderNumber = trim((string) ($payload['order_number'] ?? ''));
+        if ($orderNumber !== '') {
+            $desc = trim($desc . "\n\nOrder: #" . $orderNumber);
+        }
+        $desc = trim($desc . "\nSource: Souq Platform · " . $eventType);
+
+        $body = [
+            'summary' => $summary,
+            'description' => $desc,
+            'location' => trim((string) ($payload['location'] ?? '')),
+            'start' => [
+                'dateTime' => $start,
+                'timeZone' => $tz,
+            ],
+            'end' => [
+                'dateTime' => $end,
+                'timeZone' => $tz,
+            ],
+        ];
+
+        $attendee = Str::lower(trim((string) ($payload['attendee_email'] ?? '')));
+        if ($attendee !== '' && filter_var($attendee, FILTER_VALIDATE_EMAIL)) {
+            $body['attendees'] = [['email' => $attendee]];
+        }
+
+        try {
+            $res = Http::withToken($accessToken)
+                ->timeout(20)
+                ->post(
+                    'https://www.googleapis.com/calendar/v3/calendars/' . rawurlencode($calendarId) . '/events',
+                    $body
+                );
+
+            if (!$res->successful()) {
+                Log::warning('Calendar create failed: ' . $res->body());
+
+                return [
+                    'ok' => false,
+                    'event' => null,
+                    'error' => 'calendar_create_failed',
+                ];
+            }
+
+            $item = $res->json() ?? [];
+
+            return [
+                'ok' => true,
+                'event' => [
+                    'id' => $item['id'] ?? null,
+                    'summary' => $item['summary'] ?? $summary,
+                    'html_link' => $item['htmlLink'] ?? null,
+                    'start' => $item['start']['dateTime'] ?? ($item['start']['date'] ?? $start),
+                    'end' => $item['end']['dateTime'] ?? ($item['end']['date'] ?? $end),
+                    'calendar_id' => $calendarId,
+                ],
+                'error' => null,
+            ];
+        } catch (\Throwable $e) {
+            Log::warning('Calendar create exception: ' . $e->getMessage());
+
+            return [
+                'ok' => false,
+                'event' => null,
+                'error' => 'calendar_create_exception',
+            ];
+        }
     }
 }

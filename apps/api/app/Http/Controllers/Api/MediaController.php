@@ -22,7 +22,7 @@ class MediaController extends Controller
             return $storeId;
         }
 
-        $query = Media::query()->forStore($storeId)->with('usages');
+        $query = Media::query()->forStore($storeId);
 
         if ($type = $request->query('file_type')) {
             if ($type !== 'all') {

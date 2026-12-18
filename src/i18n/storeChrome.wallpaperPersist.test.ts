@@ -50,11 +50,15 @@ describe('store chrome wallpaper / sidebar persist helpers', () => {
     expect(parsed.bgImage).toBe(blob);
   });
 
-  it('empty / color-preset chrome falls back to platform default image', () => {
-    const empty = parseStoreChrome({ shellWallpaperPreset: 'city-warm' });
-    expect(empty.shellWallpaper).toBe(DEFAULT_SHELL_WALLPAPER_URL);
-    expect(empty.shellWallpaperPreset).toBe('custom');
-    expect(isDefaultShellWallpaper(empty.shellWallpaper)).toBe(true);
-    expect(resolveShellWallpaperUrl('')).toBe(DEFAULT_SHELL_WALLPAPER_URL);
+  it('missing wallpaper key falls back to platform default; explicit empty = solid color', () => {
+    const missing = parseStoreChrome({ shellWallpaperPreset: 'city-warm' });
+    expect(missing.shellWallpaper).toBe(DEFAULT_SHELL_WALLPAPER_URL);
+    expect(missing.shellWallpaperPreset).toBe('custom');
+    expect(isDefaultShellWallpaper(missing.shellWallpaper)).toBe(true);
+
+    const solid = parseStoreChrome({ shellWallpaper: '', shellWallpaperPreset: 'custom' });
+    expect(solid.shellWallpaper).toBe('');
+    expect(isDefaultShellWallpaper(solid.shellWallpaper)).toBe(false);
+    expect(resolveShellWallpaperUrl('')).toBe('');
   });
 });

@@ -73,10 +73,10 @@ export async function saveStorefrontCustomer(input: StorefrontCustomerInput): Pr
     },
     body: JSON.stringify({
       store_id: input.storeId,
-      name: input.name.trim(),
+      name: input.name.trim() || input.email.trim().split('@')[0] || 'Customer',
       email: input.email.trim().toLowerCase(),
-      phone: input.phone.trim(),
-      city: input.city.trim(),
+      phone: input.phone.trim() || undefined,
+      city: input.city.trim() || undefined,
       source: input.source,
     }),
   });
@@ -114,6 +114,9 @@ export function establishStorefrontSession(input: StorefrontCustomerInput): Save
   };
   applyLocalCustomerSession(saved);
   window.dispatchEvent(new CustomEvent('unityteck-sf-customer-ready', { detail: saved }));
+  void saveStorefrontCustomer(input).catch(() => {
+    /* local session kept; orders still match by email */
+  });
   return saved;
 }
 

@@ -1,5 +1,15 @@
-import React from 'react';
-import { Calendar, ShoppingCart, Users, TrendingUp, Package, ChevronRight, HelpCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  Calendar,
+  ShoppingCart,
+  Users,
+  TrendingUp,
+  Package,
+  ChevronRight,
+  HelpCircle,
+  Eye,
+  EyeOff,
+} from 'lucide-react';
 import { usePrefs } from '../../../i18n/PrefsContext';
 
 interface MonthlySummaryCardProps {
@@ -13,6 +23,17 @@ interface MonthlySummaryCardProps {
   profitGrowth?: number | null;
   ordersGrowth?: number | null;
   onViewReports: () => void;
+  /**
+   * Optional hard lock (e.g. Payments serial). When true, profit stays masked
+   * even if the eye is opened.
+   */
+  hideProfit?: boolean;
+  /** Controlled Sales visibility. Default closed when uncontrolled. */
+  salesVisible?: boolean;
+  onSalesVisibleChange?: (visible: boolean) => void;
+  /** Controlled Profit visibility. Default closed when uncontrolled. */
+  profitVisible?: boolean;
+  onProfitVisibleChange?: (visible: boolean) => void;
 }
 
 export const MonthlySummaryCard: React.FC<MonthlySummaryCardProps> = React.memo(({
@@ -26,18 +47,52 @@ export const MonthlySummaryCard: React.FC<MonthlySummaryCardProps> = React.memo(
   profitGrowth = 0,
   ordersGrowth = 0,
   onViewReports,
+  hideProfit = false,
+  salesVisible: salesVisibleProp,
+  onSalesVisibleChange,
+  profitVisible: profitVisibleProp,
+  onProfitVisibleChange,
 }) => {
   const { locale } = usePrefs();
   const isAr = locale === 'ar';
+
+  // Default closed (masked) — Owner ask: Sales + Profit eye hide/show
+  const [salesOpenLocal, setSalesOpenLocal] = useState(false);
+  const [profitOpenLocal, setProfitOpenLocal] = useState(false);
+  const salesOpen = salesVisibleProp ?? salesOpenLocal;
+  const profitOpen = profitVisibleProp ?? profitOpenLocal;
+
+  const toggleSales = () => {
+    const next = !salesOpen;
+    onSalesVisibleChange?.(next);
+    if (salesVisibleProp === undefined) setSalesOpenLocal(next);
+  };
+
+  const toggleProfit = () => {
+    if (hideProfit && !profitOpen) return;
+    const next = !profitOpen;
+    onProfitVisibleChange?.(next);
+    if (profitVisibleProp === undefined) setProfitOpenLocal(next);
+  };
+
+  const salesMasked = !salesOpen;
+  const profitMasked = hideProfit || !profitOpen;
 
   const items = [
     {
       id: 'sales',
       labelEn: 'Sales',
       labelAr: 'المبيعات',
-      value: typeof salesValue === 'number' ? salesValue.toLocaleString() : salesValue,
-      growth: salesGrowth,
+      value: salesMasked
+        ? '••••'
+        : typeof salesValue === 'number'
+          ? salesValue.toLocaleString()
+          : salesValue,
+      growth: salesMasked ? null : salesGrowth,
       icon: ShoppingCart,
+      privacy: true as const,
+      privacyOpen: salesOpen,
+      onTogglePrivacy: toggleSales,
       tooltip: isAr ? 'إجمالي المبيعات المحققة' : 'Total sales achieved',
     },
     {
@@ -47,6 +102,9 @@ export const MonthlySummaryCard: React.FC<MonthlySummaryCardProps> = React.memo(
       value: typeof visitsValue === 'number' ? visitsValue.toLocaleString() : visitsValue,
       growth: visitsGrowth,
       icon: Users,
+      privacy: false as const,
+      privacyOpen: true,
+      onTogglePrivacy: undefined as (() => void) | undefined,
       tooltip: isAr
         ? 'جلسات زيارة حقيقية لهذا الشهر من متجرك فقط'
         : 'Real storefront sessions this calendar month only',
@@ -55,12 +113,27 @@ export const MonthlySummaryCard: React.FC<MonthlySummaryCardProps> = React.memo(
       id: 'profit',
       labelEn: 'Estimated Profit',
       labelAr: 'الأرباح التقديرية',
-      value: typeof profitValue === 'number' ? profitValue.toLocaleString() : profitValue,
-      growth: profitGrowth,
+      value: profitMasked
+        ? '••••'
+        : typeof profitValue === 'number'
+          ? profitValue.toLocaleString()
+          : profitValue,
+      growth: profitMasked ? null : profitGrowth,
       icon: TrendingUp,
-      tooltip: isAr
-        ? 'المبيعات ناقص سعر تكلفة المنتجات. إذا لم تُحدد تكلفة المنتج يظهر 0'
-        : 'Sales minus product Cost Price. Shows 0 until Cost Price is set on products.',
+      privacy: true as const,
+      privacyOpen: !profitMasked,
+      onTogglePrivacy: toggleProfit,
+      tooltip: profitMasked
+        ? hideProfit
+          ? isAr
+            ? 'مخفي — افتح المدفوعات بالرقم التسلسلي لعرض الأرباح'
+            : 'Hidden — unlock Payments with serial to view profit'
+          : isAr
+            ? 'مخفي — اضغط أيقونة العين للإظهار'
+            : 'Hidden — tap the eye icon to show'
+        : isAr
+          ? 'المبيعات ناقص سعر تكلفة المنتجات. إذا لم تُحدد تكلفة المنتج يظهر 0'
+          : 'Sales minus product Cost Price. Shows 0 until Cost Price is set on products.',
     },
     {
       id: 'orders',
@@ -69,6 +142,9 @@ export const MonthlySummaryCard: React.FC<MonthlySummaryCardProps> = React.memo(
       value: typeof ordersValue === 'number' ? ordersValue.toLocaleString() : ordersValue,
       growth: ordersGrowth,
       icon: Package,
+      privacy: false as const,
+      privacyOpen: true,
+      onTogglePrivacy: undefined as (() => void) | undefined,
       tooltip: isAr ? 'طلبات هذا الشهر حسب النطاق المحدد' : 'Orders in the selected period (this month)',
     },
   ];
@@ -166,13 +242,51 @@ export const MonthlySummaryCard: React.FC<MonthlySummaryCardProps> = React.memo(
                   </div>
                 )}
 
-                <div
-                  title={item.tooltip}
-                  aria-label={item.tooltip}
-                  className="transition-colors cursor-pointer shrink-0 p-0.5"
-                  style={{ color: 'var(--muted)' }}
-                >
-                  <HelpCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <div className="flex items-center gap-0.5 shrink-0">
+                  {item.privacy && item.onTogglePrivacy ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        item.onTogglePrivacy?.();
+                      }}
+                      title={
+                        item.privacyOpen
+                          ? isAr
+                            ? 'إخفاء القيمة'
+                            : 'Hide value'
+                          : isAr
+                            ? 'إظهار القيمة'
+                            : 'Show value'
+                      }
+                      aria-label={
+                        item.privacyOpen
+                          ? isAr
+                            ? 'إخفاء القيمة'
+                            : 'Hide value'
+                          : isAr
+                            ? 'إظهار القيمة'
+                            : 'Show value'
+                      }
+                      aria-pressed={item.privacyOpen}
+                      className="transition-colors cursor-pointer p-0.5 rounded-md hover:opacity-80"
+                      style={{ color: item.privacyOpen ? 'var(--accent)' : 'var(--muted)' }}
+                    >
+                      {item.privacyOpen ? (
+                        <Eye className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      ) : (
+                        <EyeOff className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      )}
+                    </button>
+                  ) : null}
+                  <div
+                    title={item.tooltip}
+                    aria-label={item.tooltip}
+                    className="transition-colors cursor-pointer shrink-0 p-0.5"
+                    style={{ color: 'var(--muted)' }}
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  </div>
                 </div>
               </div>
             </div>

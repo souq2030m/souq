@@ -136,6 +136,18 @@ async function seedMysql(designs: PackDesign[]) {
     }
     console.log(`DB target stores (${targetStores.length}): ${targetStores.join(', ')}`);
 
+    if (WIPE_PACK) {
+      // Remove prior PPTX pack rows so home shows only this import set
+      const [del] = await conn.execute(
+        `DELETE FROM store_studio_designs
+         WHERE id LIKE 'dsd-pptx-%'
+            OR JSON_EXTRACT(design_json, '$.fromPptxPack') = true
+            OR JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.fromPptxPack')) = 'true'`,
+      );
+      const affected = (del as { affectedRows?: number })?.affectedRows ?? 0;
+      console.log(`Wiped prior PPTX design rows: ${affected}`);
+    }
+
     for (const storeId of targetStores) {
       for (const d of designs) {
         // Short hash — full Arabic packKey truncates at 64 and collides

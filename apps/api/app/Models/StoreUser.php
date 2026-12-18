@@ -19,6 +19,7 @@ class StoreUser extends Model
         'store_id',
         'user_id',
         'role',
+        'status',
     ];
 
     public function store(): BelongsTo

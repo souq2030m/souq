@@ -6,8 +6,8 @@ import { GlobalModal } from '../../common/GlobalModal';
 import { ModernSegmentedTabs } from '../../common/ModernSegmentedTabs';
 import type { ShippingZone } from '../../../types';
 import {
-  Truck,
   Plus,
+  Truck,
   HelpCircle,
   MapPin,
   CheckCircle2,
@@ -136,19 +136,32 @@ export const ShippingZonesRatesView: React.FC = () => {
 
   // Real Regions derived from database shipping zones
   const regions: ZoneRegionItem[] = useMemo(() => {
+    const zoneCityList = (z: ShippingZone) => {
+      const raw = (z as { city_names?: string[] }).city_names;
+      if (Array.isArray(raw) && raw.length > 0) return raw.map((c) => String(c).trim()).filter(Boolean);
+      const single = String(z.cityName || (z as { name?: string }).name || '').trim();
+      return single ? [single] : [];
+    };
+
     return SAUDI_REGION_DEFS.map((def) => {
       const matchingZones = (currentShipping || []).filter((z) => {
         const reg = (z.region || z.province || '').toLowerCase();
-        const city = (z.cityName || '').toLowerCase();
+        const citiesLower = zoneCityList(z).map((c) => c.toLowerCase());
         return (
           reg.includes(def.id) ||
           reg.includes(def.nameEn.toLowerCase()) ||
           reg.includes(def.nameAr) ||
-          def.sampleCities.some((c) => c.toLowerCase() === city)
+          def.sampleCities.some(
+            (c) =>
+              citiesLower.includes(c.toLowerCase()) ||
+              citiesLower.some((lc) => lc.includes(c.toLowerCase())),
+          )
         );
       });
 
-      const cities = matchingZones.map((z) => z.cityName);
+      const cities = [
+        ...new Set(matchingZones.flatMap((z) => zoneCityList(z))),
+      ];
       const avgRate =
         matchingZones.length > 0
           ? matchingZones.reduce((sum, z) => sum + z.rate, 0) / matchingZones.length
@@ -161,7 +174,7 @@ export const ShippingZonesRatesView: React.FC = () => {
         nameEn: def.nameEn,
         nameAr: def.nameAr,
         cities,
-        cityCount: matchingZones.length,
+        cityCount: cities.length,
         baseRate: Math.round(avgRate * 100) / 100,
         baseWeightKg: 1,
         additionalRate: ratePerKg,

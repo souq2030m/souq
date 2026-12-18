@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 72" fill="none" role="img" aria-label="HiBrew KSA Artisan Coffee">
+  <defs>
+    <linearGradient id="hbGoldLight" x1="6" y1="6" x2="64" y2="66" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F5DC9B"/>
+      <stop offset="50%" stop-color="#E0B66B"/>
+      <stop offset="100%" stop-color="#C49243"/>
+    </linearGradient>
+    <linearGradient id="hbCupBgLight" x1="10" y1="10" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+    </linearGradient>
+  </defs>
+  <!-- Luxury Octagonal Coffee Crest -->
+  <g transform="translate(6, 6)">
+    <polygon points="18,1 42,1 59,18 59,42 42,59 18,59 1,42 1,18" fill="url(#hbCupBgLight)" stroke="url(#hbGoldLight)" stroke-width="2"/>
+    <polygon points="20,5 40,5 55,20 55,40 40,55 20,55 5,40 5,20" fill="none" stroke="#F5DC9B" stroke-opacity="0.4" stroke-width="0.9"/>
+    <!-- Delicate Aroma Steam -->
+    <path d="M23 19C23 15.8 26 15.5 26 12.5" stroke="#F5DC9B" stroke-width="1.65" stroke-linecap="round"/>
+    <path d="M30 18C30 14.5 33 14.2 33 11" stroke="#F5DC9B" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M37 19C37 15.8 40 15.5 40 12.5" stroke="#F5DC9B" stroke-width="1.65" stroke-linecap="round"/>
+    <!-- Artisan Espresso Cup & Bean Crest -->
+    <path d="M16 24H40V34.5C40 40.3 35.3 45 29.5 45H26.5C20.7 45 16 40.3 16 34.5V24Z" fill="#FFFDF9" fill-opacity="0.08" stroke="#FFFDF9" stroke-width="2" stroke-linejoin="round"/>
+    <!-- Coffee Bean Center Accent inside Cup -->
+    <ellipse cx="28" cy="34.5" rx="4.2" ry="6" transform="rotate(-20 28 34.5)" stroke="#F5DC9B" stroke-width="1.35"/>
+    <path d="M26.5 29.5C28.8 33 27.2 36 29.5 39.5" stroke="#F5DC9B" stroke-width="1.2" stroke-linecap="round"/>
+    <!-- Handle -->
+    <path d="M40 27H43.5C45.98 27 48 29.02 48 31.5C48 33.98 45.98 36 43.5 36H40" stroke="#F5DC9B" stroke-width="2" stroke-linecap="round"/>
+    <!-- Saucer -->
+    <path d="M14 48.5H43" stroke="url(#hbGoldLight)" stroke-width="1.9" stroke-linecap="round"/>
+  </g>
+  <!-- Editorial Luxury Wordmark -->
+  <text x="78" y="36" fill="#FFFDF9" font-family="Georgia, 'Times New Roman', serif" font-size="25" font-weight="700" letter-spacing="4.6">HIBREW</text>
+  <polygon points="222,26 226,30 222,34 218,30" fill="url(#hbGoldLight)"/>
+  <text x="233" y="34" fill="#F5DC9B" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="800" letter-spacing="2.4">KSA</text>
+  <!-- Hairline Divider + Tagline -->
+  <line x1="79" y1="44" x2="275" y2="44" stroke="url(#hbGoldLight)" stroke-opacity="0.5" stroke-width="1"/>
+  <text x="79" y="57" fill="#EAD09A" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="9.5" font-weight="700" letter-spacing="2.8">ARTISAN COFFEE STORE</text>
+</svg>

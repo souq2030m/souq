@@ -8,6 +8,7 @@ import { MediaPickerModal } from '../common/MediaPickerModal';
 import {
   handleImageError,
   FALLBACK_PRODUCT_IMAGE,
+  productImageUsesContainFit,
   sanitizeProductImageUrl,
 } from '../../utils/imageFallback';
 import { optimizeImageFile } from '../../utils/mediaOptimizer';
@@ -43,8 +44,6 @@ import {
 } from 'lucide-react';
 import { commerceTerm } from '../../i18n/commerceTerms';
 import { aiChrome } from '../../i18n/aiChrome';
-import * as tenantApi from '../../api/tenantApi';
-import { isApiEnabled } from '../../api/client';
 
 /** Edit-panel sections merchants can show/hide via the Products toolbar Filter. */
 export type ProductEditSectionKey =
@@ -58,8 +57,7 @@ export type ProductEditSectionKey =
   | 'seo'
   | 'categoryTags';
 
-/** Default sections for Large Image (grid) and List edit drawers.
- * Variations / Product Options hidden by default (restore via Filter / Show chip). */
+/** Default sections — full editor + drawer parity (all commerce fields visible). */
 export const DEFAULT_PRODUCT_EDIT_SECTIONS: Record<ProductEditSectionKey, boolean> = {
   images: true,
   basic: true,
@@ -81,8 +79,9 @@ export const PRODUCT_EDIT_SECTION_OPTIONS: {
   { id: 'basic', labelEn: 'Product Name & Basic Info', labelAr: 'اسم المنتج والمعلومات الأساسية' },
   { id: 'pricing', labelEn: 'Price & Pricing', labelAr: 'السعر والتسعير' },
   { id: 'inventory', labelEn: 'Inventory & Shipping', labelAr: 'المخزون والشحن' },
-  { id: 'variations', labelEn: 'Product Options & Variations', labelAr: 'خيارات وتنوعات المنتج' },
-  { id: 'categoryTags', labelEn: 'Category & Tags', labelAr: 'التصنيف والوسوم' },
+  // variations UI removed (Owner) — keep key in type/defaults off only
+
+  { id: 'categoryTags', labelEn: 'Featured & Tags', labelAr: 'التمييز والوسوم' },
   { id: 'learnMore', labelEn: 'Learn More Page', labelAr: 'صفحة اعرف المزيد' },
   { id: 'customFields', labelEn: 'Custom Fields', labelAr: 'الحقول المخصصة' },
   { id: 'seo', labelEn: 'SEO Settings', labelAr: 'إعدادات تحسين محركات البحث' },
@@ -219,7 +218,6 @@ export const ProductEditDrawer: React.FC<ProductEditDrawerProps> = ({
   const [seoTitle, setSeoTitle] = useState('');
   const [seoDescription, setSeoDescription] = useState('');
   const [customUrl, setCustomUrl] = useState('');
-  const [aiSuggestBusy, setAiSuggestBusy] = useState(false);
 
   const purchaseCustomFields = useMemo(
     () => (showCoffeeLearnMore ? customFields.filter((f) => isPurchaseCustomField(f)) : customFields),
@@ -547,162 +545,6 @@ export const ProductEditDrawer: React.FC<ProductEditDrawerProps> = ({
     toast(isAr ? 'تم حذف الصورة' : 'Image removed', 'info');
   };
 
-  const aiNameReady = name.trim().length >= 2;
-
-  const runAiAutoFillDetails = async () => {
-    if (!storeId || !isApiEnabled()) {
-      toast(aiUi.needApi, 'error');
-      return;
-    }
-    if (!aiNameReady) {
-      toast(aiUi.needNameToast, 'error');
-      return;
-    }
-    const seedCategory =
-      category.trim() ||
-      productCategories.find((c) => String(c).trim()) ||
-      '';
-    const rawImg = String(mainImage || gallery[0] || product?.image || '').trim();
-    const imageUrl =
-      rawImg &&
-      /^https?:\/\//i.test(rawImg) &&
-      rawImg !== FALLBACK_PRODUCT_IMAGE &&
-      !/placeholder|fallback|dummy/i.test(rawImg)
-        ? rawImg
-        : undefined;
-    const categoryPool = (
-      categoryOptions && categoryOptions.length > 0
-        ? categoryOptions.map((o) => o.value || o.label)
-        : categories
-    )
-      .map((c) => String(c || '').trim())
-      .filter(Boolean)
-      .slice(0, 80);
-    const brandPool = (availableBrands || [])
-      .map((b) => String(typeof b === 'string' ? b : b?.name || '').trim())
-      .filter(Boolean)
-      .slice(0, 60);
-
-    setAiSuggestBusy(true);
-    try {
-      const data = await tenantApi.suggestProductCopy(storeId, {
-        name: name.trim(),
-        category: String(seedCategory).trim() || undefined,
-        brand: brand.trim() || undefined,
-        product_type: product?.productType || product?.type || undefined,
-        locale: isAr ? 'ar' : 'en',
-        image_url: imageUrl,
-        available_categories: categoryPool,
-        available_brands: brandPool,
-      });
-      const titleEn = String(data.title_en || (!isAr ? data.title : '') || '').trim();
-      const titleAr = String(data.title_ar || (isAr ? data.title : '') || '').trim();
-      const subEn = String(data.subtitle_en || (!isAr ? data.subtitle : '') || '').trim();
-      const subAr = String(data.subtitle_ar || (isAr ? data.subtitle : '') || '').trim();
-      const localTitle = (isAr ? titleAr || data.title : titleEn || data.title || '').trim();
-      const localSub = (isAr ? subAr || data.subtitle : subEn || data.subtitle || '').trim();
-      const localDesc = (
-        isAr
-          ? data.description_ar || data.description
-          : data.description_en || data.description || ''
-      ).trim();
-      const nextSeoTitle =
-        (isAr ? data.seo_title_ar || data.seo_title : data.seo_title_en || data.seo_title || '').trim() ||
-        localTitle;
-      const nextSeoDesc =
-        (isAr
-          ? data.seo_description_ar || data.seo_description
-          : data.seo_description_en || data.seo_description || ''
-        ).trim() ||
-        (localDesc
-          ? localDesc.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160)
-          : '');
-      if (titleEn) setNameEn(titleEn);
-      if (titleAr) setNameAr(titleAr);
-      if (localTitle) setName(localTitle);
-      if (subAr) setSubtitleAr(subAr);
-      if (localSub) setSubtitle(localSub);
-      if (localDesc) setDescription(localDesc);
-      if (nextSeoTitle) setSeoTitle(nextSeoTitle.slice(0, 70));
-      if (nextSeoDesc) setSeoDescription(nextSeoDesc.slice(0, 160));
-      const tagsForLocale =
-        (isAr
-          ? data.tags_ar?.length
-            ? data.tags_ar
-            : data.tags
-          : data.tags_en?.length
-            ? data.tags_en
-            : data.tags) || [];
-      if (Array.isArray(tagsForLocale) && tagsForLocale.length > 0) {
-        const incoming = tagsForLocale
-          .map((t) => String(t || '').trim())
-          .filter((t) => t.length > 0 && t.length <= 40);
-        if (incoming.length) {
-          setTags((prev) => {
-            const merged = [...prev];
-            for (const t of incoming) {
-              if (!merged.some((x) => x.toLowerCase() === t.toLowerCase())) {
-                merged.push(t);
-              }
-            }
-            return merged.slice(0, 24);
-          });
-        }
-      }
-      if (data.brand && String(data.brand).trim()) {
-        setBrand(String(data.brand).trim());
-      }
-      if (Array.isArray(data.categories) && data.categories.length > 0) {
-        const matched = data.categories
-          .map((c) => String(c || '').trim())
-          .filter(Boolean)
-          .filter((c) =>
-            categoryPool.length === 0
-              ? true
-              : categoryPool.some((opt) => opt.toLowerCase() === c.toLowerCase()),
-          );
-        if (matched.length) {
-          setProductCategories(matched);
-          setCategory(matched[0]);
-        }
-      }
-      if (
-        data.price_sar != null &&
-        Number(data.price_sar) > 0 &&
-        (data.price_source === 'image' || data.price_source === 'known_model')
-      ) {
-        setPrice(Number(data.price_sar));
-      }
-      if (data.weight_kg != null && Number(data.weight_kg) > 0) {
-        setWeightKg(Number(data.weight_kg));
-      }
-      if (titleEn || localTitle) {
-        const latinSlug = (titleEn || localTitle)
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/(^-|-$)/g, '');
-        if (latinSlug.length >= 3) {
-          setCustomUrl(latinSlug.slice(0, 80));
-        }
-      }
-      toast(data.used_image ? aiUi.appliedAllWithImage : aiUi.appliedAll, 'success');
-    } catch (err) {
-      const raw = err instanceof Error && err.message ? err.message : '';
-      const low = raw.toLowerCase();
-      let msg = raw;
-      if (!msg) {
-        msg = aiUi.fetchFailed;
-      } else if (low.includes('quota') || low.includes('rate limit') || low.includes('resource_exhausted')) {
-        msg = aiUi.quota;
-      } else if (low.includes('high demand') || low.includes('busy')) {
-        msg = aiUi.busy;
-      }
-      toast(msg, 'error');
-    } finally {
-      setAiSuggestBusy(false);
-    }
-  };
-
   const handleSave = () => {
     if (!name.trim()) {
       toast(isAr ? 'يرجى إدخال اسم المنتج' : 'Product name is required', 'error');
@@ -847,14 +689,22 @@ export const ProductEditDrawer: React.FC<ProductEditDrawerProps> = ({
                   onChange={handleAddMultipleFiles}
                 />
 
-                {/* Main Image Large Preview */}
-                <div className="u-media-stage relative min-h-72 w-full rounded-xl overflow-hidden flex items-center justify-center group">
+                {/* Main Image Large Preview — photos cover box; cutouts contain */}
+                <div
+                  className={`u-media-stage relative min-h-72 w-full rounded-xl overflow-hidden flex items-center justify-center group ${
+                    productImageUsesContainFit(mainImage) ? 'p-2' : 'p-0'
+                  }`}
+                >
                   {sanitizeProductImageUrl(mainImage) ? (
                   <img
                     src={sanitizeProductImageUrl(mainImage)}
                     alt={name}
                     onError={(e) => handleImageError(e, FALLBACK_PRODUCT_IMAGE)}
-                    className="w-full h-full object-contain p-2 transition-transform duration-200 group-hover:scale-102"
+                    className={
+                      productImageUsesContainFit(mainImage)
+                        ? 'w-full h-full object-contain transition-transform duration-200 group-hover:scale-102'
+                        : 'w-full h-full object-cover object-center transition-transform duration-200 group-hover:scale-102'
+                    }
                   />
                   ) : (
                     <div className="flex flex-col items-center justify-center gap-2 p-6 text-center" style={{ color: 'var(--muted)' }}>
@@ -1072,26 +922,12 @@ export const ProductEditDrawer: React.FC<ProductEditDrawerProps> = ({
                     {isAr ? 'المعلومات الأساسية' : 'Basic Information'}
                   </h4>
                   <p className="text-[10px] text-slate-500 truncate">
-                    {aiNameReady ? aiUi.hintReady : aiUi.hintNeedName}
+                    {aiUi.hintReady}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  disabled={aiSuggestBusy || !aiNameReady}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void runAiAutoFillDetails();
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition-all hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
-                  style={{ background: aiNameReady ? 'var(--accent)' : 'var(--muted)', color: '#fff' }}
-                  title={!aiNameReady ? aiUi.needName : aiUi.autoFillTitle}
-                >
-                  <Sparkles className={`w-3 h-3 ${aiSuggestBusy ? 'animate-pulse' : ''}`} />
-                  <span>{aiSuggestBusy ? aiUi.fetching : aiUi.autoFillShort}</span>
-                </button>
                 <button
                   type="button"
                   onClick={() => toggleAccordion('basic')}
@@ -1206,12 +1042,12 @@ export const ProductEditDrawer: React.FC<ProductEditDrawerProps> = ({
                 <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-amber-200/80 dark:border-amber-900/50 bg-amber-50/60 dark:bg-amber-950/20">
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold text-amber-900 dark:text-amber-200">
-                      {isAr ? 'تمييز / إبراز المنتج' : 'Highlight / Feature product'}
+                      {isAr ? 'منتج مميز / تمييز المنتج' : 'Featured Product / Highlight Product'}
                     </p>
                     <p className="text-[10px] text-amber-700/80 dark:text-amber-300/70">
                       {isAr
-                        ? 'يظهر في أقسام المنتجات المميزة بالصفحة الرئيسية'
-                        : 'Shows in homepage featured product sections'}
+                        ? 'اعرض المنتج في أقسام المنتجات المميزة والمجموعات المميزة'
+                        : 'Display the product in featured product sections and featured collections.'}
                     </p>
                   </div>
                   <button
@@ -1532,9 +1368,9 @@ export const ProductEditDrawer: React.FC<ProductEditDrawerProps> = ({
                         else if (allowShippingCompany) setShippingMode('shipping_company');
                         else setShippingMode('store_default');
                       }}
-                      className={`px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                      className={`u-pe-delivery-toggle px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
                         allowOwnDelivery
-                          ? 'bg-[var(--portal-cta,#0f172a)] text-white border-transparent'
+                          ? 'is-on bg-[var(--portal-cta,#0f172a)] text-white border-transparent'
                           : 'bg-slate-50 dark:bg-slate-800 text-slate-600 border-slate-200 dark:border-slate-700'
                       }`}
                     >
@@ -1549,9 +1385,9 @@ export const ProductEditDrawer: React.FC<ProductEditDrawerProps> = ({
                         else if (!next && allowOwnDelivery) setShippingMode('own_delivery');
                         else if (!next && !allowOwnDelivery) setShippingMode('store_default');
                       }}
-                      className={`px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                      className={`u-pe-delivery-toggle px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
                         allowShippingCompany
-                          ? 'bg-[var(--portal-cta,#0f172a)] text-white border-transparent'
+                          ? 'is-on bg-[var(--portal-cta,#0f172a)] text-white border-transparent'
                           : 'bg-slate-50 dark:bg-slate-800 text-slate-600 border-slate-200 dark:border-slate-700'
                       }`}
                     >
@@ -1565,8 +1401,8 @@ export const ProductEditDrawer: React.FC<ProductEditDrawerProps> = ({
 
           )}
 
-          {/* 5. Product Options & Variations */}
-          {isSectionVisible('variations') && (
+          {/* 5. Product Options & Variations — hidden (Owner remove) */}
+          {false && isSectionVisible('variations') && (
           <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900/50">
             <div
               onClick={() => toggleAccordion('variations')}
@@ -1796,8 +1632,7 @@ export const ProductEditDrawer: React.FC<ProductEditDrawerProps> = ({
           <button
             type="button"
             onClick={handleSave}
-            disabled={aiSuggestBusy}
-            className="unity-btn-primary text-white px-5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            className="unity-btn-primary text-white px-5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs cursor-pointer transition-all"
           >
             <Save className="w-3.5 h-3.5 text-white" />
             <span className="text-white">{isAr ? 'حفظ التعديلات' : 'Save Changes'}</span>

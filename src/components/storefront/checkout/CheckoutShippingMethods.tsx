@@ -7,6 +7,7 @@ export type CheckoutShippingMethodOption = {
   id: string;
   name: string;
   name_ar?: string | null;
+  type?: string | null;
   fee: number;
   is_free?: boolean;
   estimated_delivery?: string | null;
@@ -22,6 +23,8 @@ type Props = {
   onSelect: (method: CheckoutShippingMethodOption) => void;
   loading?: boolean;
   money: (n: number) => string;
+  /** Optional section title — e.g. Local Delivery vs Shipping couriers */
+  sectionTitle?: string;
 };
 
 /**
@@ -35,6 +38,7 @@ export const CheckoutShippingMethods: React.FC<Props> = ({
   onSelect,
   loading,
   money,
+  sectionTitle,
 }) => {
   if (loading) {
     return (
@@ -59,6 +63,21 @@ export const CheckoutShippingMethods: React.FC<Props> = ({
     );
   }
 
+  const etaLabel = (raw?: string | null) => {
+    const text = String(raw || '').trim();
+    if (!text || !isAr) return text;
+    return text
+      .replace(/Same\s*day/gi, 'نفس اليوم')
+      .replace(/(\d+)\s*[–-]\s*(\d+)\s*days?/gi, '$1–$2 أيام')
+      .replace(/\bdays?\b/gi, 'أيام')
+      .replace(/\(Makkah\)/gi, '(مكة المكرمة)')
+      .replace(/\(Jeddah\)/gi, '(جدة)')
+      .replace(/\(Riyadh\)/gi, '(الرياض)')
+      .replace(/machines\s*\/\s*heavy/gi, 'مكائن / ثقيل')
+      .replace(/locker\s*\/\s*PUDO/gi, 'خزانة / نقطة استلام')
+      .replace(/\bpremium\b/gi, 'مميز');
+  };
+
   if (!methods.length) {
     return (
       <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-3 space-y-1.5">
@@ -81,7 +100,7 @@ export const CheckoutShippingMethods: React.FC<Props> = ({
       <div className="flex items-center gap-2">
         <Truck className="w-4 h-4 text-neutral-700" />
         <h4 className="text-sm font-extrabold text-neutral-900">
-          {isAr ? 'طرق الشحن' : 'Shipping Methods'}
+          {sectionTitle || (isAr ? 'طرق الشحن' : 'Shipping Methods')}
         </h4>
       </div>
 
@@ -146,7 +165,7 @@ export const CheckoutShippingMethods: React.FC<Props> = ({
                       <Clock className="w-3 h-3 shrink-0 mt-0.5" />
                       <span className="min-w-0 break-words">
                         {isAr ? 'الوقت المتوقع للتوصيل:' : 'Estimated delivery: '}
-                        {m.estimated_delivery}
+                        {etaLabel(m.estimated_delivery)}
                       </span>
                     </p>
                   ) : null}

@@ -18,6 +18,11 @@ class MasterStorePlanController extends Controller
      */
     public function index(): JsonResponse
     {
+        Plan::query()
+            ->where('code', 'premium')
+            ->where('price_sar', 500)
+            ->update(['price_sar' => 600]);
+
         $plans = Plan::withCount('subscriptions')->orderBy('price_sar', 'asc')->get();
 
         return response()->json([

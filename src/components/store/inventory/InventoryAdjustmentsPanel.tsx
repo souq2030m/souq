@@ -5,13 +5,18 @@ import { useToast } from '../../common/ToastProvider';
 import { GlobalModal } from '../../common/GlobalModal';
 import { WindowedPagination } from '../../common/WindowedPagination';
 import { useTenant } from '../../../context/TenantContext';
+import { fetchProducts } from '../../../api/tenantApi';
+import { isApiEnabled } from '../../../api/client';
 import { getProductDisplayName } from '../../../utils/storeLocalization';
 import type { Product } from '../../../types';
 import {
   createInventoryAdjustmentApi,
+  inventoryActorLabel,
   listInventoryAdjustmentsApi,
   listWarehousesApi,
+  resolveWarehouseDisplayName,
   updateInventoryAdjustmentApi,
+  warehouseDisplayName,
   type InventoryAdjustmentRow,
   type InventoryAdjustmentType,
   type WarehouseRow,
@@ -55,6 +60,26 @@ function productStock(p: Product): number {
   return 0;
 }
 
+/** Same catalog as Products page — skip drafts/archived only. */
+function isAdjustableProduct(p: Product): boolean {
+  if (!p?.id || String(p.id).startsWith('draft-')) return false;
+  if (p.status === 'archived') return false;
+  return true;
+}
+
+function mergeProductLists(...lists: Product[][]): Product[] {
+  const seen = new Set<string>();
+  const out: Product[] = [];
+  for (const list of lists) {
+    for (const p of list || []) {
+      if (!p?.id || seen.has(p.id)) continue;
+      seen.add(p.id);
+      out.push(p);
+    }
+  }
+  return out;
+}
+
 export const InventoryAdjustmentsPanel: React.FC<{ storeId: string }> = ({ storeId }) => {
   const { locale } = usePrefs();
   const { toast } = useToast();
@@ -85,8 +110,38 @@ export const InventoryAdjustmentsPanel: React.FC<{ storeId: string }> = ({ store
 
   const [stWarehouseId, setStWarehouseId] = useState('');
   const [stLines, setStLines] = useState<Array<{ product: Product; systemQty: number; actualQty: number }>>([]);
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
 
-  const products = useMemo(() => (currentProducts || []) as Product[], [currentProducts]);
+  const products = useMemo(() => {
+    const list = mergeProductLists(catalogProducts, (currentProducts || []) as Product[]).filter(
+      isAdjustableProduct,
+    );
+    return [...list].sort((a, b) =>
+      (getProductDisplayName(a, locale) || a.name || '').localeCompare(
+        getProductDisplayName(b, locale) || b.name || '',
+        locale === 'ar' ? 'ar' : 'en',
+        { sensitivity: 'base' },
+      ),
+    );
+  }, [catalogProducts, currentProducts, locale]);
+
+  const loadCatalog = useCallback(async () => {
+    if (!storeId) return;
+    if (!isApiEnabled()) {
+      setCatalogProducts((currentProducts || []) as Product[]);
+      return;
+    }
+    try {
+      const rows = await fetchProducts(storeId, { all: true, per_page: 200, sort: 'name', dir: 'asc' });
+      setCatalogProducts(Array.isArray(rows) ? rows : []);
+    } catch {
+      setCatalogProducts((currentProducts || []) as Product[]);
+    }
+  }, [storeId, currentProducts]);
+
+  useEffect(() => {
+    void loadCatalog();
+  }, [storeId]); // eslint-disable-line react-hooks/exhaustive-deps -- load once per store
 
   const load = useCallback(async () => {
     if (!storeId) return;
@@ -134,16 +189,14 @@ export const InventoryAdjustmentsPanel: React.FC<{ storeId: string }> = ({ store
     return rows.slice(start, start + pageSize);
   }, [rows, safePage, pageSize]);
 
-  const whName = (id: string) => {
-    const w = warehouses.find((r) => r.id === id);
-    if (!w) return '';
-    return isAr && w.name_ar ? w.name_ar : w.name;
-  };
+  const whName = (id: string, fallback?: string | null) =>
+    resolveWarehouseDisplayName(warehouses, id, isAr, fallback);
 
   const selectedProduct = products.find((p) => p.id === formProductId);
   const currentQty = selectedProduct ? productStock(selectedProduct) : 0;
 
   const openCreate = () => {
+    void loadCatalog();
     setFormProductId(products[0]?.id || '');
     setFormWarehouseId(warehouses.find((w) => w.status === 'active')?.id || '');
     setFormType('manual');
@@ -201,7 +254,9 @@ export const InventoryAdjustmentsPanel: React.FC<{ storeId: string }> = ({ store
         product_name: getProductDisplayName(selectedProduct, locale),
         product_sku: selectedProduct.sku || undefined,
         warehouse_id: formWarehouseId || undefined,
-        warehouse_name: formWarehouseId ? whName(formWarehouseId) : undefined,
+        warehouse_name: formWarehouseId
+          ? resolveWarehouseDisplayName(warehouses, formWarehouseId, false)
+          : undefined,
         previous_qty: currentQty,
         adjustment_amount: amount,
         new_qty: newQty,
@@ -240,7 +295,9 @@ export const InventoryAdjustmentsPanel: React.FC<{ storeId: string }> = ({ store
           product_name: getProductDisplayName(line.product, locale),
           product_sku: line.product.sku || undefined,
           warehouse_id: stWarehouseId || undefined,
-          warehouse_name: stWarehouseId ? whName(stWarehouseId) : undefined,
+          warehouse_name: stWarehouseId
+            ? resolveWarehouseDisplayName(warehouses, stWarehouseId, false)
+            : undefined,
           previous_qty: line.systemQty,
           adjustment_amount: amount,
           new_qty: Math.max(0, line.actualQty),
@@ -290,7 +347,7 @@ export const InventoryAdjustmentsPanel: React.FC<{ storeId: string }> = ({ store
           r.id,
           `"${(r.product_name || '').replace(/"/g, '""')}"`,
           `"${(r.product_sku || '').replace(/"/g, '""')}"`,
-          `"${(r.warehouse_name || '').replace(/"/g, '""')}"`,
+          `"${whName(r.warehouse_id, r.warehouse_name).replace(/"/g, '""')}"`,
           r.previous_qty,
           r.adjustment_amount,
           r.new_qty,
@@ -364,7 +421,7 @@ export const InventoryAdjustmentsPanel: React.FC<{ storeId: string }> = ({ store
         <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} className="px-3 py-2 text-xs rounded-xl border border-[color:var(--border)] cursor-pointer">
           <option value="all">{isAr ? 'كل المستودعات' : 'All Warehouses'}</option>
           {warehouses.map((w) => (
-            <option key={w.id} value={w.id}>{isAr && w.name_ar ? w.name_ar : w.name}</option>
+            <option key={w.id} value={w.id}>{warehouseDisplayName(w, isAr)}</option>
           ))}
         </select>
         <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="px-3 py-2 text-xs rounded-xl border border-[color:var(--border)] cursor-pointer">
@@ -431,7 +488,7 @@ export const InventoryAdjustmentsPanel: React.FC<{ storeId: string }> = ({ store
                       <span className="block truncate whitespace-nowrap">{r.product_sku || '—'}</span>
                     </td>
                     <td className="u-inv-td align-middle">
-                      <span className="u-inv-wrap">{r.warehouse_name || '—'}</span>
+                      <span dir="auto" className="u-inv-wrap">{whName(r.warehouse_id, r.warehouse_name)}</span>
                     </td>
                     <td className="u-inv-td align-middle text-center">{r.previous_qty}</td>
                     <td className="u-inv-td align-middle text-center font-black">{r.adjustment_amount > 0 ? `+${r.adjustment_amount}` : r.adjustment_amount}</td>
@@ -440,7 +497,7 @@ export const InventoryAdjustmentsPanel: React.FC<{ storeId: string }> = ({ store
                       <span className="u-inv-wrap">{r.reason || typeLabel(String(r.adjustment_type), isAr)}</span>
                     </td>
                     <td className="u-inv-td align-middle">
-                      <span className="u-inv-wrap">{r.performed_by || '—'}</span>
+                      <span className="u-inv-wrap">{inventoryActorLabel(r.performed_by, isAr)}</span>
                     </td>
                     <td className="u-inv-td align-middle">
                       <span className="u-inv-wrap">{r.created_at || '—'}</span>
@@ -485,7 +542,7 @@ export const InventoryAdjustmentsPanel: React.FC<{ storeId: string }> = ({ store
             <select value={formWarehouseId} onChange={(e) => setFormWarehouseId(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[color:var(--border)]">
               <option value="">{isAr ? 'بدون مستودع محدد' : 'No specific warehouse'}</option>
               {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>{isAr && w.name_ar ? w.name_ar : w.name}</option>
+                <option key={w.id} value={w.id}>{warehouseDisplayName(w, isAr)}</option>
               ))}
             </select>
           </label>
@@ -554,7 +611,7 @@ export const InventoryAdjustmentsPanel: React.FC<{ storeId: string }> = ({ store
           <select value={stWarehouseId} onChange={(e) => setStWarehouseId(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[color:var(--border)]">
             <option value="">{isAr ? 'بدون مستودع محدد' : 'No specific warehouse'}</option>
             {warehouses.map((w) => (
-              <option key={w.id} value={w.id}>{isAr && w.name_ar ? w.name_ar : w.name}</option>
+              <option key={w.id} value={w.id}>{warehouseDisplayName(w, isAr)}</option>
             ))}
           </select>
         </label>

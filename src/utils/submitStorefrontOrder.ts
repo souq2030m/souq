@@ -49,10 +49,34 @@ export type StorefrontOrderInput = {
   deliveryMode?: string;
   customerNotes?: string;
   couponCode?: string;
+  couponDiscountType?: 'percentage' | 'fixed';
+  couponDiscountValue?: number;
   giftCardCode?: string;
   loyaltyPointsRedeem?: number;
   items?: StorefrontOrderLine[];
 };
+
+function postedTotalBeforeLiveCoupon(data: StorefrontOrderInput): number {
+  const payable = Number(data.total) || 0;
+  const code = String(data.couponCode || '').trim();
+  if (!code) return payable;
+  const kind = data.couponDiscountType;
+  const value = Number(data.couponDiscountValue) || 0;
+  if (kind === 'percentage' && value > 0 && value < 100) {
+    return Math.round((payable / (1 - value / 100)) * 100) / 100;
+  }
+  if (kind === 'fixed' && value > 0) {
+    return Math.round((payable + value) * 100) / 100;
+  }
+  const itemsTotal = (data.items || []).reduce(
+    (sum, item) => sum + Math.max(1, Number(item.quantity) || 1) * (Number(item.price) || 0),
+    0,
+  );
+  const shipping = Number(data.shippingFee);
+  const gross = itemsTotal + (Number.isFinite(shipping) ? Math.max(0, shipping) : 0);
+  if (gross > payable + 0.009) return Math.round(gross * 100) / 100;
+  return payable;
+}
 
 export function toStorefrontOrderPayload(data: StorefrontOrderInput): Record<string, unknown> {
   return {
@@ -61,7 +85,10 @@ export function toStorefrontOrderPayload(data: StorefrontOrderInput): Record<str
     customer_phone: data.customerPhone,
     customer_id: data.customerId || undefined,
     customer_token: data.customerToken || undefined,
-    total_amount: data.total,
+    // Live Hostinger still applies the coupon to the posted total. Checkout already
+    // shows the net payable, so post the pre-discount amount and the stored charge matches.
+    // After the API recompute ships, line items win and this posted total is ignored.
+    total_amount: postedTotalBeforeLiveCoupon(data),
     delivery_location: data.deliveryLocation,
     status: data.status || 'pending',
     payment_method: data.paymentMethod || 'Mada',

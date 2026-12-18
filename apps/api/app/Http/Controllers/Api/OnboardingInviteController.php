@@ -171,9 +171,10 @@ class OnboardingInviteController extends Controller
             return response()->json(['ok' => false, 'reason' => 'expired'], 410);
         }
 
+        // New merchants start with blank catalog + Selia general placeholder theme (unless explicitly opted in).
         $seedCatalog = array_key_exists('seed_starter_catalog', $data)
             ? (bool) $data['seed_starter_catalog']
-            : true;
+            : false;
 
         $provision = null;
         $store = Store::query()->find($storeId);

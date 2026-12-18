@@ -62,17 +62,44 @@ function authMsg(ar: string, en: string): string {
   return authIsAr() ? ar : en;
 }
 
-/** Default secure admin credentials per store (configurable via Vite env variables) */
+/** Read Vite env string safely (empty when unset). */
+function viteAuthEnv(key: string): string {
+  try {
+    if (typeof import.meta === 'undefined') return '';
+    const v = import.meta.env?.[key];
+    return typeof v === 'string' ? v.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Client password for demo/dev login helpers.
+ * Production bundles: env only — never hardcode fallbacks into the SPA.
+ * Local DEV: optional fallback so engineers can smoke without .env (not for Hostinger builds).
+ */
+function clientDemoPassword(envKey: string, devFallback: string): string {
+  const fromEnv = viteAuthEnv(envKey);
+  if (fromEnv) return fromEnv;
+  try {
+    if (typeof import.meta !== 'undefined' && import.meta.env?.DEV) return devFallback;
+  } catch {
+    /* ignore */
+  }
+  return '';
+}
+
+/** Default admin emails / aliases per store (passwords = env or DEV-only fallback). */
 export const DEMO_CREDENTIALS = {
   master: {
-    email: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_MASTER_ADMIN_EMAIL) || 'master@unityteck.com',
-    password: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_MASTER_ADMIN_PASSWORD) || 'UnityMaster@2026!Secure',
+    email: viteAuthEnv('VITE_MASTER_ADMIN_EMAIL') || 'master@unityteck.com',
+    password: clientDemoPassword('VITE_MASTER_ADMIN_PASSWORD', 'UnityMaster@2026!Secure'),
     name: 'Souq Platform SuperAdmin',
     aliases: ['master@unityteck.com', 'admin@unityteck.com', 'admin@giftshop-sa.com', 'master', 'admin', 'superadmin'],
   },
   store: {
-    email: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_STORE_ADMIN_EMAIL) || 'p4pakistan098@gmail.com',
-    password: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_STORE_ADMIN_PASSWORD) || 'MakkahStore@2026!Secure',
+    email: viteAuthEnv('VITE_STORE_ADMIN_EMAIL') || 'p4pakistan098@gmail.com',
+    password: clientDemoPassword('VITE_STORE_ADMIN_PASSWORD', 'MakkahStore@2026!Secure'),
     name: 'Makkah Gifts Store',
     storeId: 'store-1',
     aliases: [
@@ -85,11 +112,11 @@ export const DEMO_CREDENTIALS = {
       'gifts',
     ],
     supportEmail: 'p4pakistan098@gmail.com',
-    supportPassword: 'WardSupport@2026!Secure',
+    supportPassword: clientDemoPassword('VITE_STORE_SUPPORT_PASSWORD', 'WardSupport@2026!Secure'),
   },
   coffee: {
-    email: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_COFFEE_ADMIN_EMAIL) || 'mieraf.sa8@gmail.com',
-    password: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_COFFEE_ADMIN_PASSWORD) || 'CoffeeStore@2026!Secure',
+    email: viteAuthEnv('VITE_COFFEE_ADMIN_EMAIL') || 'mieraf.sa8@gmail.com',
+    password: clientDemoPassword('VITE_COFFEE_ADMIN_PASSWORD', 'CoffeeStore@2026!Secure'),
     name: 'Rayan Al-Sulaiman',
     storeId: 'store-coffee',
     aliases: [
@@ -100,8 +127,8 @@ export const DEMO_CREDENTIALS = {
     ],
   },
   car: {
-    email: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_CAR_ADMIN_EMAIL) || 'admin@bleco.sa',
-    password: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_CAR_ADMIN_PASSWORD) || 'BlackoStore@2026!Secure',
+    email: viteAuthEnv('VITE_CAR_ADMIN_EMAIL') || 'admin@bleco.sa',
+    password: clientDemoPassword('VITE_CAR_ADMIN_PASSWORD', 'BlackoStore@2026!Secure'),
     name: 'Al-Saeedi Car Services',
     storeId: 'store-bleco',
     aliases: [
@@ -118,10 +145,8 @@ export const DEMO_CREDENTIALS = {
     ],
   },
   souqDefault: {
-    email:
-      (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SOUQ_DEFAULT_ADMIN_EMAIL) ||
-      'default@souq.mieraf-ksa.com',
-    password: 'SouqDefault@2026!Secure',
+    email: viteAuthEnv('VITE_SOUQ_DEFAULT_ADMIN_EMAIL') || 'default@souq.mieraf-ksa.com',
+    password: clientDemoPassword('VITE_SOUQ_DEFAULT_ADMIN_PASSWORD', 'SouqDefault@2026!Secure'),
     name: 'Souq Default Admin',
     storeId: 'store-souq-default',
     aliases: [
@@ -131,15 +156,13 @@ export const DEMO_CREDENTIALS = {
     ],
   },
   ahadstore: {
-    email:
-      (typeof import.meta !== 'undefined' && import.meta.env?.VITE_AHADSTORE_ADMIN_EMAIL) ||
-      'ahadstore@mieraf-ksa.com',
-    password: 'AhadStore@2026!Secure',
+    email: viteAuthEnv('VITE_AHADSTORE_ADMIN_EMAIL') || 'ahadstore@mieraf-ksa.com',
+    password: clientDemoPassword('VITE_AHADSTORE_ADMIN_PASSWORD', 'AhadStore@2026!Secure'),
     name: 'Ahad Store',
     storeId: 'store-ahadstore',
     aliases: ['ahadstore@mieraf-ksa.com', 'ahadstore', 'store-ahadstore', 'ahad'],
   },
-} as const;
+};
 
 type DemoClient = {
   email: string;
@@ -1596,6 +1619,52 @@ export async function exchangeClerkForSanctum(
   return run;
 }
 
+/**
+ * Consume one-time Souq Point → platform handoff code and open a lifetime session.
+ */
+export async function consumeAuthHandoff(code: string): Promise<LoginResult> {
+  const clean = String(code || '').trim();
+  if (clean.length < 32) {
+    throw new Error(
+      authMsg(
+        'رمز التحويل غير صالح أو منتهٍ.',
+        'Invalid or expired handoff code.',
+      ),
+    );
+  }
+  if (!isApiEnabled()) {
+    throw new Error(
+      authMsg(
+        'واجهة البرمجة غير مفعّلة — لا يمكن إكمال التحويل الآمن.',
+        'API disabled — secure handoff cannot complete.',
+      ),
+    );
+  }
+
+  const data = await apiFetch<LoginResponse & { ok?: boolean; verified?: boolean }>(
+    '/auth/handoff/consume',
+    {
+      method: 'POST',
+      body: { code: clean },
+      skipAuth: true,
+      timeoutMs: 60_000,
+    },
+  );
+
+  if (!data?.token || !data?.user) {
+    throw new Error(
+      authMsg(
+        'رمز التحويل غير صالح أو منتهٍ.',
+        'Invalid or expired handoff code.',
+      ),
+    );
+  }
+
+  const session = toSession(data);
+  writeAuthSession(session);
+  return session;
+}
+
 export async function loginWithEmailOtp(
   portal: AuthPortal,
   email: string,
@@ -1697,6 +1766,18 @@ export async function logoutPortal(): Promise<void> {
   // Clear local session FIRST so the UI never looks "stuck" on Sign out.
   const token = getAuthToken();
   clearAuthSession(true);
+
+  // KYC typed drafts live until logout (reload-safe). Wipe on Sign out.
+  try {
+    const draftKeys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('unityteck_kyc_draft:')) draftKeys.push(k);
+    }
+    draftKeys.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    /* ignore */
+  }
 
   // Best-effort remote logout — never block the login screen on a hung API.
   if (isApiEnabled() && token && !token.startsWith('mock-') && !token.startsWith('clerk-')) {

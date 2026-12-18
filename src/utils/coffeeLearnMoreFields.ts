@@ -88,6 +88,19 @@ export function isPurchaseCustomField(field: LearnMoreFieldLike | null | undefin
   return true;
 }
 
+/**
+ * Storefront "Learn More" CTA — only when merchant added Learn More feature sections
+ * (`learn-more-*`) and/or Tech Specs (`catalog-spec-*`) on this product.
+ */
+export function productHasLearnMoreContent(
+  product?: { customFields?: LearnMoreFieldLike[] | null; videoUrl?: string | null } | null,
+): boolean {
+  const fields = Array.isArray(product?.customFields) ? product!.customFields! : [];
+  return fields.some(
+    (f) => !f?.hidden && (isLearnMoreSectionField(f) || isLearnMoreSpecField(f)),
+  );
+}
+
 export function newLearnMoreSectionId(): string {
   return `${LEARN_MORE_FIELD_PREFIX}${Date.now()}`;
 }

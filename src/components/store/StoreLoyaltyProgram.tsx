@@ -22,7 +22,6 @@ import {
   AlertCircle,
   Clock,
   ChevronRight,
-  Sparkles,
   Percent,
   Truck,
   Edit2,
@@ -34,21 +33,16 @@ import {
   deleteLoyaltyRewardApi,
   updateLoyaltyEarnRuleApi,
   updateLoyaltySettingsApi,
-  loyaltyDailySpinApi,
-  type LoyaltyOverviewData,
+  fetchProducts,
 } from '../../api/tenantApi';
-import {
-  getStoreLoyaltyGameSettings,
-  saveStoreLoyaltyGameSettings,
-  type StoreLoyaltyGameSettings,
-} from '../../services/ksaAutomationEngine';
-import { emitLoyaltyGift } from '../storefront/LoyaltyGiftPointsPopup';
+import { getProductDisplayName } from '../../utils/storeLocalization';
+import type { Product } from '../../types';
 
 interface StoreLoyaltyProgramProps {
   onNavigateTab?: (tab: string) => void;
 }
 
-export const StoreLoyaltyProgram: React.FC<StoreLoyaltyProgramProps> = ({ onNavigateTab }) => {
+export const StoreLoyaltyProgram: React.FC<StoreLoyaltyProgramProps> = () => {
   const { activeStore, allStoreCustomers, currentOrders } = useTenant();
   const { money, locale } = usePrefs();
   const isAr = locale === 'ar';
@@ -183,6 +177,11 @@ export const StoreLoyaltyProgram: React.FC<StoreLoyaltyProgramProps> = ({ onNavi
   // All earn-rule settings stay open (no click-to-expand accordion).
   const [expandedRuleId, setExpandedRuleId] = useState<string | 'all'>('all');
 
+  // Catalog for Product-Specific Bonus multi-select (same store_id only)
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [productPickQuery, setProductPickQuery] = useState('');
+
   // Program Settings Toggles
   const [programSettings, setProgramSettings] = useState({
     enableLoyalty: true,
@@ -204,65 +203,6 @@ export const StoreLoyaltyProgram: React.FC<StoreLoyaltyProgramProps> = ({ onNavi
   const [newRewardName, setNewRewardName] = useState('');
   const [newRewardPoints, setNewRewardPoints] = useState('100');
   const [newRewardType, setNewRewardType] = useState('discount');
-
-  // Gamified Coin Game & Saved Card Settings (Isolated per activeStore.id; API is source of truth)
-  const [gameSettings, setGameSettings] = useState<StoreLoyaltyGameSettings>(() =>
-    getStoreLoyaltyGameSettings(activeStore.id),
-  );
-  const [isSpinningGame, setIsSpinningGame] = useState(false);
-  const [lastWonCoins, setLastWonCoins] = useState<number | null>(null);
-  const [coinTick, setCoinTick] = useState(0);
-  const [isSavingGame, setIsSavingGame] = useState(false);
-  const [gameDirty, setGameDirty] = useState(false);
-
-  useEffect(() => {
-    setGameSettings(getStoreLoyaltyGameSettings(activeStore.id));
-    setGameDirty(false);
-  }, [activeStore.id]);
-
-  const patchGameSettings = useCallback((patch: Partial<StoreLoyaltyGameSettings>) => {
-    setGameSettings((prev) => ({ ...prev, ...patch, storeId: prev.storeId }));
-    setGameDirty(true);
-  }, []);
-
-  const persistGameSettings = useCallback(
-    async (next: StoreLoyaltyGameSettings, opts?: { silent?: boolean }) => {
-      setIsSavingGame(true);
-      setGameSettings(next);
-      saveStoreLoyaltyGameSettings(activeStore.id, next);
-      try {
-        await updateLoyaltySettingsApi(activeStore.id, {
-          game_settings: {
-            gameEnabled: next.gameEnabled,
-            storefrontDockEnabled: next.storefrontDockEnabled,
-            coinsPerSar: next.coinsPerSar,
-            minSpinCoins: next.minSpinCoins,
-            maxSpinCoins: next.maxSpinCoins,
-            spinCooldownHours: next.spinCooldownHours,
-            cardPaymentBonusCoins: next.cardPaymentBonusCoins,
-            signupLocationBonusCoins: next.signupLocationBonusCoins,
-          },
-        });
-        setGameDirty(false);
-        if (!opts?.silent) {
-          toast(
-            isAr ? 'تم حفظ إعدادات لعبة العملات بنجاح.' : 'Coin game settings saved successfully.',
-            'success',
-          );
-        }
-        return true;
-      } catch {
-        toast(
-          isAr ? 'تعذر حفظ إعدادات اللعبة على الخادم.' : 'Could not save game settings to the server.',
-          'error',
-        );
-        return false;
-      } finally {
-        setIsSavingGame(false);
-      }
-    },
-    [activeStore.id, isAr, toast],
-  );
 
   // Load real data strictly isolated to activeStore.id
   const loadData = useCallback(async () => {
@@ -295,16 +235,6 @@ export const StoreLoyaltyProgram: React.FC<StoreLoyaltyProgramProps> = ({ onNavi
             pointsExpiration: data.settings.pointsExpiration ?? false,
           });
         }
-        if (data.game_settings) {
-          const gs: StoreLoyaltyGameSettings = {
-            ...getStoreLoyaltyGameSettings(activeStore.id),
-            ...data.game_settings,
-            storeId: activeStore.id,
-          };
-          setGameSettings(gs);
-          saveStoreLoyaltyGameSettings(activeStore.id, gs);
-          setGameDirty(false);
-        }
         setActivities(data.activities || []);
       }
     } catch {
@@ -333,6 +263,47 @@ export const StoreLoyaltyProgram: React.FC<StoreLoyaltyProgramProps> = ({ onNavi
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // Load this store's products for multi-select (empty = genuine empty)
+  useEffect(() => {
+    if (!activeStore?.id) {
+      setCatalogProducts([]);
+      return;
+    }
+    let cancelled = false;
+    setCatalogLoading(true);
+    (async () => {
+      try {
+        const rows = await fetchProducts(activeStore.id, {
+          all: true,
+          per_page: 500,
+          sort: 'name',
+          dir: 'asc',
+        });
+        if (!cancelled) setCatalogProducts(Array.isArray(rows) ? rows : []);
+      } catch {
+        if (!cancelled) setCatalogProducts([]);
+      } finally {
+        if (!cancelled) setCatalogLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStore?.id]);
+
+  const toggleBonusProductId = (ruleId: string, productId: string) => {
+    setEarnRules((prev) =>
+      prev.map((r) => {
+        if (r.id !== ruleId) return r;
+        const cur = Array.isArray(r.config?.product_ids) ? r.config!.product_ids! : [];
+        const next = cur.includes(productId)
+          ? cur.filter((id) => id !== productId)
+          : [...cur, productId];
+        return { ...r, config: { ...r.config, product_ids: next } };
+      }),
+    );
+  };
 
   // Create Reward Handler
   const handleCreateReward = async (e: React.FormEvent) => {
@@ -487,19 +458,6 @@ export const StoreLoyaltyProgram: React.FC<StoreLoyaltyProgramProps> = ({ onNavi
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-200 dark:border-slate-800">
         <div>
-          <div className="flex items-center gap-2 text-xs text-slate-400 mb-1">
-            <span
-              onClick={() => onNavigateTab && onNavigateTab('marketing')}
-              className="hover:underline cursor-pointer text-indigo-600 dark:text-indigo-400 font-medium"
-            >
-              {isAr ? 'التسويق' : 'Marketing'}
-            </span>
-            <span>›</span>
-            <span className="font-semibold text-slate-800 dark:text-slate-200">
-              {isAr ? 'برنامج الولاء' : 'Loyalty Program'}
-            </span>
-          </div>
-
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
             <Award className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
             <span>{isAr ? 'برنامج ولاء العملاء والمكافآت' : 'Loyalty Program & Rewards'}</span>
@@ -606,237 +564,6 @@ export const StoreLoyaltyProgram: React.FC<StoreLoyaltyProgramProps> = ({ onNavi
         </div>
       </div>
 
-      {/* ── GAMIFIED DAILY COIN GAME, DIGITAL LOYALTY CARD & SAVED CARDS BONUS CONTROLLER ── */}
-      <div
-        className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-5 space-y-4"
-        data-tick={coinTick}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
-          <div>
-            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-500" />
-              <span>
-                {isAr
-                  ? 'لعبة العملات اليومية + بطاقة الولاء والبطاقات المحفوظة'
-                  : 'Daily Spin & Win Coin Game + Digital Loyalty Card & Saved Cards Bonus'}
-              </span>
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {isAr
-                ? 'يلعب العميل مرة كل 24 ساعة ليربح عملات يتسوق بها في الدفع، بالإضافة إلى عملات إضافية عند الدفع بالبطاقات المحفوظة (مدى / فيزا / آبل باي).'
-                : 'Customers play once every 24h to win shopping coins, plus earn bonus coins from Saved Cards (Mada/Visa/Apple Pay) — 100% controlled by Store Admin.'}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            disabled={isSpinningGame}
-            onClick={async () => {
-              const storeCusts = (allStoreCustomers && allStoreCustomers[activeStore.id]) || [];
-              const targetCust = storeCusts[0];
-              if (!targetCust?.id) {
-                toast(
-                  isAr
-                    ? 'لا يوجد عملاء حقيقيون في هذا المتجر لاختبار اللعبة.'
-                    : 'No real customers in this store to test the daily spin.',
-                  'info',
-                );
-                return;
-              }
-
-              setIsSpinningGame(true);
-              try {
-                const result = await loyaltyDailySpinApi(activeStore.id, String(targetCust.id));
-                const won = Number(result?.points || 0);
-                setLastWonCoins(won);
-                setCoinTick((t) => t + 1);
-                if (won > 0) {
-                  emitLoyaltyGift({
-                    points: won,
-                    reason: isAr ? 'اختبار لعبة العملات اليومية' : 'Daily coin game test',
-                  });
-                }
-                toast(
-                  isAr
-                    ? `تم رصيد +${won} نقطة ولاء في دفتر المتجر لهذا العميل.`
-                    : `Credited +${won} loyalty points to this customer's store ledger.`,
-                  'success',
-                );
-              } catch (err: any) {
-                const msg = String(err?.message || err?.body?.message || '');
-                if (msg.includes('cooldown') || err?.status === 429) {
-                  toast(
-                    isAr
-                      ? 'مؤقت اللعبة نشط: لعب هذا العميل بالفعل خلال المدة المحددة.'
-                      : 'Cooldown active: this customer already spun within the configured window.',
-                    'info',
-                  );
-                } else {
-                  toast(
-                    isAr ? 'تعذر تنفيذ اللعبة. تحقق من اتصال الخادم.' : 'Spin failed. Check API connection.',
-                    'error',
-                  );
-                }
-              } finally {
-                setIsSpinningGame(false);
-              }
-            }}
-            className="px-4 py-2.5 rounded-xl text-xs font-black text-white shadow-md flex items-center gap-2 cursor-pointer"
-            style={{ background: 'linear-gradient(135deg, #d97706, #ea580c)' }}
-          >
-            <Coins className={`w-4 h-4 ${isSpinningGame ? 'animate-spin' : ''}`} />
-            <span>
-              {isAr
-                ? 'اختبار لعبة العملات اليومية (مؤقت ٢٤ ساعة)'
-                : 'Test Daily Coin Game Spin (Win Coins · 24h Timer)'}
-            </span>
-          </button>
-        </div>
-
-        {lastWonCoins !== null && (
-          <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs font-black flex items-center justify-between">
-            <span>
-              {isAr
-                ? `آخر جائزة من اللعبة: +${lastWonCoins} عملة (تعادل ${(lastWonCoins / (gameSettings.coinsPerSar || 10)).toFixed(1)} ⃁ خصم مباشر في السلة!)`
-                : `Latest Game Spin Reward: +${lastWonCoins} Coins (Worth ${(lastWonCoins / (gameSettings.coinsPerSar || 10)).toFixed(1)} ⃁ at Checkout!)`}
-            </span>
-          </div>
-        )}
-
-        <div className="u-equal-sections grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-          <div className="h-full min-h-[96px] w-full p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-1">
-            <label className="text-[11px] font-bold text-slate-500 block leading-snug min-h-[2.5rem]">
-              {isAr ? 'كم عملة تساوي 1 ريال سعودي؟' : 'Coins Needed for 1 ⃁ Discount'}
-            </label>
-            <input
-              type="number"
-              min={1}
-              max={100}
-              value={gameSettings.coinsPerSar}
-              onChange={(e) => {
-                patchGameSettings({ coinsPerSar: Math.max(1, Number(e.target.value) || 1) });
-              }}
-              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 font-mono font-bold"
-            />
-          </div>
-
-          <div className="h-full min-h-[96px] w-full p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-1">
-            <label className="text-[11px] font-bold text-slate-500 block leading-snug min-h-[2.5rem]">
-              {isAr ? 'أقصى عملات في اللعبة اليومية' : 'Max Coins per Daily Game Spin'}
-            </label>
-            <input
-              type="number"
-              min={10}
-              max={1000}
-              value={gameSettings.maxSpinCoins}
-              onChange={(e) => {
-                patchGameSettings({ maxSpinCoins: Number(e.target.value) || 0 });
-              }}
-              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 font-mono font-bold"
-            />
-          </div>
-
-          <div className="h-full min-h-[96px] w-full p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-1">
-            <label className="text-[11px] font-bold text-slate-500 block leading-snug min-h-[2.5rem]">
-              {isAr ? 'مكافأة الدفع بالبطاقات المحفوظة (عملة)' : 'Saved Card Payment Bonus (Coins)'}
-            </label>
-            <input
-              type="number"
-              min={0}
-              max={500}
-              value={gameSettings.cardPaymentBonusCoins}
-              onChange={(e) => {
-                patchGameSettings({ cardPaymentBonusCoins: Number(e.target.value) || 0 });
-              }}
-              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 font-mono font-bold"
-            />
-          </div>
-
-          <div className="h-full min-h-[96px] w-full p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-1">
-            <label className="text-[11px] font-bold text-slate-500 block leading-snug min-h-[2.5rem]">
-              {isAr ? 'مكافأة تفعيل الموقع والإشعارات' : 'Allow Location & Push Bonus (Coins)'}
-            </label>
-            <input
-              type="number"
-              min={0}
-              max={500}
-              value={gameSettings.signupLocationBonusCoins}
-              onChange={(e) => {
-                patchGameSettings({ signupLocationBonusCoins: Number(e.target.value) || 0 });
-              }}
-              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 font-mono font-bold"
-            />
-          </div>
-        </div>
-
-        {/* Placement Setting: Customer Profile vs Floating Dock */}
-        <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div className="space-y-0.5">
-            <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Award className="w-4 h-4 text-emerald-600" />
-              <span>
-                {isAr
-                  ? 'موضع عرض بطاقة الولاء والمكافآت (الملف الشخصي للعميل)'
-                  : 'Loyalty Card & Rewards Placement (Customer Profile)'}
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-500">
-              {isAr
-                ? 'تُعرض بطاقة الولاء تلقائياً داخل الملف الشخصي للعميل لمنع أي تداخل بصري على الصفحة الرئيسية مع واتساب.'
-                : 'Loyalty Card is integrated cleanly inside Customer Profile to prevent overlaps with WhatsApp on Home Page.'}
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="text-[11px] font-mono text-slate-500">
-              {gameSettings.storefrontDockEnabled
-                ? (isAr ? 'عائم + الملف' : 'Floating + Profile')
-                : (isAr ? 'في الملف الشخصي فقط' : 'Profile Only')}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                patchGameSettings({
-                  storefrontDockEnabled: !gameSettings.storefrontDockEnabled,
-                });
-              }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                gameSettings.storefrontDockEnabled
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200'
-              }`}
-            >
-              {gameSettings.storefrontDockEnabled
-                ? (isAr ? 'مفعل عائماً' : 'Floating Enabled')
-                : (isAr ? 'حصر في الملف الشخصي (مستحسن)' : 'Profile Only (Recommended)')}
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100 dark:border-slate-800">
-          <p className="text-[11px] text-slate-500">
-            {gameDirty
-              ? (isAr ? 'هناك تغييرات غير محفوظة.' : 'You have unsaved changes.')
-              : (isAr ? 'جميع الإعدادات محفوظة.' : 'All settings are saved.')}
-          </p>
-          <button
-            type="button"
-            disabled={isSavingGame || !gameDirty}
-            aria-busy={isSavingGame}
-            onClick={() => {
-              void persistGameSettings(gameSettings);
-            }}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold shadow-sm cursor-pointer"
-          >
-            <Save className={`w-3.5 h-3.5 shrink-0 ${isSavingGame ? 'animate-pulse' : ''}`} aria-hidden />
-            <span className="whitespace-nowrap">
-              {isSavingGame
-                ? (isAr ? 'جارٍ الحفظ...' : 'Saving...')
-                : (isAr ? 'حفظ إعدادات اللعبة' : 'Save game settings')}
-            </span>
-          </button>
-        </div>
-      </div>
-
       {/* Main Grid: Ways to Earn & Active Rewards & Settings — equal column stretch */}
       <div className="u-equal-sections grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column: Ways to Earn Points & Settings (6 cols) */}
@@ -937,25 +664,89 @@ export const StoreLoyaltyProgram: React.FC<StoreLoyaltyProgramProps> = ({ onNavi
                                 />
                               </label>
                             )}
-                            <label className="block text-[11px] font-bold text-slate-500">
-                              {isAr
-                                ? 'معرّفات المنتجات (مفصولة بفاصلة)'
-                                : 'Product IDs (comma-separated)'}
+                            <div className="block text-[11px] font-bold text-slate-500 space-y-1.5 min-w-0">
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span>
+                                  {isAr ? 'المنتجات المؤهلة (متعدد)' : 'Eligible products (multi-select)'}
+                                </span>
+                                <span className="text-[10px] font-semibold text-slate-400">
+                                  {(rule.config?.product_ids || []).length}{' '}
+                                  {isAr ? 'محدد' : 'selected'}
+                                </span>
+                              </div>
                               <input
-                                type="text"
-                                value={(rule.config?.product_ids || []).join(', ')}
-                                onChange={(e) =>
-                                  patchRuleConfig(rule.id, {
-                                    product_ids: e.target.value
-                                      .split(',')
-                                      .map((s) => s.trim())
-                                      .filter(Boolean),
-                                  })
-                                }
-                                placeholder={isAr ? 'مثال: معرف-١، معرف-٢' : 'e.g. prod-1, prod-2'}
-                                className="mt-1 block w-full max-w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                                type="search"
+                                value={productPickQuery}
+                                onChange={(e) => setProductPickQuery(e.target.value)}
+                                placeholder={isAr ? 'بحث عن منتج…' : 'Search products…'}
+                                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
                               />
-                            </label>
+                              <div className="max-h-44 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
+                                {catalogLoading ? (
+                                  <div className="p-3 text-xs text-slate-400 font-semibold">
+                                    {isAr ? 'جاري تحميل المنتجات…' : 'Loading products…'}
+                                  </div>
+                                ) : catalogProducts.length === 0 ? (
+                                  <div className="p-3 text-xs text-slate-400 font-semibold">
+                                    {isAr ? 'لا توجد منتجات في هذا المتجر.' : 'No products found for this store.'}
+                                  </div>
+                                ) : (
+                                  (() => {
+                                    const q = productPickQuery.trim().toLowerCase();
+                                    const selected = new Set(rule.config?.product_ids || []);
+                                    const filtered = !q
+                                      ? catalogProducts
+                                      : catalogProducts.filter((p) => {
+                                          const name = getProductDisplayName(p, locale).toLowerCase();
+                                          const sku = String(p.sku || '').toLowerCase();
+                                          return name.includes(q) || sku.includes(q) || p.id.toLowerCase().includes(q);
+                                        });
+                                    if (filtered.length === 0) {
+                                      return (
+                                        <div className="p-3 text-xs text-slate-400 font-semibold">
+                                          {isAr ? 'لا نتائج لهذا البحث.' : 'No matches for this search.'}
+                                        </div>
+                                      );
+                                    }
+                                    return filtered.map((p) => {
+                                      const label = getProductDisplayName(p, locale) || p.name || p.id;
+                                      const checked = selected.has(p.id);
+                                      return (
+                                        <label
+                                          key={p.id}
+                                          className="flex items-center gap-2 px-3 py-2 text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 min-w-0"
+                                        >
+                                          <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={() => toggleBonusProductId(rule.id, p.id)}
+                                            className="rounded shrink-0"
+                                            style={{ accentColor: 'var(--accent)' }}
+                                          />
+                                          <span className="font-semibold text-slate-800 dark:text-slate-100 truncate min-w-0" title={label}>
+                                            {label}
+                                          </span>
+                                          {p.sku ? (
+                                            <span className="ms-auto text-[10px] text-slate-400 font-mono shrink-0">
+                                              {p.sku}
+                                            </span>
+                                          ) : null}
+                                        </label>
+                                      );
+                                    });
+                                  })()
+                                )}
+                              </div>
+                              {(rule.config?.product_ids || []).length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => patchRuleConfig(rule.id, { product_ids: [] })}
+                                  className="text-[10px] font-bold text-rose-500 hover:underline"
+                                >
+                                  {isAr ? 'مسح التحديد' : 'Clear selection'}
+                                </button>
+                              )}
+                            </div>
                           </>
                         )}
 

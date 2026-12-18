@@ -23,5 +23,5 @@ return [
     'central_docroot' => env('FTP_CENTRAL_DIR', '/domains/mieraf-ksa.com/public_html'),
     'flowers_docroot' => env('FTP_FLOWERS_DIR', '/public_html'),
     'pro_price_sar' => 300,
-    'premium_price_sar' => 500,
+    'premium_price_sar' => 600,
 ];

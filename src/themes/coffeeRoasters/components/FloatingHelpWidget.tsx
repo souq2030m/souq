@@ -71,13 +71,13 @@ export const FloatingHelpWidget: React.FC = () => {
       aria-label={isAr ? 'دعم العملاء' : 'Customer Support Dock'}
       ref={widgetRef}
       dir={isAr ? 'rtl' : 'ltr'}
-      className="fixed bottom-6 end-6 z-50 flex flex-col items-end gap-3 select-none"
+      className="fixed bottom-6 end-6 z-[45] flex flex-col items-end gap-3 select-none pointer-events-none"
     >
       {isOpen && hasAnyContact && (
         <div
           role="region"
           aria-label={isAr ? 'تفاصيل خدمة العملاء' : 'Customer Care Details'}
-          className="relative bg-white text-neutral-900 rounded-[20px] shadow-[0_12px_40px_rgba(0,0,0,0.14)] border border-neutral-100 p-5 w-[280px] sm:w-[300px] mb-2 animate-fadeIn transition-all duration-300"
+          className="relative pointer-events-auto bg-white text-neutral-900 rounded-[20px] shadow-[0_12px_40px_rgba(0,0,0,0.14)] border border-neutral-100 p-5 w-[280px] sm:w-[300px] mb-2 animate-fadeIn transition-all duration-300"
         >
           <button
             type="button"
@@ -145,7 +145,7 @@ export const FloatingHelpWidget: React.FC = () => {
       )}
 
       {isLearnMorePage ? (
-        <div className="flex flex-col items-center gap-2.5">
+        <div className="flex flex-col items-center gap-2.5 pointer-events-auto">
           <div className="flex flex-col items-center gap-2.5 bg-white/95 backdrop-blur-md p-1.5 rounded-full shadow-[0_6px_25px_rgba(0,0,0,0.14)] border border-neutral-200">
             <button
               onClick={() => setIsMiniCartOpen(true)}
@@ -193,7 +193,7 @@ export const FloatingHelpWidget: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col items-center gap-2.5">
+        <div className="flex flex-col items-center gap-2.5 pointer-events-auto">
           {hasAnyContact ? (
             <button
               type="button"

@@ -79,7 +79,7 @@ export interface SkeletonProductCardProps extends SkeletonBaseProps {
 
 export interface SkeletonProductGridProps extends SkeletonBaseProps {
   count?: number;
-  columns?: 1 | 2 | 3 | 4 | 5 | 6 | 'auto';
+  columns?: 1 | 2 | 3 | 4 | 5 | 6 | 8 | 10 | 'auto';
   variant?: 'grid' | 'horizontal' | 'compact' | 'luxury';
   gap?: 'sm' | 'md' | 'lg';
 }

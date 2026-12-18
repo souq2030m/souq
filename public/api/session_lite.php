@@ -242,8 +242,126 @@ function souq_lite_smtp_send(
 /**
  * @return bool true if handled
  */
+function souq_lite_handoff_path(): string
+{
+    $dir = __DIR__ . '/data';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0775, true);
+    }
+    return $dir . '/auth_handoffs.json';
+}
+
+/** @return array<string, array{payload:array,expires:int}> */
+function souq_lite_handoff_read(): array
+{
+    $path = souq_lite_handoff_path();
+    if (!is_file($path)) {
+        return [];
+    }
+    $raw = @file_get_contents($path);
+    $data = is_string($raw) ? json_decode($raw, true) : null;
+    return is_array($data) ? $data : [];
+}
+
+/** @param array<string, array{payload:array,expires:int}> $map */
+function souq_lite_handoff_write(array $map): void
+{
+    $now = time();
+    foreach ($map as $k => $row) {
+        if (!is_array($row) || (int)($row['expires'] ?? 0) < $now) {
+            unset($map[$k]);
+        }
+    }
+    @file_put_contents(souq_lite_handoff_path(), json_encode($map, JSON_UNESCAPED_UNICODE));
+}
+
+/**
+ * @param array<string, mixed> $payload
+ * @return array<string, mixed>
+ */
+function souq_lite_maybe_handoff_response(array $payload, bool $wantHandoff): array
+{
+    $base = array_merge($payload, [
+        'ok' => true,
+        'verified' => true,
+        'message' => 'Code verified.',
+    ]);
+    if (!$wantHandoff) {
+        return $base;
+    }
+    $code = bin2hex(random_bytes(32));
+    $map = souq_lite_handoff_read();
+    $map[$code] = [
+        'payload' => $payload,
+        'expires' => time() + 90,
+    ];
+    souq_lite_handoff_write($map);
+    return [
+        'ok' => true,
+        'verified' => true,
+        'handoff' => true,
+        'handoff_code' => $code,
+        'expires_in' => 90,
+        'message' => 'Code verified. Complete secure handoff on the platform.',
+        'portal' => $payload['portal'] ?? null,
+        'store_id' => $payload['store_id'] ?? null,
+    ];
+}
+
 function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, string $storeId, array $input): bool
 {
+    // POST /auth/store/lookup — Souq Point gate (exists → OTP, else onboarding)
+    if ($uri === '/auth/store/lookup' && $method === 'POST') {
+        $email = strtolower(trim((string)($input['email'] ?? '')));
+        if ($email === '' || !str_contains($email, '@')) {
+            http_response_code(422);
+            echo json_encode(['message' => 'email is required.']);
+            return true;
+        }
+        $row = souq_lite_find_store_by_owner($pdo, $email);
+        $exists = is_array($row);
+        $active = null;
+        if ($exists) {
+            $storeData = is_array($row['_payload'] ?? null) ? $row['_payload'] : [];
+            $active = true;
+            if (array_key_exists('login_email_active', $row) && $row['login_email_active'] !== null) {
+                $active = (bool)$row['login_email_active'];
+            } elseif (array_key_exists('login_email_active', $storeData)) {
+                $active = (bool)$storeData['login_email_active'];
+            }
+        }
+        $inactive = $exists && $active === false;
+        echo json_encode([
+            'ok' => true,
+            'exists' => $exists,
+            'active' => $active,
+            'next' => ($exists && !$inactive) ? 'otp' : 'onboarding',
+            'reason' => $inactive ? 'inactive' : null,
+        ]);
+        return true;
+    }
+
+    // POST /auth/handoff/consume — one-time code → session payload (Souq Point → mieraf)
+    if ($uri === '/auth/handoff/consume' && $method === 'POST') {
+        $code = trim((string)($input['code'] ?? ''));
+        if (strlen($code) < 32) {
+            http_response_code(422);
+            echo json_encode(['message' => 'Invalid or expired handoff code.', 'errors' => ['code' => ['Invalid or expired handoff code.']]]);
+            return true;
+        }
+        $map = souq_lite_handoff_read();
+        $row = $map[$code] ?? null;
+        unset($map[$code]);
+        souq_lite_handoff_write($map);
+        if (!is_array($row) || (int)($row['expires'] ?? 0) < time() || !is_array($row['payload'] ?? null) || empty($row['payload']['token'])) {
+            http_response_code(422);
+            echo json_encode(['message' => 'Invalid or expired handoff code.', 'errors' => ['code' => ['Invalid or expired handoff code.']]]);
+            return true;
+        }
+        echo json_encode(array_merge($row['payload'], ['ok' => true, 'verified' => true]));
+        return true;
+    }
+
     // POST /auth/otp/request — Laravel-compatible free email OTP (Hostinger/Resend/Brevo SMTP)
     if ($uri === '/auth/otp/request' && $method === 'POST') {
         $email = strtolower(trim((string)($input['email'] ?? '')));
@@ -360,7 +478,8 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             }
             souq_master_session_register($pdo, $token, $email);
             souq_master_login_attempt($pdo, $email, true);
-            echo json_encode([
+            $wantHandoff = filter_var($input['handoff'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            echo json_encode(souq_lite_maybe_handoff_response([
                 'token' => $token,
                 'portal' => 'master',
                 'user' => [
@@ -374,10 +493,7 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
                 'abilities' => ['*'],
                 'store_id' => null,
                 'store_name' => null,
-                'ok' => true,
-                'verified' => true,
-                'message' => 'Code verified.',
-            ]);
+            ], $wantHandoff));
             return true;
         }
 
@@ -425,7 +541,8 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             'analytics.read',
             'stores.read',
         ];
-        echo json_encode([
+        $wantHandoff = filter_var($input['handoff'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        echo json_encode(souq_lite_maybe_handoff_response([
             'token' => $token,
             'portal' => 'store',
             'user' => [
@@ -439,10 +556,7 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             'abilities' => $storeAbilities,
             'store_id' => (string)$row['id'],
             'store_name' => $name,
-            'ok' => true,
-            'verified' => true,
-            'message' => 'Code verified.',
-        ]);
+        ], $wantHandoff));
         return true;
     }
 

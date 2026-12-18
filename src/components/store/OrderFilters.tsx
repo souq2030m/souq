@@ -18,11 +18,11 @@ import {
 import {
   ORDER_SOURCE_CATALOG,
   ORDER_STATUS_CATALOG,
-  PAYMENT_METHOD_CATALOG,
   PAYMENT_STATUS_CATALOG,
   PAYMENT_STATUS_FILTER_ALL,
   SHIPPING_COMPANY_CATALOG,
   catalogLabel,
+  paymentMethodFilterOptions,
 } from '../../utils/orderCatalogOptions';
 
 export type DateRangePreset =
@@ -120,6 +120,7 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
   const orderStatusOptions = [
     { value: 'all', label: isAr ? 'الكل' : 'All' },
     // KPI In Progress bucket (processing + shipped + out_for_delivery)
+    // KPI bucket — distinct Arabic from status "Processing" (قيد المعالجة)
     { value: 'in_progress', label: isAr ? 'قيد التنفيذ' : 'In Progress' },
     ...ORDER_STATUS_CATALOG.map((opt) => ({
       value: opt.value,
@@ -146,7 +147,7 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
     <div
       dir={dir}
       data-order-filters="1"
-      className="u-order-filters p-4 sm:p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-4 animate-in fade-in duration-150"
+      className="u-order-filters relative z-[2] overflow-visible p-4 sm:p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-4 animate-in fade-in duration-150"
       style={{ color: 'var(--input-fg, #0f172a)', borderColor: 'var(--input-border, #cbd5e1)' }}
     >
       <div className="flex items-center justify-between">
@@ -172,7 +173,7 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 overflow-visible">
         <div className="space-y-1.5 min-w-0">
           <label className="text-[11px] font-bold flex items-center gap-1.5" style={{ color: 'var(--muted)' }}>
             <Layers className="w-3.5 h-3.5" />
@@ -182,7 +183,7 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
             value={filters.status || 'all'}
             onChange={(v) => handleUpdate('status', v)}
             options={orderStatusOptions}
-            preferBelow
+            preferBelow={false}
             className={triggerCls}
             placeholder={isAr ? 'الكل' : 'All'}
           />
@@ -197,7 +198,7 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
             value={filters.datePreset}
             onChange={(v) => handleUpdate('datePreset', v as DateRangePreset)}
             options={datePresetOptions}
-            preferBelow
+            preferBelow={false}
             className={triggerCls}
           />
           {filters.datePreset === 'custom' && (
@@ -247,7 +248,7 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
             value={filters.paymentStatus}
             onChange={(v) => handleUpdate('paymentStatus', v as FilterPaymentStatus)}
             options={paymentStatusOptions}
-            preferBelow
+            preferBelow={false}
             className={triggerCls}
           />
         </div>
@@ -261,7 +262,7 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
             value={filters.shippingStatus}
             onChange={(v) => handleUpdate('shippingStatus', v as FilterShippingStatus)}
             options={shippingStatusOptions}
-            preferBelow
+            preferBelow={false}
             className={triggerCls}
           />
         </div>
@@ -275,21 +276,15 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
             <PortalSelect
               value={filters.paymentMethod}
               onChange={(v) => handleUpdate('paymentMethod', v)}
-              options={[
-                { value: 'all', label: isAr ? 'الكل' : 'All' },
-                ...PAYMENT_METHOD_CATALOG.map((opt) => ({
-                  value: opt.value,
-                  label: catalogLabel(opt, isAr),
-                })),
-              ]}
-              preferBelow
+              options={paymentMethodFilterOptions(isAr)}
+              preferBelow={false}
               className={triggerCls}
             />
           </div>
         )}
 
         {filters.orderSource !== undefined && (
-          <div className="space-y-1.5 min-w-0">
+          <div className="space-y-1.5 min-w-0 overflow-visible">
             <label className="text-[11px] font-bold flex items-center gap-1.5" style={{ color: 'var(--muted)' }}>
               <Globe className="w-3.5 h-3.5" />
               <span>{isAr ? 'مصدر / قناة الطلب' : 'Order Source / Channel'}</span>
@@ -304,7 +299,7 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
                   label: catalogLabel(opt, isAr),
                 })),
               ]}
-              preferBelow
+              preferBelow={false}
               className={triggerCls}
             />
           </div>
@@ -326,7 +321,7 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
                   label: localizeShippingCompany(opt.value, locale) || catalogLabel(opt, isAr),
                 })),
               ]}
-              preferBelow
+              preferBelow={false}
               className={triggerCls}
             />
           </div>

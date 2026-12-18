@@ -678,6 +678,9 @@ function souq_phones_match(string $a, string $b): bool
         return true;
     }
     $tail = static function (string $n): string {
+        if (str_starts_with($n, '00')) {
+            $n = substr($n, 2);
+        }
         if (str_starts_with($n, '966')) {
             $n = substr($n, 3);
         }
@@ -1036,6 +1039,9 @@ function souq_order_row(PDO $pdo, array $row, bool $lean = false): array
         'courier_code' => $row['courier_code'] ?? null,
         'order_date' => $row['order_date'] ?? null,
         'coupon_code' => $row['coupon_code'] ?? null,
+        'coupon_discount' => isset($row['coupon_discount']) ? (float) $row['coupon_discount'] : null,
+        'gift_card_code' => $row['gift_card_code'] ?? $row['gift_code'] ?? null,
+        'gift_card_applied' => isset($row['gift_card_applied']) ? (float) $row['gift_card_applied'] : null,
     ];
     if (array_key_exists('shipping_cost', $row) && $row['shipping_cost'] !== null && $row['shipping_cost'] !== '') {
         $out['shipping_cost'] = (float) $row['shipping_cost'];
@@ -1071,12 +1077,17 @@ function souq_normalize_order_status(mixed $raw): string
     if ($s === 'under_review') {
         $s = 'pending_review';
     }
+    if ($s === 'approve' || $s === 'تم الاعتماد') {
+        $s = 'approved';
+    }
     if ($s === 'canceled') {
         $s = 'cancelled';
     }
     $allowed = [
-        'pending', 'pending_review', 'processing', 'preparing', 'ready', 'shipped',
-        'out_for_delivery', 'delivered', 'completed', 'cancelled', 'returned', 'refunded',
+        'draft', 'deleted', 'pending', 'partially_paid', 'pending_review', 'approved',
+        'processing', 'preparing', 'ready', 'shipped',
+        'out_for_delivery', 'delivered', 'completed', 'cancelled', 'returned',
+        'return_in_progress', 'rfq', 'refunded',
     ];
     return in_array($s, $allowed, true) ? $s : 'pending';
 }
@@ -1342,10 +1353,143 @@ function souq_customer_row(array $row): array
         'total_orders' => (int)$row['total_orders'],
         'total_spend' => (float)$row['total_spend'],
         'avg_order_value' => (float)$row['avg_order_value'],
-        'last_order_date' => $row['last_order_date'],
-        'created_at' => $row['created_at'],
+        'last_order_date' => $row['last_order_date'] ?? null,
+        'created_at' => $row['created_at'] ?? null,
         'points' => (int)($row['points'] ?? 0),
     ];
+}
+
+/** Profile inbox: real customer-facing status rows (store_id + recipient email/phone). */
+function souq_ensure_notification_deliveries_table(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    try {
+        if (souq_pdo_is_mysql($pdo)) {
+            $pdo->exec(
+                "CREATE TABLE IF NOT EXISTS notification_deliveries (
+                    id VARCHAR(64) NOT NULL PRIMARY KEY,
+                    store_id VARCHAR(64) NOT NULL,
+                    order_id VARCHAR(64) NULL,
+                    order_number VARCHAR(64) NULL,
+                    event VARCHAR(64) NOT NULL,
+                    channel VARCHAR(32) NOT NULL DEFAULT 'in_app',
+                    audience VARCHAR(16) NOT NULL DEFAULT 'customer',
+                    recipient VARCHAR(191) NULL,
+                    status VARCHAR(32) NOT NULL DEFAULT 'recorded',
+                    provider VARCHAR(64) NULL,
+                    provider_message_id VARCHAR(128) NULL,
+                    preview TEXT NULL,
+                    error TEXT NULL,
+                    merchant_read TINYINT(1) NOT NULL DEFAULT 0,
+                    meta TEXT NULL,
+                    created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                    KEY nd_store_aud_created (store_id, audience, created_at),
+                    KEY nd_store_recipient (store_id, recipient)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+            );
+        } else {
+            $pdo->exec(
+                "CREATE TABLE IF NOT EXISTS notification_deliveries (
+                    id TEXT PRIMARY KEY,
+                    store_id TEXT NOT NULL,
+                    order_id TEXT,
+                    order_number TEXT,
+                    event TEXT NOT NULL,
+                    channel TEXT DEFAULT 'in_app',
+                    audience TEXT DEFAULT 'customer',
+                    recipient TEXT,
+                    status TEXT DEFAULT 'recorded',
+                    provider TEXT,
+                    provider_message_id TEXT,
+                    preview TEXT,
+                    error TEXT,
+                    merchant_read INTEGER DEFAULT 0,
+                    meta TEXT,
+                    created_at TEXT
+                )"
+            );
+        }
+    } catch (Throwable) {
+        /* optional */
+    }
+}
+
+/**
+ * Record Arabic (default) customer profile notification when order lifecycle changes.
+ * Does not invent commerce — preview mirrors real order status / tracking.
+ */
+function souq_record_customer_order_notification(PDO $pdo, string $storeId, array $order, string $event): void
+{
+    if ($storeId === '' || $order === []) {
+        return;
+    }
+    souq_ensure_notification_deliveries_table($pdo);
+    $email = strtolower(trim((string) ($order['customer_email'] ?? '')));
+    $phone = trim((string) ($order['customer_phone'] ?? ''));
+    $recipient = $email !== '' ? $email : $phone;
+    if ($recipient === '') {
+        return;
+    }
+    $orderNumber = ltrim((string) ($order['order_number'] ?? $order['id'] ?? ''), '#');
+    $status = (string) ($order['status'] ?? '');
+    $tracking = trim((string) ($order['tracking_number'] ?? ''));
+    $ship = trim((string) ($order['shipping_status'] ?? ''));
+    $previews = [
+        'order_placed' => "تم استلام طلبك #{$orderNumber}. الحالة: {$status}",
+        'order_processing' => "طلبك #{$orderNumber} قيد التجهيز.",
+        'order_preparing' => "طلبك #{$orderNumber} قيد التغليف والتجهيز.",
+        'order_shipped' => "تم شحن طلبك #{$orderNumber}" . ($tracking !== '' ? " — تتبع: {$tracking}" : '') . '.',
+        'order_delivered' => "تم توصيل طلبك #{$orderNumber}. شكراً لتسوقك معنا.",
+        'order_cancelled' => "تم إلغاء طلبك #{$orderNumber}.",
+        'payment_pending' => "طلبك #{$orderNumber} بانتظار تأكيد الدفع.",
+        'payment_received' => "تم تأكيد دفع طلبك #{$orderNumber}.",
+        'invoice_ready' => "فاتورة طلبك #{$orderNumber} جاهزة في حسابك.",
+        'shipping_updated' => "تحديث شحن طلب #{$orderNumber}" . ($ship !== '' ? ": {$ship}" : '') . ($tracking !== '' ? " — {$tracking}" : '') . '.',
+        'status_updated' => "تحديث حالة طلب #{$orderNumber}: {$status}.",
+    ];
+    $preview = $previews[$event] ?? ("تحديث طلب #{$orderNumber}: {$status}");
+    try {
+        $id = 'nd_' . bin2hex(random_bytes(8));
+        $now = date('Y-m-d H:i:s');
+        $pdo->prepare(
+            'INSERT INTO notification_deliveries
+            (id, store_id, order_id, order_number, event, channel, audience, recipient, status, provider, preview, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([
+            $id,
+            $storeId,
+            $order['id'] ?? null,
+            $orderNumber !== '' ? $orderNumber : null,
+            $event,
+            'in_app',
+            'customer',
+            $recipient,
+            'recorded',
+            'storefront_profile',
+            $preview,
+            $now,
+        ]);
+    } catch (Throwable) {
+        /* never block order mutations */
+    }
+}
+
+function souq_order_event_from_status(string $status): string
+{
+    $s = strtolower(trim($status));
+    return match ($s) {
+        'processing' => 'order_processing',
+        'preparing', 'ready' => 'order_preparing',
+        'shipped', 'out_for_delivery' => 'order_shipped',
+        'delivered', 'completed' => 'order_delivered',
+        'cancelled', 'canceled' => 'order_cancelled',
+        'pending', 'new', 'confirmed' => 'order_placed',
+        default => 'status_updated',
+    };
 }
 
 function souq_upsert_customer(PDO $pdo, string $storeId, string $name, string $phone, ?string $email, string $city, string $source, float $total): array
@@ -2050,6 +2194,493 @@ function souq_loyalty_rate(PDO $pdo, string $storeId): float
     return max(0, (float)$legacy);
 }
 
+/**
+ * Find active earn rule by method (Laravel LoyaltyPointsService parity).
+ *
+ * @param  list<array<string, mixed>>  $rules
+ * @return array<string, mixed>|null
+ */
+function souq_loyalty_find_active_rule(array $rules, string $method): ?array
+{
+    foreach ($rules as $rule) {
+        if (!is_array($rule)) {
+            continue;
+        }
+        if (($rule['method'] ?? '') !== $method) {
+            continue;
+        }
+        if (empty($rule['active'])) {
+            continue;
+        }
+        return $rule;
+    }
+    return null;
+}
+
+/**
+ * Credit real loyalty points → customer_wallets + loyalty_point_transactions (idempotent).
+ *
+ * @param  array<string, mixed>|null  $metadata
+ */
+function souq_loyalty_credit(
+    PDO $pdo,
+    string $storeId,
+    string $customerId,
+    int $points,
+    string $method,
+    string $sourceEventId,
+    string $reason,
+    ?string $orderId = null,
+    ?array $metadata = null
+): bool {
+    if ($points <= 0 || $storeId === '' || $customerId === '' || $sourceEventId === '') {
+        return false;
+    }
+    if (!function_exists('souq_table_exists') || !souq_table_exists($pdo, 'loyalty_point_transactions')) {
+        return false;
+    }
+    if (!souq_table_exists($pdo, 'customer_wallets')) {
+        return false;
+    }
+
+    try {
+        $chk = $pdo->prepare(
+            'SELECT id FROM loyalty_point_transactions WHERE store_id = ? AND source_event_id = ? LIMIT 1'
+        );
+        $chk->execute([$storeId, $sourceEventId]);
+        if ($chk->fetch(PDO::FETCH_ASSOC)) {
+            return false; // already awarded
+        }
+
+        $ownTx = !$pdo->inTransaction();
+        if ($ownTx) {
+            $pdo->beginTransaction();
+        }
+
+        $wst = $pdo->prepare(
+            'SELECT id, loyalty_points FROM customer_wallets WHERE store_id = ? AND customer_id = ? LIMIT 1 FOR UPDATE'
+        );
+        try {
+            $wst->execute([$storeId, $customerId]);
+        } catch (Throwable) {
+            $wst = $pdo->prepare(
+                'SELECT id, loyalty_points FROM customer_wallets WHERE store_id = ? AND customer_id = ? LIMIT 1'
+            );
+            $wst->execute([$storeId, $customerId]);
+        }
+        $wallet = $wst->fetch(PDO::FETCH_ASSOC);
+        $now = date('Y-m-d H:i:s');
+        if (!$wallet) {
+            $pdo->prepare(
+                'INSERT INTO customer_wallets (store_id, customer_id, balance, loyalty_points, created_at, updated_at) VALUES (?,?,0,0,?,?)'
+            )->execute([$storeId, $customerId, $now, $now]);
+            $balanceAfter = $points;
+            $pdo->prepare(
+                'UPDATE customer_wallets SET loyalty_points = ?, updated_at = ? WHERE store_id = ? AND customer_id = ?'
+            )->execute([$balanceAfter, $now, $storeId, $customerId]);
+        } else {
+            $balanceAfter = (int)($wallet['loyalty_points'] ?? 0) + $points;
+            $pdo->prepare(
+                'UPDATE customer_wallets SET loyalty_points = ?, updated_at = ? WHERE store_id = ? AND customer_id = ?'
+            )->execute([$balanceAfter, $now, $storeId, $customerId]);
+        }
+
+        // Keep legacy customers.points in sync when column exists (UI may still read it).
+        if (function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'customers', 'points')) {
+            try {
+                $pdo->prepare(
+                    'UPDATE customers SET points = ? WHERE id = ? AND store_id = ?'
+                )->execute([max(0, $balanceAfter), $customerId, $storeId]);
+            } catch (Throwable) {
+                /* optional */
+            }
+        }
+
+        $txId = 'lpt_' . bin2hex(random_bytes(8));
+        $metaJson = $metadata !== null ? json_encode($metadata, JSON_UNESCAPED_UNICODE) : null;
+        $pdo->prepare(
+            'INSERT INTO loyalty_point_transactions
+            (id, store_id, customer_id, transaction_type, points_delta, balance_after, method, reason, source_event_id, order_id, review_id, metadata, expires_at, created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,NULL,?,NULL,?)'
+        )->execute([
+            $txId,
+            $storeId,
+            $customerId,
+            'credit',
+            $points,
+            $balanceAfter,
+            $method,
+            mb_substr($reason, 0, 255),
+            $sourceEventId,
+            $orderId,
+            $metaJson,
+            $now,
+        ]);
+
+        if ($ownTx) {
+            $pdo->commit();
+        }
+        return true;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            try {
+                $pdo->rollBack();
+            } catch (Throwable) {
+                /* ignore */
+            }
+        }
+        // Unique race = already awarded
+        $msg = $e->getMessage();
+        if (stripos($msg, 'Duplicate') !== false || stripos($msg, 'lpt_store_source_unique') !== false) {
+            return false;
+        }
+        return false;
+    }
+}
+
+/**
+ * Debit loyalty points at checkout (1 point = 1 SAR). Ledger + wallet.
+ */
+function souq_loyalty_debit(
+    PDO $pdo,
+    string $storeId,
+    string $customerId,
+    int $points,
+    string $sourceEventId,
+    string $reason,
+    ?string $orderId = null
+): int {
+    if ($points <= 0 || $storeId === '' || $customerId === '') {
+        return 0;
+    }
+    $have = 0;
+    if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'customer_wallets')) {
+        try {
+            $st = $pdo->prepare(
+                'SELECT loyalty_points FROM customer_wallets WHERE store_id = ? AND customer_id = ? LIMIT 1'
+            );
+            $st->execute([$storeId, $customerId]);
+            $row = $st->fetch(PDO::FETCH_ASSOC);
+            $have = (int)($row['loyalty_points'] ?? 0);
+        } catch (Throwable) {
+            $have = 0;
+        }
+    }
+    if (
+        $have <= 0
+        && function_exists('souq_table_has_column')
+        && souq_table_has_column($pdo, 'customers', 'points')
+    ) {
+        try {
+            $st = $pdo->prepare('SELECT points FROM customers WHERE id = ? AND store_id = ? LIMIT 1');
+            $st->execute([$customerId, $storeId]);
+            $row = $st->fetch(PDO::FETCH_ASSOC);
+            $have = (int)($row['points'] ?? 0);
+        } catch (Throwable) {
+            $have = 0;
+        }
+    }
+    $use = min($points, max(0, $have));
+    if ($use <= 0) {
+        return 0;
+    }
+
+    if (
+        function_exists('souq_table_exists')
+        && souq_table_exists($pdo, 'customer_wallets')
+        && souq_table_exists($pdo, 'loyalty_point_transactions')
+    ) {
+        try {
+            $chk = $pdo->prepare(
+                'SELECT id FROM loyalty_point_transactions WHERE store_id = ? AND source_event_id = ? LIMIT 1'
+            );
+            $chk->execute([$storeId, $sourceEventId]);
+            if ($chk->fetch(PDO::FETCH_ASSOC)) {
+                return 0;
+            }
+            $now = date('Y-m-d H:i:s');
+            $wst = $pdo->prepare(
+                'SELECT loyalty_points FROM customer_wallets WHERE store_id = ? AND customer_id = ? LIMIT 1'
+            );
+            $wst->execute([$storeId, $customerId]);
+            $wallet = $wst->fetch(PDO::FETCH_ASSOC);
+            if (!$wallet) {
+                $pdo->prepare(
+                    'INSERT INTO customer_wallets (store_id, customer_id, balance, loyalty_points, created_at, updated_at) VALUES (?,?,0,0,?,?)'
+                )->execute([$storeId, $customerId, $now, $now]);
+                $balanceAfter = 0;
+            } else {
+                $balanceAfter = max(0, (int)($wallet['loyalty_points'] ?? 0) - $use);
+                $pdo->prepare(
+                    'UPDATE customer_wallets SET loyalty_points = ?, updated_at = ? WHERE store_id = ? AND customer_id = ?'
+                )->execute([$balanceAfter, $now, $storeId, $customerId]);
+            }
+            if (function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'customers', 'points')) {
+                try {
+                    $pdo->prepare('UPDATE customers SET points = ? WHERE id = ? AND store_id = ?')
+                        ->execute([$balanceAfter, $customerId, $storeId]);
+                } catch (Throwable) {
+                    /* optional */
+                }
+            }
+            $txId = 'lpt_' . bin2hex(random_bytes(8));
+            $pdo->prepare(
+                'INSERT INTO loyalty_point_transactions
+                (id, store_id, customer_id, transaction_type, points_delta, balance_after, method, reason, source_event_id, order_id, review_id, metadata, expires_at, created_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,?)'
+            )->execute([
+                $txId,
+                $storeId,
+                $customerId,
+                'debit',
+                -$use,
+                $balanceAfter,
+                'redeem',
+                mb_substr($reason, 0, 255),
+                $sourceEventId,
+                $orderId,
+                $now,
+            ]);
+            return $use;
+        } catch (Throwable) {
+            return 0;
+        }
+    }
+
+    // Legacy fallback: customers.points only
+    if (function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'customers', 'points')) {
+        try {
+            $pdo->prepare(
+                'UPDATE customers SET points = points - ? WHERE id = ? AND store_id = ? AND points >= ?'
+            )->execute([$use, $customerId, $storeId, $use]);
+            return $use;
+        } catch (Throwable) {
+            return 0;
+        }
+    }
+    return 0;
+}
+
+/**
+ * Award loyalty for completed/delivered order — mirrors Laravel LoyaltyPointsService::awardForOrder.
+ *
+ * @param  array<string, mixed>  $orderRow
+ * @return int points credited this call (0 if none / already awarded)
+ */
+function souq_loyalty_award_for_order(PDO $pdo, string $storeId, array $orderRow): int
+{
+    $customerId = trim((string)($orderRow['customer_id'] ?? ''));
+    $orderId = trim((string)($orderRow['id'] ?? ''));
+    if ($customerId === '' || $orderId === '') {
+        return 0;
+    }
+
+    $pack = souq_loyalty_program($pdo, $storeId);
+    $loyalty = $pack['loyalty'];
+    $settings = is_array($loyalty['settings'] ?? null) ? $loyalty['settings'] : [];
+    if (array_key_exists('enableLoyalty', $settings) && !$settings['enableLoyalty']) {
+        return 0;
+    }
+
+    $status = strtolower((string)($orderRow['status'] ?? ''));
+    $rules = is_array($loyalty['earn_rules'] ?? null) ? $loyalty['earn_rules'] : [];
+    $orderRule = souq_loyalty_find_active_rule($rules, 'order_completed');
+    $qualifying = ['completed', 'delivered'];
+    if ($orderRule) {
+        $cfgQ = is_array($orderRule['config'] ?? null) ? $orderRule['config'] : [];
+        if (isset($cfgQ['qualifying_statuses']) && is_array($cfgQ['qualifying_statuses'])) {
+            $qualifying = array_map('strtolower', $cfgQ['qualifying_statuses']);
+        }
+    }
+    if (!in_array($status, $qualifying, true)) {
+        return 0;
+    }
+
+    $credited = 0;
+    $spend = max(0, (float)($orderRow['total_amount'] ?? 0));
+    $orderNumber = (string)($orderRow['order_number'] ?? $orderId);
+    $rate = 0.0;
+    if ($orderRule) {
+        $cfg = is_array($orderRule['config'] ?? null) ? $orderRule['config'] : [];
+        $rate = max(0, (float)($cfg['points_per_sar'] ?? $orderRule['points'] ?? 1));
+        $pts = (int)floor($spend * $rate);
+        if ($pts > 0 && souq_loyalty_credit(
+            $pdo,
+            $storeId,
+            $customerId,
+            $pts,
+            'order_completed',
+            'order:' . $orderId . ':completed',
+            'Points for order ' . $orderNumber,
+            $orderId,
+            ['order_total' => $spend, 'points_per_sar' => $rate]
+        )) {
+            $credited += $pts;
+        }
+    }
+
+    // Product-specific bonus
+    $productRule = souq_loyalty_find_active_rule($rules, 'product_bonus');
+    if ($productRule && $rate >= 0) {
+        $cfg = is_array($productRule['config'] ?? null) ? $productRule['config'] : [];
+        $ids = is_array($cfg['product_ids'] ?? null) ? $cfg['product_ids'] : [];
+        $idSet = [];
+        foreach ($ids as $pid) {
+            $pid = trim((string)$pid);
+            if ($pid !== '') {
+                $idSet[$pid] = true;
+            }
+        }
+        if ($idSet !== []) {
+            $mode = (string)($cfg['mode'] ?? 'double');
+            $fixed = (int)($cfg['fixed_points_per_unit'] ?? 10);
+            $bonus = 0;
+            try {
+                $ist = $pdo->prepare(
+                    'SELECT product_id, quantity, subtotal, unit_price FROM order_items WHERE order_id = ? AND store_id = ?'
+                );
+                $ist->execute([$orderId, $storeId]);
+                while ($it = $ist->fetch(PDO::FETCH_ASSOC)) {
+                    $pid = (string)($it['product_id'] ?? '');
+                    if ($pid === '' || !isset($idSet[$pid])) {
+                        continue;
+                    }
+                    $qty = max(1, (int)($it['quantity'] ?? 1));
+                    $subtotal = (float)($it['subtotal'] ?? ((float)($it['unit_price'] ?? 0) * $qty));
+                    if ($mode === 'fixed') {
+                        $bonus += $fixed * $qty;
+                    } else {
+                        $bonus += (int)floor($subtotal * max(0, $rate));
+                    }
+                }
+            } catch (Throwable) {
+                $bonus = 0;
+            }
+            if ($bonus > 0 && souq_loyalty_credit(
+                $pdo,
+                $storeId,
+                $customerId,
+                $bonus,
+                'product_bonus',
+                'order:' . $orderId . ':product_bonus',
+                'Product bonus for order ' . $orderNumber,
+                $orderId,
+                ['mode' => $mode]
+            )) {
+                $credited += $bonus;
+            }
+        }
+    }
+
+    // Tiered spend
+    $tierRule = souq_loyalty_find_active_rule($rules, 'tiered_spend');
+    if ($tierRule) {
+        $cfg = is_array($tierRule['config'] ?? null) ? $tierRule['config'] : [];
+        $threshold = (float)($cfg['threshold_sar'] ?? 300);
+        $bonus = (int)($cfg['bonus_points'] ?? $tierRule['points'] ?? 50);
+        if ($spend >= $threshold && $bonus > 0 && souq_loyalty_credit(
+            $pdo,
+            $storeId,
+            $customerId,
+            $bonus,
+            'tiered_spend',
+            'order:' . $orderId . ':tiered_spend',
+            'Tiered spend bonus (≥ ' . $threshold . ' SAR)',
+            $orderId,
+            ['threshold_sar' => $threshold, 'order_total' => $spend]
+        )) {
+            $credited += $bonus;
+        }
+    }
+
+    // First-order bonus
+    $firstRule = souq_loyalty_find_active_rule($rules, 'first_order');
+    if ($firstRule) {
+        $prior = 0;
+        try {
+            $placeholders = implode(',', array_fill(0, count($qualifying), '?'));
+            $pst = $pdo->prepare(
+                "SELECT COUNT(*) c FROM orders WHERE store_id = ? AND customer_id = ? AND id != ? AND LOWER(status) IN ({$placeholders})"
+            );
+            $pst->execute(array_merge([$storeId, $customerId, $orderId], $qualifying));
+            $prior = (int)(($pst->fetch(PDO::FETCH_ASSOC) ?: [])['c'] ?? 0);
+        } catch (Throwable) {
+            $prior = 1; // fail closed — do not invent first-order bonus
+        }
+        if ($prior === 0) {
+            $bonus = (int)(($firstRule['config']['points'] ?? null) ?? ($firstRule['points'] ?? 50));
+            if ($bonus > 0 && souq_loyalty_credit(
+                $pdo,
+                $storeId,
+                $customerId,
+                $bonus,
+                'first_order',
+                'customer:' . $customerId . ':first_order',
+                'First-order welcome bonus',
+                $orderId,
+                null
+            )) {
+                $credited += $bonus;
+            }
+        }
+    }
+
+    // Retention / repeat within N days
+    $retRule = souq_loyalty_find_active_rule($rules, 'retention');
+    if ($retRule) {
+        $cfg = is_array($retRule['config'] ?? null) ? $retRule['config'] : [];
+        $days = max(1, (int)($cfg['within_days'] ?? 30));
+        $bonus = (int)($cfg['points'] ?? $retRule['points'] ?? 25);
+        try {
+            $placeholders = implode(',', array_fill(0, count($qualifying), '?'));
+            $pst = $pdo->prepare(
+                "SELECT id, created_at FROM orders WHERE store_id = ? AND customer_id = ? AND id != ? AND LOWER(status) IN ({$placeholders}) ORDER BY created_at DESC LIMIT 1"
+            );
+            $pst->execute(array_merge([$storeId, $customerId, $orderId], $qualifying));
+            $prev = $pst->fetch(PDO::FETCH_ASSOC);
+            $orderCreated = strtotime((string)($orderRow['created_at'] ?? 'now')) ?: time();
+            if ($prev && !empty($prev['created_at'])) {
+                $prevTs = strtotime((string)$prev['created_at']) ?: 0;
+                $diffDays = (int)floor(abs($orderCreated - $prevTs) / 86400);
+                if ($diffDays <= $days && $bonus > 0 && souq_loyalty_credit(
+                    $pdo,
+                    $storeId,
+                    $customerId,
+                    $bonus,
+                    'retention',
+                    'order:' . $orderId . ':retention',
+                    'Repeat purchase within ' . $days . ' days',
+                    $orderId,
+                    ['within_days' => $days, 'days_since_prev' => $diffDays, 'prev_order_id' => $prev['id']]
+                )) {
+                    $credited += $bonus;
+                }
+            }
+        } catch (Throwable) {
+            /* skip retention on query fail */
+        }
+    }
+
+    // Activity feed (settings blob) — real event only
+    if ($credited > 0) {
+        try {
+            $activities = is_array($loyalty['activities'] ?? null) ? $loyalty['activities'] : [];
+            array_unshift($activities, [
+                'id' => 'act_' . bin2hex(random_bytes(4)),
+                'label' => '+' . $credited . ' pts · ' . $orderNumber,
+                'time' => date('c'),
+                'status' => 'credited',
+            ]);
+            $loyalty['activities'] = array_slice($activities, 0, 20);
+            souq_loyalty_save($pdo, $storeId, $pack['store_data'], $loyalty);
+        } catch (Throwable) {
+            /* non-fatal */
+        }
+    }
+
+    return $credited;
+}
+
 function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $storeId, array $input): bool
 {
     if ($storeId === '' && !in_array($uri, ['/storefront/events'], true)) {
@@ -2095,7 +2726,7 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         }
         $name = trim((string)($input['customer_name'] ?? ''));
         $phone = trim((string)($input['customer_phone'] ?? ''));
-        $total = (float)($input['total_amount'] ?? 0);
+        $total = (float)($input['total_amount'] ?? $input['total'] ?? 0);
         if ($name === '' || $phone === '') {
             http_response_code(422);
             echo json_encode(['message' => 'Name and phone are required.']);
@@ -2109,9 +2740,9 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
             'details' => $details,
             'source_details' => $details,
         ]);
-        $city = '';
+        $city = trim((string)($input['city'] ?? ''));
         $location = trim((string)($input['delivery_location'] ?? ''));
-        if ($location !== '') {
+        if ($location !== '' && $city === '') {
             $city = trim(explode(',', explode('-', $location)[0])[0]);
         }
         // MySQL NOT NULL on delivery_location — never insert null.
@@ -2122,6 +2753,15 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
             $city = trim(explode(',', explode('-', $location)[0])[0]);
         }
         $items = is_array($input['items'] ?? null) ? $input['items'] : [];
+        if ($total <= 0 && $items) {
+            foreach ($items as $item) {
+                $total += max(1, (int) ($item['quantity'] ?? 1)) * (float) ($item['price'] ?? $item['unit_price'] ?? 0);
+            }
+        }
+        $shipFee = (float) ($input['shipping_cost'] ?? $input['shipping_fee'] ?? 0);
+        if ($shipFee > 0 && (float) ($input['total_amount'] ?? 0) <= 0) {
+            $total += $shipFee;
+        }
         // Reject HiBrew grouped parent shells — only independent child products may be purchased.
         foreach ($items as $item) {
             $pid = trim((string)($item['product_id'] ?? $item['id'] ?? ''));
@@ -2159,6 +2799,12 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         $discount = 0.0;
         $giftApplied = 0.0;
         $pointsAppliedSar = 0.0;
+        // Checkout already sends a net total. Recompute from line items so the coupon is applied once.
+        $itemsTotal = 0.0;
+        foreach ($items as $item) {
+            $itemsTotal += max(1, (int) ($item['quantity'] ?? 1)) * (float) ($item['price'] ?? $item['unit_price'] ?? 0);
+        }
+        $couponBase = $itemsTotal > 0 ? $itemsTotal : $total;
         if ($couponCode !== '') {
             $c = $pdo->prepare('SELECT * FROM coupons WHERE store_id = ? AND UPPER(code) = ? AND is_active = 1 LIMIT 1');
             $c->execute([$storeId, $couponCode]);
@@ -2178,15 +2824,18 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
                 echo json_encode(['message' => 'Coupon usage limit reached.']);
                 return true;
             }
-            if ((float)$coupon['min_order_amount'] > $total) {
+            if ((float)$coupon['min_order_amount'] > $couponBase) {
                 http_response_code(422);
                 echo json_encode(['message' => 'Order is below the coupon minimum.']);
                 return true;
             }
             $discount = $coupon['discount_type'] === 'fixed'
-                ? min($total, (float)$coupon['discount_value'])
-                : round($total * ((float)$coupon['discount_value'] / 100), 2);
+                ? min($couponBase, (float)$coupon['discount_value'])
+                : round($couponBase * ((float)$coupon['discount_value'] / 100), 2);
             $pdo->prepare('UPDATE coupons SET usage_count = usage_count + 1 WHERE id = ? AND store_id = ?')->execute([$coupon['id'], $storeId]);
+        }
+        if ($itemsTotal > 0) {
+            $total = $itemsTotal + max(0, $shipFee);
         }
         // Lifetime: gift card redeem — deduct balance for this store_id only
         $giftCode = strtoupper(trim((string)($input['gift_card_code'] ?? $input['gift_code'] ?? '')));
@@ -2212,39 +2861,31 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
                 /* gift_cards table optional */
             }
         }
-        // Lifetime: loyalty points redeem (1 point = 1 SAR)
+        // Lifetime: loyalty points redeem (1 point = 1 SAR) — wallet ledger when available
         $pointsRedeem = max(0, (int)($input['loyalty_points_redeem'] ?? $input['points_redeem'] ?? 0));
         $charged = max(0, $total - $discount);
         $customer = souq_upsert_customer($pdo, $storeId, $name, $phone, $email, $city, $source, $charged);
-        if ($pointsRedeem > 0 && function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'customers', 'points')) {
-            $have = (int)($customer['points'] ?? 0);
-            $use = min($pointsRedeem, $have, (int)floor($charged));
-            if ($use > 0) {
-                try {
-                    $pdo->prepare('UPDATE customers SET points = points - ? WHERE id = ? AND store_id = ? AND points >= ?')
-                        ->execute([$use, $customer['id'], $storeId, $use]);
-                    $pointsAppliedSar = (float)$use;
-                    $discount += $pointsAppliedSar;
-                    $charged = max(0, $total - $discount);
-                    $customer['points'] = max(0, $have - $use);
-                } catch (Throwable) {
-                    /* ignore */
-                }
-            }
-        }
-        $rate = souq_loyalty_rate($pdo, $storeId);
-        if ($rate > 0 && function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'customers', 'points')) {
-            $pts = (int)floor($charged * $rate);
-            if ($pts > 0) {
-                try {
-                    $pdo->prepare('UPDATE customers SET points = points + ? WHERE id = ? AND store_id = ?')->execute([$pts, $customer['id'], $storeId]);
-                    $customer['points'] = (int)($customer['points'] ?? 0) + $pts;
-                } catch (Throwable) {
-                    /* points column optional on some hosts */
-                }
-            }
-        }
         $orderId = 'ord-' . bin2hex(random_bytes(8));
+        $pointsAppliedSar = 0.0;
+        if ($pointsRedeem > 0) {
+            $useCap = min($pointsRedeem, (int)floor($charged));
+            $use = souq_loyalty_debit(
+                $pdo,
+                $storeId,
+                (string)$customer['id'],
+                $useCap,
+                'order:' . $orderId . ':redeem',
+                'Redeemed on order ' . $orderId,
+                $orderId
+            );
+            if ($use > 0) {
+                $pointsAppliedSar = (float)$use;
+                $discount += $pointsAppliedSar;
+                $charged = max(0, $total - $discount);
+                $customer['points'] = max(0, (int)($customer['points'] ?? 0) - $use);
+            }
+        }
+        // Earn points ONLY when order reaches completed/delivered (not on pending create).
         $number = souq_next_order_number($pdo, $storeId);
         $names = [];
         foreach ($items as $item) {
@@ -2268,9 +2909,18 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
             $location, 'pending', $methodName, 'Pending', 'pending',
             substr($now, 0, 10), $now,
         ];
+        $isCodMethod = (bool) preg_match('/cod|cash|الدفع عند الاستلام/i', $methodName . ' ' . (string) ($input['payment_method'] ?? ''));
+        if ($isCodMethod && function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'orders', 'cod_status')) {
+            $cols[] = 'cod_status';
+            $vals[] = 'pending_collection';
+        }
         if (function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'orders', 'coupon_code')) {
             $cols[] = 'coupon_code';
             $vals[] = $couponCode !== '' ? $couponCode : null;
+        }
+        if ($discount > 0 && function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'orders', 'coupon_discount')) {
+            $cols[] = 'coupon_discount';
+            $vals[] = $discount;
         }
         $shippingCostIn = null;
         if (array_key_exists('shipping_cost', $input) && $input['shipping_cost'] !== null && $input['shipping_cost'] !== '') {
@@ -2454,6 +3104,7 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         // Lifetime: real WhatsApp only when connected — skipped if Not Connected (never fake)
         if (is_array($orderRow) && $orderRow !== []) {
             souq_notify_order_whatsapp($pdo, $storeId, $orderRow, 'created');
+            souq_record_customer_order_notification($pdo, $storeId, $orderRow, 'order_placed');
         }
         echo json_encode([
             'data' => souq_order_row($pdo, $orderRow),
@@ -2517,6 +3168,250 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
             'customer_notes' => $found['customer_notes'] ?? null,
             'items' => $tracked['items'] ?? [],
         ]]);
+        return true;
+    }
+
+    // Storefront customer upsert (Google / email OTP login — links orders to real customers row).
+    if ($uri === '/storefront/customers' && $method === 'POST') {
+        try {
+        if (function_exists('souq_ensure_customer_profile_columns')) {
+            souq_ensure_customer_profile_columns($pdo);
+        }
+        $email = strtolower(trim((string) ($input['email'] ?? '')));
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            http_response_code(422);
+            echo json_encode(['message' => 'A valid email is required.', 'code' => 'EMAIL_FORMAT']);
+            return true;
+        }
+        $domain = strtolower((string) substr(strrchr($email, '@') ?: '', 1));
+        $blockedDomains = [
+            'mailinator.com', 'guerrillamail.com', 'tempmail.com', 'temp-mail.org',
+            '10minutemail.com', 'yopmail.com', 'trashmail.com', 'getnada.com',
+            'maildrop.cc', 'example.com', 'example.org', 'test.com', 'email.invalid',
+        ];
+        if ($domain !== '' && in_array($domain, $blockedDomains, true)) {
+            http_response_code(422);
+            echo json_encode([
+                'message' => 'Temporary / fake email addresses are not allowed.',
+                'code' => 'EMAIL_DISPOSABLE',
+            ]);
+            return true;
+        }
+        $intent = strtolower(trim((string) ($input['intent'] ?? 'upsert')));
+        if (!in_array($intent, ['login', 'register', 'upsert'], true)) {
+            $intent = 'upsert';
+        }
+        $name = trim((string) ($input['name'] ?? ''));
+        if ($name === '') {
+            $local = strstr($email, '@', true);
+            $name = $local !== false && $local !== '' ? $local : $email;
+        }
+        $phone = trim((string) ($input['phone'] ?? ''));
+        $city = trim((string) ($input['city'] ?? ''));
+        $sourceRaw = strtolower(trim((string) ($input['source'] ?? 'email')));
+        $source = $sourceRaw === 'google' ? 'Google' : 'Direct';
+        $st = $pdo->prepare('SELECT * FROM customers WHERE store_id = ? AND LOWER(TRIM(email)) = ? LIMIT 1');
+        $st->execute([$storeId, $email]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        $existing = is_array($row);
+        if ($intent === 'login' && !$existing) {
+            http_response_code(404);
+            echo json_encode([
+                'message' => 'No account found for this email.',
+                'code' => 'NOT_FOUND',
+                'existing' => false,
+            ]);
+            return true;
+        }
+        if ($intent === 'register' && $existing) {
+            http_response_code(409);
+            echo json_encode([
+                'message' => 'This email is already registered. Please sign in.',
+                'code' => 'ALREADY_EXISTS',
+                'existing' => true,
+                'data' => souq_customer_row($row),
+                'store_id' => $storeId,
+            ]);
+            return true;
+        }
+        $now = date('Y-m-d H:i:s');
+        if ($row) {
+            $updates = ['name = ?', 'acquisition_source = COALESCE(NULLIF(acquisition_source, ""), ?)'];
+            $vals = [$name, $source];
+            if ($phone !== '') {
+                $updates[] = 'phone = ?';
+                $vals[] = $phone;
+            }
+            if ($city !== '') {
+                $updates[] = 'city = ?';
+                $vals[] = $city;
+            }
+            if (souq_table_has_column($pdo, 'customers', 'updated_at')) {
+                $updates[] = 'updated_at = ?';
+                $vals[] = $now;
+            }
+            $vals[] = $row['id'];
+            $vals[] = $storeId;
+            $pdo->prepare('UPDATE customers SET ' . implode(', ', $updates) . ' WHERE id = ? AND store_id = ?')->execute($vals);
+            $st->execute([$storeId, $email]);
+            $row = $st->fetch(PDO::FETCH_ASSOC) ?: $row;
+        } else {
+            $id = 'cust-' . bin2hex(random_bytes(8));
+            // Zero mock: do not invent Makkah city. Phone may be empty string if schema allows; fallback '-' only for NOT NULL.
+            $cityWrite = $city !== '' ? $city : '';
+            $phoneWrite = $phone !== '' ? $phone : '';
+            $cols = [
+                'id', 'store_id', 'name', 'email', 'phone', 'city', 'country',
+                'acquisition_source', '`group`', 'status',
+                'total_orders', 'total_spend', 'avg_order_value', 'created_at', 'updated_at',
+            ];
+            $vals = [
+                $id, $storeId, $name, $email, $phoneWrite !== '' ? $phoneWrite : '-', $cityWrite !== '' ? $cityWrite : '', 'Saudi Arabia',
+                $source, 'Regular', 'New',
+                0, 0, 0, $now, $now,
+            ];
+            if (function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'customers', 'points')) {
+                $cols[] = 'points';
+                $vals[] = 0;
+            }
+            $placeholders = implode(', ', array_fill(0, count($cols), '?'));
+            try {
+                $pdo->prepare('INSERT INTO customers (' . implode(', ', $cols) . ') VALUES (' . $placeholders . ')')->execute($vals);
+            } catch (Throwable $e) {
+                // Unique race: bind to existing email row for this store_id.
+                $st->execute([$storeId, $email]);
+                $row = $st->fetch(PDO::FETCH_ASSOC);
+                if (!is_array($row)) {
+                    http_response_code(500);
+                    echo json_encode(['message' => 'Could not save customer profile.']);
+                    return true;
+                }
+            }
+            // After insert, $row may still be boolean false from the earlier SELECT — re-load.
+            if (!is_array($row)) {
+                $stById = $pdo->prepare('SELECT * FROM customers WHERE id = ? AND store_id = ? LIMIT 1');
+                $stById->execute([$id, $storeId]);
+                $row = $stById->fetch(PDO::FETCH_ASSOC);
+                if (!is_array($row)) {
+                    $st->execute([$storeId, $email]);
+                    $row = $st->fetch(PDO::FETCH_ASSOC);
+                }
+                if (!is_array($row)) {
+                    $row = [
+                        'id' => $id,
+                        'store_id' => $storeId,
+                        'name' => $name,
+                        'email' => $email,
+                        'phone' => $phoneWrite !== '' ? $phoneWrite : '-',
+                        'city' => $cityWrite,
+                        'country' => 'Saudi Arabia',
+                        'acquisition_source' => $source,
+                        'group' => 'Regular',
+                        'status' => 'New',
+                        'total_orders' => 0,
+                        'total_spend' => 0,
+                        'avg_order_value' => 0,
+                        'created_at' => $now,
+                        'points' => 0,
+                    ];
+                }
+            }
+        }
+        // Hide placeholder phone from clients (never treat "-" as real mobile)
+        if (is_array($row) && isset($row['phone']) && trim((string) $row['phone']) === '-') {
+            $row['phone'] = '';
+        }
+        echo json_encode([
+            'data' => souq_customer_row($row),
+            'store_id' => $storeId,
+            'existing' => $existing,
+        ]);
+        return true;
+        } catch (Throwable $e) {
+            error_log('storefront/customers: ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode(['message' => 'Could not save customer profile.']);
+            return true;
+        }
+    }
+
+    if ($uri === '/storefront/notifications/mine' && $method === 'POST') {
+        $email = strtolower(trim((string) ($input['email'] ?? '')));
+        $phoneDigits = souq_digits((string) ($input['phone'] ?? ''));
+        if ($email === '' && strlen($phoneDigits) < 8) {
+            http_response_code(422);
+            echo json_encode(['message' => 'Email or phone required.']);
+            return true;
+        }
+        $limit = max(1, min(100, (int) ($input['limit'] ?? 40)));
+        $items = [];
+        try {
+            $hasTable = (bool) $pdo->query("SHOW TABLES LIKE 'notification_deliveries'")->fetch(PDO::FETCH_NUM);
+            if ($hasTable) {
+                $sql = 'SELECT * FROM notification_deliveries WHERE store_id = ? AND audience = ?';
+                $params = [$storeId, 'customer'];
+                $sql .= ' AND (';
+                $parts = [];
+                if ($email !== '') {
+                    $parts[] = 'LOWER(TRIM(IFNULL(recipient, ""))) = ?';
+                    $params[] = $email;
+                }
+                if (strlen($phoneDigits) >= 8) {
+                    $tail = substr($phoneDigits, -9);
+                    $parts[] = "REPLACE(REPLACE(REPLACE(REPLACE(IFNULL(recipient,''),'+',''),' ',''),'-',''),'00','') LIKE ?";
+                    $params[] = '%' . $tail;
+                }
+                $sql .= implode(' OR ', $parts) . ') ORDER BY created_at DESC LIMIT ' . (int) $limit;
+                $st = $pdo->prepare($sql);
+                $st->execute($params);
+                while ($n = $st->fetch(PDO::FETCH_ASSOC)) {
+                    $items[] = [
+                        'id' => (string) ($n['id'] ?? ''),
+                        'store_id' => $storeId,
+                        'order_id' => $n['order_id'] ?? null,
+                        'order_number' => $n['order_number'] ?? null,
+                        'event' => (string) ($n['event'] ?? ''),
+                        'channel' => (string) ($n['channel'] ?? ''),
+                        'status' => (string) ($n['status'] ?? ''),
+                        'preview' => $n['preview'] ?? null,
+                        'created_at' => $n['created_at'] ?? null,
+                    ];
+                }
+            }
+        } catch (Throwable) {
+            $items = [];
+        }
+        echo json_encode([
+            'success' => true,
+            'data' => [
+                'store_id' => $storeId,
+                'items' => $items,
+            ],
+        ]);
+        return true;
+    }
+
+    if ($uri === '/storefront/gift-cards/mine' && $method === 'POST') {
+        $email = strtolower(trim((string) ($input['email'] ?? '')));
+        if ($email === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'Email required.']);
+            return true;
+        }
+        souq_ensure_gift_cards_table($pdo);
+        $st = $pdo->prepare('SELECT id, code, balance, currency, status FROM gift_cards WHERE store_id = ? AND LOWER(TRIM(IFNULL(customer_email, ""))) = ? ORDER BY code ASC');
+        $st->execute([$storeId, $email]);
+        $rows = [];
+        while ($g = $st->fetch(PDO::FETCH_ASSOC)) {
+            $rows[] = [
+                'id' => (string) ($g['id'] ?? ''),
+                'code' => (string) ($g['code'] ?? ''),
+                'balance' => (float) ($g['balance'] ?? 0),
+                'currency' => (string) ($g['currency'] ?? 'SAR'),
+                'status' => (string) ($g['status'] ?? 'active'),
+            ];
+        }
+        echo json_encode(['data' => $rows, 'store_id' => $storeId]);
         return true;
     }
 
@@ -3036,15 +3931,31 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
             if (is_array($row) && $row) {
                 souq_notify_order_whatsapp($pdo, $storeId, $row, 'created');
             }
+            // Real loyalty when admin creates already completed/delivered
+            $loyaltyPts = 0;
+            if (
+                is_array($row)
+                && in_array(strtolower((string)($row['status'] ?? '')), ['completed', 'delivered'], true)
+            ) {
+                try {
+                    $loyaltyPts = souq_loyalty_award_for_order($pdo, $storeId, $row);
+                } catch (Throwable) {
+                    $loyaltyPts = 0;
+                }
+            }
             $custFresh = $pdo->prepare('SELECT * FROM customers WHERE id = ? AND store_id = ?');
             $custFresh->execute([$customer['id'], $storeId]);
             $custRow = $custFresh->fetch();
             http_response_code(201);
-            echo json_encode([
+            $out = [
                 'data' => souq_order_row($pdo, $row),
                 'customer' => $custRow ? souq_customer_row($custRow) : souq_customer_row($customer),
                 'message' => 'Order created successfully.',
-            ]);
+            ];
+            if ($loyaltyPts > 0) {
+                $out['loyalty_points_awarded'] = $loyaltyPts;
+            }
+            echo json_encode($out);
             return true;
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
@@ -3256,7 +4167,46 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         if (is_array($freshRow) && ($payChanged || $completedNow)) {
             souq_notify_order_whatsapp($pdo, $storeId, $freshRow, 'updated');
         }
-        echo json_encode(['data' => souq_order_row($pdo, $freshRow)]);
+        // Customer profile inbox — live when merchant changes status / tracking / payment
+        if (is_array($freshRow)) {
+            $statusChanged = array_key_exists('status', $input)
+                && souq_normalize_order_status($input['status']) !== $prevStatus;
+            $trackChanged = array_key_exists('tracking_number', $input)
+                && trim((string) $input['tracking_number']) !== trim((string) ($row['tracking_number'] ?? ''));
+            $shipChanged = array_key_exists('shipping_status', $input)
+                && strtolower(trim((string) $input['shipping_status'])) !== strtolower(trim((string) ($row['shipping_status'] ?? '')));
+            if ($statusChanged) {
+                souq_record_customer_order_notification(
+                    $pdo,
+                    $storeId,
+                    $freshRow,
+                    souq_order_event_from_status((string) ($freshRow['status'] ?? ''))
+                );
+            } elseif ($trackChanged || $shipChanged) {
+                souq_record_customer_order_notification($pdo, $storeId, $freshRow, 'shipping_updated');
+            } elseif ($payChanged) {
+                $payEvt = in_array(
+                    strtolower((string) ($freshRow['payment_status'] ?? '')),
+                    ['paid', 'captured', 'completed'],
+                    true
+                ) ? 'payment_received' : 'payment_pending';
+                souq_record_customer_order_notification($pdo, $storeId, $freshRow, $payEvt);
+            }
+        }
+        // Real loyalty earn (ledger) when merchant marks completed/delivered — Laravel parity
+        $loyaltyPts = 0;
+        if ($completedNow && is_array($freshRow)) {
+            try {
+                $loyaltyPts = souq_loyalty_award_for_order($pdo, $storeId, $freshRow);
+            } catch (Throwable) {
+                $loyaltyPts = 0;
+            }
+        }
+        $payload = ['data' => souq_order_row($pdo, $freshRow)];
+        if ($loyaltyPts > 0) {
+            $payload['loyalty_points_awarded'] = $loyaltyPts;
+        }
+        echo json_encode($payload);
         return true;
     }
 
@@ -3694,13 +4644,27 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
             $custCount = 0;
             $pointsIssued = 0;
             try {
-                $sum = $pdo->prepare('SELECT COUNT(*) c, COALESCE(SUM(points), 0) points FROM customers WHERE store_id = ?');
-                $sum->execute([$storeId]);
-                $row = $sum->fetch() ?: ['c' => 0, 'points' => 0];
-                $custCount = (int)$row['c'];
-                $pointsIssued = (int)$row['points'];
+                $cst = $pdo->prepare('SELECT COUNT(*) c FROM customers WHERE store_id = ?');
+                $cst->execute([$storeId]);
+                $custCount = (int)(($cst->fetch() ?: ['c' => 0])['c'] ?? 0);
             } catch (Throwable $e) {
                 $custCount = 0;
+            }
+            // Prefer real ledger credits (customer_wallets path); legacy customers.points fallback
+            try {
+                if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'loyalty_point_transactions')) {
+                    $sum = $pdo->prepare(
+                        "SELECT COALESCE(SUM(points_delta), 0) points FROM loyalty_point_transactions
+                         WHERE store_id = ? AND transaction_type = 'credit' AND points_delta > 0"
+                    );
+                    $sum->execute([$storeId]);
+                    $pointsIssued = (int)(($sum->fetch() ?: ['points' => 0])['points'] ?? 0);
+                } elseif (function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'customers', 'points')) {
+                    $sum = $pdo->prepare('SELECT COALESCE(SUM(points), 0) points FROM customers WHERE store_id = ?');
+                    $sum->execute([$storeId]);
+                    $pointsIssued = (int)(($sum->fetch() ?: ['points' => 0])['points'] ?? 0);
+                }
+            } catch (Throwable $e) {
                 $pointsIssued = 0;
             }
 
@@ -4434,6 +5398,48 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         } else {
             $storeRows = $pdo->query('SELECT * FROM stores')->fetchAll(PDO::FETCH_ASSOC) ?: [];
         }
+        $tableByStore = [];
+        if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'domains')) {
+            try {
+                if ($sidFilter !== '') {
+                    $dst = $pdo->prepare('SELECT * FROM domains WHERE store_id = ? ORDER BY is_primary DESC, created_at DESC');
+                    $dst->execute([$sidFilter]);
+                } else {
+                    $dst = $pdo->query('SELECT * FROM domains ORDER BY is_primary DESC, created_at DESC');
+                }
+                foreach (($dst ? $dst->fetchAll(PDO::FETCH_ASSOC) : []) as $domRow) {
+                    $sidDom = (string)($domRow['store_id'] ?? '');
+                    $nameDom = trim((string)($domRow['domain_name'] ?? ''));
+                    if ($sidDom === '' || $nameDom === '') {
+                        continue;
+                    }
+                    $ns = $domRow['nameservers'] ?? [];
+                    if (is_string($ns)) {
+                        $decodedNs = json_decode($ns, true);
+                        $ns = is_array($decodedNs) ? $decodedNs : [];
+                    }
+                    $tableByStore[$sidDom][] = [
+                        'id' => (string)($domRow['id'] ?? ('dom-' . $sidDom)),
+                        'store_id' => $sidDom,
+                        'domain_name' => $nameDom,
+                        'ssl_status' => (string)($domRow['ssl_status'] ?? 'pending'),
+                        'dns_verified' => !empty($domRow['dns_verified']),
+                        'hosting_tier' => (string)($domRow['hosting_tier'] ?? 'Hostinger Cloud'),
+                        'monthly_fee' => (float)($domRow['monthly_fee'] ?? 0),
+                        'payment_received' => !empty($domRow['payment_received']),
+                        'status' => (string)($domRow['status'] ?? 'pending'),
+                        'is_primary' => !empty($domRow['is_primary']),
+                        'nameservers' => is_array($ns) ? $ns : [],
+                        'registered_date' => (string)($domRow['registered_date'] ?? ''),
+                        'deployment_status' => (string)($domRow['deployment_status'] ?? 'pending'),
+                        'hosting_id' => (string)($domRow['hosting_id'] ?? ''),
+                        'server_ip' => (string)($domRow['server_ip'] ?? ''),
+                    ];
+                }
+            } catch (Throwable $e) {
+                $tableByStore = [];
+            }
+        }
         foreach ($storeRows as $row) {
             $sid = (string)($row['id'] ?? '');
             $data = function_exists('souq_store_payload')
@@ -4441,6 +5447,12 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
                 : (json_decode((string)($row['data'] ?? '{}'), true) ?: []);
             if (!is_array($data)) {
                 $data = [];
+            }
+            if (!empty($tableByStore[$sid])) {
+                foreach ($tableByStore[$sid] as $tableDom) {
+                    $rows[] = $tableDom;
+                }
+                continue;
             }
             $listed = is_array($data['domains'] ?? null) ? $data['domains'] : [];
             $added = false;
@@ -4469,26 +5481,169 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
                 ];
                 $added = true;
             }
-            $primary = trim((string)($row['domain'] ?? ''));
+            $primary = trim((string)($row['domain'] ?? $row['custom_domain'] ?? $data['domain'] ?? $data['custom_domain'] ?? ''));
             if (!$added && $primary !== '') {
+                $ssl = trim((string)($row['ssl_status'] ?? $data['ssl_status'] ?? 'pending'));
+                $dns = trim((string)($row['dns_status'] ?? $data['dns_status'] ?? ''));
+                $deploy = trim((string)($row['deployment_status'] ?? $data['deployment_status'] ?? 'pending'));
                 $rows[] = [
                     'id' => 'dom-' . $sid,
                     'store_id' => $sid,
                     'domain_name' => $primary,
-                    'ssl_status' => 'active',
-                    'dns_verified' => true,
-                    'hosting_tier' => 'Hostinger Shared Business',
+                    'ssl_status' => $ssl !== '' ? $ssl : 'pending',
+                    'dns_verified' => $dns === 'verified',
+                    'hosting_tier' => (string)($row['hostinger_plan'] ?? $data['hostinger_plan'] ?? 'Hostinger Cloud'),
                     'monthly_fee' => 0,
-                    'payment_received' => true,
-                    'status' => 'active',
+                    'payment_received' => false,
+                    'status' => $deploy === 'live' ? 'live' : 'active',
                     'is_primary' => true,
                     'nameservers' => [],
                     'registered_date' => '',
-                    'deployment_status' => 'live',
+                    'deployment_status' => $deploy !== '' ? $deploy : 'pending',
+                    'hosting_id' => (string)($row['hosting_id'] ?? $data['hosting_id'] ?? ''),
+                    'server_ip' => (string)($row['server_ip'] ?? $data['server_ip'] ?? ''),
                 ];
             }
         }
         echo json_encode(['data' => $rows, 'count' => count($rows)]);
+        return true;
+    }
+
+    if ($uri === '/domains' && $method === 'POST') {
+        if (!souq_require_merchant_bearer()) {
+            return true;
+        }
+        if ($storeId === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'store_id is required.']);
+            return true;
+        }
+        $rawDomain = trim((string)($input['domain_name'] ?? ''));
+        $rawDomain = preg_replace('#^https?://#i', '', $rawDomain) ?? $rawDomain;
+        $rawDomain = strtolower(trim(preg_replace('#/.*$#', '', $rawDomain) ?? $rawDomain));
+        if (str_starts_with($rawDomain, 'www.')) {
+            $rawDomain = substr($rawDomain, 4);
+        }
+        if ($rawDomain === '' || !preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', $rawDomain)) {
+            http_response_code(422);
+            echo json_encode(['message' => 'Enter a valid domain name.']);
+            return true;
+        }
+        $pdo->prepare('UPDATE stores SET custom_domain = ? WHERE id = ?')->execute([$rawDomain, $storeId]);
+        $domainId = 'dom-' . $storeId;
+        if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'domains')) {
+            try {
+                $exist = $pdo->prepare('SELECT id FROM domains WHERE store_id = ? AND domain_name = ? LIMIT 1');
+                $exist->execute([$storeId, $rawDomain]);
+                $foundId = (string)($exist->fetchColumn() ?: '');
+                if ($foundId !== '') {
+                    $domainId = $foundId;
+                } else {
+                    $domainId = 'dom-' . substr(md5($storeId . '|' . $rawDomain . '|' . microtime(true)), 0, 10);
+                    $now = date('Y-m-d H:i:s');
+                    $ins = $pdo->prepare(
+                        'INSERT INTO domains (id, store_id, domain_name, is_primary, ssl_status, dns_configured, dns_verified, hosting_tier, monthly_fee, payment_received, status, nameservers, registered_date, deployment_status, created_at, updated_at)
+                         VALUES (?, ?, ?, 0, ?, 0, 0, ?, 0, 0, ?, ?, ?, ?, ?, ?)'
+                    );
+                    $ins->execute([
+                        $domainId,
+                        $storeId,
+                        $rawDomain,
+                        'pending',
+                        (string)($input['hosting_tier'] ?? 'Hostinger Cloud'),
+                        'dns_propagation',
+                        '[]',
+                        date('Y-m-d'),
+                        'pending',
+                        $now,
+                        $now,
+                    ]);
+                }
+            } catch (Throwable $e) {
+                $domainId = 'dom-' . $storeId;
+            }
+        }
+        echo json_encode([
+            'data' => [
+                'id' => $domainId,
+                'store_id' => $storeId,
+                'domain_name' => $rawDomain,
+                'ssl_status' => 'pending',
+                'dns_verified' => false,
+                'hosting_tier' => (string)($input['hosting_tier'] ?? 'Hostinger Cloud'),
+                'monthly_fee' => 0,
+                'payment_received' => false,
+                'status' => 'dns_propagation',
+                'is_primary' => false,
+                'nameservers' => [],
+                'registered_date' => date('Y-m-d'),
+                'deployment_status' => 'pending',
+            ],
+        ]);
+        return true;
+    }
+
+    if (preg_match('#^/domains/([^/]+)/verify$#', $uri, $mDomVerify) && $method === 'POST') {
+        if (!souq_require_merchant_bearer()) {
+            return true;
+        }
+        if ($storeId === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'store_id is required.']);
+            return true;
+        }
+        $domainId = (string)$mDomVerify[1];
+        $host = '';
+        if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'domains')) {
+            try {
+                $dst = $pdo->prepare('SELECT domain_name FROM domains WHERE id = ? AND store_id = ? LIMIT 1');
+                $dst->execute([$domainId, $storeId]);
+                $host = trim((string)($dst->fetchColumn() ?: ''));
+            } catch (Throwable $e) {
+                $host = '';
+            }
+        }
+        if ($host === '') {
+            $st = $pdo->prepare('SELECT domain, custom_domain FROM stores WHERE id = ? LIMIT 1');
+            $st->execute([$storeId]);
+            $srow = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+            $host = trim((string)($srow['custom_domain'] ?? $srow['domain'] ?? ''));
+        }
+        if ($host === '') {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'message' => 'No domain is saved for this store.']);
+            return true;
+        }
+        $found = function_exists('dns_get_record') ? @dns_get_record($host, DNS_A + DNS_CNAME) : false;
+        if (!is_array($found) || $found === []) {
+            http_response_code(422);
+            echo json_encode([
+                'success' => false,
+                'message' => "DNS is not published for {$host} yet.",
+            ]);
+            return true;
+        }
+        if (function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'stores', 'dns_status')) {
+            $pdo->prepare('UPDATE stores SET dns_status = ? WHERE id = ?')->execute(['verified', $storeId]);
+        }
+        if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'domains')) {
+            try {
+                $pdo->prepare('UPDATE domains SET dns_verified = 1, dns_configured = 1 WHERE store_id = ? AND domain_name = ?')
+                    ->execute([$storeId, $host]);
+            } catch (Throwable $e) {
+                /* keep store dns_status as truth */
+            }
+        }
+        echo json_encode([
+            'success' => true,
+            'message' => "DNS records found for {$host}.",
+            'data' => [
+                'id' => $domainId,
+                'store_id' => $storeId,
+                'domain_name' => $host,
+                'dns_verified' => true,
+            ],
+        ]);
         return true;
     }
 
@@ -4876,22 +6031,15 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
             $isFree = ($type === 'free')
                 || ($threshold !== null && $threshold > 0 && $orderTotal >= $threshold);
             $fulfillment = (string)($m['fulfillment_mode'] ?? 'courier');
-            if ($isFree) {
+            if ($isFree || $type === 'local_pickup') {
                 $rate = 0.0;
-            } elseif ($type === 'weight_based' && $perKg > 0) {
+            } elseif ($perKg > 0) {
+                // Merchant per-kg (weight_based / same_day / flat with per_kg) — fully dynamic.
                 $rate = $base + ($weightKg * $perKg);
             } elseif ($perKm > 0) {
-                // Distance band: base + per_km, soft-capped +10 SAR (e.g. 10→20).
+                // Distance: base + per_km (soft-capped +10 SAR above base).
                 $rate = $base + (max(0.0, $distanceKm) * $perKm);
                 $rate = min($base + 10.0, max($base, $rate));
-            } elseif (
-                $sid === 'store-coffee'
-                && $fulfillment === 'own_delivery'
-                && $type !== 'local_pickup'
-            ) {
-                // Makkah local own fleet: 10–20 SAR by distance (live fallback).
-                $bandBase = 10.0;
-                $rate = min(20.0, max($bandBase, $bandBase + (max(0.0, $distanceKm) * 1.0)));
             } else {
                 $rate = $base;
             }
@@ -4942,12 +6090,20 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         if ($eligible === []) {
             $eligible = $options;
         }
-        usort($eligible, static fn (array $a, array $b): int => ((float) ($a['fee'] ?? 0)) <=> ((float) ($b['fee'] ?? 0)));
-        $best = $eligible[0] ?? ($options[0] ?? null);
+        // Never use store pickup as the headline calculated fee for delivery cities.
+        $deliveryPool = array_values(array_filter(
+            $eligible,
+            static fn (array $m): bool => (string) ($m['type'] ?? '') !== 'local_pickup',
+        ));
+        $sortPool = $deliveryPool !== [] ? $deliveryPool : $eligible;
+        usort($sortPool, static fn (array $a, array $b): int => ((float) ($a['fee'] ?? 0)) <=> ((float) ($b['fee'] ?? 0)));
+        $best = $sortPool[0] ?? ($options[0] ?? null);
         $methodFee = (float) ($best['fee'] ?? 0);
         // Zone match wins for calculated fee (merchant city pricing). Methods stay selectable separately.
         $calculatedFee = $matchedZone !== null ? $zoneRate : $methodFee;
-        $isFreeShipping = $calculatedFee <= 0 || ($matchedZone !== null && $zoneIsFree);
+        $isFreeShipping = $matchedZone !== null
+            ? ($zoneIsFree || $zoneRate <= 0)
+            : (bool) ($best['is_free'] ?? false);
         $matchedZonePayload = null;
         if ($matchedZone !== null) {
             $matchedZonePayload = [

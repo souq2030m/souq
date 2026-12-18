@@ -8,13 +8,11 @@ import { AdvancedFilterBar } from '../common/AdvancedFilterBar';
 import { MasterLuxePanel, masterGhostBtnClass } from './MasterUiKit';
 import { getStoreDisplayName } from '../../utils/storeLocalization';
 import {
-  createMasterHelpKb,
   fetchMasterHelpChatAgents,
   fetchMasterHelpChatAnalytics,
   fetchMasterHelpChatSession,
   fetchMasterHelpChatSessions,
   fetchMasterHelpChatSettings,
-  fetchMasterHelpKb,
   masterHelpChatAiReply,
   patchMasterHelpChatSession,
   replyMasterHelpChat,
@@ -23,6 +21,7 @@ import {
   type HelpChatSession,
   type HelpChatSettings,
 } from '../../api/tenantApi';
+import { MasterHelpKnowledgeBasePanel } from './MasterHelpKnowledgeBasePanel';
 
 type InboxTab = 'inbox' | 'kb' | 'agents' | 'settings';
 
@@ -42,22 +41,6 @@ export const MasterHelpChatInbox: React.FC = () => {
   }>({});
   const [analytics, setAnalytics] = useState<Record<string, number | string>>({});
   const [agents, setAgents] = useState<Array<{ id?: string; name?: string; email?: string; role?: string }>>([]);
-  const [kbRows, setKbRows] = useState<
-    Array<{
-      id: string;
-      title_en?: string;
-      title_ar?: string;
-      body_en?: string;
-      body_ar?: string;
-      suggested?: number | boolean;
-      status?: string;
-      category?: string;
-    }>
-  >([]);
-  const [kbTitleEn, setKbTitleEn] = useState('');
-  const [kbTitleAr, setKbTitleAr] = useState('');
-  const [kbBodyEn, setKbBodyEn] = useState('');
-  const [kbBodyAr, setKbBodyAr] = useState('');
   const [busy, setBusy] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -177,19 +160,6 @@ export const MasterHelpChatInbox: React.FC = () => {
     }
   }, [isAr, toast]);
 
-  const loadKb = useCallback(async () => {
-    setBusy(true);
-    try {
-      const res = await fetchMasterHelpKb();
-      setKbRows(Array.isArray(res?.data) ? res.data : []);
-    } catch {
-      toast(isAr ? 'تعذر تحميل قاعدة المعرفة' : 'Failed to load knowledge base', 'error');
-      setKbRows([]);
-    } finally {
-      setBusy(false);
-    }
-  }, [isAr, toast]);
-
   useEffect(() => {
     if (tab === 'inbox') {
       void loadSessions();
@@ -197,8 +167,7 @@ export const MasterHelpChatInbox: React.FC = () => {
       void loadAgents();
     } else if (tab === 'settings') void loadSettings();
     else if (tab === 'agents') void loadAgents();
-    else if (tab === 'kb') void loadKb();
-  }, [tab, loadSessions, loadSettings, loadAnalytics, loadAgents, loadKb]);
+  }, [tab, loadSessions, loadSettings, loadAnalytics, loadAgents]);
 
   useEffect(() => {
     setPage(1);
@@ -285,31 +254,6 @@ export const MasterHelpChatInbox: React.FC = () => {
       await loadSessions();
     } catch {
       toast(isAr ? 'فشل التعيين' : 'Assign failed', 'error');
-    }
-  };
-
-  const createKb = async () => {
-    if (!kbTitleEn.trim() && !kbTitleAr.trim()) {
-      toast(isAr ? 'العنوان مطلوب' : 'Title required', 'error');
-      return;
-    }
-    try {
-      await createMasterHelpKb({
-        title_en: kbTitleEn.trim() || kbTitleAr.trim(),
-        title_ar: kbTitleAr.trim() || kbTitleEn.trim(),
-        body_en: kbBodyEn,
-        body_ar: kbBodyAr,
-        suggested: true,
-        status: 'published',
-      });
-      setKbTitleEn('');
-      setKbTitleAr('');
-      setKbBodyEn('');
-      setKbBodyAr('');
-      toast(isAr ? 'تمت إضافة المقال' : 'Article added', 'success');
-      await loadKb();
-    } catch {
-      toast(isAr ? 'فشل الإنشاء' : 'Create failed', 'error');
     }
   };
 
@@ -456,8 +400,7 @@ export const MasterHelpChatInbox: React.FC = () => {
               void loadSessions();
               void loadAnalytics();
             } else if (tab === 'settings') void loadSettings();
-            else if (tab === 'kb') void loadKb();
-            else void loadAgents();
+            else if (tab === 'agents') void loadAgents();
           }}
         >
           <RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
@@ -691,70 +634,7 @@ export const MasterHelpChatInbox: React.FC = () => {
           </MasterLuxePanel>
         </div>
       ) : tab === 'kb' ? (
-        <MasterLuxePanel className="space-y-4" padding="lg">
-          <p className="text-xs" style={{ color: 'var(--muted)' }}>
-            {isAr
-              ? 'مقالات قاعدة المعرفة والأسئلة الشائعة تغذي ردود الذكاء الاصطناعي واقتراحات المتجر.'
-              : 'Knowledge base & FAQ articles feed AI replies and store suggested questions.'}
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input
-              value={kbTitleEn}
-              onChange={(e) => setKbTitleEn(e.target.value)}
-              placeholder={isAr ? 'العنوان (إنجليزي)' : 'Title (EN)'}
-              className="rounded-xl border px-3 py-2 text-sm"
-              style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
-            />
-            <input
-              value={kbTitleAr}
-              onChange={(e) => setKbTitleAr(e.target.value)}
-              placeholder={isAr ? 'العنوان (عربي)' : 'Title (AR)'}
-              dir="rtl"
-              className="rounded-xl border px-3 py-2 text-sm"
-              style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
-            />
-            <textarea
-              value={kbBodyEn}
-              onChange={(e) => setKbBodyEn(e.target.value)}
-              rows={3}
-              placeholder={isAr ? 'المحتوى (إنجليزي)' : 'Body (EN)'}
-              className="rounded-xl border px-3 py-2 text-sm sm:col-span-1"
-              style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
-            />
-            <textarea
-              value={kbBodyAr}
-              onChange={(e) => setKbBodyAr(e.target.value)}
-              rows={3}
-              dir="rtl"
-              placeholder={isAr ? 'المحتوى (عربي)' : 'Body (AR)'}
-              className="rounded-xl border px-3 py-2 text-sm"
-              style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
-            />
-          </div>
-          <button type="button" className="unity-btn-primary px-4 py-2 rounded-xl text-sm font-bold" onClick={() => void createKb()}>
-            {isAr ? 'إضافة مقال' : 'Add article'}
-          </button>
-          <div className="space-y-2 max-h-[420px] overflow-y-auto">
-            {kbRows.length === 0 ? (
-              <p className="text-sm" style={{ color: 'var(--muted)' }}>
-                {isAr ? 'لا توجد مقالات' : 'No articles'}
-              </p>
-            ) : (
-              kbRows.map((a) => (
-                <div key={a.id} className="rounded-xl border p-3 text-sm" style={{ borderColor: 'var(--border)' }}>
-                  <div className="font-bold">{isAr ? a.title_ar || a.title_en : a.title_en || a.title_ar}</div>
-                  <div className="text-[11px]" style={{ color: 'var(--muted)' }}>
-                    {a.category} · {a.status}
-                    {a.suggested ? (isAr ? ' · مقترح' : ' · suggested') : ''}
-                  </div>
-                  <p className="text-xs mt-1 line-clamp-3" style={{ color: 'var(--muted)' }}>
-                    {isAr ? a.body_ar || a.body_en : a.body_en || a.body_ar}
-                  </p>
-                </div>
-              ))
-            )}
-          </div>
-        </MasterLuxePanel>
+        <MasterHelpKnowledgeBasePanel />
       ) : tab === 'agents' ? (
         <MasterLuxePanel className="space-y-3" padding="lg">
           <p className="text-xs" style={{ color: 'var(--muted)' }}>

@@ -33,7 +33,7 @@ class OnboardingInviteApiTest extends TestCase
             ['id' => 'plan-free', 'code' => 'free', 'name' => 'Free', 'price_sar' => 0],
             ['id' => 'plan-starter', 'code' => 'starter', 'name' => 'Starter', 'price_sar' => 100],
             ['id' => 'plan-pro', 'code' => 'pro', 'name' => 'Pro', 'price_sar' => 300],
-            ['id' => 'plan-premium', 'code' => 'premium', 'name' => 'Premium', 'price_sar' => 500],
+            ['id' => 'plan-premium', 'code' => 'premium', 'name' => 'Premium', 'price_sar' => 600],
         ] as $p) {
             DB::table('plans')->updateOrInsert(['id' => $p['id']], array_merge($p, [
                 'product_limit' => null,

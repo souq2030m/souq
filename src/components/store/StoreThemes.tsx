@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { ExternalLink, Globe, LayoutTemplate, Lock, Sparkles } from 'lucide-react';
@@ -12,6 +12,26 @@ import { ThemeBuilderLoadingShell } from './visualBuilder/ThemeBuilderLoadingShe
 import { buildStorefrontHomeUrl } from '../../utils/storefrontLinks';
 import { useAdminInnerLayer } from '../../hooks/useAdminInnerLayer';
 import { isSouqCommonTenant } from '../../themes/souqCommon/isSouqCommonTenant';
+import { ThemeStoreGrid } from '../common/ThemeStoreGrid';
+import {
+  COFFEE_OFFICIAL_THEME_ID,
+  coffeeOfficialThemeCard,
+  dedupeThemesById,
+  filterWorkingMarketplaceThemes,
+  isCoffeeStoreId,
+  isCoffeeThemeId,
+  isInstalledForStore,
+  platformFreeDefaultThemeCards,
+  sortThemesForStoreMarket,
+} from '../../auth/themeMarketplace';
+import { isThemeCopy } from '../../auth/themeCopyRules';
+import { applyInstantThemeInstall } from '../../themes/applyInstantThemeInstall';
+import {
+  markThemeEditTarget,
+  openSeliaCustomizePreview,
+  resolveThemeEditSurface,
+} from '../../themes/openThemeEditSurface';
+import type { ThemeItem } from '../../types';
 
 const VisualThemeBuilder = React.lazy<React.ComponentType<any>>(() =>
   preloadVisualThemeBuilder().then((m: any) => ({ default: m.VisualThemeBuilder })),
@@ -28,7 +48,16 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
   onCustomizeTheme,
   onOpenThemeCustomizer,
 }) => {
-  const { activeStore, storeActiveTheme } = useTenant();
+  const {
+    activeStore,
+    storeActiveTheme,
+    themes,
+    allStoreThemes,
+    setStoreTheme,
+    setStoreHomepageStyle,
+    duplicateStoreTheme,
+    deleteStoreTheme,
+  } = useTenant();
   const { toast } = useToast();
   const { locale } = usePrefs();
   const isAr = locale === 'ar';
@@ -36,6 +65,40 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
   const fullAccess = planHasFullThemes(activeStore);
   const planInfo = planInfoForStore(activeStore);
   const currentThemeId = storeActiveTheme[activeStore.id] || getDefaultStoreTheme(activeStore.id);
+
+  const installedThemes = useMemo(() => {
+    const pooled: ThemeItem[] = [
+      ...platformFreeDefaultThemeCards(activeStore.id),
+      ...themes,
+    ];
+    for (const list of Object.values(allStoreThemes || {})) {
+      pooled.push(...list);
+    }
+    let unique = filterWorkingMarketplaceThemes(dedupeThemesById(pooled));
+    if (isCoffeeStoreId(activeStore.id)) {
+      if (!unique.some((t) => t.id === COFFEE_OFFICIAL_THEME_ID || t.id === 'theme-coffee')) {
+        unique = [...unique, coffeeOfficialThemeCard(activeStore.id)];
+      }
+      // One coffee flagship card only — keep merchant custom copies (Copy button).
+      unique = unique.filter((t) => {
+        if (!isCoffeeThemeId(t.id)) return true;
+        if (t.id === COFFEE_OFFICIAL_THEME_ID || t.id === 'theme-coffee') return true;
+        return isThemeCopy(t);
+      });
+    }
+    let entitled: string[] = [];
+    try {
+      const raw = localStorage.getItem('unityteck_installed_themes_map');
+      const map = raw ? (JSON.parse(raw) as Record<string, string[]>) : {};
+      entitled = Array.isArray(map[activeStore.id]) ? map[activeStore.id] : [];
+    } catch {
+      entitled = [];
+    }
+    const installed = unique.filter((t) =>
+      isInstalledForStore(activeStore.id, t, currentThemeId, entitled),
+    );
+    return sortThemesForStoreMarket(installed, activeStore.id, currentThemeId);
+  }, [themes, allStoreThemes, activeStore.id, currentThemeId]);
 
   const isCarStore =
     activeStore.id === 'store-bleco' ||
@@ -256,12 +319,77 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
     };
   }, [currentThemeId, onCustomizeTheme, onOpenThemeCustomizer, activeStore.id]);
 
+  const installedThemesGrid = (
+    <ThemeStoreGrid
+      themes={installedThemes}
+      store={activeStore}
+      activeThemeId={currentThemeId}
+      mode="installed"
+      onInstall={async (themeId, style) => {
+        const res = await applyInstantThemeInstall({
+          storeId: activeStore.id,
+          themeId,
+          homepageStyle: style,
+          setStoreTheme,
+          setStoreHomepageStyle,
+          onOpenStorefront,
+        });
+        if (!res.ok) throw new Error(res.error || 'switch_failed');
+      }}
+      onCopyTheme={(theme) => {
+        return duplicateStoreTheme(activeStore.id, theme.id);
+      }}
+      onEditTheme={(theme) => {
+        // Route by THEME BEING EDITED — not by Active. Selia Studio ≠ Coffee Customize.
+        markThemeEditTarget(activeStore.id, theme.id);
+        const surface = resolveThemeEditSurface(theme.id, theme.parentThemeId);
+
+        if (surface === 'selia-studio') {
+          openSeliaCustomizePreview({ storeSlug, themeId: theme.id });
+          toast(
+            isAr
+              ? 'تم فتح تخصيص سيليا — الواجهة العامة تبقى على النشط حتى التفعيل'
+              : 'Selia Customize opened — public storefront stays on Active until you Activate',
+            'success',
+          );
+          return;
+        }
+
+        // Coffee / Flora / other → dashboard Customize for THIS theme id (not Active).
+        if (onCustomizeTheme) {
+          onCustomizeTheme(theme.id);
+          toast(
+            isAr
+              ? 'تم فتح التعديل — لن يظهر للمتجر حتى تفعّله'
+              : 'Edit opened — storefront stays unchanged until Active',
+            'success',
+          );
+          return;
+        }
+        if (onOpenThemeCustomizer) {
+          onOpenThemeCustomizer('01_store_identity');
+        }
+        openVisualBuilder(theme.id);
+        toast(
+          isAr
+            ? 'تم فتح المنشئ لهذه النسخة — فعّلها لإظهارها للمتجر'
+            : 'Builder opened for this copy — Activate to show on storefront',
+          'success',
+        );
+      }}
+      onDeleteTheme={(theme) => {
+        deleteStoreTheme(activeStore.id, theme.id);
+      }}
+    />
+  );
+
   if (activeStore.id === 'store-souq-default' || activeStore.slug === 'souq-default') {
     return (
       <div
         className="u-page p-4 sm:p-6 space-y-6 max-w-[1600px] mx-auto w-full min-w-0"
         style={{ color: 'var(--text)', fontFamily: 'var(--font-ui)' }}
       >
+        {installedThemesGrid}
         {hideDashboardThemeBuilder ? (
           <div
             className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border"
@@ -330,7 +458,7 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
         className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-5 rounded-2xl border"
         style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
       >
-        <div className="min-w-0">
+        <div className="min-w-0" data-page-title-block>
           <div className="flex items-center gap-2.5 flex-wrap">
             <h1 className="text-xl sm:text-2xl font-black tracking-tight" style={{ color: 'var(--text)' }}>
               {isAr ? 'الثيمات والتصميم' : 'Themes & Design'}
@@ -450,6 +578,8 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
           </a>
         </div>
       </div>
+
+      {installedThemesGrid}
 
       {/* Coffee: header CTAs only — hub KPIs / editable-sections list removed from this page. */}
       <ThemeSettingsMaster

@@ -10,10 +10,10 @@ export function aiChrome(isAr: boolean) {
     suggestTitle: isAr
       ? 'اقتراح بالذكاء الاصطناعي من الاسم أو الصورة'
       : 'AI suggestion from name or image',
-    needName: isAr ? 'اكتب اسم المنتج أولاً' : 'Type product name first',
+    needName: isAr ? 'أضف صورة أو اكتب اسم المنتج أولاً' : 'Add an image or type the product name first',
     needNameToast: isAr
-      ? 'اكتب اسم المنتج أولاً لتفعيل التعبئة بالذكاء الاصطناعي'
-      : 'Type the product name first to activate AI fill',
+      ? 'أضف صورة المنتج أو اكتب الاسم أولاً لتعبئة التفاصيل بالذكاء الاصطناعي'
+      : 'Add a product image or type the name first to AI-fill details',
     needApi: isAr
       ? 'اقتراح الذكاء الاصطناعي يتطلب اتصال الواجهة البرمجية'
       : 'AI suggestion needs the live API connection',
@@ -22,20 +22,18 @@ export function aiChrome(isAr: boolean) {
     fetching: isAr ? 'جاري الجلب...' : 'Fetching...',
     filling: isAr ? 'جاري التعبئة...' : 'Filling...',
     hintReady: isAr
-      ? 'الاسم جاهز — جلب حقيقي من الاسم أو الصورة ثم عدّل'
-      : 'Name ready — fetch real fields from name/image, then edit',
+      ? 'استخدم زر التعبئة في الشريط العلوي — يقرأ الصورة ومنتجات المتجر السابقة'
+      : 'Use the top-bar AI fill — reads the image and prior store products',
     hintNeedName: isAr
-      ? 'اكتب اسم المنتج لتفعيل التعبئة بالذكاء الاصطناعي'
-      : 'Type product name to activate AI fill',
+      ? 'أضف صورة أو اسماً ثم اضغط التعبئة في الشريط العلوي'
+      : 'Add an image or name, then press AI fill in the top bar',
     autoFillTitle: isAr
-      ? 'جلب العلامة والتصنيف والوصف وتحسين البحث والسعر الحقيقي من الاسم أو الصورة'
-      : 'Fetch real brand, categories, copy, SEO, and price from name or image',
-    titlePlaceholder: isAr
-      ? 'اضغط الذكاء الاصطناعي لاقتراح العنوان تلقائياً...'
-      : 'Press AI to auto-suggest the title...',
+      ? 'قراءة الصورة + منتجات المتجر السابقة لتعبئة العنوان والوسوم والوصف والسعر والعلامة'
+      : 'Read image + prior store products to fill title, tags, description, price, and brand',
+    titlePlaceholder: isAr ? 'مثال: اسم المنتج' : 'e.g. Product name',
     descPlaceholder: isAr
-      ? 'اضغط الذكاء الاصطناعي لاقتراح الوصف تلقائياً، أو عدّل يدوياً...'
-      : 'Press AI to auto-suggest the description, or edit manually...',
+      ? 'اكتب وصف المنتج أو عبّئه من الشريط العلوي...'
+      : 'Write the description or fill from the top bar...',
     appliedAll: isAr
       ? 'تم جلب البيانات الحقيقية — يمكنك التعديل ثم الحفظ'
       : 'Real details fetched — edit anything, then save',

@@ -342,7 +342,9 @@ async function uploadTarget(target) {
       /^images\/bleco_hero_car_luxury/i.test(rel) ||
       /^images\/hibrew_ksa_logo_/i.test(rel) ||
       // Coffee buy-page custom-field option thumbs (cutouts + isolated)
-      /^images\/hibrew_.+\.(png|jpe?g|webp|svg)$/i.test(rel)
+      /^images\/hibrew_.+\.(png|jpe?g|webp|svg)$/i.test(rel) ||
+      // KYC empty-doc placeholders (Store + Master). Delta skip → live 404 → broken <img>.
+      /^images\/kyc-placeholder.+\.svg$/i.test(rel)
     );
   };
 

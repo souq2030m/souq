@@ -70,12 +70,26 @@ registerTheme(meccaGiftsThemeConfig, [
   'theme-gifts',
 ]);
 
+/** Strip merchant custom-copy suffix (`…-copy-1234`) so pack lookup uses the base theme. */
+export function resolveRegistryThemeId(idOrSlug?: string): string {
+  const raw = String(idOrSlug || '').trim();
+  if (!raw) return '';
+  const m = raw.match(/^(.*?)-copy-\d+$/);
+  return m?.[1] || raw;
+}
+
 /**
  * Retrieve a theme manifest by ID, slug, or alias.
+ * Custom Installed Themes copies resolve to the parent pack look.
  */
 export function getThemeManifest(idOrSlug?: string): ThemeManifest | undefined {
   if (!idOrSlug) return undefined;
-  return registryMap.get(idOrSlug.trim());
+  const raw = idOrSlug.trim();
+  const direct = registryMap.get(raw);
+  if (direct) return direct;
+  const base = resolveRegistryThemeId(raw);
+  if (base && base !== raw) return registryMap.get(base);
+  return undefined;
 }
 
 /**
@@ -109,157 +123,66 @@ function isSeliaThemeId(themeId: string): boolean {
 
 /**
  * Resolve theme for a store:
- * 1. Explicit activeThemeId (+ cached session/local after Install)
- * 2. Flagship store IDs (coffee / bleco / flowers) — only when no Selia install
- * 3. Default → Souq common retail (NOT flora) for new tenants
+ * 1. Explicit URL `?theme=` preview override (always respected for QA/preview)
+ * 2. MySQL / activeThemeId truth — coffee flagship, Selia, Flora, etc. all switchable
+ * 3. Empty / unknown → Selia platform default (no data wipe; look only)
+ *
+ * NEVER remap an explicit active flagship id (e.g. theme-coffee-artisan) to Selia.
+ * That broke coffee Themes Market "Active" vs storefront Selia shell.
  */
 export function resolveStoreTheme(
   storeId?: string,
   activeThemeId?: string,
-  storeCategory?: string,
+  _storeCategory?: string,
 ): ThemeManifest {
   let sId = (storeId || '').toLowerCase().trim();
-  if ((!sId || sId === 'store' || sId === 'undefined') && typeof window !== 'undefined') {
+  let explicitUrlTheme = '';
+  if (typeof window !== 'undefined') {
     const params = new URLSearchParams(window.location.search);
-    sId = (
-      params.get('store') ||
-      params.get('demo') ||
-      params.get('tenant') ||
-      params.get('storeId') ||
-      ''
-    )
-      .toLowerCase()
-      .trim();
-    if (!sId) {
-      const p = window.location.pathname.toLowerCase();
-      if (p.startsWith('/coffee')) sId = 'store-coffee';
-      else if (p.startsWith('/car') || p.startsWith('/bleco') || p.startsWith('/transport')) sId = 'store-bleco';
-      else if (p.startsWith('/flowers') || p.startsWith('/hadaya') || p.startsWith('/gifts')) sId = 'store-1';
-      else if (p === '/store/souq-default' || p.startsWith('/store/souq-default/')) sId = 'store-souq-default';
-      else if (typeof window !== 'undefined') {
-        const host = (window.location.hostname || '').toLowerCase();
-        if (host.includes('giftshop')) sId = 'store-1';
+    explicitUrlTheme = String(params.get('theme') || '').trim();
+    if (!sId || sId === 'store' || sId === 'undefined') {
+      sId = (
+        params.get('store') ||
+        params.get('demo') ||
+        params.get('tenant') ||
+        params.get('storeId') ||
+        ''
+      )
+        .toLowerCase()
+        .trim();
+      if (!sId) {
+        const p = window.location.pathname.toLowerCase();
+        if (p.startsWith('/coffee')) sId = 'store-coffee';
+        else if (p.startsWith('/car') || p.startsWith('/bleco') || p.startsWith('/transport')) sId = 'store-bleco';
+        else if (p.startsWith('/flowers') || p.startsWith('/hadaya') || p.startsWith('/gifts')) sId = 'store-1';
+        else if (p === '/store/souq-default' || p.startsWith('/store/souq-default/')) sId = 'store-souq-default';
+        else {
+          const host = (window.location.hostname || '').toLowerCase();
+          if (host.includes('giftshop')) sId = 'store-1';
+        }
       }
     }
   }
 
-  const isCoffee =
-    sId === 'store-coffee' ||
-    sId === 'coffee' ||
-    sId.includes('coffee') ||
-    sId.includes('hibrew') ||
-    sId.includes('roasters') ||
-    (storeCategory || '').toLowerCase().includes('coffee') ||
-    (storeCategory || '').toLowerCase().includes('قهوة');
-  const isCar =
-    sId === 'store-bleco' ||
-    sId === 'bleco' ||
-    sId === 'car' ||
-    sId === 'cars' ||
-    sId.includes('car') ||
-    sId.includes('transport') ||
-    sId.includes('bleco') ||
-    sId.includes('saeedi') ||
-    (storeCategory || '').toLowerCase().includes('سيار') ||
-    (storeCategory || '').toLowerCase().includes('تنجيد');
-  const isFlowers =
-    sId === 'store-1' ||
-    sId === 'flowers' ||
-    sId === 'hadaya' ||
-    sId.includes('flower') ||
-    (sId.includes('gift') && !sId.includes('souq')) ||
-    sId.includes('makkah');
-
-  // Owner 2026-12-01: Selia DEFULTTHMES — souq-default showcase + ahadstore pilot
-  if (
-    sId === 'store-souq-default' ||
-    sId === 'souq-default' ||
-    sId === 'store-ahadstore' ||
-    sId === 'ahadstore' ||
-    (typeof window !== 'undefined' &&
-      (() => {
-        const host = (window.location.hostname || '').toLowerCase();
-        return host.includes('souq-default') || host.includes('ahadstore');
-      })())
-  ) {
-    return souqSeliaThemeConfig;
+  // 1) Explicit ?theme= query param preview always wins
+  if (explicitUrlTheme) {
+    const byUrl = getThemeManifest(explicitUrlTheme);
+    if (byUrl) return byUrl;
   }
 
   const cachedTid = readCachedActiveThemeId(sId);
   const effectiveTid = String(activeThemeId || cachedTid || '').trim();
 
-  // Selia installed on ANY merchant (flowers / new / old) — never flash Flora first
-  if (effectiveTid && isSeliaThemeId(effectiveTid)) {
+  // 2) Empty → Selia default
+  if (!effectiveTid || isSeliaThemeId(effectiveTid)) {
     return souqSeliaThemeConfig;
   }
 
-  // Explicit assignment
-  if (effectiveTid) {
-    const cleanTid = effectiveTid;
-    const found = getThemeManifest(cleanTid);
-    if (found) {
-      const isFlowerTheme =
-        cleanTid === 'theme-flora-luxe' ||
-        cleanTid === 'flora-luxe' ||
-        cleanTid === 'theme-makkah-royal' ||
-        cleanTid === 'theme-gifts' ||
-        cleanTid === 'gifts' ||
-        cleanTid === 'flowers';
-      const isTransportTheme =
-        cleanTid === 'theme-saudia-transport' ||
-        cleanTid === 'transport' ||
-        cleanTid === 'car' ||
-        cleanTid === 'bleco';
-      const isCoffeeTheme =
-        cleanTid === 'theme-coffee' ||
-        cleanTid === 'theme-coffee-artisan' ||
-        cleanTid === 'coffee' ||
-        cleanTid === 'hibrew' ||
-        cleanTid === 'roasters' ||
-        cleanTid === 'coffeeRoasters';
+  // 3) Active theme_id wins (coffee artisan, Flora, Bleco, common pack, …)
+  const found = getThemeManifest(effectiveTid);
+  if (found) return found;
 
-      if (isCoffee && isCoffeeTheme) return found;
-      if (isCar && isTransportTheme) return found;
-      if (isFlowers && isFlowerTheme) return found;
-      // Common / other themes allowed for any non-conflicting flagship mismatch
-      if (!isCoffeeTheme && !isTransportTheme && !isFlowerTheme) return found;
-      if (!isCoffee && !isCar && !isFlowers) return found;
-    }
-  }
-
-  if (isCoffee) return coffeeRoastersThemeConfig;
-  if (isCar) return saudiaTransportThemeConfig;
-  if (isFlowers) return meccaGiftsThemeConfig;
-
-  const cat = (storeCategory || '').toLowerCase();
-  if (
-    cat.includes('coffee') ||
-    cat.includes('cafe') ||
-    cat.includes('roaster') ||
-    cat.includes('قهوة')
-  ) {
-    return coffeeRoastersThemeConfig;
-  }
-  if (
-    cat.includes('car') ||
-    cat.includes('transport') ||
-    cat.includes('سيار') ||
-    cat.includes('تنجيد')
-  ) {
-    return saudiaTransportThemeConfig;
-  }
-
-  if (typeof window !== 'undefined') {
-    const s = window.location.search.toLowerCase();
-    const p = window.location.pathname.toLowerCase();
-    if (s.includes('coffee') || p.includes('coffee')) return coffeeRoastersThemeConfig;
-    if (s.includes('car') || s.includes('bleco') || p.includes('car') || p.includes('bleco')) {
-      return saudiaTransportThemeConfig;
-    }
-  }
-
-  // NEW tenants → common retail (never flora/coffee/car by URL heuristic alone)
-  return souqCommonRetailThemeConfig;
+  return souqSeliaThemeConfig;
 }
 
 export const THEME_REGISTRY = {
@@ -270,51 +193,51 @@ export const THEME_REGISTRY = {
 };
 
 /**
- * Warm only the theme chunk that matches THIS URL.
- * Never default-else to MeccaGifts — that pulled ProductDetail/Checkout/Catalog
- * (~1MB+) and froze Chrome on souq-default Top Bar preview (Page Unresponsive).
- * Unknown tenants: DynamicThemeRenderer lazy-loads ViewComponent on demand.
+ * Warm the theme that matches THIS URL — never pull Selia on /coffee (or coffee on Selia hosts).
+ * Wrong warm was loading SeliaApp + extra catalog on coffee buy (~1MB+ + duplicate API).
  */
 if (typeof window !== 'undefined') {
   try {
-    const s = window.location.search.toLowerCase();
+    const params = new URLSearchParams(window.location.search);
+    const explicitTheme = (params.get('theme') || '').toLowerCase().trim();
     const p = window.location.pathname.toLowerCase();
-    const host = (window.location.hostname || '').toLowerCase();
-    const flowersCached = readCachedActiveThemeId('store-1');
-    const flowersOnSelia = isSeliaThemeId(flowersCached);
-    if (
-      s.includes('souq-default') ||
-      p.includes('souq-default') ||
-      host.includes('souq-default') ||
-      s.includes('ahadstore') ||
-      p.includes('ahadstore') ||
-      host.includes('ahadstore') ||
-      s.includes('selia') ||
-      (host.includes('giftshop') && flowersOnSelia)
-    ) {
-      void import('./souqSelia/SouqSeliaThemeView');
-    } else if (s.includes('coffee') || p.includes('coffee') || host.includes('hibrew')) {
-      void import('./coffeeRoasters/CoffeeRoastersThemeView');
-    } else if (
-      s.includes('car') ||
-      s.includes('bleco') ||
-      s.includes('transport') ||
-      p.includes('car') ||
-      p.includes('bleco') ||
-      host.includes('bleco')
-    ) {
-      void import('./saudiaTransport/SaudiaTransportThemeView');
-    } else if (
-      s.includes('flower') ||
-      s.includes('gift') ||
-      p.includes('flower') ||
-      p.includes('/hadaya') ||
-      host.includes('giftshop')
-    ) {
-      // Giftshop on Selia already warmed above; Flora only when still Flora theme
-      void import('./meccaGifts/MeccaGiftsThemeView');
+    const storeQ = (params.get('store') || params.get('demo') || '').toLowerCase().trim();
+    const isAdminRoute = p.startsWith('/admin') || p.startsWith('/master') || p.startsWith('/store/login');
+    if (!isAdminRoute) {
+      const wantCoffee =
+        p.startsWith('/coffee') ||
+        p.startsWith('/public_html') ||
+        storeQ.includes('coffee') ||
+        storeQ.includes('hibrew') ||
+        (explicitTheme.includes('coffee') || explicitTheme.includes('hibrew'));
+      const wantBleco =
+        p.startsWith('/bleco') ||
+        p.startsWith('/car') ||
+        p.startsWith('/cars') ||
+        storeQ.includes('bleco') ||
+        storeQ.includes('car') ||
+        explicitTheme.includes('transport') ||
+        explicitTheme.includes('car') ||
+        explicitTheme.includes('bleco');
+      const wantFlora =
+        p.startsWith('/flowers') ||
+        storeQ.includes('flora') ||
+        storeQ.includes('gift') ||
+        storeQ === '1' ||
+        storeQ === 'store-1' ||
+        explicitTheme.includes('flora') ||
+        explicitTheme.includes('mecca') ||
+        explicitTheme.includes('gift');
+      if (wantCoffee) {
+        void import('./coffeeRoasters/CoffeeRoastersThemeView');
+      } else if (wantBleco) {
+        void import('./saudiaTransport/SaudiaTransportThemeView');
+      } else if (wantFlora) {
+        void import('./meccaGifts/MeccaGiftsThemeView');
+      } else {
+        void import('./souqSelia/SouqSeliaThemeView');
+      }
     }
-    // no else — avoid speculative MeccaGifts preload
   } catch {
     /* ignore */
   }

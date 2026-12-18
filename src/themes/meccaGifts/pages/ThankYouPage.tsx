@@ -190,8 +190,29 @@ export const ThankYouPage: React.FC = () => {
           }}
           className="w-full sm:w-auto px-7 py-3.5 rounded-full bg-[#102a1c] hover:bg-[#1a3f2b] text-[#FAF9F5] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg transition-all"
         >
-          <span>{isAr ? 'فتح بوابة العميل ومتابعة الطلب' : 'Open VIP Customer Portal'}</span>
+          <span>{isAr ? 'حسابي وتتبع الطلب' : 'Profile & tracking'}</span>
           {isAr ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setCurrentPage('catalog');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          className="w-full sm:w-auto px-7 py-3.5 rounded-full border border-[#102a1c] text-[#102a1c] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all"
+        >
+          <ShoppingBag className="w-4 h-4" />
+          <span>{isAr ? 'متابعة التسوق' : 'Continue shopping'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setCurrentPage('home');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          className="w-full sm:w-auto px-7 py-3.5 rounded-full border border-[#e8e4dc] text-[#102a1c] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all"
+        >
+          <span>{isAr ? 'الرئيسية' : 'Home'}</span>
         </button>
       </div>
     </div>

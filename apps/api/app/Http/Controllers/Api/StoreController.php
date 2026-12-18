@@ -76,6 +76,7 @@ class StoreController extends Controller
             'status' => ['nullable', Rule::in(['active', 'inactive', 'pending', 'suspended'])],
             'plan' => ['nullable', Rule::in(['free', 'paid', 'starter', 'pro', 'premium', 'custom'])],
             'master_granted_pro' => ['nullable', 'boolean'],
+            'appearance_customize' => ['nullable', 'boolean'],
             'canva_templates_per_category' => ['nullable', 'integer', 'min:1', 'max:100'],
             'currency' => ['nullable', 'string', 'max:10'],
             'phone' => ['nullable', 'string', 'max:32'],
@@ -92,9 +93,10 @@ class StoreController extends Controller
             'seed_starter_catalog' => ['nullable', 'boolean'],
         ]);
 
+        // New merchants start with blank catalog + Selia general placeholder theme (unless explicitly opted in).
         $seedCatalog = array_key_exists('seed_starter_catalog', $data)
             ? (bool) $data['seed_starter_catalog']
-            : true;
+            : false;
         unset($data['seed_starter_catalog']);
 
         // Lifetime: prefer store-{slug} so subdomain/{slug}.mieraf + ?store={slug} match session.
@@ -116,6 +118,8 @@ class StoreController extends Controller
         // LOCKED: new stores → central Hostinger. Flowers (store-1) stays dedicated/separate.
         $data = HostingerCloud::applyHostingDefaults($data, (string) $data['id']);
         $data['master_granted_pro'] = (bool) ($data['master_granted_pro'] ?? false);
+        // Default OFF — Holst look until Master enables Appearance customize for this store
+        $data['appearance_customize'] = (bool) ($data['appearance_customize'] ?? false);
         $data['accent_color'] = $data['accent_color'] ?? '#0f766e';
         // Login email Active by default (Master can deactivate later).
         if (Schema::hasColumn('stores', 'login_email_active') && ! array_key_exists('login_email_active', $data)) {
@@ -175,6 +179,7 @@ class StoreController extends Controller
             'status' => ['sometimes', Rule::in(['active', 'inactive', 'pending', 'suspended', 'maintenance'])],
             'plan' => ['sometimes', Rule::in(['free', 'paid', 'starter', 'pro', 'premium', 'custom'])],
             'master_granted_pro' => ['sometimes', 'boolean'],
+            'appearance_customize' => ['sometimes', 'boolean'],
             'canva_templates_per_category' => ['nullable', 'integer', 'min:1', 'max:100'],
             'currency' => ['sometimes', 'string', 'max:10'],
             'locale' => ['sometimes', Rule::in(['en', 'ar'])],

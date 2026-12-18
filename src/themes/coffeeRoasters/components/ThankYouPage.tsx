@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useCart } from '../context/CartContext';
-import { cartChoiceLine } from '../cartLine';
+import { cartChoiceLine, cartProductTitle } from '../cartLine';
 import {
   CheckCircle2,
   Package,
@@ -36,39 +36,9 @@ import { trackStorefrontOrder } from '../../../api/tenantApi';
 import { isApiEnabled } from '../../../api/client';
 import { localizePaymentMethod } from '../../../utils/domainLabels';
 
-function tenantOrderToRecord(row: any, isAr: boolean): OrderItemRecord {
-  return orderRecordFromApiLike(
-    {
-      id: row.id,
-      order_number: row.orderNumber || row.order_number,
-      order_date: row.date || row.order_date,
-      items: (row.items || []).map((it: any) => ({
-        id: it.id,
-        product_id: it.productId || it.sku || it.id,
-        product_name: it.name || it.productName,
-        unit_price: it.price ?? it.unitPrice,
-        quantity: it.quantity,
-        image: it.image,
-        image_url: it.image,
-        variation_id: it.variationId,
-        selected_options: it.selectedOptions,
-      })),
-      total_amount: row.total,
-      shipping_cost: row.shippingFee,
-      payment_method: row.paymentMethod,
-      customer_name: row.customerName,
-      customer_phone: row.customerPhone,
-      delivery_location: row.deliveryLocation || row.shippingAddress,
-      status: row.status,
-      customer_notes: row.customerNotes,
-    },
-    isAr,
-  );
-}
-
 export const ThankYouPage: React.FC = () => {
   const { lastOrder, setLastOrder, navigateTo, language, showToast, user } = useCart();
-  const { activeStore, currentOrders } = useTenant();
+  const { activeStore } = useTenant();
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState<'wa' | 'pdf' | null>(null);
   const [hydratedOrder, setHydratedOrder] = useState<OrderItemRecord | null>(null);
@@ -79,32 +49,16 @@ export const ThankYouPage: React.FC = () => {
 
   const persisted = activeStore?.id ? readPersistedLastOrder(activeStore.id) : null;
 
-  const fromTenant = useMemo(() => {
-    if (!currentOrders?.length) return null;
-    const want = normalizeOrderNumberKey(
-      lastOrder?.orderNumber || persisted?.orderNumber || currentOrders[0]?.orderNumber,
-    );
-    const hit =
-      (want
-        ? currentOrders.find((o) => normalizeOrderNumberKey(o.orderNumber) === want)
-        : null) || currentOrders[0];
-    return hit ? tenantOrderToRecord(hit, isAr) : null;
-  }, [currentOrders, lastOrder?.orderNumber, persisted?.orderNumber, isAr]);
-
   const baseOrder = useMemo(
-    () =>
-      mergeOrderItemsPreferNonEmpty(
-        mergeOrderItemsPreferNonEmpty(lastOrder, persisted),
-        fromTenant,
-      ),
-    [lastOrder, persisted, fromTenant],
+    () => mergeOrderItemsPreferNonEmpty(lastOrder, persisted),
+    [lastOrder, persisted],
   );
 
   const order = mergeOrderItemsPreferNonEmpty(hydratedOrder, baseOrder);
 
   useEffect(() => {
     if (!activeStore?.id || !isApiEnabled()) return;
-    const seed = mergeOrderItemsPreferNonEmpty(lastOrder, persisted) || fromTenant;
+    const seed = mergeOrderItemsPreferNonEmpty(lastOrder, persisted);
     const number = thankYouOrderNumber(seed);
     if (!number) return;
     if (Array.isArray(seed?.items) && seed!.items.length > 0) {
@@ -173,7 +127,6 @@ export const ThankYouPage: React.FC = () => {
     activeStore?.id,
     lastOrder,
     persisted,
-    fromTenant,
     user?.phone,
     isAr,
     setLastOrder,
@@ -255,19 +208,20 @@ export const ThankYouPage: React.FC = () => {
             : mapApiLineToCartItem(item as unknown as Record<string, unknown>, idx, isAr);
         return {
           id: String(cartLike.id || idx),
-          name: cartLike.productName || (isAr ? 'منتج' : 'Product'),
+          name: cartProductTitle(cartLike, isAr) || (isAr ? 'منتج' : 'Product'),
           sku: String(cartLike.productId || ''),
           image: cartLike.image,
           quantity: cartLike.quantity || 1,
           unitPrice: cartLike.unitPrice || 0,
-          note: [
-            cartChoiceLine(cartLike, isAr),
-            'purchaseNotes' in cartLike && cartLike.purchaseNotes?.length
-              ? cartLike.purchaseNotes.join(' · ')
-              : '',
-          ]
-            .filter(Boolean)
-            .join(' · '),
+          note: (() => {
+            const choice = cartChoiceLine(cartLike, isAr);
+            const title = String(cartLike.productName || '');
+            const notes =
+              'purchaseNotes' in cartLike && cartLike.purchaseNotes?.length
+                ? cartLike.purchaseNotes.join(' · ')
+                : '';
+            return [choice && !title.includes(choice) ? choice : '', notes].filter(Boolean).join(' · ');
+          })(),
         };
       }),
       subtotal: subtotalExcl + vatAmount,
@@ -494,22 +448,28 @@ export const ThankYouPage: React.FC = () => {
           />
         </div>
 
-        <div className="no-print flex flex-col sm:flex-row items-center justify-between gap-3 pb-8">
+        <div className="no-print grid grid-cols-1 sm:grid-cols-3 gap-2.5 pb-8">
           <button
             type="button"
             onClick={() => navigateTo('profile')}
-            className="w-full sm:w-auto px-6 py-3 rounded-full border border-neutral-300 hover:border-black text-xs font-bold text-neutral-900 transition-colors cursor-pointer text-center"
+            className="w-full px-6 py-3 rounded-full border border-neutral-300 hover:border-black text-xs font-bold text-neutral-900 transition-colors cursor-pointer text-center"
           >
-            {isAr ? 'عرض حسابي وسجل الطلبات' : 'View Profile & Orders'}
+            {isAr ? 'حسابي وتتبع الطلب' : 'Profile & tracking'}
           </button>
-
+          <button
+            type="button"
+            onClick={() => navigateTo('products')}
+            className="w-full px-8 py-3.5 rounded-full bg-black hover:bg-neutral-800 text-white text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 shadow-xs active:scale-95"
+          >
+            <span>{isAr ? 'متابعة التسوق' : 'Continue shopping'}</span>
+            <ArrowRight className={`w-4 h-4 ${isAr ? 'rotate-180' : ''}`} />
+          </button>
           <button
             type="button"
             onClick={() => navigateTo('home')}
-            className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-black hover:bg-neutral-800 text-white text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 shadow-xs active:scale-95"
+            className="w-full px-6 py-3 rounded-full border border-neutral-200 bg-white hover:bg-neutral-50 text-xs font-bold text-neutral-900 cursor-pointer"
           >
-            <span>{isAr ? 'متابعة التسوق' : 'Continue Shopping'}</span>
-            <ArrowRight className={`w-4 h-4 ${isAr ? 'rotate-180' : ''}`} />
+            {isAr ? 'الرئيسية' : 'Home'}
           </button>
         </div>
       </div>

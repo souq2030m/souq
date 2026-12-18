@@ -87,7 +87,7 @@ class DatabaseSeeder extends Seeder
                 'id' => 'plan-premium',
                 'code' => 'premium',
                 'name' => 'Premium',
-                'price_sar' => 500,
+                'price_sar' => 600,
                 'product_limit' => null,
                 'storage_mb' => 102400,
                 'team_seats' => 50,

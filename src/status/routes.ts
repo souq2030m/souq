@@ -92,6 +92,8 @@ export function isKnownAppPath(path: string): boolean {
     clean === '/buy' ||
     clean.startsWith('/buy/') ||
     clean.startsWith('/category/') ||
+    clean === '/blog' ||
+    clean.startsWith('/blog/') ||
     clean === '/master' ||
     clean === '/master/login' ||
     clean === '/master/forgot-password' ||
@@ -110,6 +112,7 @@ export function isKnownAppPath(path: string): boolean {
     clean.startsWith('/j/') ||
     clean.startsWith('/onboard/') ||
     clean === '/login' ||
+    clean === '/auth/handoff' ||
     clean === '/gate' ||
     clean === '/portal' ||
     clean === '/start' ||

@@ -199,6 +199,30 @@ const files = [
     remote: 'app/Http/Controllers/Api/SocialController.php',
   },
   {
+    local: 'apps/api/app/Http/Controllers/Api/SocialAiAgentController.php',
+    remote: 'app/Http/Controllers/Api/SocialAiAgentController.php',
+  },
+  {
+    local: 'apps/api/app/Services/Social/SocialAiResearchService.php',
+    remote: 'app/Services/Social/SocialAiResearchService.php',
+  },
+  {
+    local: 'apps/api/app/Models/SocialAiAgentSetting.php',
+    remote: 'app/Models/SocialAiAgentSetting.php',
+  },
+  {
+    local: 'apps/api/app/Models/SocialAiAgentDraft.php',
+    remote: 'app/Models/SocialAiAgentDraft.php',
+  },
+  {
+    local: 'apps/api/database/migrations/2026_12_11_140000_create_social_ai_agent_tables.php',
+    remote: 'database/migrations/2026_12_11_140000_create_social_ai_agent_tables.php',
+  },
+  {
+    local: 'apps/api/scripts/ensure-social-ai-agent-tables.php',
+    remote: 'scripts/ensure-social-ai-agent-tables.php',
+  },
+  {
     local: 'apps/api/app/Services/Social/TikTokPublisher.php',
     remote: 'app/Services/Social/TikTokPublisher.php',
   },
@@ -370,6 +394,14 @@ const files = [
   {
     local: 'apps/api/app/Http/Controllers/Api/MasterOpenAiController.php',
     remote: 'app/Http/Controllers/Api/MasterOpenAiController.php',
+  },
+  {
+    local: 'apps/api/app/Http/Controllers/Api/MasterAiProvidersController.php',
+    remote: 'app/Http/Controllers/Api/MasterAiProvidersController.php',
+  },
+  {
+    local: 'apps/api/app/Http/Controllers/Api/MasterGeminiController.php',
+    remote: 'app/Http/Controllers/Api/MasterGeminiController.php',
   },
   {
     local: 'apps/api/app/Support/OpenAiLevels.php',
@@ -569,6 +601,18 @@ const files = [
     remote: 'app/Http/Controllers/Api/StoreAiSuiteController.php',
   },
   {
+    local: 'apps/api/app/Http/Controllers/Api/StoreKycController.php',
+    remote: 'app/Http/Controllers/Api/StoreKycController.php',
+  },
+  {
+    local: 'apps/api/app/Models/StoreKycSubmission.php',
+    remote: 'app/Models/StoreKycSubmission.php',
+  },
+  {
+    local: 'apps/api/database/migrations/2026_12_18_120000_create_store_kyc_submissions_table.php',
+    remote: 'database/migrations/2026_12_18_120000_create_store_kyc_submissions_table.php',
+  },
+  {
     local: 'apps/api/app/Http/Controllers/Api/AiMediaController.php',
     remote: 'app/Http/Controllers/Api/AiMediaController.php',
   },
@@ -683,6 +727,18 @@ const files = [
   {
     local: 'apps/api/app/Services/Growth/StoreGrowthExecutorService.php',
     remote: 'app/Services/Growth/StoreGrowthExecutorService.php',
+  },
+  {
+    local: 'apps/api/app/Services/Growth/StoreGrowthSignalBuilder.php',
+    remote: 'app/Services/Growth/StoreGrowthSignalBuilder.php',
+  },
+  {
+    local: 'apps/api/app/Services/Growth/StoreLifecycleCollector.php',
+    remote: 'app/Services/Growth/StoreLifecycleCollector.php',
+  },
+  {
+    local: 'apps/api/app/Services/Growth/StoreLifecycleSignalBuilder.php',
+    remote: 'app/Services/Growth/StoreLifecycleSignalBuilder.php',
   },
   {
     local: 'apps/api/app/Services/Seo/BingIndexNowService.php',

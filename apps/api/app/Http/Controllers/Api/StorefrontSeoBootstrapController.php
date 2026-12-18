@@ -60,6 +60,8 @@ class StorefrontSeoBootstrapController extends Controller
         $ga4 = trim((string) ($seo?->ga4_measurement_id ?: ''));
         $gsc = trim((string) ($seo?->search_console_tag ?: ''));
         $ogImage = trim((string) ($store->logo ?: ''));
+        // Tab icon = same-store logo (dedicated favicon column not on stores table)
+        $favicon = $ogImage;
 
         $productIds = Product::query()
             ->withoutGlobalScope('store')
@@ -94,6 +96,7 @@ class StorefrontSeoBootstrapController extends Controller
                 'keywords' => $keywords,
                 'canonical' => $canonical,
                 'og_image' => $ogImage,
+                'favicon' => $favicon,
                 'robots' => 'index, follow',
             ],
             'tracking' => [

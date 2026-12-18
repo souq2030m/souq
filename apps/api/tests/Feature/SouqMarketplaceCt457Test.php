@@ -25,7 +25,7 @@ class SouqMarketplaceCt457Test extends TestCase
         $pro = collect($res->json('data'))->firstWhere('code', 'pro');
         $this->assertSame(300, (int) $pro['price_sar']);
         $premium = collect($res->json('data'))->firstWhere('code', 'premium');
-        $this->assertSame(500, (int) $premium['price_sar']);
+        $this->assertSame(600, (int) $premium['price_sar']);
     }
 
     public function test_public_themes_seed_common_pack_with_prices(): void

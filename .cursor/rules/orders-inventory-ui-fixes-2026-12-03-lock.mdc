@@ -1,0 +1,26 @@
+# Orders · Inventory UI Fixes (FINAL LOCK · 2026-12-03)
+
+**Owner:** Fahad · **Order:** “jo jo fix ho gaya … lok laga dena final … deploy baad mein”  
+**Law:** Yeh surfaces **FINAL**. Bina Owner unlock ke redesign / restyle / rewrite / “improve” / drive-by **banned**.
+
+## Locked packs (this slice)
+
+| Pack | Truth |
+|------|--------|
+| Inventory Transfers table | Modern + responsive cards · View+Edit · status badges · alignment — `InventoryTransfersPanel.tsx` · draft edit via `updateStockTransferApi` + `inventory_ops.php` |
+| Order Filters dropdown | Single scrollbar only — `PortalSelect` no nested `u-dropdown-list` scroll · FloatingPopover owns scroll · Order Filters `preferBelow={false}` |
+| Order status · Approved | Catalog + filters + badges + API: `approved` / **Approved** / **تم الاعتماد** · Processing AR = **قيد المعالجة** (not duplicate قيد التنفيذ) |
+| Orders Customize Columns | Toolbar button + column toggles — `StoreOrders.tsx` (`orderColVisible`) |
+| Products Brand × Actions | Sticky Actions opaque (no Brand bleed) — `.u-products-actions-sticky` in `portal-tokens.css` + Brand spacing |
+| Products Status contrast | Draft/Active/Out chips + inline status select — opaque ink (`.u-product-status-chip*`) — no white-on-white |
+
+## Absolute
+
+1. Unlock = Owner explicit only (name the surface).
+2. Deploy = Owner ask only (`deploy:fast` / `deploy:api`) — agent auto-deploy **nahi**.
+3. Extends `do-not-break-working-final` + `owner-fahad-locked-done-surfaces` + `no-deploy-without-ask`.
+
+## Status
+
+Touch these packs → end **Ho gaya** / **Baqi**. Confirm: locked unless Owner unlocked.
+---

@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   BookmarkPlus,
+  ChevronDown,
   ClipboardPaste,
   Clock,
   Copy,
@@ -37,6 +38,7 @@ import {
 } from '../../types/theme';
 import { PopupAlertVariant } from '../storefront/LuxuryAlertPopups';
 import { TRUST_TEMPLATE_OPTIONS } from '../storefront/TrustStripDesigns';
+import { SHAPE_DIVIDER_OPTIONS } from './ShapeDivider';
 import { SECTION_MOTION_LABELS } from './VisualSectionWrapper';
 
 export type NotifyFn = (
@@ -70,6 +72,24 @@ const DEFAULT_SECTION_STYLE: PageSectionStyle = {
   paddingY: 'normal',
   textAlign: 'start',
 };
+
+const BORDER_RADIUS_PRESETS: { value: string; labelEn: string; labelAr: string }[] = [
+  { value: '', labelEn: 'Default', labelAr: 'افتراضي' },
+  { value: '0px', labelEn: 'Sharp', labelAr: 'حاد' },
+  { value: '8px', labelEn: 'Soft 8', labelAr: 'ناعم ٨' },
+  { value: '12px', labelEn: 'Soft 12', labelAr: 'ناعم ١٢' },
+  { value: '16px', labelEn: 'Round 16', labelAr: 'دائري ١٦' },
+  { value: '24px', labelEn: 'Round 24', labelAr: 'دائري ٢٤' },
+  { value: '9999px', labelEn: 'Pill', labelAr: 'كبسولة' },
+];
+
+const BOX_SHADOW_PRESETS: { value: string; labelEn: string; labelAr: string }[] = [
+  { value: '', labelEn: 'None', labelAr: 'بدون' },
+  { value: '0 1px 2px rgba(15,23,42,0.06)', labelEn: 'Soft', labelAr: 'خفيف' },
+  { value: '0 4px 14px rgba(15,23,42,0.10)', labelEn: 'Card', labelAr: 'بطاقة' },
+  { value: '0 10px 28px rgba(15,23,42,0.14)', labelEn: 'Lift', labelAr: 'مرتفع' },
+  { value: '0 0 0 1px rgba(15,23,42,0.08)', labelEn: 'Hairline', labelAr: 'إطار رفيع' },
+];
 
 const TRUST_ICON_OPTIONS: { key: TrustStripIconKey; label: string }[] = [
   { key: 'truck', label: 'Truck / Shipping' },
@@ -376,24 +396,634 @@ export const VisualSectionManagerPanel: React.FC<VisualSectionManagerPanelProps>
     );
   };
 
-  const updateSelectedStyle = (patch: Partial<PageSectionStyle>) => {
-    if (!selectedSection) return;
+  const updateSectionStyle = (sectionId: string, patch: Partial<PageSectionStyle>) => {
     updateSections((list) =>
       list.map((s) =>
-        s.id === selectedSection.id
+        s.id === sectionId
           ? { ...s, style: { ...DEFAULT_SECTION_STYLE, ...s.style, ...patch } }
           : s
       )
     );
   };
 
+  const updateSelectedStyle = (patch: Partial<PageSectionStyle>) => {
+    if (!selectedSection) return;
+    updateSectionStyle(selectedSection.id, patch);
+  };
+
+  const renderExpandedEditor = (sec: PageSectionInstance) => {
+    const style = sec.style ?? DEFAULT_SECTION_STYLE;
+    return (
+      <div className="border-t border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-2.5 py-2.5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[10px] font-semibold text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
+            {locale === 'ar' ? 'إعدادات القسم' : 'Section settings'}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              updateSections((list) =>
+                list.map((s) =>
+                  s.id === sec.id ? { ...s, style: { ...DEFAULT_SECTION_STYLE } } : s
+                )
+              );
+              onNotify?.(
+                'success',
+                'Section Style Reset',
+                `Restored default styling for "${sec.label[locale]}".`,
+                2800
+              );
+            }}
+            className="inline-flex items-center gap-1 text-[10px] text-neutral-500 hover:text-[var(--theme-primary)] cursor-pointer"
+          >
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            <span>{locale === 'ar' ? 'إعادة ضبط' : 'Reset Style'}</span>
+          </button>
+        </div>
+
+        {/* Colors */}
+        <div className="space-y-1.5">
+          <p className="text-[10px] font-semibold text-neutral-500">
+            {locale === 'ar' ? '١ · الألوان' : '1 · Colors'}
+          </p>
+          <div className="grid grid-cols-4 gap-1.5">
+            {(
+              [
+                { bg: '#FAF7F4', text: '#24181D', icon: '#593342', btn: '#593342', btnText: '#FFFFFF' },
+                { bg: '#F5F0EB', text: '#1A1410', icon: '#8C4A32', btn: '#8C4A32', btnText: '#FFFFFF' },
+                { bg: '#F0F7F8', text: '#0F172A', icon: '#0E7C86', btn: '#0E7C86', btnText: '#FFFFFF' },
+                { bg: '#111212', text: '#FAF7F4', icon: '#DDB677', btn: '#DDB677', btnText: '#1A1410' },
+                { bg: '#FFFFFF', text: '#1C1917', icon: '#1C1917', btn: '#1C1917', btnText: '#FFFFFF' },
+                { bg: '#FEF3C7', text: '#78350F', icon: '#B45309', btn: '#B45309', btnText: '#FFFFFF' },
+                { bg: '#FCE7F3', text: '#831843', icon: '#BE185D', btn: '#BE185D', btnText: '#FFFFFF' },
+                { bg: '#ECFDF5', text: '#064E3B', icon: '#059669', btn: '#059669', btnText: '#FFFFFF' },
+              ] as const
+            ).map((p) => (
+              <button
+                key={`${p.bg}_${p.btn}`}
+                type="button"
+                onClick={() =>
+                  updateSectionStyle(sec.id, {
+                    backgroundColor: p.bg,
+                    textColor: p.text,
+                    iconColor: p.icon,
+                    buttonBg: p.btn,
+                    buttonText: p.btnText,
+                  })
+                }
+                className="h-7 rounded-md border border-neutral-200 dark:border-neutral-700 cursor-pointer overflow-hidden flex"
+                title={locale === 'ar' ? 'تطبيق الألوان' : 'Apply preset'}
+              >
+                <span className="flex-1" style={{ backgroundColor: p.bg }} />
+                <span className="w-2.5" style={{ backgroundColor: p.btn }} />
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                {
+                  key: 'backgroundColor' as const,
+                  label: locale === 'ar' ? 'خلفية القسم' : 'Section BG',
+                  fallback: '#FAF6F1',
+                },
+                {
+                  key: 'textColor' as const,
+                  label: locale === 'ar' ? 'لون النص' : 'Text color',
+                  fallback: '#24181D',
+                },
+                {
+                  key: 'iconColor' as const,
+                  label: locale === 'ar' ? 'لون الأيقونات' : 'Icon color',
+                  fallback: '#593342',
+                },
+                {
+                  key: 'buttonBg' as const,
+                  label: locale === 'ar' ? 'زر · خلفية' : 'Button BG',
+                  fallback: '#593342',
+                },
+                {
+                  key: 'buttonText' as const,
+                  label: locale === 'ar' ? 'زر · نص' : 'Button text',
+                  fallback: '#FFFFFF',
+                },
+              ] as const
+            ).map((field) => (
+              <div key={field.key} className={field.key === 'buttonText' ? 'col-span-2 sm:col-span-1' : ''}>
+                <label className="block text-[10px] text-neutral-500 mb-1">{field.label}</label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="color"
+                    value={style[field.key] || field.fallback}
+                    onChange={(e) => updateSectionStyle(sec.id, { [field.key]: e.target.value })}
+                    className="h-6 w-7 rounded border border-neutral-300 cursor-pointer shrink-0"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Default"
+                    value={style[field.key] || ''}
+                    onChange={(e) =>
+                      updateSectionStyle(sec.id, {
+                        [field.key]: e.target.value || undefined,
+                      })
+                    }
+                    className="min-w-0 flex-1 rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-1.5 py-1 text-[10px] font-theme-mono"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Typography + Shape */}
+        <div className="space-y-1.5">
+          <p className="text-[10px] font-semibold text-neutral-500">
+            {locale === 'ar' ? '٢ · الخط · الزوايا · الظل' : '2 · Font · Radius · Shadow'}
+          </p>
+          <div className="grid grid-cols-1 gap-2">
+            <div>
+              <label className="block text-[10px] text-neutral-500 mb-1">
+                {locale === 'ar' ? 'خط القسم' : 'Section font'}
+              </label>
+              <select
+                value={style.fontFamily || ''}
+                onChange={(e) =>
+                  updateSectionStyle(sec.id, { fontFamily: e.target.value || undefined })
+                }
+                className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
+              >
+                <option value="">{locale === 'ar' ? 'افتراضي (عام)' : 'Default (global)'}</option>
+                <option value="var(--font-ui), system-ui, sans-serif">UI Sans</option>
+                <option value="Georgia, 'Times New Roman', serif">Serif Display</option>
+                <option value="'Playfair Display', Georgia, serif">Playfair</option>
+                <option value="'Cairo', 'Tajawal', sans-serif">Cairo / Tajawal</option>
+                <option value="'IBM Plex Sans Arabic', sans-serif">IBM Plex Arabic</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[10px] text-neutral-500 mb-1">
+                {locale === 'ar' ? 'محاذاة النص' : 'Text align'}
+              </label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {([
+                  { v: 'start' as const, en: 'Start', ar: 'بداية' },
+                  { v: 'center' as const, en: 'Center', ar: 'وسط' },
+                  { v: 'end' as const, en: 'End', ar: 'نهاية' },
+                ]).map((opt) => (
+                  <button
+                    key={opt.v}
+                    type="button"
+                    onClick={() => updateSectionStyle(sec.id, { textAlign: opt.v })}
+                    className={`rounded border py-1 text-[10px] font-semibold cursor-pointer ${
+                      (style.textAlign || 'start') === opt.v
+                        ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)]/10 text-[var(--theme-primary)]'
+                        : 'border-neutral-200 dark:border-neutral-800 text-neutral-500'
+                    }`}
+                  >
+                    {locale === 'ar' ? opt.ar : opt.en}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[10px] text-neutral-500 mb-1">
+                  {locale === 'ar' ? 'زوايا الحدود' : 'Border radius'}
+                </label>
+                <select
+                  value={style.borderRadius || ''}
+                  onChange={(e) =>
+                    updateSectionStyle(sec.id, { borderRadius: e.target.value || undefined })
+                  }
+                  className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
+                >
+                  {BORDER_RADIUS_PRESETS.map((p) => (
+                    <option key={p.value || 'default'} value={p.value}>
+                      {locale === 'ar' ? p.labelAr : p.labelEn}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] text-neutral-500 mb-1">
+                  {locale === 'ar' ? 'الظل' : 'Shadow'}
+                </label>
+                <select
+                  value={style.boxShadow || ''}
+                  onChange={(e) =>
+                    updateSectionStyle(sec.id, { boxShadow: e.target.value || undefined })
+                  }
+                  className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
+                >
+                  {BOX_SHADOW_PRESETS.map((p) => (
+                    <option key={p.value || 'none'} value={p.value}>
+                      {locale === 'ar' ? p.labelAr : p.labelEn}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Layout + visibility */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-semibold text-neutral-500">
+              {locale === 'ar' ? 'مسح تحرير هذا القسم' : 'Clear Editing (this section)'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                updateSections((list) =>
+                  list.map((s) =>
+                    s.id === sec.id ? { ...s, style: { ...DEFAULT_SECTION_STYLE } } : s
+                  )
+                );
+                onNotify?.(
+                  'success',
+                  locale === 'ar' ? 'تم مسح التحرير' : 'Editing Cleared',
+                  locale === 'ar'
+                    ? `أُعيد ضبط أنماط "${sec.label[locale]}"`
+                    : `Reset styles for "${sec.label[locale]}"`,
+                  2600
+                );
+              }}
+              className="inline-flex items-center gap-1 rounded border border-rose-300/70 px-2 py-0.5 text-[10px] font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer"
+            >
+              {locale === 'ar' ? 'مسح التحرير' : 'Clear Editing'}
+            </button>
+          </div>
+
+          <p className="text-[10px] font-semibold text-neutral-500">
+            {locale === 'ar' ? 'شكل الفاصل (Elementor)' : 'Shape Divider (Elementor)'}
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[10px] text-neutral-500 mb-1">
+                {locale === 'ar' ? 'أعلى' : 'Top'}
+              </label>
+              <select
+                value={style.shapeDividerTop || 'none'}
+                onChange={(e) =>
+                  updateSectionStyle(sec.id, {
+                    shapeDividerTop: e.target.value === 'none' ? undefined : e.target.value,
+                  })
+                }
+                className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
+              >
+                {SHAPE_DIVIDER_OPTIONS.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {locale === 'ar' ? o.labelAr : o.labelEn}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[10px] text-neutral-500 mb-1">
+                {locale === 'ar' ? 'أسفل' : 'Bottom'}
+              </label>
+              <select
+                value={style.shapeDividerBottom || 'none'}
+                onChange={(e) =>
+                  updateSectionStyle(sec.id, {
+                    shapeDividerBottom: e.target.value === 'none' ? undefined : e.target.value,
+                  })
+                }
+                className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
+              >
+                {SHAPE_DIVIDER_OPTIONS.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {locale === 'ar' ? o.labelAr : o.labelEn}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[10px] text-neutral-500 mb-1">
+                {locale === 'ar' ? 'لون الفاصل' : 'Divider color'}
+              </label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="color"
+                  value={style.shapeDividerColor || style.backgroundColor || '#FAF6F1'}
+                  onChange={(e) => updateSectionStyle(sec.id, { shapeDividerColor: e.target.value })}
+                  className="h-6 w-7 rounded border border-neutral-300 cursor-pointer shrink-0"
+                />
+                <input
+                  type="text"
+                  value={style.shapeDividerColor || ''}
+                  placeholder="Auto"
+                  onChange={(e) =>
+                    updateSectionStyle(sec.id, {
+                      shapeDividerColor: e.target.value || undefined,
+                    })
+                  }
+                  className="min-w-0 flex-1 rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-1.5 py-1 text-[10px] font-theme-mono"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-[10px] text-neutral-500 mb-1">
+                {locale === 'ar' ? 'ارتفاع الفاصل' : 'Divider height'}
+              </label>
+              <input
+                type="range"
+                min={24}
+                max={120}
+                step={4}
+                value={style.shapeDividerHeight || 56}
+                onChange={(e) =>
+                  updateSectionStyle(sec.id, { shapeDividerHeight: Number(e.target.value) })
+                }
+                className="w-full accent-[var(--theme-primary)] mt-2"
+              />
+            </div>
+          </div>
+
+          <p className="text-[10px] font-semibold text-neutral-500">
+            {locale === 'ar' ? '٣ · المسافة · الأجهزة · الحركة' : '3 · Spacing · Devices · Motion'}
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[10px] text-neutral-500 mb-1">
+                {locale === 'ar' ? 'المسافة العمودية' : 'Vertical spacing'}
+              </label>
+              <select
+                value={style.paddingY || 'normal'}
+                onChange={(e) => {
+                  updateSectionStyle(sec.id, {
+                    paddingY: e.target.value as 'compact' | 'normal' | 'spacious',
+                  });
+                  onNotify?.('success', 'Spacing Updated', `Set spacing to ${e.target.value}.`, 2200);
+                }}
+                className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
+              >
+                <option value="compact">{locale === 'ar' ? 'مضغوط' : 'Compact'}</option>
+                <option value="normal">{locale === 'ar' ? 'عادي' : 'Normal'}</option>
+                <option value="spacious">{locale === 'ar' ? 'واسع' : 'Spacious'}</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[10px] text-neutral-500 mb-1">
+                {locale === 'ar' ? 'الظهور حسب الجهاز' : 'Device visibility'}
+              </label>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextVal = !sec.visibleDesktop;
+                    updateSections((list) =>
+                      list.map((s) => (s.id === sec.id ? { ...s, visibleDesktop: nextVal } : s))
+                    );
+                  }}
+                  className={`flex-1 rounded border py-1 text-[10px] font-semibold cursor-pointer ${
+                    sec.visibleDesktop
+                      ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)]/10 text-[var(--theme-primary)]'
+                      : 'border-neutral-200 dark:border-neutral-800 text-neutral-400'
+                  }`}
+                >
+                  {locale === 'ar' ? 'سطح المكتب' : 'Desktop'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextVal = !sec.visibleMobile;
+                    updateSections((list) =>
+                      list.map((s) => (s.id === sec.id ? { ...s, visibleMobile: nextVal } : s))
+                    );
+                  }}
+                  className={`flex-1 rounded border py-1 text-[10px] font-semibold cursor-pointer ${
+                    sec.visibleMobile
+                      ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)]/10 text-[var(--theme-primary)]'
+                      : 'border-neutral-200 dark:border-neutral-800 text-neutral-400'
+                  }`}
+                >
+                  {locale === 'ar' ? 'الجوال' : 'Mobile'}
+                </button>
+              </div>
+            </div>
+          </div>
+          <div>
+            <label className="block text-[10px] text-neutral-500 mb-1">
+              {locale === 'ar' ? 'حركة التمرير' : 'Scroll motion'}
+            </label>
+            <select
+              value={style.motionEffect || ''}
+              onChange={(e) => {
+                const nextEffect = (e.target.value || undefined) as SectionMotionEffect | undefined;
+                updateSectionStyle(sec.id, { motionEffect: nextEffect });
+              }}
+              className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
+            >
+              <option value="">
+                {locale === 'ar' ? 'افتراضي عام' : 'Global Default'} (
+                {SECTION_MOTION_LABELS[config.general.defaultSectionAnimation || 'reveal'].en})
+              </option>
+              {(Object.keys(SECTION_MOTION_LABELS) as SectionMotionEffect[]).map((key) => (
+                <option key={key} value={key}>
+                  {SECTION_MOTION_LABELS[key].en}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Custom editorial content */}
+        {sec.type === 'custom_editorial' && sec.customContent && (
+          <div className="space-y-2 border-t border-neutral-200 dark:border-neutral-800 pt-2">
+            <p className="text-[10px] font-semibold text-neutral-500">
+              {locale === 'ar' ? '٤ · النص والصورة والزر' : '4 · Text · Image · Button'}
+            </p>
+            <input
+              type="text"
+              dir={editLang === 'ar' ? 'rtl' : 'ltr'}
+              value={sec.customContent.heading[editLang]}
+              onChange={(e) =>
+                updateSections((list) =>
+                  list.map((s) =>
+                    s.id === sec.id && s.customContent
+                      ? {
+                          ...s,
+                          customContent: {
+                            ...s.customContent,
+                            heading: { ...s.customContent.heading, [editLang]: e.target.value },
+                          },
+                        }
+                      : s
+                  )
+                )
+              }
+              placeholder={locale === 'ar' ? 'العنوان' : `Heading (${editLang.toUpperCase()})`}
+              className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-xs"
+            />
+            <textarea
+              rows={2}
+              dir={editLang === 'ar' ? 'rtl' : 'ltr'}
+              value={sec.customContent.body[editLang]}
+              onChange={(e) =>
+                updateSections((list) =>
+                  list.map((s) =>
+                    s.id === sec.id && s.customContent
+                      ? {
+                          ...s,
+                          customContent: {
+                            ...s.customContent,
+                            body: { ...s.customContent.body, [editLang]: e.target.value },
+                          },
+                        }
+                      : s
+                  )
+                )
+              }
+              placeholder={locale === 'ar' ? 'الوصف' : `Description (${editLang.toUpperCase()})`}
+              className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-xs"
+            />
+            <div className="grid grid-cols-2 gap-1.5">
+              <input
+                type="text"
+                dir={editLang === 'ar' ? 'rtl' : 'ltr'}
+                value={sec.customContent.ctaText[editLang]}
+                onChange={(e) =>
+                  updateSections((list) =>
+                    list.map((s) =>
+                      s.id === sec.id && s.customContent
+                        ? {
+                            ...s,
+                            customContent: {
+                              ...s.customContent,
+                              ctaText: { ...s.customContent.ctaText, [editLang]: e.target.value },
+                            },
+                          }
+                        : s
+                    )
+                  )
+                }
+                placeholder={locale === 'ar' ? 'نص الزر' : 'Button Label'}
+                className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
+              />
+              <select
+                value={
+                  sec.customContent.customUrl
+                    ? '__custom__'
+                    : sec.customContent.ctaRoute || 'shop'
+                }
+                onChange={(e) => {
+                  const val = e.target.value;
+                  updateSections((list) =>
+                    list.map((s) =>
+                      s.id === sec.id && s.customContent
+                        ? {
+                            ...s,
+                            customContent: {
+                              ...s.customContent,
+                              ctaRoute:
+                                val === '__custom__'
+                                  ? s.customContent.ctaRoute || 'shop'
+                                  : (val as StorePageRoute),
+                              customUrl:
+                                val === '__custom__'
+                                  ? s.customContent.customUrl || 'https://'
+                                  : '',
+                            },
+                          }
+                        : s
+                    )
+                  );
+                }}
+                className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
+              >
+                <option value="shop">{locale === 'ar' ? 'رابط: المتجر' : 'Link: Shop'}</option>
+                <option value="cart">{locale === 'ar' ? 'رابط: السلة' : 'Link: Cart'}</option>
+                <option value="checkout">{locale === 'ar' ? 'رابط: إتمام الشراء' : 'Link: Checkout'}</option>
+                <option value="tracking">{locale === 'ar' ? 'رابط: تتبع الطلب' : 'Link: Track Order'}</option>
+                <option value="profile">{locale === 'ar' ? 'رابط: الملف' : 'Link: Profile'}</option>
+                <option value="__custom__">{locale === 'ar' ? 'رابط مخصص' : 'Other / Custom URL'}</option>
+              </select>
+            </div>
+            {Boolean(sec.customContent.customUrl) && (
+              <input
+                type="url"
+                dir="ltr"
+                value={sec.customContent.customUrl || ''}
+                onChange={(e) =>
+                  updateSections((list) =>
+                    list.map((s) =>
+                      s.id === sec.id && s.customContent
+                        ? {
+                            ...s,
+                            customContent: {
+                              ...s.customContent,
+                              customUrl: e.target.value,
+                            },
+                          }
+                        : s
+                    )
+                  )
+                }
+                placeholder="https://..., tel:+966..., or #section"
+                className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 font-theme-mono text-[10.5px]"
+              />
+            )}
+            <label className="flex items-center justify-center gap-1.5 rounded border border-dashed border-neutral-300 dark:border-neutral-700 py-1.5 text-[10px] font-medium cursor-pointer hover:bg-neutral-50 dark:hover:bg-neutral-900">
+              <Upload className="h-3 w-3" aria-hidden="true" />
+              <span>{locale === 'ar' ? 'استبدال صورة البنر' : 'Replace Banner Image'}</span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) =>
+                  onReadImageFile(e.target.files?.[0], (url) =>
+                    updateSections((list) =>
+                      list.map((s) =>
+                        s.id === sec.id && s.customContent
+                          ? { ...s, customContent: { ...s.customContent, image: url } }
+                          : s
+                      )
+                    )
+                  )
+                }
+              />
+            </label>
+          </div>
+        )}
+
+        {sec.type !== 'custom_editorial' && (
+          <p className="text-[10px] text-neutral-500 rounded-md border border-dashed border-neutral-200 dark:border-neutral-800 px-2 py-1.5">
+            {locale === 'ar'
+              ? 'نص وصور وتصميم هذا القسم موجود أسفل اللوحة في قسم المحتوى الخاص به — افتحه من القائمة بالأسفل.'
+              : 'Text, images & design for this section: open its content panel below (same Sections tab).'}
+          </p>
+        )}
+
+        <div className="flex items-center gap-1.5 border-t border-neutral-200 dark:border-neutral-800 pt-2">
+          <input
+            type="text"
+            value={templateName}
+            onChange={(e) => setTemplateName(e.target.value)}
+            placeholder={locale === 'ar' ? 'حفظ كقالب…' : 'Save as template name...'}
+            className="min-w-0 flex-1 rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
+          />
+          <button
+            type="button"
+            onClick={handleSaveReusableTemplate}
+            className="inline-flex items-center gap-1 rounded bg-neutral-900 dark:bg-white px-2.5 py-1 text-[10px] font-semibold text-white dark:text-neutral-950 cursor-pointer shrink-0"
+          >
+            <BookmarkPlus className="h-3 w-3" aria-hidden="true" />
+            <span>{locale === 'ar' ? 'حفظ' : 'Save'}</span>
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <section className="space-y-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/70 dark:bg-neutral-900/50 p-3">
       <div className="flex items-center justify-between gap-2 border-b border-neutral-200 dark:border-neutral-800 pb-2">
-        <div>
+        <div className="min-w-0">
           <h3 className="text-xs font-semibold flex items-center gap-1.5">
-            <Sparkles className="h-3.5 w-3.5 text-[var(--theme-primary)]" aria-hidden="true" />
-            <span>
+            <Sparkles className="h-3.5 w-3.5 text-[var(--theme-primary)] shrink-0" aria-hidden="true" />
+            <span className="truncate">
               {locale === 'ar'
                 ? 'مدير الأقسام المرئي (قفل + سحب وإفلات)'
                 : 'Visual Section Manager (Lock + Drag & Drop)'}
@@ -401,19 +1031,43 @@ export const VisualSectionManagerPanel: React.FC<VisualSectionManagerPanelProps>
           </h3>
           <p className="text-[10px] text-neutral-500">
             {locale === 'ar'
-              ? 'اقفلي أي قسم لحمايته أو اسحبي/انسخي/الصقي الأقسام في صفوف جديدة'
-              : 'Lock sections to protect position, or drag, duplicate, copy & paste new rows'}
+              ? 'اضغط أي قسم لتوسيع إعداداته · اسحب لإعادة الترتيب'
+              : 'Click a section to expand its settings · drag to reorder'}
           </p>
         </div>
-        <button
-          type="button"
-          disabled={!canEditStructure}
-          onClick={handleAddEditorialBanner}
-          className="inline-flex items-center gap-1 rounded-md bg-[var(--theme-primary)] px-2.5 py-1 text-[10px] font-semibold text-white hover:brightness-110 disabled:opacity-40 cursor-pointer shrink-0"
-        >
-          <Plus className="h-3 w-3" aria-hidden="true" />
-          <span>{locale === 'ar' ? 'قسم جديد' : 'Add Section'}</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            disabled={!canEditStructure}
+            onClick={() => {
+              updateSections((list) =>
+                list.map((s) => ({ ...s, style: { ...DEFAULT_SECTION_STYLE } }))
+              );
+              onSelectSection(null);
+              onNotify?.(
+                'success',
+                locale === 'ar' ? 'مسح تحرير كل الأقسام' : 'All Sections Cleared',
+                locale === 'ar'
+                  ? 'أُعيد ضبط أنماط جميع الأقسام'
+                  : 'Reset style overrides on every section.',
+                2800
+              );
+            }}
+            className="inline-flex items-center gap-1 rounded-md border border-rose-300/70 px-2 py-1 text-[10px] font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-40 cursor-pointer"
+            title={locale === 'ar' ? 'مسح تحرير كل الأقسام' : 'Clear Editing — all sections'}
+          >
+            <span>{locale === 'ar' ? 'مسح الكل' : 'Clear All'}</span>
+          </button>
+          <button
+            type="button"
+            disabled={!canEditStructure}
+            onClick={handleAddEditorialBanner}
+            className="inline-flex items-center gap-1 rounded-md bg-[var(--theme-primary)] px-2.5 py-1 text-[10px] font-semibold text-white hover:brightness-110 disabled:opacity-40 cursor-pointer"
+          >
+            <Plus className="h-3 w-3" aria-hidden="true" />
+            <span>{locale === 'ar' ? 'قسم جديد' : 'Add Section'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Quick Paste Banner inside Panel when Clipboard is Active */}
@@ -433,8 +1087,8 @@ export const VisualSectionManagerPanel: React.FC<VisualSectionManagerPanelProps>
         </div>
       )}
 
-      {/* Draggable Section List with Per-Section Lock/Unlock */}
-      <div className="space-y-1.5 max-h-64 overflow-y-auto pe-0.5">
+      {/* Accordion Section List — click row to expand settings */}
+      <div className="space-y-2">
         {sections.map((sec, idx) => {
           const isSelected = selectedSectionId === sec.id;
           const isLocked = Boolean(sec.locked);
@@ -451,602 +1105,142 @@ export const VisualSectionManagerPanel: React.FC<VisualSectionManagerPanelProps>
               }}
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => handleDropOn(sec.id)}
-              className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 transition-colors ${
+              className={`rounded-lg border overflow-hidden transition-colors ${
                 isSelected
-                  ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)]/10'
+                  ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)]/5 shadow-sm'
                   : isLocked
-                    ? 'border-amber-300/70 dark:border-amber-800/50 bg-amber-50/50 dark:bg-amber-950/15'
+                    ? 'border-amber-300/70 dark:border-amber-800/50 bg-amber-50/40 dark:bg-amber-950/15'
                     : 'border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950'
               } ${!sec.visible ? 'opacity-55' : ''}`}
             >
-              <GripVertical
-                className={`h-3.5 w-3.5 shrink-0 ${
-                  isLocked ? 'text-amber-500/60 cursor-not-allowed' : 'text-neutral-400 cursor-grab'
-                }`}
-                aria-hidden="true"
-              />
-              <button
-                type="button"
-                onClick={() => onSelectSection(isSelected ? null : sec.id)}
-                className="flex-1 min-w-0 text-start cursor-pointer"
-              >
-                <p className="text-[11px] font-semibold truncate flex items-center gap-1">
-                  <span>{sec.label[locale]}</span>
-                </p>
-                <p className="text-[9px] text-neutral-500 truncate">
-                  #{idx + 1} · {sec.type} {isLocked ? '· Locked' : ''}
-                </p>
-              </button>
-
-              <div className="flex items-center gap-0.5 shrink-0">
-                <button
-                  type="button"
-                  disabled={!canEditStructure}
-                  onClick={() => handleToggleLock(sec)}
-                  title={isLocked ? 'Unlock Section' : 'Lock Section'}
-                  className={`p-1 rounded cursor-pointer ${
-                    isLocked
-                      ? 'text-amber-600 bg-amber-500/15 hover:bg-amber-500/25'
-                      : 'text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+              <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5">
+                <GripVertical
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    isLocked ? 'text-amber-500/60 cursor-not-allowed' : 'text-neutral-400 cursor-grab'
                   }`}
-                >
-                  {isLocked ? (
-                    <Lock className="h-3 w-3" aria-hidden="true" />
-                  ) : (
-                    <Unlock className="h-3 w-3" aria-hidden="true" />
-                  )}
-                </button>
+                  aria-hidden="true"
+                />
                 <button
                   type="button"
-                  disabled={!canEditStructure || (!isLocked && idx === 0)}
-                  onClick={() => handleMove(idx, -1)}
-                  title={isLocked ? 'Locked — Unlock to Move Up' : 'Move Up'}
-                  className="p-1 text-neutral-500 hover:text-neutral-900 dark:hover:text-white disabled:opacity-25 cursor-pointer"
+                  onClick={() => onSelectSection(isSelected ? null : sec.id)}
+                  aria-expanded={isSelected}
+                  className="flex-1 min-w-[140px] text-start cursor-pointer py-0.5"
                 >
-                  <ArrowUp className="h-3 w-3" aria-hidden="true" />
+                  <p className="text-[11px] font-semibold truncate flex items-center gap-1.5">
+                    <span className="truncate">{sec.label[locale]}</span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 shrink-0 text-neutral-400 transition-transform ${
+                        isSelected ? 'rotate-180 text-[var(--theme-primary)]' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </p>
+                  <p className="text-[9px] text-neutral-500 truncate">
+                    #{idx + 1} · {sec.type}
+                    {isLocked ? (locale === 'ar' ? ' · مقفل' : ' · Locked') : ''}
+                    {isSelected ? (locale === 'ar' ? ' · مفتوح' : ' · Expanded') : ''}
+                  </p>
                 </button>
-                <button
-                  type="button"
-                  disabled={!canEditStructure || (!isLocked && idx === sections.length - 1)}
-                  onClick={() => handleMove(idx, 1)}
-                  title={isLocked ? 'Locked — Unlock to Move Down' : 'Move Down'}
-                  className="p-1 text-neutral-500 hover:text-neutral-900 dark:hover:text-white disabled:opacity-25 cursor-pointer"
-                >
-                  <ArrowDown className="h-3 w-3" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  disabled={!canEditStructure}
-                  onClick={() => {
-                    if (isLocked) {
-                      notifyLocked(sec, sec.visible ? 'hide' : 'show');
-                      return;
-                    }
-                    const nextVis = !sec.visible;
-                    updateSections((list) =>
-                      list.map((s) => (s.id === sec.id ? { ...s, visible: nextVis } : s))
-                    );
-                    onNotify?.(
-                      'success',
-                      nextVis ? 'Section Visible' : 'Section Hidden',
-                      `"${sec.label[locale]}" is now ${nextVis ? 'visible' : 'hidden'}.`,
-                      2600
-                    );
-                  }}
-                  title={sec.visible ? 'Hide Section' : 'Show Section'}
-                  className="p-1 text-neutral-500 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
-                >
-                  {sec.visible ? (
-                    <Eye className="h-3 w-3" aria-hidden="true" />
-                  ) : (
-                    <EyeOff className="h-3 w-3 text-amber-600" aria-hidden="true" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  disabled={!canEditStructure}
-                  onClick={() => handleDuplicate(sec)}
-                  title="Duplicate as New Row"
-                  className="p-1 text-neutral-500 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
-                >
-                  <CopyPlus className="h-3 w-3" aria-hidden="true" />
-                </button>
-                {onCopySection && (
+
+                <div className="flex flex-wrap items-center justify-end gap-0.5 shrink-0 ms-auto">
                   <button
                     type="button"
-                    onClick={() => onCopySection(sec)}
-                    title="Copy Section to Clipboard"
-                    className="p-1 text-neutral-500 hover:text-[var(--theme-primary)] cursor-pointer"
+                    disabled={!canEditStructure}
+                    onClick={() => handleToggleLock(sec)}
+                    title={isLocked ? 'Unlock Section' : 'Lock Section'}
+                    className={`p-1 rounded cursor-pointer ${
+                      isLocked
+                        ? 'text-amber-600 bg-amber-500/15 hover:bg-amber-500/25'
+                        : 'text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                    }`}
                   >
-                    <Copy className="h-3 w-3" aria-hidden="true" />
+                    {isLocked ? (
+                      <Lock className="h-3 w-3" aria-hidden="true" />
+                    ) : (
+                      <Unlock className="h-3 w-3" aria-hidden="true" />
+                    )}
                   </button>
-                )}
-                <button
-                  type="button"
-                  disabled={!canEditStructure || sections.length <= 1}
-                  onClick={() => handleDelete(sec)}
-                  title={isLocked ? 'Locked — Unlock to Delete' : 'Delete Section'}
-                  className="p-1 text-neutral-500 hover:text-red-600 disabled:opacity-25 cursor-pointer"
-                >
-                  <Trash2 className="h-3 w-3" aria-hidden="true" />
-                </button>
+                  <button
+                    type="button"
+                    disabled={!canEditStructure || (!isLocked && idx === 0)}
+                    onClick={() => handleMove(idx, -1)}
+                    title={isLocked ? 'Locked — Unlock to Move Up' : 'Move Up'}
+                    className="p-1 text-neutral-500 hover:text-neutral-900 dark:hover:text-white disabled:opacity-25 cursor-pointer"
+                  >
+                    <ArrowUp className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canEditStructure || (!isLocked && idx === sections.length - 1)}
+                    onClick={() => handleMove(idx, 1)}
+                    title={isLocked ? 'Locked — Unlock to Move Down' : 'Move Down'}
+                    className="p-1 text-neutral-500 hover:text-neutral-900 dark:hover:text-white disabled:opacity-25 cursor-pointer"
+                  >
+                    <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canEditStructure}
+                    onClick={() => {
+                      if (isLocked) {
+                        notifyLocked(sec, sec.visible ? 'hide' : 'show');
+                        return;
+                      }
+                      const nextVis = !sec.visible;
+                      updateSections((list) =>
+                        list.map((s) => (s.id === sec.id ? { ...s, visible: nextVis } : s))
+                      );
+                      onNotify?.(
+                        'success',
+                        nextVis ? 'Section Visible' : 'Section Hidden',
+                        `"${sec.label[locale]}" is now ${nextVis ? 'visible' : 'hidden'}.`,
+                        2600
+                      );
+                    }}
+                    title={sec.visible ? 'Hide Section' : 'Show Section'}
+                    className="p-1 text-neutral-500 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
+                  >
+                    {sec.visible ? (
+                      <Eye className="h-3 w-3" aria-hidden="true" />
+                    ) : (
+                      <EyeOff className="h-3 w-3 text-amber-600" aria-hidden="true" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canEditStructure}
+                    onClick={() => handleDuplicate(sec)}
+                    title="Duplicate as New Row"
+                    className="p-1 text-neutral-500 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
+                  >
+                    <CopyPlus className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                  {onCopySection && (
+                    <button
+                      type="button"
+                      onClick={() => onCopySection(sec)}
+                      title="Copy Section to Clipboard"
+                      className="p-1 text-neutral-500 hover:text-[var(--theme-primary)] cursor-pointer"
+                    >
+                      <Copy className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={!canEditStructure || sections.length <= 1}
+                    onClick={() => handleDelete(sec)}
+                    title={isLocked ? 'Locked — Unlock to Delete' : 'Delete Section'}
+                    className="p-1 text-neutral-500 hover:text-red-600 disabled:opacity-25 cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
+              {isSelected && renderExpandedEditor(sec)}
             </div>
           );
         })}
       </div>
-
-      {/* Selected Section Style & Content Editor */}
-      {selectedSection && (
-        <div className="rounded-lg border border-[var(--theme-primary)]/40 bg-white dark:bg-neutral-950 p-2.5 space-y-2.5">
-          <div className="flex items-center justify-between gap-2 border-b border-neutral-200 dark:border-neutral-800 pb-1.5">
-            <p className="text-[11px] font-semibold truncate">
-              Editing: {selectedSection.label[locale]}
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                updateSections((list) =>
-                  list.map((s) =>
-                    s.id === selectedSection.id
-                      ? { ...s, style: { ...DEFAULT_SECTION_STYLE } }
-                      : s
-                  )
-                );
-                onNotify?.(
-                  'success',
-                  'Section Style Reset',
-                  `Restored default global styling for "${selectedSection.label[locale]}".`,
-                  2800
-                );
-              }}
-              className="inline-flex items-center gap-1 text-[10px] text-neutral-500 hover:text-[var(--theme-primary)] cursor-pointer"
-            >
-              <RotateCcw className="h-3 w-3" aria-hidden="true" />
-              <span>Reset Style</span>
-            </button>
-          </div>
-
-          <div className="space-y-1.5">
-            <p className="text-[10px] font-medium text-neutral-500">
-              {locale === 'ar' ? 'ألوان جاهزة لهذا القسم' : 'Preset colors for this section'}
-            </p>
-            <div className="grid grid-cols-4 gap-1.5">
-              {(
-                [
-                  { bg: '#FAF7F4', text: '#24181D', icon: '#593342', btn: '#593342', btnText: '#FFFFFF' },
-                  { bg: '#F5F0EB', text: '#1A1410', icon: '#8C4A32', btn: '#8C4A32', btnText: '#FFFFFF' },
-                  { bg: '#F0F7F8', text: '#0F172A', icon: '#0E7C86', btn: '#0E7C86', btnText: '#FFFFFF' },
-                  { bg: '#111212', text: '#FAF7F4', icon: '#DDB677', btn: '#DDB677', btnText: '#1A1410' },
-                  { bg: '#FFFFFF', text: '#1C1917', icon: '#1C1917', btn: '#1C1917', btnText: '#FFFFFF' },
-                  { bg: '#FEF3C7', text: '#78350F', icon: '#B45309', btn: '#B45309', btnText: '#FFFFFF' },
-                  { bg: '#FCE7F3', text: '#831843', icon: '#BE185D', btn: '#BE185D', btnText: '#FFFFFF' },
-                  { bg: '#ECFDF5', text: '#064E3B', icon: '#059669', btn: '#059669', btnText: '#FFFFFF' },
-                ] as const
-              ).map((p) => (
-                <button
-                  key={`${p.bg}_${p.btn}`}
-                  type="button"
-                  onClick={() =>
-                    updateSelectedStyle({
-                      backgroundColor: p.bg,
-                      textColor: p.text,
-                      iconColor: p.icon,
-                      buttonBg: p.btn,
-                      buttonText: p.btnText,
-                    })
-                  }
-                  className="h-7 rounded-md border border-neutral-200 dark:border-neutral-700 cursor-pointer overflow-hidden flex"
-                  title={locale === 'ar' ? 'تطبيق الألوان' : 'Apply preset'}
-                >
-                  <span className="flex-1" style={{ backgroundColor: p.bg }} />
-                  <span className="w-2.5" style={{ backgroundColor: p.btn }} />
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-[10px] text-neutral-500 mb-1">
-                {locale === 'ar' ? 'خلفية القسم' : 'Section BG'}
-              </label>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="color"
-                  value={selectedSection.style?.backgroundColor || '#FAF6F1'}
-                  onChange={(e) => updateSelectedStyle({ backgroundColor: e.target.value })}
-                  className="h-6 w-7 rounded border border-neutral-300 cursor-pointer"
-                />
-                <input
-                  type="text"
-                  placeholder="Default"
-                  value={selectedSection.style?.backgroundColor || ''}
-                  onChange={(e) =>
-                    updateSelectedStyle({ backgroundColor: e.target.value || undefined })
-                  }
-                  className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-1.5 py-1 text-[10px] font-theme-mono"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-[10px] text-neutral-500 mb-1">
-                {locale === 'ar' ? 'لون النص' : 'Text color'}
-              </label>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="color"
-                  value={selectedSection.style?.textColor || '#24181D'}
-                  onChange={(e) => updateSelectedStyle({ textColor: e.target.value })}
-                  className="h-6 w-7 rounded border border-neutral-300 cursor-pointer"
-                />
-                <input
-                  type="text"
-                  placeholder="Default"
-                  value={selectedSection.style?.textColor || ''}
-                  onChange={(e) => updateSelectedStyle({ textColor: e.target.value || undefined })}
-                  className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-1.5 py-1 text-[10px] font-theme-mono"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-[10px] text-neutral-500 mb-1">
-                {locale === 'ar' ? 'لون الأيقونات' : 'Icon color'}
-              </label>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="color"
-                  value={selectedSection.style?.iconColor || '#593342'}
-                  onChange={(e) => updateSelectedStyle({ iconColor: e.target.value })}
-                  className="h-6 w-7 rounded border border-neutral-300 cursor-pointer"
-                />
-                <input
-                  type="text"
-                  placeholder="Default"
-                  value={selectedSection.style?.iconColor || ''}
-                  onChange={(e) =>
-                    updateSelectedStyle({ iconColor: e.target.value || undefined })
-                  }
-                  className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-1.5 py-1 text-[10px] font-theme-mono"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-[10px] text-neutral-500 mb-1">
-                {locale === 'ar' ? 'زر · خلفية' : 'Button BG'}
-              </label>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="color"
-                  value={selectedSection.style?.buttonBg || '#593342'}
-                  onChange={(e) => updateSelectedStyle({ buttonBg: e.target.value })}
-                  className="h-6 w-7 rounded border border-neutral-300 cursor-pointer"
-                />
-                <input
-                  type="text"
-                  placeholder="Default"
-                  value={selectedSection.style?.buttonBg || ''}
-                  onChange={(e) =>
-                    updateSelectedStyle({ buttonBg: e.target.value || undefined })
-                  }
-                  className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-1.5 py-1 text-[10px] font-theme-mono"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-[10px] text-neutral-500 mb-1">
-                {locale === 'ar' ? 'زر · نص' : 'Button text'}
-              </label>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="color"
-                  value={selectedSection.style?.buttonText || '#FFFFFF'}
-                  onChange={(e) => updateSelectedStyle({ buttonText: e.target.value })}
-                  className="h-6 w-7 rounded border border-neutral-300 cursor-pointer"
-                />
-                <input
-                  type="text"
-                  placeholder="Default"
-                  value={selectedSection.style?.buttonText || ''}
-                  onChange={(e) =>
-                    updateSelectedStyle({ buttonText: e.target.value || undefined })
-                  }
-                  className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-1.5 py-1 text-[10px] font-theme-mono"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-[10px] text-neutral-500 mb-1">
-                {locale === 'ar' ? 'خط القسم' : 'Section font'}
-              </label>
-              <select
-                value={selectedSection.style?.fontFamily || ''}
-                onChange={(e) =>
-                  updateSelectedStyle({ fontFamily: e.target.value || undefined })
-                }
-                className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
-              >
-                <option value="">{locale === 'ar' ? 'افتراضي (عام)' : 'Default (global)'}</option>
-                <option value="var(--font-ui), system-ui, sans-serif">UI Sans</option>
-                <option value="Georgia, 'Times New Roman', serif">Serif Display</option>
-                <option value="'Playfair Display', Georgia, serif">Playfair</option>
-                <option value="'Cairo', 'Tajawal', sans-serif">Cairo / Tajawal</option>
-                <option value="'IBM Plex Sans Arabic', sans-serif">IBM Plex Arabic</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-[10px] text-neutral-500 mb-1">Vertical Spacing</label>
-              <select
-                value={selectedSection.style?.paddingY || 'normal'}
-                onChange={(e) => {
-                  updateSelectedStyle({
-                    paddingY: e.target.value as 'compact' | 'normal' | 'spacious',
-                  });
-                  onNotify?.('success', 'Spacing Updated', `Set spacing to ${e.target.value}.`, 2200);
-                }}
-                className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
-              >
-                <option value="compact" className="text-neutral-900">Compact</option>
-                <option value="normal" className="text-neutral-900">Normal</option>
-                <option value="spacious" className="text-neutral-900">Spacious</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-[10px] text-neutral-500 mb-1">Device Visibility</label>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextVal = !selectedSection.visibleDesktop;
-                    updateSections((list) =>
-                      list.map((s) =>
-                        s.id === selectedSection.id ? { ...s, visibleDesktop: nextVal } : s
-                      )
-                    );
-                    onNotify?.(
-                      'success',
-                      'Desktop Visibility Updated',
-                      `${selectedSection.label[locale]} ${nextVal ? 'shown' : 'hidden'} on Desktop.`,
-                      2400
-                    );
-                  }}
-                  className={`flex-1 rounded border py-1 text-[10px] font-semibold cursor-pointer ${
-                    selectedSection.visibleDesktop
-                      ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)]/10 text-[var(--theme-primary)]'
-                      : 'border-neutral-200 dark:border-neutral-800 text-neutral-400'
-                  }`}
-                >
-                  Desktop
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextVal = !selectedSection.visibleMobile;
-                    updateSections((list) =>
-                      list.map((s) =>
-                        s.id === selectedSection.id ? { ...s, visibleMobile: nextVal } : s
-                      )
-                    );
-                    onNotify?.(
-                      'success',
-                      'Mobile Visibility Updated',
-                      `${selectedSection.label[locale]} ${nextVal ? 'shown' : 'hidden'} on Mobile.`,
-                      2400
-                    );
-                  }}
-                  className={`flex-1 rounded border py-1 text-[10px] font-semibold cursor-pointer ${
-                    selectedSection.visibleMobile
-                      ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)]/10 text-[var(--theme-primary)]'
-                      : 'border-neutral-200 dark:border-neutral-800 text-neutral-400'
-                  }`}
-                >
-                  Mobile
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Per-Section GPU Scroll Motion Transition Selector */}
-          <div>
-            <label className="block text-[10px] text-neutral-500 mb-1">
-              Scroll Motion Animation (Zoom In / Zoom Out / Scale / Reveal)
-            </label>
-            <select
-              value={selectedSection.style?.motionEffect || ''}
-              onChange={(e) => {
-                const nextEffect = (e.target.value || undefined) as SectionMotionEffect | undefined;
-                updateSelectedStyle({ motionEffect: nextEffect });
-                onNotify?.(
-                  'success',
-                  'Scroll Motion Updated',
-                  nextEffect
-                    ? `Applied "${SECTION_MOTION_LABELS[nextEffect].en}" animation to "${selectedSection.label[locale]}".`
-                    : `Using Global Default animation for "${selectedSection.label[locale]}".`,
-                  1800
-                );
-              }}
-              className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
-            >
-              <option value="" className="text-neutral-900">
-                Global Default ({SECTION_MOTION_LABELS[config.general.defaultSectionAnimation || 'reveal'].en})
-              </option>
-              {(Object.keys(SECTION_MOTION_LABELS) as SectionMotionEffect[]).map((key) => (
-                <option key={key} value={key} className="text-neutral-900">
-                  {SECTION_MOTION_LABELS[key].en}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Custom Editorial Section Content Controls */}
-          {selectedSection.type === 'custom_editorial' && selectedSection.customContent && (
-            <div className="space-y-2 border-t border-neutral-200 dark:border-neutral-800 pt-2">
-              <input
-                type="text"
-                dir={editLang === 'ar' ? 'rtl' : 'ltr'}
-                value={selectedSection.customContent.heading[editLang]}
-                onChange={(e) =>
-                  updateSections((list) =>
-                    list.map((s) =>
-                      s.id === selectedSection.id && s.customContent
-                        ? {
-                            ...s,
-                            customContent: {
-                              ...s.customContent,
-                              heading: { ...s.customContent.heading, [editLang]: e.target.value },
-                            },
-                          }
-                        : s
-                    )
-                  )
-                }
-                placeholder={`Heading (${editLang.toUpperCase()})`}
-                className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-xs"
-              />
-              <textarea
-                rows={2}
-                dir={editLang === 'ar' ? 'rtl' : 'ltr'}
-                value={selectedSection.customContent.body[editLang]}
-                onChange={(e) =>
-                  updateSections((list) =>
-                    list.map((s) =>
-                      s.id === selectedSection.id && s.customContent
-                        ? {
-                            ...s,
-                            customContent: {
-                              ...s.customContent,
-                              body: { ...s.customContent.body, [editLang]: e.target.value },
-                            },
-                          }
-                        : s
-                    )
-                  )
-                }
-                placeholder={`Description (${editLang.toUpperCase()})`}
-                className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-xs"
-              />
-              <div className="grid grid-cols-2 gap-1.5">
-                <input
-                  type="text"
-                  dir={editLang === 'ar' ? 'rtl' : 'ltr'}
-                  value={selectedSection.customContent.ctaText[editLang]}
-                  onChange={(e) =>
-                    updateSections((list) =>
-                      list.map((s) =>
-                        s.id === selectedSection.id && s.customContent
-                          ? {
-                              ...s,
-                              customContent: {
-                                ...s.customContent,
-                                ctaText: { ...s.customContent.ctaText, [editLang]: e.target.value },
-                              },
-                            }
-                          : s
-                      )
-                    )
-                  }
-                  placeholder="Button Label"
-                  className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
-                />
-                <select
-                  value={selectedSection.customContent.customUrl ? '__custom__' : selectedSection.customContent.ctaRoute || 'shop'}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    updateSections((list) =>
-                      list.map((s) =>
-                        s.id === selectedSection.id && s.customContent
-                          ? {
-                              ...s,
-                              customContent: {
-                                ...s.customContent,
-                                ctaRoute: val === '__custom__' ? s.customContent.ctaRoute || 'shop' : (val as StorePageRoute),
-                                customUrl: val === '__custom__' ? s.customContent.customUrl || 'https://' : '',
-                              },
-                            }
-                          : s
-                      )
-                    );
-                  }}
-                  className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
-                >
-                  <option value="shop" className="text-neutral-900">Link: Shop</option>
-                  <option value="cart" className="text-neutral-900">Link: Cart</option>
-                  <option value="checkout" className="text-neutral-900">Link: Checkout</option>
-                  <option value="tracking" className="text-neutral-900">Link: Track Order</option>
-                  <option value="profile" className="text-neutral-900">Link: Profile</option>
-                  <option value="__custom__" className="text-neutral-900">Other / Custom URL</option>
-                </select>
-              </div>
-              {Boolean(selectedSection.customContent.customUrl) && (
-                <input
-                  type="url"
-                  dir="ltr"
-                  value={selectedSection.customContent.customUrl || ''}
-                  onChange={(e) =>
-                    updateSections((list) =>
-                      list.map((s) =>
-                        s.id === selectedSection.id && s.customContent
-                          ? {
-                              ...s,
-                              customContent: {
-                                ...s.customContent,
-                                customUrl: e.target.value,
-                              },
-                            }
-                          : s
-                      )
-                    )
-                  }
-                  placeholder="https://..., tel:+966..., or #section"
-                  className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 font-theme-mono text-[10.5px]"
-                />
-              )}
-              <label className="flex items-center justify-center gap-1.5 rounded border border-dashed border-neutral-300 dark:border-neutral-700 py-1.5 text-[10px] font-medium cursor-pointer hover:bg-neutral-50 dark:hover:bg-neutral-900">
-                <Upload className="h-3 w-3" aria-hidden="true" />
-                <span>Replace Banner Image</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) =>
-                    onReadImageFile(e.target.files?.[0], (url) =>
-                      updateSections((list) =>
-                        list.map((s) =>
-                          s.id === selectedSection.id && s.customContent
-                            ? { ...s, customContent: { ...s.customContent, image: url } }
-                            : s
-                        )
-                      )
-                    )
-                  }
-                />
-              </label>
-            </div>
-          )}
-
-          {/* Save as Reusable Section Template */}
-          <div className="flex items-center gap-1.5 border-t border-neutral-200 dark:border-neutral-800 pt-2">
-            <input
-              type="text"
-              value={templateName}
-              onChange={(e) => setTemplateName(e.target.value)}
-              placeholder="Save as template name..."
-              className="flex-1 rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1 text-[11px]"
-            />
-            <button
-              type="button"
-              onClick={handleSaveReusableTemplate}
-              className="inline-flex items-center gap-1 rounded bg-neutral-900 dark:bg-white px-2.5 py-1 text-[10px] font-semibold text-white dark:text-neutral-950 cursor-pointer shrink-0"
-            >
-              <BookmarkPlus className="h-3 w-3" aria-hidden="true" />
-              <span>Save</span>
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Saved Reusable Templates Library */}
       {(config.reusableTemplates?.length ?? 0) > 0 && (

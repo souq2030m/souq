@@ -3,7 +3,6 @@ import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { labelForNav, MASTER_NAV_KEYS } from '../../i18n/nav';
 import { usePermissions } from '../../hooks/usePermissions';
-import { SaudiSidebarFooter } from '../common/SaudiSidebarFooter';
 import {
   LayoutDashboard,
   Store,
@@ -138,6 +137,7 @@ export const MasterSidebar: React.FC<MasterSidebarProps> = ({
       { id: 'dashboard', icon: LayoutDashboard, showChevron: false },
       { id: 'control-center', icon: SlidersHorizontal, showChevron: false },
       { id: 'accounts', icon: Users, showChevron: true },
+      { id: 'kyc', icon: ShieldCheck, showChevron: false },
       { id: 'stores', icon: Store, count: stores.length, showChevron: false },
       { id: 'plans', icon: Crown, showChevron: false },
       { id: 'services-points', icon: Coins, showChevron: false },
@@ -210,7 +210,7 @@ export const MasterSidebar: React.FC<MasterSidebarProps> = ({
         <div
           className="relative min-h-[72px] px-3 py-2.5 flex items-center justify-center border-b shrink-0"
           style={{ borderColor: 'var(--portal-800)' }}
-          title={isAr ? 'منصة سوق' : 'Souq Platform'}
+          title={isAr ? 'سوق بوينت' : 'Souq Point'}
         >
           {collapsed ? <SouqEMakkahMark isAr={isAr} /> : <SouqEMakkahLogo isAr={isAr} />}
           <button
@@ -353,7 +353,6 @@ export const MasterSidebar: React.FC<MasterSidebarProps> = ({
           })}
         </nav>
 
-        {!collapsed && <SaudiSidebarFooter />}
       </aside>
     </>
   );

@@ -163,7 +163,7 @@ export const AlsaeediInfiniteCarousel: React.FC<Props> = ({
         className="alsaeedi-chip-scroll flex snap-x snap-mandatory gap-3 sm:gap-4 overflow-x-auto overscroll-x-contain pb-2"
         style={{
           WebkitOverflowScrolling: 'touch',
-          touchAction: 'pan-x pinch-zoom',
+          touchAction: 'pan-x pan-y pinch-zoom',
         }}
         role="region"
         aria-roledescription="carousel"

@@ -527,6 +527,37 @@
 .hibrew-theme-root [data-honor-color-picker='1'] {
   border-radius: 14px !important;
   border: 2px solid #171717 !important;
+  position: relative !important;
+  z-index: 2 !important;
+}
+
+.hibrew-theme-root [data-honor-color-swatch='1'] {
+  pointer-events: auto !important;
+  touch-action: manipulation !important;
+  -webkit-tap-highlight-color: transparent !important;
+}
+
+/* Mobile: native color input must be full-size opacity overlay — never sr-only/clip */
+.hibrew-theme-root [data-honor-color-picker='1'] input[type='color'] {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 56px !important;
+  min-height: 56px !important;
+  opacity: 0.001 !important; /* iOS: fully opacity:0 sometimes ignores taps */
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  clip: auto !important;
+  clip-path: none !important;
+  overflow: visible !important;
+  pointer-events: auto !important;
+  z-index: 5 !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  cursor: pointer !important;
+  touch-action: manipulation !important;
 }
 
 /* Option / gift thumbs — fill the bordered box (no letterbox bars) */

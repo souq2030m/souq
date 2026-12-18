@@ -191,6 +191,13 @@ export function customFieldsExtra(
     if (!isCustomFieldVisible(field, values, rules, selected)) return sum;
     if (!hasAnswer(values[field.id])) return sum;
     const value = values[field.id];
+    const kind = normalizeCustomFieldType(field.type);
+    // Number = qty × field.extraPrice (e.g. Extra Shelf Units × 75)
+    if (kind === 'Number') {
+      const qty = Math.max(0, Number(Array.isArray(value) ? value[0] : value) || 0);
+      const unit = Number(field.extraPrice) || 0;
+      return sum + (unit > 0 && qty > 0 ? qty * unit : 0);
+    }
     const picked = Array.isArray(value) ? value : [String(value)];
     const items = normalizeCustomFieldOptions(field.options);
     let optionSum = 0;

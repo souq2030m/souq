@@ -280,46 +280,161 @@ export async function extractVideoMetadata(
   });
 }
 
-/**
- * Google Drive URL Parser
- * Supports various Google Drive link formats and extracts file ID and direct links
- */
-export function parseGoogleDriveUrl(inputUrl: string): {
+export type ParsedGoogleDriveUrl = {
   isGoogleDrive: boolean;
+  isFolder?: boolean;
+  /** Detected from URL path — docs.google.com/videos = video */
+  mediaKind?: 'image' | 'video';
   fileId?: string;
+  /** Best URL for <img> / download-style fetch */
   directUrl?: string;
   thumbnailUrl?: string;
+  /** Drive/Docs preview page — use in <iframe> for videos */
   previewUrl?: string;
-} {
+  /** Embeddable player URL (iframe src) */
+  embedUrl?: string;
+};
+
+/** True when URL points at a Drive folder (not a single file). */
+export function isGoogleDriveFolderUrl(inputUrl: string): boolean {
+  const clean = String(inputUrl || '').trim().toLowerCase();
+  if (!clean) return false;
+  return (
+    /drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\//.test(clean) ||
+    /drive\.google\.com\/folders\//.test(clean) ||
+    (/[?&]id=/.test(clean) && /folders?/.test(clean))
+  );
+}
+
+/**
+ * Split pasted text into candidate links (newlines, commas, spaces, quotes).
+ * Supports one OR many Google Drive file share links in one paste.
+ */
+export function extractGoogleDriveLinkCandidates(raw: string): string[] {
+  const text = String(raw || '').trim();
+  if (!text) return [];
+  const found = text.match(/https?:\/\/[^\s,;|"'<>]+/gi) || [];
+  if (found.length > 0) {
+    return [...new Set(found.map((u) => u.replace(/[)\].,;]+$/g, '').trim()).filter(Boolean))];
+  }
+  // Single token without protocol still allowed (user pasted path only)
+  return [text];
+}
+
+/**
+ * Google Drive / Docs URL Parser
+ * Supports file, open?id=, and docs.google.com/videos/d/ID (Google Vids) share links.
+ */
+export function parseGoogleDriveUrl(inputUrl: string): ParsedGoogleDriveUrl {
   const clean = inputUrl.trim();
   if (!clean.includes('drive.google.com') && !clean.includes('docs.google.com')) {
     return { isGoogleDrive: false };
   }
 
+  if (isGoogleDriveFolderUrl(clean)) {
+    let folderId = '';
+    const folderMatch = clean.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+    if (folderMatch?.[1]) folderId = folderMatch[1];
+    else {
+      const idParamMatch = clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      if (idParamMatch?.[1]) folderId = idParamMatch[1];
+    }
+    return { isGoogleDrive: true, isFolder: true, fileId: folderId || undefined };
+  }
+
+  const isGoogleVids = /docs\.google\.com\/videos\//i.test(clean);
+  const looksVideo =
+    isGoogleVids ||
+    /\/video\//i.test(clean) ||
+    /\.(mp4|webm|mov|m4v)(\?|$)/i.test(clean);
+
   let fileId = '';
-  // Match /file/d/FILE_ID/ or /d/FILE_ID/
-  const fileDMatch = clean.match(/\/d\/([a-zA-Z0-9_-]+)/);
-  if (fileDMatch && fileDMatch[1]) {
-    fileId = fileDMatch[1];
+  // Google Vids: /videos/d/FILE_ID/
+  const vidsMatch = clean.match(/\/videos\/d\/([a-zA-Z0-9_-]+)/i);
+  if (vidsMatch?.[1]) {
+    fileId = vidsMatch[1];
   } else {
-    // Match id=FILE_ID
-    const idParamMatch = clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-    if (idParamMatch && idParamMatch[1]) {
-      fileId = idParamMatch[1];
+    // Prefer /file/d/FILE_ID/ — avoid matching /folders/ as /d/
+    const filePathMatch = clean.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if (filePathMatch?.[1]) {
+      fileId = filePathMatch[1];
+    } else {
+      const fileDMatch = clean.match(/\/d\/([a-zA-Z0-9_-]+)/);
+      if (fileDMatch?.[1]) fileId = fileDMatch[1];
+      else {
+        const idParamMatch = clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+        if (idParamMatch?.[1]) fileId = idParamMatch[1];
+      }
     }
   }
 
   if (!fileId) {
-    return { isGoogleDrive: true };
+    return { isGoogleDrive: true, mediaKind: looksVideo ? 'video' : 'image' };
   }
+
+  const mediaKind: 'image' | 'video' = looksVideo ? 'video' : 'image';
+  const drivePreview = `https://drive.google.com/file/d/${fileId}/preview`;
+  const vidsEmbed = `https://docs.google.com/videos/d/${fileId}/preview`;
+  const embedUrl = isGoogleVids ? vidsEmbed : drivePreview;
+  const thumbnailUrl = `https://drive.google.com/thumbnail?id=${fileId}&sz=w1000`;
 
   return {
     isGoogleDrive: true,
+    isFolder: false,
+    mediaKind,
     fileId,
-    directUrl: `https://drive.google.com/uc?export=view&id=${fileId}`,
-    thumbnailUrl: `https://drive.google.com/thumbnail?id=${fileId}&sz=w600`,
-    previewUrl: `https://drive.google.com/file/d/${fileId}/preview`,
+    // Images: uc view; videos: prefer embed/preview (uc view is not a playable <video> src)
+    directUrl:
+      mediaKind === 'video'
+        ? embedUrl
+        : `https://drive.google.com/uc?export=view&id=${fileId}`,
+    thumbnailUrl,
+    previewUrl: isGoogleVids ? vidsEmbed : drivePreview,
+    embedUrl,
   };
+}
+
+/**
+ * Parse one or many pasted Drive links.
+ * Images only for import — video / Google Vids links are rejected (use Upload).
+ */
+export function parseGoogleDriveImportBatch(raw: string): {
+  files: Array<ParsedGoogleDriveUrl & { sourceUrl: string }>;
+  folders: string[];
+  videos: string[];
+  invalid: string[];
+} {
+  const candidates = extractGoogleDriveLinkCandidates(raw);
+  const files: Array<ParsedGoogleDriveUrl & { sourceUrl: string }> = [];
+  const folders: string[] = [];
+  const videos: string[] = [];
+  const invalid: string[] = [];
+  const seenIds = new Set<string>();
+
+  for (const url of candidates) {
+    const parsed = parseGoogleDriveUrl(url);
+    if (!parsed.isGoogleDrive) {
+      invalid.push(url);
+      continue;
+    }
+    if (parsed.isFolder) {
+      folders.push(url);
+      continue;
+    }
+    if (parsed.mediaKind === 'video') {
+      videos.push(url);
+      continue;
+    }
+    if (!parsed.fileId || !parsed.directUrl) {
+      invalid.push(url);
+      continue;
+    }
+    if (seenIds.has(parsed.fileId)) continue;
+    seenIds.add(parsed.fileId);
+    files.push({ ...parsed, sourceUrl: url, mediaKind: 'image' });
+  }
+
+  return { files, folders, videos, invalid };
 }
 
 /**
@@ -368,7 +483,7 @@ export function syncCatalogImagesToMediaAssets(
       id: `med-${storeId}-logo`,
       storeId,
       fileName: extractCleanFileName(storeLogo, `${storeId}-logo`),
-      title: `${storeName || 'Store'} Official Logo / الشعار الرسمي`,
+      title: `${storeName || 'Store'} Logo`,
       fileType: isSvg ? 'svg' : 'image',
       mimeType: isSvg ? 'image/svg+xml' : isPng ? 'image/png' : 'image/jpeg',
       fileSize: 85000,
@@ -378,8 +493,8 @@ export function syncCatalogImagesToMediaAssets(
       optimizedUrl: storeLogo,
       webpUrl: storeLogo,
       thumbnailUrl: storeLogo,
-      altText: `Official Logo for ${storeName || storeId}`,
-      caption: `Official Store Brand Logo`,
+      altText: `${storeName || storeId} logo`,
+      caption: `${storeName || 'Store'} logo`,
       folder: 'branding',
       tags: ['logo', 'branding', 'identity', storeId],
       uploadDate: '2026-09-01T00:00:00Z',
@@ -428,7 +543,7 @@ export function syncCatalogImagesToMediaAssets(
           imagesToProcess.push({
             url: c.image,
             context: 'variant',
-            colorName: c.nameAr || c.nameEn || c.id,
+            colorName: c.nameEn || c.nameAr || c.id,
           });
         }
       });
@@ -439,7 +554,7 @@ export function syncCatalogImagesToMediaAssets(
           imagesToProcess.push({
             url: v.imageUrl,
             context: 'variant',
-            colorName: v.nameAr || v.nameEn || `Option ${vIdx + 1}`,
+            colorName: v.nameEn || v.nameAr || `Option ${vIdx + 1}`,
           });
         }
       });
@@ -457,8 +572,14 @@ export function syncCatalogImagesToMediaAssets(
       const mime = isSvg ? 'image/svg+xml' : isPng ? 'image/png' : isWebp ? 'image/webp' : 'image/jpeg';
       const fileType = isSvg ? 'svg' : 'image';
 
-      const titleDetail = item.colorName ? ` (${item.colorName})` : imgIdx > 0 ? ` (صورة إضافية ${imgIdx + 1})` : '';
-      const title = (prod.nameAr || prod.name) + titleDetail;
+      // Prefer English catalog name for stored title (locale UI picks EN/AR at display via productId)
+      const baseName = String(prod.name || prod.nameAr || prod.sku || prod.id || '').trim();
+      const titleDetail = item.colorName
+        ? ` (${item.colorName})`
+        : imgIdx > 0
+          ? ` (image ${imgIdx + 1})`
+          : '';
+      const title = `${baseName}${titleDetail}`;
 
       counter++;
       newAssets.push({
@@ -476,7 +597,7 @@ export function syncCatalogImagesToMediaAssets(
         webpUrl: trimmedUrl,
         thumbnailUrl: trimmedUrl,
         altText: title,
-        caption: prod.subtitleAr || prod.descriptionAr || prod.name,
+        caption: prod.subtitle || prod.description || prod.name || baseName,
         folder: 'products',
         tags: [prod.category || 'product', 'catalog', 'products', storeId],
         uploadDate: prod.publishedAt || (prod as any).createdAt || '2026-09-15T10:00:00Z',

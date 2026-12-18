@@ -10,12 +10,15 @@ export const STORE_TAB_ABILITY: Record<string, string | null> = {
   orders: 'orders.read',
   invoices: 'orders.read',
   products: 'products.read',
+  'ai-product-import': 'products.read',
   inventory: 'products.read',
   canva: null,
   'canva-studio': null,
   'canva-banner': null,
   'canva-logo': null,
   'canva-product-card': null,
+  'design-image-gen': null,
+  'design-video-gen': null,
   'ai-media': null,
   'growth-advisor': null,
   'ai-studio': null,
@@ -48,10 +51,14 @@ export const STORE_TAB_ABILITY: Record<string, string | null> = {
   blog: null,
   'commerce-tools': null,
   appstore: 'themes.read',
+  'theme-store': 'themes.read',
   marketplace: null,
   payments: 'settings.read',
+  kyc: null,
   /** Core store page — never hide from sidebar (matches CORE_STORE_CONTROL_IDS). */
   settings: null,
+  employees: 'team.read',
+  'roles-permissions': 'team.read',
   notifications: null,
 };
 
@@ -59,6 +66,7 @@ export const STORE_TAB_ABILITY: Record<string, string | null> = {
 export const MASTER_TAB_ABILITY: Record<string, string | null> = {
   dashboard: null,
   accounts: 'stores.read',
+  kyc: 'stores.read',
   stores: 'stores.read',
   plans: 'stores.read',
   'services-points': 'stores.read',

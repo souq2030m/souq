@@ -82,53 +82,75 @@ export const HonorSelectMark: React.FC<{
   </span>
 );
 
-/** Color swatch — selected = outer dark ring + optional check. */
+/** Color swatch — selected = outer dark ring + optional check. Mobile: ≥48px touch. */
 export const HonorColorSwatch: React.FC<{
   hex: string;
   selected: boolean;
   label: string;
   disabled?: boolean;
+  /** Multiple Choice Color → checkbox; Single Choice Color → radio. */
+  multiple?: boolean;
   onClick: () => void;
-}> = ({ hex, selected, label, disabled, onClick }) => (
+}> = ({ hex, selected, label, disabled, multiple, onClick }) => (
   <button
     type="button"
-    role="radio"
+    role={multiple ? 'checkbox' : 'radio'}
     aria-checked={selected}
     aria-label={label}
     title={label}
     disabled={disabled}
-    onClick={onClick}
+    onClick={(e) => {
+      e.stopPropagation();
+      if (!disabled) onClick();
+    }}
     data-honor-color-swatch="1"
     data-selected={selected ? '1' : '0'}
-    className={`relative flex items-center justify-center rounded-full transition-all duration-150 ${
-      disabled ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer hover:scale-105'
+    className={`relative inline-flex items-center justify-center rounded-full transition-all duration-150 touch-manipulation select-none ${
+      disabled ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer hover:scale-105 active:scale-95'
     }`}
     style={{
-      width: selected ? 46 : 40,
-      height: selected ? 46 : 40,
-      padding: selected ? 3 : 2,
+      width: selected ? 52 : 48,
+      height: selected ? 52 : 48,
+      minWidth: 48,
+      minHeight: 48,
+      padding: selected ? 4 : 3,
       background: '#ffffff',
       boxShadow: selected ? '0 0 0 2px #171717' : '0 0 0 1px #d4d4d4',
+      WebkitTapHighlightColor: 'transparent',
+      touchAction: 'manipulation',
+      zIndex: 1,
     }}
   >
     <span
-      className="w-full h-full rounded-full block relative overflow-hidden"
+      className="w-full h-full rounded-full block relative overflow-hidden pointer-events-none"
       style={{
         backgroundColor: hex || '#cbd5e1',
       }}
       aria-hidden
     >
       {selected ? (
-        <span className="absolute inset-0 flex items-center justify-center">
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-            <path
-              d="M3 7.2L5.8 10 11 4"
-              stroke="#fff"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+        <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          {multiple ? (
+            <svg width="14" height="14" viewBox="0 0 12 12" fill="none" aria-hidden>
+              <path
+                d="M2.5 6.2L4.8 8.5L9.5 3.5"
+                stroke="#fff"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          ) : (
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+              <path
+                d="M3 7.2L5.8 10 11 4"
+                stroke="#fff"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
         </span>
       ) : null}
     </span>
@@ -363,52 +385,103 @@ export const HonorUploadZone: React.FC<{
   </div>
 );
 
-/** Free color picker — swatch + hex + native picker control. */
+/** Free color picker — swatch + hex + native picker (mobile-safe overlay + label). */
 export const HonorColorPickerField: React.FC<{
   pickerId: string;
   value: string;
   onChange: (hex: string) => void;
   isAr: boolean;
-}> = ({ pickerId, value, onChange, isAr }) => (
-  <div
-    data-honor-color-picker="1"
-    className="flex flex-wrap items-center gap-3 min-h-[56px] w-full px-4 py-3 rounded-xl border-2 border-solid border-neutral-900 bg-white box-border"
-  >
-    <label htmlFor={pickerId} className="cursor-pointer shrink-0">
-      <span
-        className="w-12 h-12 rounded-xl border border-[#d2d2d7] block shadow-inner"
-        style={{ backgroundColor: value }}
-        aria-hidden
-      />
-      <input
-        id={pickerId}
-        type="color"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="sr-only"
-      />
-    </label>
-    <div className="flex-1 min-w-[120px]">
-      <span className="block text-[10px] font-semibold uppercase tracking-wide text-neutral-500 mb-1">
-        {isAr ? 'اللون المختار' : 'Selected color'}
-      </span>
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => {
-          const v = e.target.value.trim();
-          if (/^#[0-9A-Fa-f]{0,6}$/.test(v) || v === '') onChange(v || '#64748b');
-        }}
-        className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-[#d2d2d7] text-xs font-mono uppercase bg-white focus:border-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-900/10"
-        aria-label={isAr ? 'رمز اللون' : 'Color hex'}
-        maxLength={7}
-      />
-    </div>
-    <label
-      htmlFor={pickerId}
-      className="shrink-0 min-h-[40px] px-4 py-2 rounded-lg border border-neutral-900 bg-neutral-900 text-white text-xs font-bold cursor-pointer"
+}> = ({ pickerId, value, onChange, isAr }) => {
+  const textValue = value || '#64748b';
+  const pickerHex = /^#[0-9A-Fa-f]{6}$/.test(textValue) ? textValue : '#64748b';
+  const openNativePicker = () => {
+    const el = document.getElementById(pickerId) as HTMLInputElement | null;
+    if (!el) return;
+    // Mobile Safari/Chrome: clipped/sr-only inputs never open — use live overlay + showPicker.
+    try {
+      el.focus({ preventScroll: true });
+    } catch {
+      /* ignore */
+    }
+    try {
+      if (typeof el.showPicker === 'function') {
+        void el.showPicker();
+        return;
+      }
+    } catch {
+      /* fall through to click */
+    }
+    el.click();
+  };
+
+  return (
+    <div
+      data-honor-color-picker="1"
+      className="relative z-[2] flex flex-wrap items-center gap-3 min-h-[56px] w-full px-4 py-3 rounded-xl border-2 border-solid border-neutral-900 bg-white box-border"
     >
-      {isAr ? 'اختيار لون' : 'Pick color'}
-    </label>
-  </div>
-);
+      {/*
+        Mobile-safe: label wraps full-size opacity-0 color input (NOT sr-only/clip).
+        Extra “Pick color” button for browsers that need an explicit gesture.
+      */}
+      <label
+        htmlFor={pickerId}
+        className="relative w-14 h-14 sm:w-12 sm:h-12 shrink-0 rounded-xl overflow-hidden border border-[#d2d2d7] shadow-inner cursor-pointer touch-manipulation block"
+        style={{ minWidth: 56, minHeight: 56, WebkitTapHighlightColor: 'transparent' }}
+        aria-label={isAr ? 'اختيار لون' : 'Pick color'}
+      >
+        <span
+          className="absolute inset-0 block pointer-events-none"
+          style={{ backgroundColor: pickerHex }}
+          aria-hidden
+        />
+        <input
+          id={pickerId}
+          type="color"
+          value={pickerHex}
+          onChange={(e) => onChange(e.target.value)}
+          onInput={(e) => onChange((e.target as HTMLInputElement).value)}
+          aria-label={isAr ? 'اختيار لون' : 'Pick color'}
+          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer border-0 p-0 m-0"
+          style={{
+            WebkitAppearance: 'none',
+            appearance: 'none',
+            minWidth: '100%',
+            minHeight: '100%',
+            zIndex: 3,
+            touchAction: 'manipulation',
+          }}
+        />
+      </label>
+      <div className="flex-1 min-w-[120px]">
+        <span className="block text-[10px] font-semibold uppercase tracking-wide text-neutral-500 mb-1">
+          {isAr ? 'اللون المختار' : 'Selected color'}
+        </span>
+        <input
+          type="text"
+          value={textValue}
+          onChange={(e) => {
+            const v = e.target.value.trim();
+            if (/^#[0-9A-Fa-f]{0,6}$/.test(v) || v === '') onChange(v || '#64748b');
+          }}
+          className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-[#d2d2d7] text-xs font-mono uppercase bg-white focus:border-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-900/10"
+          aria-label={isAr ? 'رمز اللون' : 'Color hex'}
+          maxLength={7}
+          inputMode="text"
+          autoCapitalize="characters"
+          autoCorrect="off"
+        />
+      </div>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openNativePicker();
+        }}
+        className="shrink-0 min-h-[48px] px-4 py-2.5 rounded-lg border border-neutral-900 bg-neutral-900 text-white text-xs font-bold cursor-pointer touch-manipulation"
+      >
+        {isAr ? 'اختيار لون' : 'Pick color'}
+      </button>
+    </div>
+  );
+};

@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\StoreAppointment;
+use App\Models\StoreGoogleIntegration;
+use App\Services\GoogleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -259,6 +261,7 @@ class StoreAppointmentController extends Controller
             $row->appointment_time = $time;
         }
 
+        $prevStatus = (string) $row->status;
         foreach (['status', 'staff_name', 'staff_id', 'admin_note'] as $field) {
             if (array_key_exists($field, $data)) {
                 $row->{$field} = $data[$field];
@@ -266,11 +269,78 @@ class StoreAppointmentController extends Controller
         }
         $row->save();
 
+        $calendarSynced = false;
+        if (
+            isset($data['status'])
+            && (string) $data['status'] === 'approved'
+            && $prevStatus !== 'approved'
+        ) {
+            $calendarSynced = $this->softSyncAppointmentToGoogleCalendar($id, $row);
+        }
+
         return response()->json([
             'success' => true,
             'store_id' => $id,
             'data' => $this->serialize($row),
+            'google_calendar_synced' => $calendarSynced,
         ]);
+    }
+
+    /**
+     * Soft sync approved appointment → Google Calendar when THIS store has Calendar scope.
+     * Never invent Connected; fail quietly if Not Connected / missing scope.
+     */
+    private function softSyncAppointmentToGoogleCalendar(string $storeId, StoreAppointment $row): bool
+    {
+        try {
+            $integration = StoreGoogleIntegration::query()->forStore($storeId)->first();
+            if (!$integration || !$integration->is_connected) {
+                return false;
+            }
+            /** @var GoogleService $google */
+            $google = app(GoogleService::class);
+            $token = $google->getValidToken($integration);
+            if (!$token) {
+                return false;
+            }
+
+            $date = $row->appointment_date
+                ? (method_exists($row->appointment_date, 'format')
+                    ? $row->appointment_date->format('Y-m-d')
+                    : substr((string) $row->appointment_date, 0, 10))
+                : '';
+            $time = substr((string) $row->appointment_time, 0, 5);
+            if ($date === '' || $time === '') {
+                return false;
+            }
+
+            $start = \Carbon\Carbon::parse($date.' '.$time.':00', 'Asia/Riyadh');
+            $end = $start->copy()->addHour();
+            $summary = trim(
+                (string) ($row->service_name_en ?: $row->service_name_ar ?: 'Appointment')
+                .' — '
+                .(string) ($row->customer_name ?: 'Customer')
+            );
+
+            $result = $google->createCalendarEvent($token, [
+                'summary' => $summary,
+                'description' => trim((string) ($row->notes ?? '')),
+                'location' => '',
+                'start' => $start->toIso8601String(),
+                'end' => $end->toIso8601String(),
+                'timezone' => 'Asia/Riyadh',
+                'attendee_email' => $row->customer_email ?: null,
+                'event_type' => 'appointment',
+            ]);
+
+            return (bool) ($result['ok'] ?? false);
+        } catch (\Throwable $e) {
+            Log::warning('Appointment calendar sync soft-fail: '.$e->getMessage(), [
+                'store_id' => $storeId,
+            ]);
+
+            return false;
+        }
     }
 
     /** @return list<array<string, mixed>> */

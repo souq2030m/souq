@@ -112,7 +112,7 @@ const CATALOG: Record<
   },
   premium: {
     name: 'Premium',
-    priceSar: 500,
+    priceSar: 600,
     productLimit: null,
     orderLimit: null,
     storageMb: 102400,
@@ -158,6 +158,7 @@ export const STORE_TAB_PLAN_FEATURE: Record<string, PlanFeature | null> = {
   orders: 'orders',
   invoices: 'orders',
   products: 'catalog',
+  'ai-product-import': 'catalog',
   inventory: 'catalog',
   categories: 'catalog',
   media: 'media_studio',
@@ -166,6 +167,8 @@ export const STORE_TAB_PLAN_FEATURE: Record<string, PlanFeature | null> = {
   'canva-banner': 'media_studio',
   'canva-logo': 'media_studio',
   'canva-product-card': 'media_studio',
+  'design-image-gen': 'media_studio',
+  'design-video-gen': 'media_studio',
   /** Always visible — price popup + Master unlock gate usage (not plan hide). */
   'ai-media': null,
   'growth-advisor': null,
@@ -195,6 +198,7 @@ export const STORE_TAB_PLAN_FEATURE: Record<string, PlanFeature | null> = {
   themes: 'themes_basic',
   pages: null,
   appstore: 'themes_basic',
+  'theme-store': 'themes_basic',
   payments: null,
   settings: null,
   notifications: null,

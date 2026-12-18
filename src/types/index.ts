@@ -38,6 +38,11 @@ export interface Store {
   loginEmailActive?: boolean;
   plan: PlanType;
   masterGrantedPro: boolean;
+  /**
+   * Master-only: when false, store Appearance stays Holst defaults
+   * (colors, fonts, round borders, chrome). Master must enable to allow changes.
+   */
+  appearanceCustomize?: boolean;
   /** Master override: Free unlocks N templates per Canva category (null = plan default 5). Pro ignores. */
   canvaTemplatesPerCategory?: number | null;
   /** Operational lifecycle — not the same as login_email_active or subscription_status. */
@@ -55,7 +60,7 @@ export interface Store {
   /** Language Availability Configuration (Controlled by Super Admin) */
   languages?: StoreLanguagesConfig;
   /** Phase 2.5 — store defaults from onboarding */
-  currency?: 'SAR' | 'USD' | 'AED' | 'EUR';
+  currency?: 'SAR';
   locale?: 'en' | 'ar';
   textDirection?: 'ltr' | 'rtl';
   timezone?: string;
@@ -253,6 +258,7 @@ export interface Product {
   discountFixedPrice?: number | null;
   discountBuyQty?: number | null;
   discountGetQty?: number | null;
+  discountGetReward?: 'free' | 'amount' | 'percent' | null;
   /** Promotional badge custom text + icon key when badge === 'promo' */
   badgeText?: string | null;
   badgeIcon?: string | null;
@@ -343,6 +349,8 @@ export interface ProductCustomField {
   nameAr?: string;
   /** Optional merchant instructions shown to the customer */
   description?: string;
+  /** Arabic merchant instructions (buy page / AR chrome) */
+  descriptionAr?: string;
   /** Learn-more block: this product's own image */
   imageUrl?: string;
   /** Learn-more block: this product's own video */
@@ -485,7 +493,16 @@ export interface CategoryFieldDefinition {
   nameEn: string;
   nameAr: string | null;
   fieldType: CategoryFieldType;
-  options: string[] | null;
+  /** Rich choice rows (same shape as product custom fields) or legacy string labels. */
+  options: Array<string | ProductCustomFieldOptionItem> | null;
+  description?: string | null;
+  required?: boolean;
+  extraPrice?: number;
+  contentEn?: string | null;
+  contentAr?: string | null;
+  conditions?: ProductCustomFieldCondition[] | null;
+  conditionJoin?: 'AND' | 'OR' | null;
+  conditionalRule?: string | null;
   sort: number;
   active: boolean;
 }
@@ -496,6 +513,7 @@ export type OrderStatus =
   | 'pending'
   | 'partially_paid'
   | 'pending_review'
+  | 'approved'
   | 'processing'
   | 'preparing'
   | 'shipped'
@@ -749,7 +767,8 @@ export interface DomainRecord {
   registeredDate: string;
   hostingId?: string;
   databaseId?: string;
-  deploymentStatus?: 'live' | 'deploying' | 'pending' | 'failed';
+  /** awaiting_master → Master must approve → approved_for_purchase → merchant may buy → then deploy live */
+  deploymentStatus?: 'live' | 'deploying' | 'pending' | 'failed' | 'awaiting_master' | 'approved_for_purchase';
   hostingerPlan?: string;
   serverIp?: string;
   domainType?: 'demo' | 'custom';
@@ -821,6 +840,8 @@ export interface ThemeItem {
   tier: 'basic' | 'full';
   activeStoresCount: number;
   isDefault?: boolean;
+  /** Original marketplace theme id when this row is a custom copy */
+  parentThemeId?: string;
   rating: number;
   /** Isolated to specific store ID */
   storeId?: string;
@@ -1165,6 +1186,10 @@ export interface NotificationChannelConfig {
   auto_notify_customer: boolean;
   auto_notify_merchant: boolean;
   connected?: boolean;
+  ready?: boolean;
+  verified?: boolean;
+  verified_address?: string;
+  verified_at?: string;
   allow_platform_mail?: boolean;
   from_address?: string;
   from_name?: string;

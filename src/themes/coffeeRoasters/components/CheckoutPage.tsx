@@ -1,8 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useCart } from '../context/CartContext';
-import { cartChoiceLine } from '../cartLine';
+import { CartChoiceList } from './CartChoiceList';
+import { cartProductTitle } from '../cartLine';
+import { CartFulfillmentPicker } from './CartFulfillmentPicker';
 import { useTenant } from '../../../context/TenantContext';
 import { MapPin, Truck, ArrowRight, ArrowLeft, Tag, Gift } from 'lucide-react';
+import {
+  cartFulfillmentAvailability,
+  moneySar,
+  type CartFulfillmentChoice,
+} from '../cartFulfillment';
 import { PaymentGatewaySelector, type PaymentMethodId } from '../../../components/storefront/checkout/PaymentGatewaySelector';
 import {
   CheckoutConfirmDialog,
@@ -21,13 +28,24 @@ import { submitPublicStorefrontOrder } from '../../../utils/submitStorefrontOrde
 import { buildCartLineSelectedOptions } from '../../../utils/storefrontPurchase';
 import { readFirstTouchAttribution, readTrafficSource, readLandingPage } from '../../../utils/trafficSource';
 import { trackStorefrontEvent } from '../../../utils/storefrontAnalytics';
-import { calculateShippingRates, validateStorefrontGiftCard } from '../../../api/tenantApi';
+import {
+  calculateShippingRates,
+  uploadStorefrontBankTransferProof,
+  validateStorefrontGiftCard,
+} from '../../../api/tenantApi';
 import { isApiEnabled } from '../../../api/client';
 import { useSaudiCityOptions } from '../../../hooks/useSaudiCityOptions';
 import { SaudiMobileInput } from '../../../components/common/SaudiMobileInput';
 import { isValidSaudiMobile, toSaudi00966 } from '../../../utils/phone';
 import { mapApiLineToCartItem } from '../thankYouOrder';
 import { readSfCustomer } from '../../flowersPremium/sfCustomerSession';
+import { filterCheckoutShippingMethods } from '../checkoutShippingFilters';
+import {
+  clearCoffeeCheckoutDraft,
+  markCoffeeCheckoutReturn,
+  readCoffeeCheckoutDraft,
+  saveCoffeeCheckoutDraft,
+} from '../checkoutDraft';
 
 export const CheckoutPage: React.FC = () => {
   const {
@@ -44,6 +62,8 @@ export const CheckoutPage: React.FC = () => {
     couponDiscount,
     removeCoupon,
     applyCoupon,
+    fulfillmentChoice,
+    setFulfillmentChoice,
   } = useCart();
   const { addOrder, activeStore, syncOrderFromApi } = useTenant();
   const sfCustomer = activeStore?.id ? readSfCustomer(activeStore.id) : null;
@@ -64,12 +84,12 @@ export const CheckoutPage: React.FC = () => {
   const [giftCode, setGiftCode] = useState('');
   const [giftBalance, setGiftBalance] = useState(0);
   const [giftFeedback, setGiftFeedback] = useState('');
-  const [city, setCity] = useState(language === 'AR' ? 'مكة' : 'Makkah');
+  const [city, setCity] = useState(language === 'AR' ? 'مكة المكرمة' : 'Makkah');
   const [district, setDistrict] = useState('');
   const [street, setStreet] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<
-    'tabby' | 'tamara' | 'mada' | 'apple_pay' | 'card' | 'cod' | 'bank_transfer'
-  >('mada');
+    'tabby' | 'tamara' | 'mada' | 'apple_pay' | 'card' | 'cod' | 'bank_transfer' | ''
+  >('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [orderNote, setOrderNote] = useState('');
   const [shippingFee, setShippingFee] = useState(0);
@@ -79,6 +99,8 @@ export const CheckoutPage: React.FC = () => {
   const [selectedMethodId, setSelectedMethodId] = useState<string | null>(null);
   const [selectedMethodLabel, setSelectedMethodLabel] = useState<string>('');
   const [geo, setGeo] = useState<CheckoutGeoPoint | null>(null);
+  const [bankProofFile, setBankProofFile] = useState<File | null>(null);
+  const [draftHydrated, setDraftHydrated] = useState(false);
   const checkoutFields = activeStore?.id
     ? resolveCoffeeThemeSettings(activeStore.id, activeStore).checkoutFields
     : undefined;
@@ -86,6 +108,7 @@ export const CheckoutPage: React.FC = () => {
   const showOrderNote = checkoutFields?.showOrderNote === true;
   const showCoupon = checkoutFields?.showCoupon !== false;
   const showGiftCard = checkoutFields?.showGiftCard !== false;
+  const allowGuestCheckout = checkoutFields?.allowGuest !== false;
 
   const cartWeightKg = useMemo(() => {
     let kg = 0;
@@ -162,18 +185,95 @@ export const CheckoutPage: React.FC = () => {
     });
   }, [activeStore?.id, paymentMethod]);
 
+  // Restore draft after Google / OTP signup (fields must not wipe when returning to checkout).
+  useEffect(() => {
+    if (!activeStore?.id || draftHydrated) return;
+    const draft = readCoffeeCheckoutDraft(activeStore.id);
+    if (draft) {
+      if (draft.name) setName(draft.name);
+      if (draft.guestEmail) setGuestEmail(draft.guestEmail);
+      if (draft.phone) setPhone(draft.phone);
+      if (draft.city) setCity(draft.city);
+      if (draft.district) setDistrict(draft.district);
+      if (draft.street) setStreet(draft.street);
+      if (draft.orderNote) setOrderNote(draft.orderNote);
+      if (draft.couponCode) setCouponCode(draft.couponCode);
+      if (draft.giftCode) setGiftCode(draft.giftCode);
+      if (draft.paymentMethod) {
+        setPaymentMethod(draft.paymentMethod as typeof paymentMethod);
+      }
+      if (draft.selectedMethodId) setSelectedMethodId(draft.selectedMethodId);
+      if (draft.fulfillmentChoice) {
+        setFulfillmentChoice(draft.fulfillmentChoice as CartFulfillmentChoice);
+      }
+      if (draft.geo && Number.isFinite(draft.geo.lat) && Number.isFinite(draft.geo.lng)) {
+        setGeo({ lat: draft.geo.lat, lng: draft.geo.lng });
+      }
+    }
+    setDraftHydrated(true);
+  }, [activeStore?.id, draftHydrated, setFulfillmentChoice]);
+
+  const couponRestoreTried = useRef(false);
+  useEffect(() => {
+    if (!draftHydrated || couponRestoreTried.current || appliedCoupon?.code) return;
+    const code = (couponCode || '').trim();
+    if (!code) return;
+    couponRestoreTried.current = true;
+    void applyCoupon(code);
+  }, [draftHydrated, appliedCoupon?.code, couponCode, applyCoupon]);
+
+  // Persist draft while customer fills checkout (survives profile / Google / OTP round-trip).
+  useEffect(() => {
+    if (!activeStore?.id || !draftHydrated) return;
+    saveCoffeeCheckoutDraft(activeStore.id, {
+      name,
+      guestEmail,
+      phone,
+      city,
+      district,
+      street,
+      orderNote,
+      paymentMethod: paymentMethod || undefined,
+      selectedMethodId,
+      fulfillmentChoice,
+      couponCode,
+      giftCode,
+      geo,
+    });
+  }, [
+    activeStore?.id,
+    draftHydrated,
+    name,
+    guestEmail,
+    phone,
+    city,
+    district,
+    street,
+    orderNote,
+    paymentMethod,
+    selectedMethodId,
+    fulfillmentChoice,
+    couponCode,
+    giftCode,
+    geo,
+  ]);
+
   useEffect(() => {
     if (!showShipping || !activeStore?.id || !city.trim() || !isApiEnabled()) {
       setShippingFee(0);
-      setShippingHint(null);
       setShippingMethods([]);
       return;
     }
     let cancelled = false;
     setShippingLoading(true);
     const productIds = cart.map((it) => it.productId).filter(Boolean) as string[];
+    // Drive API filter from fulfillment choice — never sticky shippingHint (that emptied lists).
     const fulfillmentMode =
-      shippingHint === 'own_delivery' ? ('own_delivery' as const) : undefined;
+      fulfillmentChoice === 'local_delivery'
+        ? ('own_delivery' as const)
+        : fulfillmentChoice === 'shipping'
+          ? ('courier' as const)
+          : undefined;
     void calculateShippingRates(activeStore.id, {
       city: city.trim(),
       order_total: cartTotal,
@@ -189,51 +289,64 @@ export const CheckoutPage: React.FC = () => {
             id: String(row?.id || ''),
             name: String(row?.name || ''),
             name_ar: row?.name_ar ?? null,
+            type: row?.type ? String(row.type) : null,
             fee: Number(row?.fee ?? row?.rate ?? 0) || 0,
             is_free: Boolean(row?.is_free),
             estimated_delivery: row?.estimated_delivery ?? null,
             courier_code: row?.courier_code ?? null,
             fulfillment_mode: row?.fulfillment_mode ?? null,
             logo_url: row?.logo_url ?? null,
+            is_cod_allowed: row?.is_cod_allowed !== false,
           }))
           .filter((m: CheckoutShippingMethodOption) => Boolean(m.id && m.name));
         setShippingMethods(methods);
-        setShippingHint(res?.fulfillment_hint ? String(res.fulfillment_hint) : null);
+        if (fulfillmentChoice === 'local_delivery') {
+          setShippingHint('own_delivery');
+        } else if (fulfillmentChoice === 'shipping') {
+          setShippingHint('courier');
+        } else if (res?.fulfillment_hint) {
+          setShippingHint(String(res.fulfillment_hint));
+        }
+
+        const isPickupRow = (m: CheckoutShippingMethodOption) => {
+          const type = String((m as { type?: string | null }).type || '');
+          const mode = String(m.fulfillment_mode || '');
+          const name = `${m.name || ''} ${m.name_ar || ''}`;
+          return (
+            type === 'local_pickup' ||
+            mode === 'local_pickup' ||
+            /pickup|استلام/i.test(name)
+          );
+        };
 
         setSelectedMethodId((prevId) => {
           const still = prevId && methods.some((m) => m.id === prevId);
-          const paidDefault = methods.find(
-            (m) =>
-              String((m as { type?: string }).type || '') !== 'free' &&
-              String(m.fulfillment_mode || '') !== 'local_pickup' &&
-              !(Number(m.fee) <= 0 && /pickup|استلام/i.test(String(m.name || ''))),
-          );
-          const picked = still
-            ? methods.find((m) => m.id === prevId)!
-            : paidDefault || methods[0] || null;
-          if (picked) {
-            const zoneRate = Number(res?.matched_zone?.rate);
-            const methodFee = Number(picked.fee) || 0;
-            const fee =
-              res?.matched_zone && Number.isFinite(zoneRate) && zoneRate > 0 && methodFee <= 0
-                ? zoneRate
-                : methodFee;
-            setShippingFee(fee);
+          if (still) {
+            const picked = methods.find((m) => m.id === prevId)!;
+            setShippingFee(Number(picked.fee) || 0);
             setSelectedMethodLabel(
               language === 'AR' ? picked.name_ar || picked.name : picked.name,
             );
             return picked.id;
           }
-          const fee = Number(res?.calculated_shipping_fee);
+          if (fulfillmentChoice === 'pickup') {
+            const pickup = methods.find(isPickupRow);
+            if (pickup) {
+              setShippingFee(0);
+              setSelectedMethodLabel(
+                language === 'AR' ? pickup.name_ar || pickup.name : pickup.name,
+              );
+              return pickup.id;
+            }
+          }
           setSelectedMethodLabel('');
-          setShippingFee(Number.isFinite(fee) ? fee : 0);
+          setShippingFee(0);
           return null;
         });
       })
       .catch(() => {
         if (cancelled) return;
         setShippingFee(0);
-        setShippingHint(null);
         setShippingMethods([]);
       })
       .finally(() => {
@@ -242,7 +355,46 @@ export const CheckoutPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [activeStore?.id, city, cartTotal, showShipping, cart, distanceKm, language, cartWeightKg, shippingHint]);
+  }, [activeStore?.id, city, cartTotal, showShipping, cart, distanceKm, language, cartWeightKg, fulfillmentChoice]);
+
+  useEffect(() => {
+    if (fulfillmentChoice === 'cod') {
+      setPaymentMethod('cod');
+    }
+  }, [fulfillmentChoice]);
+
+  const fulfillmentAvailability = useMemo(() => {
+    const enriched = cart.map((item) => {
+      if (item.allowShippingCompany != null || item.shippingMode != null) return item;
+      const p = (products || []).find((x) => x.id === item.productId);
+      if (!p) return item;
+      const mode = p.shippingMode ?? null;
+      const allowOwn = p.allowOwnDelivery !== false;
+      return {
+        ...item,
+        shippingMode: mode,
+        allowOwnDelivery: allowOwn,
+        allowShippingCompany: p.allowShippingCompany !== false,
+        allowPickup: mode === 'shipping_company' ? false : allowOwn,
+        shippingPaymentOptions: p.shippingPaymentOptions ?? null,
+      };
+    });
+    return cartFulfillmentAvailability(enriched);
+  }, [cart, products]);
+
+  const checkoutSignedIn =
+    Boolean(user?.isLoggedIn) && Boolean(sfCustomer?.customerId);
+  const canPlaceOrder = checkoutSignedIn || allowGuestCheckout;
+
+  const visibleShippingMethods = useMemo(
+    () =>
+      filterCheckoutShippingMethods(
+        shippingMethods,
+        city,
+        fulfillmentChoice,
+      ),
+    [shippingMethods, city, fulfillmentChoice],
+  );
 
   const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -280,7 +432,7 @@ export const CheckoutPage: React.FC = () => {
     city.trim() && district.trim(),
   ) || Boolean(geo && Number.isFinite(geo.lat) && Number.isFinite(geo.lng));
 
-  const paymentMethodLabel = (id: PaymentMethodId): string => {
+  const paymentMethodLabel = (id: PaymentMethodId | '' | string | null | undefined): string => {
     const map: Record<PaymentMethodId, { ar: string; en: string }> = {
       mada: { ar: 'مدى', en: 'Mada' },
       apple_pay: { ar: 'آبل باي', en: 'Apple Pay' },
@@ -290,7 +442,9 @@ export const CheckoutPage: React.FC = () => {
       cod: { ar: 'الدفع عند الاستلام', en: 'Cash on Delivery' },
       bank_transfer: { ar: 'تحويل بنكي', en: 'Bank Transfer' },
     };
-    return language === 'AR' ? map[id].ar : map[id].en;
+    const row = id && map[id as PaymentMethodId] ? map[id as PaymentMethodId] : null;
+    if (!row) return language === 'AR' ? 'غير محدد' : 'Not selected';
+    return language === 'AR' ? row.ar : row.en;
   };
 
   const showValidationAlert = (msg: string) => {
@@ -305,14 +459,31 @@ export const CheckoutPage: React.FC = () => {
   const handlePlaceOrder = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeStore?.id) return;
-    // Lifetime: guest checkout OFF — must sign in (Account) before placing order.
-    if (!user?.isLoggedIn || !sfCustomer?.customerId) {
+    if (!canPlaceOrder) {
+      if (activeStore?.id) {
+        markCoffeeCheckoutReturn(activeStore.id);
+        saveCoffeeCheckoutDraft(activeStore.id, {
+          name,
+          guestEmail,
+          phone,
+          city,
+          district,
+          street,
+          orderNote,
+          paymentMethod: paymentMethod || undefined,
+          selectedMethodId,
+          fulfillmentChoice,
+          couponCode,
+          giftCode,
+          geo,
+          returnToCheckout: true,
+        });
+      }
       showValidationAlert(
         language === 'AR'
-          ? 'يلزم تسجيل الدخول لإتمام الطلب. افتح حسابي أولاً.'
-          : 'Sign in is required to place an order. Open Account first.',
+          ? 'يلزم تسجيل الدخول لإتمام الطلب. استخدم زر حسابي أعلاه — بياناتك محفوظة.'
+          : 'Sign in is required to place an order. Use Account above — your details are saved.',
       );
-      navigateTo('profile');
       return;
     }
     if (!name.trim()) {
@@ -338,9 +509,23 @@ export const CheckoutPage: React.FC = () => {
       );
       return;
     }
-    if (showShipping && shippingMethods.length > 0 && !selectedMethodId) {
+    if (!fulfillmentChoice) {
       showValidationAlert(
-        language === 'AR' ? 'اختر طريقة الشحن للمتابعة.' : 'Select a shipping method to continue.',
+        language === 'AR'
+          ? 'اختر الاستلام أو التوصيل المحلي أو الشحن أو الدفع عند الاستلام أولاً.'
+          : 'Choose Pickup, Local Delivery, Shipping, or COD first.',
+      );
+      return;
+    }
+    if (showShipping && fulfillmentChoice !== 'pickup' && visibleShippingMethods.length > 0 && !selectedMethodId) {
+      showValidationAlert(
+        language === 'AR'
+          ? fulfillmentChoice === 'local_delivery'
+            ? 'اختر طريقة التوصيل المحلي للمتابعة.'
+            : 'اختر طريقة الشحن للمتابعة.'
+          : fulfillmentChoice === 'local_delivery'
+            ? 'Select a local delivery option to continue.'
+            : 'Select a shipping method to continue.',
       );
       return;
     }
@@ -352,13 +537,38 @@ export const CheckoutPage: React.FC = () => {
       );
       return;
     }
+    if (paymentMethod === 'bank_transfer' && !bankProofFile) {
+      showValidationAlert(
+        language === 'AR'
+          ? 'لقطة شاشة / إثبات التحويل البنكي إلزامي قبل إتمام الشراء.'
+          : 'Bank transfer screenshot / proof is required before checkout can continue.',
+      );
+      return;
+    }
     setOrderError('');
     setConfirmOpen(true);
   };
 
   const executePlaceOrder = () => {
     if (!activeStore?.id) return;
-    if (!user?.isLoggedIn || !sfCustomer?.customerId) {
+    if (!canPlaceOrder) {
+      markCoffeeCheckoutReturn(activeStore.id);
+      saveCoffeeCheckoutDraft(activeStore.id, {
+        name,
+        guestEmail,
+        phone,
+        city,
+        district,
+        street,
+        orderNote,
+        paymentMethod: paymentMethod || undefined,
+        selectedMethodId,
+        fulfillmentChoice,
+        couponCode,
+        giftCode,
+        geo,
+        returnToCheckout: true,
+      });
       navigateTo('profile');
       return;
     }
@@ -389,7 +599,12 @@ export const CheckoutPage: React.FC = () => {
     const lineItems = cartSnapshot.map((it) => ({
       id: it.productId || it.id,
       sku: it.productId || it.id,
-      name: it.productName || (language === 'AR' ? 'منتج' : 'Product'),
+      name:
+        cartProductTitle(
+          it,
+          language === 'AR',
+          products.find((p) => String(p.id) === String(it.productId)),
+        ) || (language === 'AR' ? 'منتج' : 'Product'),
       price: it.unitPrice || 0,
       quantity: it.quantity || 1,
       total: (it.unitPrice || 0) * (it.quantity || 1),
@@ -463,7 +678,7 @@ export const CheckoutPage: React.FC = () => {
         customerName: name,
         customerPhone: normalizedPhone,
         customerEmail: user?.email || guestEmail.trim() || undefined,
-        customerId: sfCustomer.customerId,
+        customerId: sfCustomer?.customerId || undefined,
         total: orderGrandTotal,
         deliveryLocation: payload.deliveryLocation,
         status: 'pending',
@@ -487,14 +702,19 @@ export const CheckoutPage: React.FC = () => {
               : undefined,
         customerNotes,
         couponCode: appliedCoupon?.code || undefined,
+        couponDiscountType: appliedCoupon?.discountType,
+        couponDiscountValue: appliedCoupon?.discountValue,
         giftCardCode: giftBalance > 0 && giftCode.trim() ? giftCode.trim().toUpperCase() : undefined,
         items: cartSnapshot.map((it) => {
           const catalog = products.find((p) => String(p.id) === String(it.productId));
           const selected = buildCartLineSelectedOptions(it, language === 'AR');
           const optionBits = Object.values(selected).filter(Boolean);
+          const lineTitle =
+            cartProductTitle(it, language === 'AR', catalog) ||
+            (language === 'AR' ? 'منتج' : 'Product');
           const displayName = optionBits.length
-            ? `${it.productName} (${optionBits.slice(0, 3).join(' · ')})`
-            : it.productName;
+            ? `${lineTitle} (${optionBits.slice(0, 3).join(' · ')})`
+            : lineTitle;
           return {
             id: it.productId,
             name: displayName,
@@ -515,7 +735,22 @@ export const CheckoutPage: React.FC = () => {
         toAddOrderPayload: () => payload,
       },
     )
-      .then((order) => {
+      .then(async (order) => {
+        if (paymentMethod === 'bank_transfer' && bankProofFile && order?.id) {
+          try {
+            await uploadStorefrontBankTransferProof({
+              store_id: activeStore.id,
+              order_id: String(order.id),
+              proof: bankProofFile,
+            });
+          } catch {
+            setOrderError(
+              language === 'AR'
+                ? 'تم إنشاء الطلب لكن تعذر رفع إثبات التحويل — ارفعه من حسابك.'
+                : 'Order created but transfer proof upload failed — upload it from your account.',
+            );
+          }
+        }
         const apiItems = Array.isArray(order.items)
           ? order.items.map((it: any, idx: number) => mapApiLineToCartItem(it, idx, language === 'AR'))
           : [];
@@ -545,6 +780,13 @@ export const CheckoutPage: React.FC = () => {
         setLastOrder(placed);
         removeCoupon();
         clearCart();
+        clearCoffeeCheckoutDraft(activeStore.id);
+        setBankProofFile(null);
+        if (activeStore?.id) {
+          window.dispatchEvent(
+            new CustomEvent('unityteck-order-updated', { detail: { storeId: activeStore.id } }),
+          );
+        }
         setResultDialog({
           variant: 'success',
           title: language === 'AR' ? 'تم استلام الطلب بنجاح' : 'Order placed successfully',
@@ -567,7 +809,7 @@ export const CheckoutPage: React.FC = () => {
       .finally(() => setIsProcessing(false));
   };
 
-  if (cart.length === 0) {
+  if (cart.length === 0 && !resultDialog) {
     return (
       <div
         dir={language === 'AR' ? 'rtl' : 'ltr'}
@@ -615,6 +857,44 @@ export const CheckoutPage: React.FC = () => {
         }`}>
           {language === 'AR' ? 'إتمام الشراء والدفع الآمن' : 'Express Secure Checkout'}
         </h1>
+
+        {!canPlaceOrder ? (
+          <div className="mb-4 sm:mb-6 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <p className="text-xs sm:text-sm text-amber-950 font-medium">
+              {language === 'AR'
+                ? 'يلزم تسجيل الدخول لإتمام الطلب (مرة واحدة). إن كنت مسجلاً مسبقاً فسجّل الدخول من حسابي.'
+                : 'Sign in is required to place an order (one time). If you already have an account, sign in via Account.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                if (activeStore?.id) {
+                  markCoffeeCheckoutReturn(activeStore.id);
+                  saveCoffeeCheckoutDraft(activeStore.id, {
+                    name,
+                    guestEmail,
+                    phone,
+                    city,
+                    district,
+                    street,
+                    orderNote,
+                    paymentMethod: paymentMethod || undefined,
+                    selectedMethodId,
+                    fulfillmentChoice,
+                    couponCode,
+                    giftCode,
+                    geo,
+                    returnToCheckout: true,
+                  });
+                }
+                navigateTo('profile');
+              }}
+              className="shrink-0 px-4 py-2 rounded-full bg-neutral-900 text-white text-xs font-bold cursor-pointer hover:bg-neutral-800"
+            >
+              {language === 'AR' ? 'حسابي / تسجيل الدخول' : 'Account / Sign in'}
+            </button>
+          </div>
+        ) : null}
 
         <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-start">
           {/* Left Form: Shipping + Payment (8 cols) */}
@@ -686,23 +966,72 @@ export const CheckoutPage: React.FC = () => {
                       cities={saudiCities}
                       compactAddress
                     />
-                    <CheckoutShippingMethods
+                    <CartFulfillmentPicker
                       isAr={language === 'AR'}
-                      methods={shippingMethods}
-                      selectedId={selectedMethodId}
-                      loading={shippingLoading}
-                      money={moneyFmt}
-                      onSelect={(m) => {
-                        setSelectedMethodId(m.id);
-                        setShippingFee(Number(m.fee) || 0);
-                        setSelectedMethodLabel(
-                          language === 'AR' ? m.name_ar || m.name : m.name,
-                        );
-                        if (m.fulfillment_mode === 'own_delivery') {
-                          setShippingHint('own_delivery');
+                      compact
+                      value={fulfillmentChoice}
+                      availability={fulfillmentAvailability}
+                      onChange={(next: CartFulfillmentChoice) => {
+                        setFulfillmentChoice(next);
+                        setSelectedMethodId(null);
+                        setShippingFee(0);
+                        setSelectedMethodLabel('');
+                        if (next === 'local_delivery') setShippingHint('own_delivery');
+                        else if (next === 'shipping') setShippingHint('courier');
+                        else setShippingHint(null);
+                        if (next === 'cod' && fulfillmentAvailability.cod) {
+                          setPaymentMethod('cod');
+                        }
+                        if (next === 'pickup') {
+                          const pickup = shippingMethods.find((m) => {
+                            const type = String((m as { type?: string | null }).type || '');
+                            const nm = `${m.name || ''} ${m.name_ar || ''}`;
+                            return type === 'local_pickup' || /pickup|استلام/i.test(nm);
+                          });
+                          if (pickup) {
+                            setSelectedMethodId(pickup.id);
+                            setShippingFee(0);
+                            setSelectedMethodLabel(
+                              language === 'AR' ? pickup.name_ar || pickup.name : pickup.name,
+                            );
+                          }
                         }
                       }}
                     />
+                    {fulfillmentChoice === 'pickup' || !fulfillmentChoice ? null : (
+                      <CheckoutShippingMethods
+                        isAr={language === 'AR'}
+                        methods={visibleShippingMethods}
+                        selectedId={selectedMethodId}
+                        loading={shippingLoading}
+                        money={moneyFmt}
+                        sectionTitle={
+                          fulfillmentChoice === 'local_delivery'
+                            ? language === 'AR'
+                              ? 'خيارات التوصيل المحلي'
+                              : 'Local Delivery Options'
+                            : fulfillmentChoice === 'cod'
+                              ? language === 'AR'
+                                ? 'خيارات التوصيل للدفع عند الاستلام'
+                                : 'Delivery Options for COD'
+                              : language === 'AR'
+                                ? 'طرق الشحن (شركات الشحن)'
+                                : 'Shipping Methods (Couriers)'
+                        }
+                        onSelect={(m) => {
+                          setSelectedMethodId(m.id);
+                          setShippingFee(Number(m.fee) || 0);
+                          setSelectedMethodLabel(
+                            language === 'AR' ? m.name_ar || m.name : m.name,
+                          );
+                          if (m.fulfillment_mode === 'own_delivery') {
+                            setShippingHint('own_delivery');
+                          } else {
+                            setShippingHint('courier');
+                          }
+                        }}
+                      />
+                    )}
                   </div>
                 ) : null}
               </div>
@@ -725,11 +1054,18 @@ export const CheckoutPage: React.FC = () => {
               <PaymentGatewaySelector
                 storeId={activeStore.id}
                 totalAmount={orderGrandTotal}
-                selectedMethod={paymentMethod as PaymentMethodId}
-                onMethodChange={(m) => setPaymentMethod(m)}
+                selectedMethod={(paymentMethod || 'mada') as PaymentMethodId}
+                onMethodChange={(m) => {
+                  setPaymentMethod(m);
+                  if (m !== 'bank_transfer') setBankProofFile(null);
+                }}
                 language={language === 'AR' ? 'ar' : 'en'}
                 customerName={name}
                 customerPhone={phone}
+                allowCod={fulfillmentAvailability.cod}
+                requireBankProof
+                bankProofFileName={bankProofFile?.name || null}
+                onBankProofFileChange={setBankProofFile}
               />
               ) : (
                 <div className="text-sm text-neutral-500 py-4 text-center">
@@ -747,30 +1083,35 @@ export const CheckoutPage: React.FC = () => {
               </h2>
 
               <div className="space-y-3 max-h-56 overflow-y-auto">
-                {cart.map(item => (
+                {cart.map(item => {
+                  const title = cartProductTitle(
+                    item,
+                    language === 'AR',
+                    products.find((p) => String(p.id) === String(item.productId)),
+                  );
+                  return (
                   <div key={item.id} className="flex items-center gap-3 text-xs">
                     <img
                       src={item.image}
-                      alt={item.productName}
+                      alt={title}
                       className="w-12 h-12 object-contain rounded-xl bg-white p-1 shrink-0"
                     />
                     <div className="flex-1 min-w-0">
-                      <h4 className="font-bold text-neutral-900 truncate">{item.productName}</h4>
-                      <span className="text-[11px] text-neutral-500 block">
-                        {item.quantity}x · {cartChoiceLine(item, language === 'AR')}
-                        {item.purchaseNotes && item.purchaseNotes.length > 0 ? ` · ${item.purchaseNotes.join(' · ')}` : ''}
-                      </span>
+                      <h4 className="font-bold text-neutral-900 break-words">{title}</h4>
+                      <span className="text-[11px] text-neutral-500 block">{item.quantity}x</span>
+                      <CartChoiceList item={item} isAr={language === 'AR'} />
                       {item.customCornerSpecs && (
-                        <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded font-mono inline-block mt-0.5">
+                        <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded font-mono inline-block mt-0.5 break-words">
                           {item.customCornerSpecs.dimensions.width}×{item.customCornerSpecs.dimensions.depth}×{item.customCornerSpecs.dimensions.height} cm · {language === 'AR' ? item.customCornerSpecs.woodTypeNameAr : item.customCornerSpecs.woodTypeName}
                         </span>
                       )}
                     </div>
                     <span className="font-bold font-sans text-neutral-900 shrink-0">
-                      {language === 'AR' ? `${(item.unitPrice * item.quantity).toLocaleString()}.00 ⃁` : `⃁ ${(item.unitPrice * item.quantity).toLocaleString()}.00`}
+                      {moneySar(item.unitPrice * item.quantity, language === 'AR')}
                     </span>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="pt-3 space-y-2 text-xs text-neutral-600 border-t border-neutral-200/60">
@@ -822,6 +1163,14 @@ export const CheckoutPage: React.FC = () => {
                     <span className="font-sans shrink-0">
                       {shippingLoading
                         ? '—'
+                        : !selectedMethodId && fulfillmentChoice !== 'pickup'
+                          ? language === 'AR'
+                            ? 'اختر طريقة'
+                            : 'Select method'
+                        : shippingFee <= 0 && fulfillmentChoice === 'pickup'
+                          ? language === 'AR'
+                            ? 'استلام'
+                            : 'Pickup'
                         : shippingFee <= 0
                           ? language === 'AR'
                             ? 'مجاني'
@@ -843,7 +1192,7 @@ export const CheckoutPage: React.FC = () => {
               </div>
 
               {showCoupon ? (
-                <form onSubmit={handleApplyCoupon} data-checkout-coupon="on" className="pt-1 space-y-1">
+                <div data-checkout-coupon="on" className="pt-1 space-y-1">
                   <div className="flex gap-2">
                     <div className="relative flex-1 min-w-0">
                       <Tag
@@ -862,7 +1211,8 @@ export const CheckoutPage: React.FC = () => {
                       />
                     </div>
                     <button
-                      type="submit"
+                      type="button"
+                      onClick={() => void handleApplyCoupon({ preventDefault() {} } as React.FormEvent)}
                       className="px-3 py-2.5 rounded-xl bg-neutral-900 text-white text-xs font-bold shrink-0 cursor-pointer"
                     >
                       {language === 'AR' ? 'تطبيق' : 'Apply'}
@@ -871,11 +1221,11 @@ export const CheckoutPage: React.FC = () => {
                   {couponFeedback ? (
                     <p className="text-[10px] text-neutral-600">{couponFeedback}</p>
                   ) : null}
-                </form>
+                </div>
               ) : null}
 
               {showGiftCard ? (
-                <form onSubmit={handleApplyGiftCard} data-checkout-gift-card="on" className="pt-1 space-y-1">
+                <div data-checkout-gift-card="on" className="pt-1 space-y-1">
                   <div className="flex gap-2">
                     <div className="relative flex-1 min-w-0">
                       <Gift
@@ -894,7 +1244,8 @@ export const CheckoutPage: React.FC = () => {
                       />
                     </div>
                     <button
-                      type="submit"
+                      type="button"
+                      onClick={() => void handleApplyGiftCard({ preventDefault() {} } as React.FormEvent)}
                       className="px-3 py-2.5 rounded-xl bg-neutral-800 text-white text-xs font-bold shrink-0 cursor-pointer"
                     >
                       {language === 'AR' ? 'تحقق' : 'Verify'}
@@ -903,10 +1254,10 @@ export const CheckoutPage: React.FC = () => {
                   {giftFeedback ? (
                     <p className="text-[10px] text-neutral-600">{giftFeedback}</p>
                   ) : null}
-                </form>
+                </div>
               ) : null}
 
-              {!user?.isLoggedIn ? (
+              {!canPlaceOrder ? (
                 <p className="text-[10px] text-amber-800 leading-relaxed font-semibold">
                   {language === 'AR'
                     ? 'يلزم تسجيل الدخول لإتمام الطلب. افتح حسابي ثم عد إلى إتمام الشراء.'
@@ -940,7 +1291,11 @@ export const CheckoutPage: React.FC = () => {
           open={confirmOpen}
           locale={language === 'AR' ? 'ar' : 'en'}
           paymentLabel={paymentMethodLabel(paymentMethod)}
-          totalLabel={`${Number(orderGrandTotal || 0).toFixed(2)} SAR`}
+          totalLabel={
+            language === 'AR'
+              ? `${Number(orderGrandTotal || 0).toFixed(2)} ر.س`
+              : `SAR ${Number(orderGrandTotal || 0).toFixed(2)}`
+          }
           busy={isProcessing}
           onCancel={() => setConfirmOpen(false)}
           onConfirm={executePlaceOrder}
@@ -959,14 +1314,24 @@ export const CheckoutPage: React.FC = () => {
           primaryLabel={
             resultDialog?.variant === 'success'
               ? language === 'AR'
-                ? 'متابعة لصفحة التأكيد'
-                : 'Continue to confirmation'
+                ? 'متابعة التسوق'
+                : 'Continue shopping'
               : undefined
           }
           onPrimary={() => {
-            const wasSuccess = resultDialog?.variant === 'success';
             setResultDialog(null);
-            if (wasSuccess) navigateTo('thankyou');
+            if (resultDialog?.variant === 'success') navigateTo('products');
+          }}
+          secondaryLabel={
+            resultDialog?.variant === 'success'
+              ? language === 'AR'
+                ? 'الرئيسية'
+                : 'Home'
+              : undefined
+          }
+          onSecondary={() => {
+            setResultDialog(null);
+            if (resultDialog?.variant === 'success') navigateTo('home');
           }}
         />
       </div>

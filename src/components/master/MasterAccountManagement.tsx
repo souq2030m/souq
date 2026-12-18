@@ -88,7 +88,7 @@ type EditDraft = {
   originalLoginEmailActive: boolean;
   masterGrantedPro: boolean;
   subscriptionStatus: SubscriptionLifecycle;
-  currency: 'SAR' | 'USD' | 'AED' | 'EUR';
+  currency: 'SAR';
   locale: 'en' | 'ar';
   timezone: string;
   reason: string;
@@ -346,7 +346,7 @@ export const MasterAccountManagement: React.FC<{
       originalLoginEmailActive: loginActive,
       masterGrantedPro: m.masterGrantedPro,
       subscriptionStatus,
-      currency: ['SAR', 'USD', 'AED', 'EUR'].includes(currency) ? currency : 'SAR',
+      currency: 'SAR',
       locale: localeVal,
       timezone: store?.timezone || 'Asia/Riyadh',
       reason: '',
@@ -428,7 +428,7 @@ export const MasterAccountManagement: React.FC<{
           login_email_active: editDraft.loginEmailActive,
           master_granted_pro: editDraft.masterGrantedPro,
           subscription_status: editDraft.subscriptionStatus,
-          currency: editDraft.currency,
+          currency: 'SAR',
           locale: editDraft.locale,
           text_direction: editDraft.locale === 'ar' ? 'rtl' : 'ltr',
           timezone: editDraft.timezone,
@@ -1543,9 +1543,6 @@ export const MasterAccountManagement: React.FC<{
                       disabled={editBusy}
                     >
                       <option value="SAR">{isAr ? 'ريال سعودي (⃁)' : 'Saudi Riyal (\u20C1)'}</option>
-                      <option value="AED">{isAr ? 'درهم إماراتي' : 'AED'}</option>
-                      <option value="USD">{isAr ? 'دولار أمريكي' : 'USD'}</option>
-                      <option value="EUR">{isAr ? 'يورو' : 'EUR'}</option>
                     </select>
                   </label>
 

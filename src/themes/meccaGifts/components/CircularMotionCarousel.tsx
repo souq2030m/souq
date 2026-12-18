@@ -141,7 +141,7 @@ export const CircularMotionCarousel: React.FC<CircularMotionCarouselProps> = ({
       {/* Motion Carousel Stage (ZERO SCROLLBARS, Smooth Motion) */}
       <div
         ref={containerRef}
-        className="relative overflow-hidden w-full py-2 touch-pan-x"
+        className="relative overflow-hidden w-full py-2"
         style={{ touchAction: 'pan-y pinch-zoom' }}
         onTouchStart={() => setIsPaused(true)}
         onTouchEnd={() => window.setTimeout(() => setIsPaused(false), 1800)}
@@ -151,10 +151,11 @@ export const CircularMotionCarousel: React.FC<CircularMotionCarouselProps> = ({
         <motion.div
           className="flex items-center gap-3 sm:gap-6 md:gap-8 cursor-grab active:cursor-grabbing"
           drag="x"
+          dragDirectionLock
           dragConstraints={{ left: -100 * (total - itemsPerView), right: 0 }}
           dragElastic={0.12}
           dragMomentum={false}
-          style={{ touchAction: 'pan-x' }}
+          style={{ touchAction: 'pan-y' }}
           animate={{
             x: isAr
               ? `${currentIndex * (100 / itemsPerView)}%`

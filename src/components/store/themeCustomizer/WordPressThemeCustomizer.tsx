@@ -1212,7 +1212,7 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
               <img
                 src={activeStore.logo}
                 alt={storeDisplayName}
-                className="w-7 h-7 rounded-lg object-contain bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shrink-0"
+                className="w-7 h-7 rounded-lg object-cover bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shrink-0"
               />
             ) : (
               <div className="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-xs font-black shrink-0">

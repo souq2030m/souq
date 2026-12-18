@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\Roles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -23,6 +24,72 @@ class AuthController extends Controller
     private const RESET_TTL_MINUTES = 60;
 
     private const OTP_TTL_MINUTES = 5;
+
+    private const HANDOFF_TTL_SECONDS = 90;
+
+    /**
+     * Souq Point marketing gate — does this email map to an active store merchant?
+     * Rate-limited. Never invents accounts. Empty / unknown → onboarding.
+     */
+    public function lookupStoreEmail(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email'],
+        ]);
+
+        $email = Str::lower(trim($data['email']));
+        $user = User::query()->where('email', $email)->first();
+
+        $exists = false;
+        $active = null;
+
+        if ($user && $this->userMatchesPortal($user, 'store')) {
+            $membership = StoreUser::query()
+                ->where('user_id', $user->id)
+                ->orderBy('created_at')
+                ->first();
+
+            if ($membership) {
+                $exists = true;
+                $store = Store::query()->find($membership->store_id);
+                $active = $store
+                    ? (bool) ($store->login_email_active ?? true)
+                    : true;
+            }
+        }
+
+        $inactive = $exists && $active === false;
+
+        return response()->json([
+            'ok' => true,
+            'exists' => $exists,
+            'active' => $active,
+            'next' => ($exists && ! $inactive) ? 'otp' : 'onboarding',
+            'reason' => $inactive ? 'inactive' : null,
+        ]);
+    }
+
+    /**
+     * One-time handoff after OTP on souq-point.com → platform SPA session.
+     */
+    public function consumeHandoff(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'code' => ['required', 'string', 'min:32', 'max:128'],
+        ]);
+
+        $payload = Cache::pull('auth_handoff:'.$data['code']);
+        if (! is_array($payload) || empty($payload['token']) || empty($payload['user'])) {
+            throw ValidationException::withMessages([
+                'code' => ['Invalid or expired handoff code.'],
+            ]);
+        }
+
+        return response()->json(array_merge($payload, [
+            'ok' => true,
+            'verified' => true,
+        ]));
+    }
 
     /**
      * Password login closed — email OTP (Clerk) or /auth/otp/verify only.
@@ -197,7 +264,7 @@ class AuthController extends Controller
         $data = $request->validate([
             'email' => ['required', 'email'],
             'token' => ['required', 'string'],
-            'password' => ['required', 'string', 'min:6', 'confirmed'],
+            'password' => ['required', 'string', 'min:10', 'confirmed'],
             'portal' => ['required', 'in:master,store'],
         ]);
 
@@ -425,6 +492,7 @@ class AuthController extends Controller
             'portal' => ['required', 'in:master,store'],
             'purpose' => ['required', 'in:login,reset'],
             'code' => ['required', 'string', 'size:6'],
+            'handoff' => ['sometimes', 'boolean'],
         ]);
 
         // Hostinger MySQL cold-start can be 20–50s — wake PDO before OTP + token writes.
@@ -435,6 +503,7 @@ class AuthController extends Controller
         }
 
         $email = Str::lower($data['email']);
+        $wantHandoff = (bool) ($data['handoff'] ?? false);
 
         $otp = AuthOtp::query()
             ->where('email', $email)
@@ -470,11 +539,9 @@ class AuthController extends Controller
 
         if ($data['portal'] === 'master') {
             $token = $user->createToken('master', ['portal:master'])->plainTextToken;
+            $payload = $this->authPayload($user, 'master', $token, null, null, Roles::SUPER_ADMIN);
 
-            return response()->json(array_merge(
-                $this->authPayload($user, 'master', $token, null, null, Roles::SUPER_ADMIN),
-                ['ok' => true, 'verified' => true, 'message' => 'Code verified.']
-            ));
+            return response()->json($this->maybeHandoffResponse($payload, $wantHandoff));
         }
 
         $membership = StoreUser::query()
@@ -489,6 +556,12 @@ class AuthController extends Controller
         }
 
         $store = Store::query()->find($membership->store_id);
+        if ($store && ($store->login_email_active ?? true) === false) {
+            throw ValidationException::withMessages([
+                'email' => ['This store login email is inactive. Contact platform support.'],
+            ]);
+        }
+
         $role = $this->resolveStorePortalRole($user, $membership->role);
 
         $token = $user->createToken('store', [
@@ -496,17 +569,48 @@ class AuthController extends Controller
             'store:'.$membership->store_id,
         ])->plainTextToken;
 
-        return response()->json(array_merge(
-            $this->authPayload(
-                $user,
-                'store',
-                $token,
-                $membership->store_id,
-                $store?->name,
-                $role
-            ),
-            ['ok' => true, 'verified' => true, 'message' => 'Code verified.']
-        ));
+        $payload = $this->authPayload(
+            $user,
+            'store',
+            $token,
+            $membership->store_id,
+            $store?->name,
+            $role
+        );
+
+        return response()->json($this->maybeHandoffResponse($payload, $wantHandoff));
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function maybeHandoffResponse(array $payload, bool $wantHandoff): array
+    {
+        $base = array_merge($payload, [
+            'ok' => true,
+            'verified' => true,
+            'message' => 'Code verified.',
+        ]);
+
+        if (! $wantHandoff) {
+            return $base;
+        }
+
+        $code = Str::random(64);
+        Cache::put('auth_handoff:'.$code, $payload, now()->addSeconds(self::HANDOFF_TTL_SECONDS));
+
+        // Marketing domain must never keep the long-lived Sanctum token.
+        return [
+            'ok' => true,
+            'verified' => true,
+            'handoff' => true,
+            'handoff_code' => $code,
+            'expires_in' => self::HANDOFF_TTL_SECONDS,
+            'message' => 'Code verified. Complete secure handoff on the platform.',
+            'portal' => $payload['portal'] ?? null,
+            'store_id' => $payload['store_id'] ?? null,
+        ];
     }
 
     /**

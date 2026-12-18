@@ -1,28 +1,11 @@
 /**
- * Default commerce theme pack id for new stores (docs/36 · docs/38).
- * Prefer getDefaultStoreTheme(storeId) — never force Flora Luxe on every tenant.
+ * Unified default commerce theme pack id for ALL stores (Flowers, Coffee, Car/Bleco, Ahad, Souq Default, and every new merchant).
+ * Data remains 100% store_id-isolated; new merchants boot with clean general placeholder visuals until customized.
  */
 
-export const DEFAULT_COMMERCE_THEME_ID = 'theme-souq-common-retail';
+export const DEFAULT_COMMERCE_THEME_ID = 'theme-souq-selia-default';
 
-export const getDefaultStoreTheme = (storeId?: string): string => {
-  if (
-    storeId === 'store-souq-default' ||
-    storeId === 'souq-default' ||
-    storeId === 'store-ahadstore' ||
-    storeId === 'ahadstore'
-  ) {
-    return 'theme-souq-selia-default';
-  }
-  // Coffee = one official theme only (catalog id theme-coffee-artisan; registry aliases theme-coffee)
-  if (storeId === 'store-coffee' || storeId?.includes('coffee')) return 'theme-coffee-artisan';
-  if (storeId === 'store-bleco' || storeId?.includes('bleco') || storeId?.includes('car')) {
-    return 'theme-saudia-transport';
-  }
-  if (storeId === 'store-1' || storeId?.includes('flora') || storeId?.includes('flower')) {
-    return 'theme-flora-luxe';
-  }
-  // Post-pilot / template / every new merchant → Souq common retail
+export const getDefaultStoreTheme = (_storeId?: string): string => {
   return DEFAULT_COMMERCE_THEME_ID;
 };
 

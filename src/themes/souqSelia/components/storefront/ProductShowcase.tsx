@@ -15,11 +15,13 @@ import {
   ShoppingCart,
   Sparkles,
   Star,
+  LayoutGrid,
   X,
 } from 'lucide-react';
 import {
   CurrencyCode,
   Locale,
+  ProductCardShapeId,
   ProductItem,
   ProductShowcaseTemplateId,
   ThemeConfig,
@@ -64,6 +66,10 @@ interface ProductShowcaseProps {
 }
 
 const LUXURY_EASE = [0.22, 1, 0.36, 1] as const;
+
+function isTransparentPngUrl(url?: string | null): boolean {
+  return Boolean(url && /\.png(?:$|\?)/i.test(String(url).trim()));
+}
 
 const DIAMOND_TINTS = [
   'from-[#EFE6F7] via-[#F9F5FC] to-[#E5D8F2] dark:from-[#2C2136] dark:via-[#221A2A] dark:to-[#1B1522]',
@@ -155,19 +161,19 @@ function InfiniteProductCarousel({
     return () => ro.disconnect();
   }, []);
 
-  // Final look: readable card separation (mobile still compact 2-up)
-  const gap = isMobilePreview || viewportWidth < 768 ? 10 : 22;
+  // Final look: readable card separation (mobile still compact 2-up; 5+ cols use sleeker gap)
+  const gap = isMobilePreview || viewportWidth < 768 ? 10 : columns >= 5 ? 14 : 22;
   const cardWidth = useMemo(() => {
-    const cols = Math.min(6, Math.max(1, columns || 4));
+    const cols = Math.min(6, Math.max(1, columns || 5));
     const vw = Math.max(0, viewportWidth);
-    if (vw <= 0) return isMobilePreview ? 168 : 272;
+    if (vw <= 0) return isMobilePreview ? 168 : 230;
     if (isMobilePreview || vw < 768) {
       const mCols = Math.min(4, Math.max(1, cols));
       if (mCols <= 1) return Math.max(220, vw - 8);
       // Exact fit — full modern 2-up edge to edge inside stage
       return Math.max(140, Math.floor((vw - gap * (mCols - 1)) / mCols));
     }
-    if (vw < 1024) {
+    if (vw < 820) {
       const midCols = Math.min(3, cols);
       return Math.floor((vw - gap * (midCols - 1)) / midCols);
     }
@@ -269,8 +275,17 @@ function InfiniteProductCarousel({
     if (!state.lockedAxis) {
       if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
         state.lockedAxis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+        // Vertical page scroll — release carousel so swipe-up never hangs
+        if (state.lockedAxis === 'y') {
+          state.active = false;
+          setIsDragging(false);
+          setDragOffset(0);
+          setIsPaused(false);
+          return;
+        }
       }
     }
+    if (state.lockedAxis === 'y') return;
     if (state.lockedAxis === 'x') {
       state.moved = true;
       setIsDragging(true);
@@ -388,7 +403,7 @@ function InfiniteProductCarousel({
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUpOrLeave}
         style={{ touchAction: 'pan-y' }}
-        className={`overflow-x-hidden overflow-y-visible max-w-full pt-3 pb-4 sm:pt-5 sm:pb-6 ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+        className={`overflow-x-clip overflow-y-visible no-scrollbar max-w-full pt-3 pb-4 sm:pt-5 sm:pb-6 ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
       >
         <div
           onTransitionEnd={handleTransitionEnd}
@@ -531,6 +546,7 @@ const STACK_TEMPLATES: ProductShowcaseTemplateId[] = [
   'products_top_selling',
   'products_new_arrivals',
   'products_deals_of_day',
+  'products_boutique_rail',
 ];
 
 /** 5-star row — fill from real API rating (0 reviews = empty amber outlines, never invent). */
@@ -659,6 +675,62 @@ function ProductCardInfoFooter({
   );
 }
 
+/** Resolves card & media corner/silhouette classes across all 4 Product Showcase designs. */
+function getProductCardShapeClasses(
+  shape: ProductCardShapeId | undefined,
+  isMobile: boolean,
+): {
+  card: string;
+  media: string;
+  frameOuter: string;
+  frameInner: string;
+  rollingCard: string;
+} {
+  switch (shape) {
+    case 'sharp':
+      return {
+        card: 'rounded-none',
+        media: 'rounded-none',
+        frameOuter: 'rounded-none',
+        frameInner: 'rounded-none',
+        rollingCard: 'rounded-none',
+      };
+    case 'arch':
+      return {
+        card: 'rounded-t-[999px] rounded-b-[18px]',
+        media: 'rounded-t-[999px]',
+        frameOuter: 'rounded-t-[999px] rounded-b-[18px]',
+        frameInner: 'rounded-t-[999px] rounded-b-[14px]',
+        rollingCard: 'rounded-t-[150px] rounded-b-[24px]',
+      };
+    case 'pill':
+      return {
+        card: isMobile ? 'rounded-[24px]' : 'rounded-[32px]',
+        media: isMobile ? 'rounded-t-[24px]' : 'rounded-t-[32px]',
+        frameOuter: isMobile ? 'rounded-[28px]' : 'rounded-[36px]',
+        frameInner: isMobile ? 'rounded-[24px]' : 'rounded-[31px]',
+        rollingCard: 'rounded-[36px] sm:rounded-[42px]',
+      };
+    case 'angled':
+      return {
+        card: 'rounded-tl-[30px] rounded-br-[30px] rounded-tr-[6px] rounded-bl-[6px]',
+        media: 'rounded-tl-[28px] rounded-tr-[4px]',
+        frameOuter: 'rounded-tl-[34px] rounded-br-[34px] rounded-tr-[8px] rounded-bl-[8px]',
+        frameInner: 'rounded-tl-[29px] rounded-br-[29px] rounded-tr-[5px] rounded-bl-[5px]',
+        rollingCard: 'rounded-tl-[36px] rounded-br-[36px] rounded-tr-[10px] rounded-bl-[10px]',
+      };
+    case 'rounded':
+    default:
+      return {
+        card: isMobile ? 'rounded-[12px]' : 'rounded-[20px]',
+        media: '',
+        frameOuter: 'rounded-[18px] sm:rounded-[22px]',
+        frameInner: isMobile ? 'rounded-[13px]' : 'rounded-[15px] sm:rounded-[18px]',
+        rollingCard: 'rounded-[24px] sm:rounded-[28px]',
+      };
+  }
+}
+
 /**
  * Design 03 — same coverflow as Featured Categories Rolling 3D, but for products.
  * Card chrome matches Design 01 (white footer · title · price · rating · WA + cart).
@@ -672,6 +744,7 @@ const ProductRolling3DStage: React.FC<{
   motionEnabled: boolean;
   useArabicNumerals: boolean;
   imgClass: string;
+  cardShape?: ProductCardShapeId;
   hoverZoom: boolean;
   showRatings: boolean;
   showWhatsApp: boolean;
@@ -689,6 +762,7 @@ const ProductRolling3DStage: React.FC<{
   motionEnabled,
   useArabicNumerals,
   imgClass,
+  cardShape,
   hoverZoom,
   showRatings,
   showWhatsApp,
@@ -698,10 +772,12 @@ const ProductRolling3DStage: React.FC<{
   onToggleWishlist,
   onAskWhatsApp,
 }) => {
+  const shapeCls = getProductCardShapeClasses(cardShape, isMobilePreview);
   const count = items.length;
   // Start on middle card so coverflow opens with 5 images (2 | center | 2)
   const [activeIndex, setActiveIndex] = useState(count >= 5 ? 2 : count >= 3 ? 1 : 0);
-  const touchStartX = useRef<number | null>(null);
+  const [isHovered, setIsHovered] = useState(false);
+  const touchStartRef = useRef<{ x: number; y: number; axis: 'x' | 'y' | null } | null>(null);
   const safeIndex = count > 0 ? ((activeIndex % count) + count) % count : 0;
   const PrevChevron = isRtl ? ChevronRight : ChevronLeft;
   const NextChevron = isRtl ? ChevronLeft : ChevronRight;
@@ -716,6 +792,16 @@ const ProductRolling3DStage: React.FC<{
     setActiveIndex((prev) => (prev - 1 + count) % count);
   }, [count]);
 
+  // Smooth auto-glide 3D motion (pauses cleanly on hover or hidden tab)
+  useEffect(() => {
+    if (!motionEnabled || isHovered || count <= 1) return;
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      setActiveIndex((prev) => (prev + 1) % count);
+    }, 4200);
+    return () => window.clearInterval(id);
+  }, [motionEnabled, isHovered, count]);
+
   const getRelativeOffset = (idx: number) => {
     let diff = idx - safeIndex;
     if (diff > count / 2) diff -= count;
@@ -724,12 +810,31 @@ const ProductRolling3DStage: React.FC<{
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0].clientX;
+    const t = e.touches[0];
+    if (!t) return;
+    setIsHovered(true);
+    touchStartRef.current = { x: t.clientX, y: t.clientY, axis: null };
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    const start = touchStartRef.current;
+    const t = e.touches[0];
+    if (!start || !t || start.axis) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) <= 6 && Math.abs(dy) <= 6) return;
+    start.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+    if (start.axis === 'y') {
+      touchStartRef.current = null;
+      setIsHovered(false);
+    }
   };
 
   const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX.current === null) return;
-    const delta = e.changedTouches[0].clientX - touchStartX.current;
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || start.axis === 'y') return;
+    const delta = e.changedTouches[0].clientX - start.x;
     if (Math.abs(delta) > 36) {
       if (delta < 0) {
         isRtl ? goPrev() : goNext();
@@ -737,66 +842,95 @@ const ProductRolling3DStage: React.FC<{
         isRtl ? goNext() : goPrev();
       }
     }
-    touchStartX.current = null;
+    window.setTimeout(() => setIsHovered(false), 3000);
   };
 
   if (count === 0) return null;
 
   return (
     <div
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      className="relative bg-gradient-to-b from-[var(--theme-bg-secondary)]/70 via-[var(--theme-bg)] to-transparent px-0 sm:px-4 pt-1 sm:pt-2 pb-1 sm:pb-2 overflow-x-clip overflow-y-visible"
+      style={{ touchAction: 'pan-y' }}
+      className="relative rounded-[28px] bg-gradient-to-b from-[var(--theme-bg-secondary)]/55 via-[var(--theme-bg)]/30 to-transparent px-0 sm:px-4 pt-3 sm:pt-5 pb-3 sm:pb-4 overflow-x-clip overflow-y-visible"
     >
+      {/* Ambient Animated Frosted Glass Aurora Glow Behind Center Stage */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[28px]">
+        <motion.div
+          animate={
+            motionEnabled
+              ? { scale: [1, 1.12, 1], opacity: [0.42, 0.62, 0.42] }
+              : { scale: 1, opacity: 0.45 }
+          }
+          transition={{ duration: 6.5, repeat: Infinity, ease: 'easeInOut' }}
+          className="absolute left-1/2 top-[42%] -translate-x-1/2 -translate-y-1/2 h-[270px] w-[360px] sm:h-[340px] sm:w-[540px] rounded-full blur-3xl"
+          style={{
+            background:
+              'radial-gradient(circle, color-mix(in srgb, var(--theme-primary) 24%, #DDB677 32%) 0%, transparent 72%)',
+          }}
+        />
+        <motion.div
+          animate={
+            motionEnabled
+              ? { x: [-28, 28, -28], opacity: [0.22, 0.36, 0.22] }
+              : { x: 0, opacity: 0.25 }
+          }
+          transition={{ duration: 8.5, repeat: Infinity, ease: 'easeInOut' }}
+          className="absolute left-1/2 bottom-2 -translate-x-1/2 h-[120px] w-[300px] sm:w-[460px] rounded-full bg-[#DDB677]/25 blur-3xl"
+        />
+      </div>
+
       <div
         className={`relative mx-auto flex items-center justify-center ${
-          isMobilePreview ? 'h-[350px] w-full' : 'h-[360px] sm:h-[400px] lg:h-[420px] w-full'
+          isMobilePreview ? 'h-[365px] w-full' : 'h-[385px] sm:h-[420px] lg:h-[445px] w-full'
         }`}
-        style={{ perspective: isMobilePreview ? '900px' : '1150px' }}
+        style={{ perspective: isMobilePreview ? '950px' : '1250px' }}
       >
         {items.map((product, idx) => {
           const offset = getRelativeOffset(idx);
           const absOffset = Math.abs(offset);
           const isCenter = offset === 0;
-          // Same laptop coverflow: 5 cards (center ±2) on mobile + desktop
           const isVisible = absOffset <= 2;
           const dirSign = isRtl ? -1 : 1;
           const title = localeText(product.title, locale);
           const isWishlisted = wishlistIds.includes(product.id);
-          // Final look: more side clearance so 2nd cards don't tuck under center
           const xPos = isMobilePreview
             ? offset === 0
               ? 0
               : absOffset === 1
-                ? offset * 138 * dirSign
-                : offset * 122 * dirSign
+                ? offset * 140 * dirSign
+                : offset * 124 * dirSign
             : offset === 0
               ? 0
               : absOffset === 1
-                ? offset * 198 * dirSign
-                : offset * 178 * dirSign;
+                ? offset * 212 * dirSign
+                : offset * 190 * dirSign;
           const scaleVal = isCenter
-            ? 1
+            ? 1.02
             : absOffset === 1
               ? isMobilePreview
                 ? 0.78
-                : 0.8
+                : 0.82
               : isMobilePreview
                 ? 0.62
                 : 0.66;
           const rotateYVal = isCenter
             ? 0
             : absOffset === 1
-              ? -offset * 12 * dirSign
-              : -offset * 18 * dirSign;
-          const yVal = isCenter ? 0 : absOffset === 1 ? 6 : 12;
-          const opacityVal = !isVisible ? 0 : isCenter ? 1 : absOffset === 1 ? 0.96 : 0.84;
+              ? -offset * 14 * dirSign
+              : -offset * 22 * dirSign;
+          const yVal = isCenter ? -6 : absOffset === 1 ? 8 : 16;
+          const opacityVal = !isVisible ? 0 : isCenter ? 1 : absOffset === 1 ? 0.86 : 0.64;
           const pct =
             product.compareAtSar && product.compareAtSar > product.priceSar
               ? Math.round(
                   ((product.compareAtSar - product.priceSar) / product.compareAtSar) * 100,
                 )
               : 0;
+          const isPng = isTransparentPngUrl(product.primaryImage);
 
           return (
             <motion.article
@@ -810,9 +944,14 @@ const ProductRolling3DStage: React.FC<{
                 opacity: opacityVal,
                 zIndex: 30 - absOffset * 8,
               }}
+              whileHover={
+                motionEnabled && isVisible
+                  ? { y: isCenter ? -12 : yVal - 4, scale: isCenter ? 1.04 : scaleVal * 1.03 }
+                  : undefined
+              }
               transition={
                 motionEnabled
-                  ? { type: 'spring', stiffness: 260, damping: 28, mass: 0.85 }
+                  ? { type: 'spring', stiffness: 235, damping: 26, mass: 0.9 }
                   : { duration: 0 }
               }
               onClick={() => {
@@ -833,32 +972,76 @@ const ProductRolling3DStage: React.FC<{
                   else setActiveIndex(idx);
                 }
               }}
-              className={`group absolute flex flex-col overflow-hidden rounded-[20px] sm:rounded-[24px] border border-[var(--theme-border)] bg-[var(--theme-header-bg)] select-none cursor-pointer will-change-transform ${
+              className={`group absolute flex flex-col overflow-hidden ${shapeCls.rollingCard} border-0 select-none cursor-pointer will-change-transform ${
                 isMobilePreview
-                  ? 'w-[178px] h-[330px]'
-                  : 'w-[200px] sm:w-[230px] lg:w-[250px] h-[340px] sm:h-[370px] lg:h-[400px]'
+                  ? 'w-[200px] h-[338px]'
+                  : 'w-[218px] sm:w-[248px] lg:w-[272px] xl:w-[286px] h-[358px] sm:h-[392px] lg:h-[418px]'
               } ${
                 isCenter
-                  ? 'shadow-[0_28px_60px_-18px_rgba(45,25,33,0.38)] ring-2 ring-[var(--theme-primary)]/25'
-                  : 'shadow-[0_18px_36px_-18px_rgba(36,24,29,0.22)]'
+                  ? 'bg-white/62 dark:bg-[#191518]/66 backdrop-blur-2xl shadow-[0_34px_75px_-22px_rgba(36,20,14,0.28),inset_0_1px_1px_rgba(255,255,255,0.9)] dark:shadow-[0_34px_75px_-22px_rgba(0,0,0,0.68),inset_0_1px_1px_rgba(255,255,255,0.16)]'
+                  : 'bg-white/44 dark:bg-[#171316]/46 backdrop-blur-xl shadow-[0_22px_48px_-22px_rgba(36,20,14,0.18),inset_0_1px_1px_rgba(255,255,255,0.6)] dark:shadow-[0_22px_48px_-22px_rgba(0,0,0,0.52),inset_0_1px_1px_rgba(255,255,255,0.1)]'
               }`}
               style={{ pointerEvents: isVisible ? 'auto' : 'none' }}
             >
-              {/* Image stage — Design 01 card chrome */}
-              <div className="relative aspect-[4/4.3] w-full shrink-0 overflow-hidden bg-[var(--theme-bg-secondary)]">
+              {/* Luminous Top Glass Edge Reflection */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 z-30 h-px bg-gradient-to-r from-transparent via-white/95 dark:via-white/35 to-transparent"
+              />
+              {/* Animated Glass Light Sweep on Hover */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-20 -translate-x-full bg-gradient-to-r from-transparent via-white/30 dark:via-white/10 to-transparent skew-x-[-20deg] transition-transform duration-1000 ease-out group-hover:translate-x-[200%]"
+              />
+
+              {/* Borderless Frosted Glass Image Stage with Floating Product Motion */}
+              <div className="relative aspect-square sm:aspect-[4/4.1] w-full shrink-0 overflow-hidden bg-gradient-to-b from-white/30 via-[var(--theme-bg-secondary)]/30 to-transparent dark:from-white/[0.04] dark:via-transparent dark:to-transparent flex items-center justify-center">
                 {product.primaryImage ? (
-                  <img
-                    src={product.primaryImage}
-                    alt={title}
-                    referrerPolicy="no-referrer"
-                    loading={absOffset <= 1 ? 'eager' : 'lazy'}
-                    decoding="async"
-                    className={`h-full w-full ${imgClass} object-top ${
-                      motionEnabled && hoverZoom && isCenter
-                        ? 'transition-transform duration-700 ease-out group-hover:scale-[1.05]'
-                        : ''
-                    }`}
-                  />
+                  <>
+                    <motion.div
+                      animate={
+                        isCenter && motionEnabled && isPng
+                          ? { y: [0, -7, 0] }
+                          : { y: 0 }
+                      }
+                      transition={
+                        isCenter && motionEnabled && isPng
+                          ? { duration: 3.8, repeat: Infinity, ease: 'easeInOut' }
+                          : { duration: 0.3 }
+                      }
+                      className="h-full w-full flex items-center justify-center"
+                    >
+                      <img
+                        src={product.primaryImage}
+                        alt={title}
+                        referrerPolicy="no-referrer"
+                        loading={absOffset <= 1 ? 'eager' : 'lazy'}
+                        decoding="async"
+                        className={`h-full w-full ${
+                          isPng
+                            ? 'object-contain object-center p-3.5 sm:p-5 selia-png-fit drop-shadow-[0_18px_22px_rgba(24,14,9,0.2)]'
+                            : `${imgClass} object-center`
+                        } ${
+                          motionEnabled && hoverZoom && isCenter
+                            ? 'transition-transform duration-700 ease-out group-hover:scale-[1.06]'
+                            : ''
+                        }`}
+                      />
+                    </motion.div>
+                    {/* Synchronized Floating Pedestal Shadow for PNG Cutouts */}
+                    {isPng && (
+                      <motion.div
+                        aria-hidden="true"
+                        animate={
+                          isCenter && motionEnabled
+                            ? { scaleX: [1, 0.88, 1], opacity: [0.3, 0.16, 0.3] }
+                            : { scaleX: 1, opacity: 0.18 }
+                        }
+                        transition={{ duration: 3.8, repeat: Infinity, ease: 'easeInOut' }}
+                        className="pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 h-3 w-3/5 rounded-full bg-black/35 blur-md"
+                      />
+                    )}
+                  </>
                 ) : (
                   <div className="flex h-full w-full items-center justify-center text-[var(--theme-text-muted)]">
                     <ShoppingBag className="h-8 w-8" aria-hidden="true" />
@@ -866,13 +1049,13 @@ const ProductRolling3DStage: React.FC<{
                 )}
 
                 {pct > 0 && (
-                  <span className="absolute top-3 start-3 z-10 rounded-full bg-[#E11D48] px-2.5 py-0.5 font-theme-mono text-[11px] font-bold text-white shadow-sm tabular-nums">
+                  <span className="absolute top-3.5 start-3.5 z-20 rounded-full bg-[#E11D48]/90 backdrop-blur-md px-2.5 py-0.5 font-theme-mono text-[11px] font-bold text-white shadow-[0_8px_18px_-4px_rgba(225,29,72,0.55)] tabular-nums">
                     -{formatNumerals(pct, useArabicNumerals)}%
                   </span>
                 )}
 
                 {!product.inStock && (
-                  <span className="absolute top-3 start-3 z-10 rounded-full bg-black/70 px-2.5 py-0.5 text-[10px] font-semibold text-white">
+                  <span className="absolute top-3.5 start-3.5 z-20 rounded-full bg-black/65 backdrop-blur-md px-2.5 py-0.5 text-[10px] font-semibold text-white">
                     {locale === 'ar' ? 'نفدت الكمية' : 'Sold Out'}
                   </span>
                 )}
@@ -884,7 +1067,7 @@ const ProductRolling3DStage: React.FC<{
                     onToggleWishlist(product);
                   }}
                   aria-label={locale === 'ar' ? 'المفضلة' : 'Toggle wishlist'}
-                  className={`absolute top-3 end-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/95 dark:bg-black/70 shadow-sm transition-colors cursor-pointer ${
+                  className={`absolute top-3.5 end-3.5 z-30 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/75 dark:bg-black/45 backdrop-blur-md shadow-md transition-all hover:scale-110 cursor-pointer ${
                     isWishlisted
                       ? 'text-rose-500'
                       : 'text-neutral-700 dark:text-white hover:text-rose-500'
@@ -894,66 +1077,72 @@ const ProductRolling3DStage: React.FC<{
                 </button>
               </div>
 
-              {/* White footer — Category+SKU · Title+Price · 5★ + WA/cart */}
-              <ProductCardInfoFooter
-                product={product}
-                locale={locale}
-                currency={currency}
-                useArabicNumerals={useArabicNumerals}
-                showRatings={showRatings}
-                onOpenTitle={() => onOpen(product)}
-                actions={
-                  <>
-                    {showWhatsApp && (
+              {/* Seamless Translucent Frosted Glass Footer */}
+              <div className="flex-1 bg-white/65 dark:bg-[#141013]/72 backdrop-blur-md">
+                <ProductCardInfoFooter
+                  product={product}
+                  locale={locale}
+                  currency={currency}
+                  useArabicNumerals={useArabicNumerals}
+                  showRatings={showRatings}
+                  onOpenTitle={() => onOpen(product)}
+                  actions={
+                    <>
+                      {showWhatsApp && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAskWhatsApp(product);
+                          }}
+                          aria-label={locale === 'ar' ? 'استفسار واتساب' : 'Ask on WhatsApp'}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#16A34A]/12 text-[#16A34A] hover:bg-[#16A34A] hover:text-white transition-all hover:scale-105 cursor-pointer"
+                        >
+                          <WhatsAppBrandIcon className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onAskWhatsApp(product);
+                          if (product.inStock) onQuickAdd(product);
                         }}
-                        aria-label={locale === 'ar' ? 'استفسار واتساب' : 'Ask on WhatsApp'}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#16A34A]/35 text-[#16A34A] hover:bg-[#16A34A] hover:text-white transition-colors cursor-pointer"
+                        aria-label={locale === 'ar' ? 'أضف إلى السلة' : 'Add to bag'}
+                        disabled={!product.inStock}
+                        className="inline-flex h-7 w-8 items-center justify-center rounded-full bg-[var(--theme-primary)] text-white shadow-[0_6px_14px_-4px_rgba(74,51,42,0.5)] hover:brightness-110 hover:scale-105 active:scale-95 transition-all cursor-pointer disabled:opacity-40"
                       >
-                        <WhatsAppBrandIcon className="h-3.5 w-3.5" />
+                        <ShoppingCart className="h-3 w-3" aria-hidden="true" />
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (product.inStock) onQuickAdd(product);
-                      }}
-                      aria-label={locale === 'ar' ? 'أضف إلى السلة' : 'Add to bag'}
-                      disabled={!product.inStock}
-                      className="inline-flex h-7 w-8 items-center justify-center rounded-md bg-[var(--theme-primary)] text-white shadow-xs hover:brightness-110 active:scale-95 transition-transform cursor-pointer disabled:opacity-40"
-                    >
-                      <ShoppingCart className="h-3 w-3" aria-hidden="true" />
-                    </button>
-                  </>
-                }
-              />
+                    </>
+                  }
+                />
+              </div>
             </motion.article>
           );
         })}
 
         {count > 1 && (
           <>
-            <button
+            <motion.button
               type="button"
+              whileHover={{ scale: 1.08 }}
+              whileTap={{ scale: 0.94 }}
               onClick={goPrev}
               aria-label={locale === 'ar' ? 'المنتج السابق' : 'Previous product'}
-              className="absolute start-0 sm:start-2 top-[18%] sm:top-[22%] z-40 inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl bg-white/95 dark:bg-[#1E191D]/95 text-[#24181D] dark:text-white shadow-md transition-colors hover:bg-[var(--theme-primary)] hover:text-white cursor-pointer"
+              className="absolute start-1 sm:start-3 top-[42%] -translate-y-1/2 z-40 inline-flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-white/75 dark:bg-[#1E191D]/70 backdrop-blur-xl text-[#24181D] dark:text-white shadow-[0_12px_28px_-8px_rgba(0,0,0,0.22)] transition-colors hover:bg-[var(--theme-primary)] hover:text-white cursor-pointer"
             >
               <PrevChevron className="h-5 w-5" aria-hidden="true" />
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="button"
+              whileHover={{ scale: 1.08 }}
+              whileTap={{ scale: 0.94 }}
               onClick={goNext}
               aria-label={locale === 'ar' ? 'المنتج التالي' : 'Next product'}
-              className="absolute end-0 sm:end-2 top-[18%] sm:top-[22%] z-40 inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl bg-white/95 dark:bg-[#1E191D]/95 text-[#24181D] dark:text-white shadow-md transition-colors hover:bg-[var(--theme-primary)] hover:text-white cursor-pointer"
+              className="absolute end-1 sm:end-3 top-[42%] -translate-y-1/2 z-40 inline-flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-white/75 dark:bg-[#1E191D]/70 backdrop-blur-xl text-[#24181D] dark:text-white shadow-[0_12px_28px_-8px_rgba(0,0,0,0.22)] transition-colors hover:bg-[var(--theme-primary)] hover:text-white cursor-pointer"
             >
               <NextChevron className="h-5 w-5" aria-hidden="true" />
-            </button>
+            </motion.button>
           </>
         )}
       </div>
@@ -986,13 +1175,70 @@ const ProductRolling3DStage: React.FC<{
   );
 };
 
-/** Home: Design 01 + 02 + 03 stacked — even product slices (Design 03 = Rolling 3D). */
+/** Home: renders all 4 Product Showcase designs (01–04) stacked, 5 products per row. */
 export const StackedProductShowcases: React.FC<
-  Omit<ProductShowcaseProps, 'forcedTemplate' | 'itemsOverride' | 'showStyleSwitcher' | 'sectionDomId' | 'onSelectTemplate'>
+  Omit<ProductShowcaseProps, 'forcedTemplate' | 'itemsOverride' | 'sectionDomId'>
 > = memo(function StackedProductShowcases(props) {
   const catalog = props.config.catalog || [];
-  const chunks = useMemo(() => chunkCatalogForStackedShowcase(catalog, 5, 3), [catalog]);
-  if (!props.config.productShowcase?.enabled || catalog.length === 0) return null;
+  const chunks = useMemo(
+    () => chunkCatalogForStackedShowcase(catalog, 5, STACK_TEMPLATES.length),
+    [catalog],
+  );
+  if (!props.config.productShowcase?.enabled) return null;
+  if (catalog.length === 0) {
+    const isAr = props.locale === 'ar';
+    return (
+      <section
+        id="products"
+        aria-label={isAr ? 'معرض المنتجات' : 'Featured Products'}
+        className="perf-section w-full bg-[var(--theme-bg)] py-10 sm:py-14 border-b border-[var(--theme-border)]"
+      >
+        <div className="mx-auto max-w-[1380px] px-4 sm:px-6 lg:px-8">
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--theme-primary)] mb-1">
+                {props.config.productShowcase.sectionKicker?.[props.locale] ||
+                  (isAr ? 'مختارات مميزة' : 'Featured Picks')}
+              </p>
+              <h2 className="font-theme-display text-2xl sm:text-3xl font-semibold text-[var(--theme-text)]">
+                {props.config.productShowcase.sectionTitle?.[props.locale] ||
+                  (isAr ? 'منتجات مميزة' : 'Featured Products')}
+              </h2>
+            </div>
+            <p className="text-xs sm:text-sm text-[var(--theme-text-muted)]">
+              {isAr
+                ? 'لا توجد منتجات بعد — أضف منتجاتك من لوحة تحكم المتجر لتظهر هنا تلقائياً'
+                : 'No products yet — add products from your Store Dashboard to display them here automatically'}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-5">
+            {[1, 2, 3, 4, 5].map((slot) => (
+              <div
+                key={slot}
+                className="overflow-hidden rounded-2xl border border-dashed border-[var(--theme-border)] bg-[var(--theme-header-bg)] p-3 sm:p-4"
+              >
+                <div className="aspect-[4/5] w-full overflow-hidden rounded-xl bg-[var(--theme-bg-secondary)] mb-3">
+                  <img
+                    src="/images/souq-placeholder-product.svg"
+                    alt={isAr ? `مساحة منتج ${slot}` : `Product slot ${slot}`}
+                    loading="lazy"
+                    decoding="async"
+                    className="h-full w-full object-cover opacity-80"
+                  />
+                </div>
+                <p className="text-xs sm:text-sm font-semibold text-[var(--theme-text)] truncate">
+                  {isAr ? `مساحة منتج افتراضية 0${slot}` : `Product Placeholder 0${slot}`}
+                </p>
+                <p className="text-[11px] text-[var(--theme-text-muted)] mt-0.5 truncate">
+                  {isAr ? 'يتم تحديثه تلقائياً من لوحة التحكم' : 'Syncs automatically from Dashboard'}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <>
@@ -1048,7 +1294,9 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
   }, [itemsOverride, catalog, productShowcase, activeCategorySlug]);
 
   const displayMode = productShowcase.displayMode === 'grid' ? 'grid' : 'carousel';
-  const perRowDesktop = productShowcase.productsPerRowDesktop || 4;
+  const perRowDesktop = forcedTemplate
+    ? Math.max(5, productShowcase.productsPerRowDesktop || 5)
+    : productShowcase.productsPerRowDesktop || 5;
   // Live phones often keep viewport=desktop — detect real narrow width too
   const [narrowPhone, setNarrowPhone] = useState(false);
   useEffect(() => {
@@ -1081,6 +1329,7 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
     productShowcase.imageFit === 'contain' || deviceCfg.imageFit === 'contain' ? 'contain' : 'cover'
   )} ${getImagePositionClass(deviceCfg.imagePosition)}`;
   const sectionHeadingClass = getHeadingScaleClass(deviceCfg.textScale, isMobilePreview);
+  const cardShapeCls = getProductCardShapeClasses(productShowcase.cardShape, isMobileUi);
 
   const ViewArrow = isRtl ? ArrowLeft : ArrowRight;
 
@@ -1173,6 +1422,7 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
                 { id: 'products_top_selling', en: '01 Top Selling', ar: '01 الأكثر مبيعاً' },
                 { id: 'products_new_arrivals', en: '02 New Arrivals', ar: '02 وصل حديثاً' },
                 { id: 'products_deals_of_day', en: '03 Rolling 3D', ar: '03 عرض ثلاثي' },
+                { id: 'products_boutique_rail', en: '04 Boutique Rail', ar: '04 رِيل البوتيك' },
               ] as const
             ).map((mode) => {
               const active = activeTemplate === mode.id;
@@ -1200,34 +1450,79 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
   };
 
   /* =========================================================================
-   * DESIGN 01: TOP SELLING PRODUCTS — Luminous Arched Banner + Overlapping Luxury Cards
+   * DESIGN 01: TOP SELLING PRODUCTS — Separate Banner + Separate Products Card
+   * (Both independently show/hide, custom BG color & custom BG image per store)
    * ======================================================================= */
   if (activeTemplate === 'products_top_selling') {
+    const showBanner = productShowcase.showTopSellingBanner !== false;
+    const showProductsRow = productShowcase.showTopSellingProducts !== false;
+    if (!showBanner && !showProductsRow) return null;
+
+    const bannerBgColor = String(productShowcase.topSellingBannerBgColor || '').trim();
+    const bannerBgImage = String(productShowcase.topSellingBannerBgImage || '').trim();
+    const bannerOverlayPct =
+      typeof productShowcase.topSellingBannerOverlayOpacity === 'number'
+        ? Math.max(0, Math.min(90, productShowcase.topSellingBannerOverlayOpacity))
+        : 55;
+
     return (
       <section
         id={sectionDomId || 'products'}
         aria-labelledby="products-top-selling-heading"
-        className="perf-section w-full max-w-full overflow-x-hidden bg-[var(--theme-bg)] py-4 sm:py-7 border-b border-[var(--theme-border)]"
+        className="perf-section w-full max-w-full overflow-x-clip bg-[var(--theme-bg)] py-4 sm:py-7 border-b border-[var(--theme-border)]"
       >
-        <div className={`mx-auto max-w-[1380px] ${isMobileUi ? 'px-1.5' : 'px-4 sm:px-6 lg:px-8'}`}>
+        <div className={`mx-auto max-w-[1380px] space-y-4 sm:space-y-6 ${isMobileUi ? 'px-1.5' : 'px-4 sm:px-6 lg:px-8'}`}>
           {renderStyleSwitcher()}
 
-          {/* Outer Luxury Arched Showcase Container */}
-          <div className={`relative overflow-hidden border border-[var(--theme-border)] bg-[var(--theme-bg-secondary)] shadow-[0_24px_60px_-30px_rgba(36,22,26,0.28)] ${isMobileUi ? 'rounded-[14px]' : 'rounded-[26px]'}`}>
-            {/* Top Luminous Arched Hero Stage */}
-            <div className={`relative overflow-hidden bg-gradient-to-br from-[#2B1722] via-[var(--theme-primary)] to-[#442334] text-white ${isMobileUi ? 'px-3 pt-5 pb-20' : 'px-6 pt-8 pb-28 sm:px-10 sm:pt-11 sm:pb-32'}`}>
-              {/* Illuminated Golden Arch Halo (Matching Screenshot 01) */}
+          {/* SECTION A (TOP): Independent Top Selling Banner (Custom BG Color + BG Image + Hideable) */}
+          {showBanner && (
+            <div
+              style={
+                bannerBgColor
+                  ? { backgroundColor: bannerBgColor }
+                  : undefined
+              }
+              className={`relative overflow-hidden border border-[var(--theme-border)] text-white shadow-[0_24px_60px_-30px_rgba(36,22,26,0.28)] ${
+                bannerBgColor
+                  ? ''
+                  : 'bg-gradient-to-br from-[#2B1722] via-[var(--theme-primary)] to-[#442334]'
+              } ${isMobileUi ? 'rounded-[14px] px-4 py-6' : 'rounded-[26px] px-6 py-8 sm:px-10 sm:py-11'}`}
+            >
+              {/* Optional Custom Background Image */}
+              {bannerBgImage && (
+                <>
+                  <img
+                    src={bannerBgImage}
+                    alt=""
+                    aria-hidden="true"
+                    referrerPolicy="no-referrer"
+                    loading="lazy"
+                    decoding="async"
+                    className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+                  />
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      backgroundColor: bannerBgColor || '#1C1410',
+                      opacity: bannerOverlayPct / 100,
+                    }}
+                    className="pointer-events-none absolute inset-0"
+                  />
+                </>
+              )}
+
+              {/* Illuminated Golden Arch Halo (Desktop/Tablet only so mobile stays clean) */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute end-[6%] sm:end-[10%] top-4 h-64 w-64 sm:h-80 sm:w-80 rounded-full border-[3px] border-[#F8DFB4]/75 shadow-[0_0_55px_rgba(248,223,180,0.45),inset_0_0_40px_rgba(248,223,180,0.22)] opacity-85"
+                className="hidden sm:block pointer-events-none absolute end-[6%] sm:end-[10%] top-4 h-64 w-64 sm:h-80 sm:w-80 rounded-full border-[3px] border-[#F8DFB4]/75 shadow-[0_0_55px_rgba(248,223,180,0.45),inset_0_0_40px_rgba(248,223,180,0.22)] opacity-85"
               />
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute -top-24 start-1/3 h-64 w-64 rounded-full bg-white/10 blur-3xl"
               />
 
-              <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-                {/* Left Editorial Copy + Crown + View All */}
+              <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
+                {/* Left Editorial Copy + Crown + View All — Mobile keeps only essential readable heading + CTA */}
                 <motion.div
                   initial={motionEnabled ? { opacity: 0, y: 14 } : false}
                   whileInView={{ opacity: 1, y: 0 }}
@@ -1235,26 +1530,31 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
                   transition={{ duration: 0.5, ease: LUXURY_EASE }}
                   className="max-w-lg"
                 >
-                  <div className="flex items-center gap-3 mb-2.5">
-                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#F7D794] to-[#C89B49] text-[#2B1722] shadow-md shrink-0">
-                      <Crown className="h-5 w-5" aria-hidden="true" />
+                  <div className="flex items-center gap-2.5 sm:gap-3 mb-2 sm:mb-2.5">
+                    <span className="inline-flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#F7D794] to-[#C89B49] text-[#2B1722] shadow-md shrink-0">
+                      <Crown className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                     </span>
-                    <span className="text-xs font-medium tracking-[0.14em] uppercase text-white/80">
+                    <span className={`${isMobilePreview ? 'hidden' : 'hidden sm:inline'} text-xs font-medium tracking-[0.14em] uppercase text-white/80`}>
                       {productShowcase.sectionKicker[locale]}
                     </span>
+                    <h2
+                      id="products-top-selling-heading"
+                      className={`${isMobilePreview ? 'block' : 'sm:hidden'} font-theme-display text-lg font-semibold leading-tight tracking-tight text-white`}
+                    >
+                      {locale === 'ar' ? 'المنتجات الأكثر مبيعاً' : 'Top Selling Products'}
+                    </h2>
                   </div>
 
                   <h2
-                    id="products-top-selling-heading"
-                    className="font-theme-display text-[20px] sm:text-3xl lg:text-[44px] font-semibold leading-snug sm:leading-[1.08] tracking-tight text-white mb-2.5"
+                    className={`${isMobilePreview ? 'hidden' : 'hidden sm:block'} font-theme-display text-3xl lg:text-[44px] font-semibold leading-[1.08] tracking-tight text-white mb-2.5`}
                   >
                     {locale === 'ar' ? 'المنتجات الأكثر مبيعاً' : 'Top Selling Products'}
                   </h2>
 
-                  <p className="text-xs sm:text-sm text-white/80 leading-relaxed mb-5 max-w-md">
+                  <p className={`${isMobilePreview ? 'hidden' : 'hidden sm:block'} text-sm text-white/85 leading-relaxed mb-5 max-w-md`}>
                     {locale === 'ar'
-                      ? 'تسوقي القطع الأكثر طلباً في دار سيليا والمحبوبة لدى عملائنا.'
-                      : 'Shop the most popular couture pieces loved by our Saudi & GCC clientele.'}
+                      ? `تسوق المنتجات الأكثر طلباً في ${identity.storeName.ar} والمفضلة لدى عملائنا.`
+                      : `Shop the most popular products from ${identity.storeName.en} loved by our customers.`}
                   </p>
 
                   {productShowcase.showViewAllLink && (
@@ -1272,12 +1572,12 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
                 {/* Right Luxury Boutique Gift Vignette (Desktop/Tablet) */}
                 {!isMobilePreview && (
                   <div className="hidden md:flex items-end gap-4 pe-4">
-                    <div className="relative rounded-2xl border border-white/25 bg-white/14 px-5 py-4 text-center shadow-xl">
+                    <div className="relative rounded-2xl border border-white/25 bg-white/14 backdrop-blur-sm px-5 py-4 text-center shadow-xl">
                       <Crown className="mx-auto h-6 w-6 text-[#F7D794] mb-1.5" aria-hidden="true" />
                       <p className="font-theme-display text-base font-semibold tracking-wider text-white">
                         {identity.storeName[locale]}
                       </p>
-                      <p className="text-[11px] text-white/75 mt-0.5">
+                      <p className="text-[11px] text-white/80 mt-0.5">
                         {locale === 'ar' ? 'تغليف هدايا فاخر مجاني' : 'Complimentary Luxury Gift Box'}
                       </p>
                     </div>
@@ -1285,9 +1585,11 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
                 )}
               </div>
             </div>
+          )}
 
-            {/* Mobile = 2-col grid; desktop = Customize carousel/grid */}
-            <div className={`relative z-20 overflow-x-hidden max-w-full ${isMobileUi ? 'mt-2 px-1 pb-3' : '-mt-20 sm:-mt-24 px-3 sm:px-8 pb-5 sm:pb-7'}`}>
+          {/* SECTION B (BOTTOM): Independent Top Selling Products Showcase */}
+          {showProductsRow && (
+            <div className={`relative overflow-x-clip max-w-full border border-[var(--theme-border)] bg-[var(--theme-bg-secondary)] shadow-[0_20px_50px_-30px_rgba(36,22,26,0.22)] ${isMobileUi ? 'rounded-[14px] p-2' : 'rounded-[26px] px-4 py-5 sm:px-8 sm:py-7'}`}>
               <ProductDisplayShell
                 mode={mobileDisplayMode}
                 columns={perRow}
@@ -1302,9 +1604,9 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
                   const isWishlisted = wishlistIds.includes(product.id);
                   const isNotified = notifiedProductIds.includes(product.id);
                   return (
-                    <article className={`group flex h-full min-w-0 flex-col overflow-hidden border border-[var(--theme-border)] bg-[var(--theme-header-bg)] shadow-[0_14px_34px_-22px_rgba(36,22,26,0.28)] transition-transform duration-300 hover:-translate-y-1 hover:shadow-[0_22px_45px_-20px_rgba(36,22,26,0.38)] ${isMobileUi ? 'rounded-[12px]' : 'rounded-[20px]'}`}>
+                    <article className={`group flex h-full min-w-0 flex-col overflow-hidden border border-[var(--theme-border)] bg-[var(--theme-header-bg)] shadow-[0_14px_34px_-22px_rgba(36,22,26,0.28)] transition-transform duration-300 hover:-translate-y-1 hover:shadow-[0_22px_45px_-20px_rgba(36,22,26,0.38)] ${cardShapeCls.card}`}>
                       {/* Clean Luxury Image Stage */}
-                      <div className="relative aspect-[4/4.3] w-full overflow-hidden bg-[var(--theme-bg-secondary)]">
+                      <div className={`relative aspect-square sm:aspect-[4/4.2] w-full overflow-hidden bg-gradient-to-b from-[var(--theme-bg-secondary)]/55 to-[var(--theme-bg-secondary)] ${cardShapeCls.media}`}>
                         <button
                           type="button"
                           onClick={() => {
@@ -1318,24 +1620,34 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
                             alt={localeText(product.title, locale)}
                             draggable={false}
                             wrapperClassName="h-full w-full"
-                            className={`h-full w-full ${cardImgClass} ${
+                            className={`h-full w-full ${
+                              isTransparentPngUrl(product.primaryImage)
+                                ? 'object-contain object-center p-3 sm:p-4 lg:p-5 selia-png-fit drop-shadow-[0_14px_18px_rgba(24,14,9,0.12)]'
+                                : cardImgClass
+                            } ${
                               productShowcase.hoverZoom && general.enableAnimations
                                 ? 'transition-transform duration-700 ease-out group-hover:scale-[1.06]'
                                 : ''
                             }`}
                           />
-                          {productShowcase.hoverImageSwap && product.hoverImage && (
-                            <img
-                              src={product.hoverImage}
-                              alt=""
-                              aria-hidden="true"
-                              referrerPolicy="no-referrer"
-                              loading="eager"
-                              decoding="async"
-                              draggable={false}
-                              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-top opacity-0 transition-opacity duration-500 group-hover:opacity-100"
-                            />
-                          )}
+                          {productShowcase.hoverImageSwap &&
+                            product.hoverImage &&
+                            product.hoverImage !== product.primaryImage && (
+                              <img
+                                src={product.hoverImage}
+                                alt=""
+                                aria-hidden="true"
+                                referrerPolicy="no-referrer"
+                                loading="eager"
+                                decoding="async"
+                                draggable={false}
+                                className={`pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-500 group-hover:opacity-100 ${
+                                  isTransparentPngUrl(product.hoverImage)
+                                    ? 'object-contain object-center p-3 sm:p-4 lg:p-5 selia-png-fit bg-[var(--theme-bg-secondary)]'
+                                    : 'object-cover object-center'
+                                }`}
+                              />
+                            )}
                         </button>
 
                         {/* Top-End Wishlist & Quick View */}
@@ -1429,7 +1741,7 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
                 }}
               />
             </div>
-          </div>
+          )}
         </div>
       </section>
     );
@@ -1445,7 +1757,7 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
       <section
         id={sectionDomId || 'products'}
         aria-labelledby="products-new-arrivals-heading"
-        className="perf-section w-full max-w-full overflow-x-hidden bg-[var(--theme-bg)] py-4 sm:py-7 border-b border-[var(--theme-border)]"
+        className="perf-section w-full max-w-full overflow-x-clip bg-[var(--theme-bg)] py-4 sm:py-7 border-b border-[var(--theme-border)]"
       >
         <div className={`mx-auto max-w-[1380px] ${isMobileUi ? 'px-1.5' : 'px-4 sm:px-6 lg:px-8'}`}>
           {renderStyleSwitcher()}
@@ -1471,8 +1783,8 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
                   </h2>
                   <p className="text-[11px] sm:text-sm text-[var(--theme-text-muted)] mt-0.5 line-clamp-2">
                     {locale === 'ar'
-                      ? `اكتشفي أحدث إبداعات ${identity.storeName.ar} للموسم الجديد`
-                      : `Discover the latest Saudi couture additions to ${identity.storeName.en}`}
+                      ? `اكتشف أحدث المنتجات المضافة حديثاً في ${identity.storeName.ar}`
+                      : `Discover the latest new arrivals added to ${identity.storeName.en}`}
                   </p>
                 </div>
               </div>
@@ -1517,29 +1829,27 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
                   >
                     <div
                       className={`relative flex items-center justify-center w-full ${
-                        isMobileUi ? 'mb-5 pt-6 pb-4' : 'mb-8 pt-10 pb-8'
+                        isMobileUi ? 'mb-4 pt-1 pb-3' : 'mb-5 pt-2 pb-4'
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => openDetails(product)}
                         aria-label={localeText(product.title, locale)}
-                        className={`relative rotate-45 overflow-hidden rounded-[18px] sm:rounded-[22px] bg-gradient-to-br ${tint} p-[4px] sm:p-[5px] shadow-[0_12px_28px_-16px_rgba(89,51,66,0.34)] ring-2 ring-white/90 dark:ring-white/10 transition-transform duration-500 group-hover:scale-[1.04] cursor-pointer ${
-                          isMobileUi
-                            ? 'h-[108px] w-[108px]'
-                            : 'h-32 w-32 sm:h-40 sm:w-40 lg:h-44 lg:w-44'
-                        }`}
+                        className={`relative w-full aspect-square sm:aspect-[4/4.25] overflow-hidden ${cardShapeCls.frameOuter} bg-gradient-to-br ${tint} p-[4px] sm:p-[5px] shadow-[0_12px_28px_-16px_rgba(89,51,66,0.34)] ring-2 ring-white/90 dark:ring-white/10 transition-transform duration-500 group-hover:scale-[1.02] cursor-pointer`}
                       >
                         <div
-                          className={`relative h-full w-full overflow-hidden bg-[var(--theme-header-bg)] ${
-                            isMobileUi ? 'rounded-[12px]' : 'rounded-[13px] sm:rounded-[17px]'
-                          }`}
+                          className={`relative h-full w-full overflow-hidden bg-gradient-to-b from-[var(--theme-header-bg)] to-[var(--theme-bg-secondary)]/85 dark:from-[#1B1719] dark:to-[#131012] flex items-center justify-center ${cardShapeCls.frameInner}`}
                         >
                           <ShimmerImage
                             src={product.primaryImage}
                             alt={localeText(product.title, locale)}
                             wrapperClassName="h-full w-full"
-                            className="h-[142%] w-[142%] max-w-none -translate-x-[15%] -translate-y-[15%] -rotate-45 object-cover object-top transition-transform duration-700 group-hover:scale-105"
+                            className={`h-full w-full transition-transform duration-500 group-hover:scale-[1.04] ${
+                              isTransparentPngUrl(product.primaryImage)
+                                ? 'object-contain object-center p-3 sm:p-4 lg:p-5 selia-png-fit drop-shadow-[0_12px_18px_rgba(24,14,9,0.12)]'
+                                : 'object-cover object-center'
+                            }`}
                           />
                         </div>
                       </button>
@@ -1548,10 +1858,10 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
                         type="button"
                         onClick={() => onToggleWishlist(product)}
                         aria-label={locale === 'ar' ? 'المفضلة' : 'Wishlist'}
-                        className={`absolute z-20 inline-flex items-center justify-center rounded-xl bg-[var(--theme-header-bg)] shadow-sm transition-colors cursor-pointer ${
+                        className={`absolute z-20 inline-flex items-center justify-center rounded-xl bg-[var(--theme-header-bg)]/95 shadow-sm transition-colors cursor-pointer ${
                           isMobileUi
-                            ? 'top-0 end-0 h-7 w-7'
-                            : 'top-0 end-1 sm:top-1 sm:end-5 h-7 w-7 sm:h-8 sm:w-8'
+                            ? 'top-2.5 end-2.5 h-7 w-7'
+                            : 'top-3.5 end-3.5 h-8 w-8'
                         } ${
                           isWishlisted ? 'text-rose-500' : 'text-[var(--theme-text-muted)] hover:text-rose-500'
                         }`}
@@ -1559,7 +1869,7 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
                         <Heart className={`h-3.5 w-3.5 ${isWishlisted ? 'fill-current' : ''}`} aria-hidden="true" />
                       </button>
 
-                      <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 z-20 rounded-full bg-[var(--theme-primary)] px-2 sm:px-4 py-0.5 text-[9px] sm:text-[11px] font-semibold text-white shadow-md whitespace-nowrap">
+                      <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 z-20 rounded-full bg-[var(--theme-primary)] px-2.5 sm:px-4 py-0.5 text-[9px] sm:text-[11px] font-semibold text-white shadow-md whitespace-nowrap">
                         {locale === 'ar' ? 'جديد' : 'New'}
                       </span>
                     </div>
@@ -1643,15 +1953,15 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
       <section
         id={sectionDomId || 'products'}
         aria-labelledby="products-rolling-3d-heading"
-        className="perf-section w-full max-w-full overflow-x-hidden bg-[var(--theme-bg)] py-4 sm:py-7 border-b border-[var(--theme-border)]"
+        className="perf-section w-full max-w-full overflow-x-clip bg-[var(--theme-bg)] py-4 sm:py-7 border-b border-[var(--theme-border)]"
       >
         <div className={`mx-auto max-w-[1380px] ${isMobileUi ? 'px-1.5' : 'px-4 sm:px-6 lg:px-8'}`}>
           {renderStyleSwitcher()}
 
-          <div className="flex flex-wrap items-end justify-between gap-2 mb-2 sm:mb-4">
-            <div>
-              <p className="text-[11px] font-medium tracking-[0.14em] uppercase text-[var(--theme-text-muted)] mb-1">
-                {locale === 'ar' ? 'عرض ثلاثي الأبعاد' : '3D Product Stage'}
+          <div className="flex items-center sm:items-end justify-between gap-2 mb-3 sm:mb-4 px-1 sm:px-0">
+            <div className="min-w-0">
+              <p className="hidden sm:block text-[11px] font-medium tracking-[0.14em] uppercase text-[var(--theme-text-muted)] mb-1">
+                {locale === 'ar' ? 'مختارات مميزة' : 'Curated Selection'}
               </p>
               <h2
                 id="products-rolling-3d-heading"
@@ -1659,17 +1969,17 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
               >
                 {locale === 'ar' ? 'منتجات مميزة' : 'Featured Products'}
               </h2>
-              <p className="text-xs sm:text-sm text-[var(--theme-text-muted)] mt-0.5 max-w-md">
+              <p className="hidden sm:block text-sm text-[var(--theme-text-muted)] mt-0.5 max-w-md">
                 {locale === 'ar'
-                  ? 'اسحب أو استخدم الأسهم لاستكشاف المنتجات — نفس تصميم أقسام الدار الدوّار.'
-                  : 'Swipe or use arrows to explore — same rolling coverflow as Categories.'}
+                  ? 'اسحب أو استخدم الأسهم لاستكشاف أبرز المنتجات.'
+                  : 'Swipe or use arrows to explore our featured selection.'}
               </p>
             </div>
             {productShowcase.showViewAllLink && (
               <button
                 type="button"
                 onClick={() => onViewAllShop?.()}
-                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[var(--theme-primary)] hover:underline underline-offset-4 cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[var(--theme-primary)] hover:underline underline-offset-4 cursor-pointer shrink-0"
               >
                 <span>{locale === 'ar' ? 'عرض الكل' : 'View All'}</span>
                 <ViewArrow className="h-4 w-4" aria-hidden="true" />
@@ -1687,6 +1997,7 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
             motionEnabled={motionEnabled}
             useArabicNumerals={general.useArabicNumerals}
             imgClass={cardImgClass}
+            cardShape={productShowcase.cardShape}
             hoverZoom={Boolean(productShowcase.hoverZoom && general.enableAnimations)}
             showRatings={Boolean(productShowcase.showRatings)}
             showWhatsApp={Boolean(productShowcase.showWhatsAppButton && whatsapp.enabled)}
@@ -1702,6 +2013,196 @@ export const ProductShowcase: React.FC<ProductShowcaseProps> = memo(function Pro
             onToggleWishlist={onToggleWishlist}
             onAskWhatsApp={onAskWhatsApp}
           />
+        </div>
+      </section>
+    );
+  }
+
+  /* =========================================================================
+   * DESIGN 04: BOUTIQUE EDITORIAL RAIL — flat magazine strip (≠ arch / diamond / 3D)
+   * ======================================================================= */
+  if (activeTemplate === 'products_boutique_rail') {
+    return (
+      <section
+        id={sectionDomId || 'products'}
+        aria-labelledby="products-boutique-rail-heading"
+        className="perf-section w-full max-w-full overflow-x-clip bg-[var(--theme-bg)] py-4 sm:py-7 border-b border-[var(--theme-border)]"
+      >
+        <div className={`mx-auto max-w-[1380px] ${isMobileUi ? 'px-1.5' : 'px-4 sm:px-6 lg:px-8'}`}>
+          {renderStyleSwitcher()}
+
+          <div
+            className={`relative overflow-hidden border border-[var(--theme-border)] bg-[var(--theme-header-bg)] ${
+              isMobileUi ? 'rounded-[14px]' : 'rounded-[22px]'
+            }`}
+          >
+            <div
+              className={`grid ${
+                isMobileUi ? 'grid-cols-1' : 'lg:grid-cols-[230px_minmax(0,1fr)]'
+              }`}
+            >
+              {/* Left editorial column */}
+              <div
+                className={`relative flex flex-col justify-between gap-4 border-[var(--theme-border)] bg-gradient-to-b from-[var(--theme-bg-secondary)] to-[var(--theme-header-bg)] ${
+                  isMobileUi
+                    ? 'border-b px-4 py-5'
+                    : 'lg:border-e px-6 py-8 sm:px-8 sm:py-10'
+                }`}
+              >
+                <div>
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-[var(--theme-header-bg)] text-[var(--theme-primary)] mb-3">
+                    <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <p className="text-[11px] font-medium tracking-[0.14em] uppercase text-[var(--theme-text-muted)] mb-1.5">
+                    {locale === 'ar' ? 'مجموعة البوتيك' : 'Boutique Collection'}
+                  </p>
+                  <h2
+                    id="products-boutique-rail-heading"
+                    className={`font-theme-display ${sectionHeadingClass} font-semibold tracking-tight text-[var(--theme-text)]`}
+                  >
+                    {locale === 'ar' ? 'مختارات الدار' : 'House Picks'}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[var(--theme-text-muted)] mt-2 leading-relaxed max-w-xs">
+                    {locale === 'ar'
+                      ? 'صف رابع بتصميم مجلة أنيق — منتجات فريدة بدون تكرار مع الصفوف السابقة.'
+                      : 'Fourth row · clean magazine rail — unique products, no overlap with rows above.'}
+                  </p>
+                </div>
+                {productShowcase.showViewAllLink && (
+                  <button
+                    type="button"
+                    onClick={() => onViewAllShop?.()}
+                    className="inline-flex min-h-[38px] w-fit items-center gap-2 rounded-full border border-[var(--theme-primary)] px-4 text-xs font-semibold text-[var(--theme-primary)] hover:bg-[var(--theme-primary)] hover:text-white transition-colors cursor-pointer"
+                  >
+                    <span>{locale === 'ar' ? 'عرض الكل' : 'View All'}</span>
+                    <ViewArrow className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              {/* Right product rail — flat cards */}
+              <div className={`${isMobileUi ? 'px-1.5 py-3' : 'px-4 py-5 sm:px-6 sm:py-7'}`}>
+                <ProductDisplayShell
+                  mode={mobileDisplayMode}
+                  columns={perRow}
+                  items={filteredProducts}
+                  isRtl={isRtl}
+                  isMobilePreview={isMobileUi}
+                  autoPlayEnabled={motionEnabled && productShowcase.autoPlaySlider !== false}
+                  locale={locale}
+                  showSideArrows={!isMobileUi}
+                  showProgressBar={!isMobileUi}
+                  renderCard={(product, _baseIdx, dragging) => {
+                    const isWishlisted = wishlistIds.includes(product.id);
+                    const isNotified = notifiedProductIds.includes(product.id);
+                    return (
+                      <article className={`group flex h-full min-w-0 flex-col overflow-hidden ${cardShapeCls.card} border border-[var(--theme-border)]/80 bg-[var(--theme-bg)] transition-colors hover:border-[var(--theme-primary)]/40`}>
+                        <div className={`relative aspect-[3/3.6] w-full overflow-hidden bg-[var(--theme-bg-secondary)] ${cardShapeCls.media}`}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!dragging) openDetails(product);
+                            }}
+                            className="block h-full w-full cursor-pointer"
+                            aria-label={localeText(product.title, locale)}
+                          >
+                            <ShimmerImage
+                              src={product.primaryImage}
+                              alt={localeText(product.title, locale)}
+                              draggable={false}
+                              wrapperClassName="h-full w-full"
+                              className={`h-full w-full ${
+                                isTransparentPngUrl(product.primaryImage)
+                                  ? 'object-contain object-center p-3 sm:p-4 selia-png-fit drop-shadow-[0_12px_16px_rgba(24,14,9,0.12)]'
+                                  : cardImgClass
+                              } ${
+                                productShowcase.hoverZoom && general.enableAnimations
+                                  ? 'transition-transform duration-500 group-hover:scale-[1.04]'
+                                  : ''
+                              }`}
+                            />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onToggleWishlist(product)}
+                            aria-label={locale === 'ar' ? 'المفضلة' : 'Toggle wishlist'}
+                            className={`absolute top-2 end-2 inline-flex h-7 w-7 items-center justify-center rounded-md bg-white/95 dark:bg-black/70 shadow-sm cursor-pointer ${
+                              isWishlisted ? 'text-rose-500' : 'text-neutral-700 dark:text-white'
+                            }`}
+                          >
+                            <Heart
+                              className={`h-3.5 w-3.5 ${isWishlisted ? 'fill-current' : ''}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                          {!product.inStock && (
+                            <span className="absolute top-2 start-2 rounded bg-black/70 px-2 py-0.5 text-[10px] font-semibold text-white">
+                              {locale === 'ar' ? 'نفدت الكمية' : 'Sold Out'}
+                            </span>
+                          )}
+                        </div>
+                        <ProductCardInfoFooter
+                          product={product}
+                          locale={locale}
+                          currency={currency}
+                          useArabicNumerals={general.useArabicNumerals}
+                          showRatings={Boolean(productShowcase.showRatings)}
+                          onOpenTitle={() => {
+                            if (!dragging) openDetails(product);
+                          }}
+                          actions={
+                            <>
+                              {productShowcase.showWhatsAppButton && whatsapp.enabled && (
+                                <button
+                                  type="button"
+                                  onClick={() => onAskWhatsApp(product)}
+                                  aria-label={locale === 'ar' ? 'استفسار واتساب' : 'Ask on WhatsApp'}
+                                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#16A34A]/35 text-[#16A34A] cursor-pointer"
+                                >
+                                  <WhatsAppBrandIcon className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              {product.inStock ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onQuickAdd(
+                                      product,
+                                      localeText((product.colors ?? [])[0]?.name, locale),
+                                      product.sizes[0],
+                                    )
+                                  }
+                                  aria-label={locale === 'ar' ? 'أضف إلى السلة' : 'Add to bag'}
+                                  className="inline-flex h-7 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--theme-primary)] text-white cursor-pointer"
+                                >
+                                  <ShoppingCart className="h-3 w-3" aria-hidden="true" />
+                                </button>
+                              ) : (
+                                productShowcase.showNotifyMeOutOfStock && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onNotifyMe(product)}
+                                    aria-label={locale === 'ar' ? 'نبهني عند التوفر' : 'Notify me'}
+                                    className="inline-flex h-7 w-8 items-center justify-center rounded-md border border-[var(--theme-border)] cursor-pointer"
+                                  >
+                                    {isNotified ? (
+                                      <BellRing className="h-3.5 w-3.5 text-[var(--theme-primary)]" />
+                                    ) : (
+                                      <Bell className="h-3.5 w-3.5" />
+                                    )}
+                                  </button>
+                                )
+                              )}
+                            </>
+                          }
+                        />
+                      </article>
+                    );
+                  }}
+                />
+              </div>
+            </div>
+          </div>
         </div>
       </section>
     );
@@ -1778,13 +2279,17 @@ export const ProductQuickViewModal: React.FC<QuickViewModalProps> = ({
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
 
-            <div className="relative aspect-[4/4.5] md:aspect-auto bg-[var(--theme-bg-secondary)]">
+            <div className="relative aspect-square md:aspect-auto bg-gradient-to-b from-[var(--theme-bg-secondary)]/55 to-[var(--theme-bg-secondary)] flex items-center justify-center">
               <img
                 src={product.primaryImage}
                 alt={localeText(product.title, locale)}
                 referrerPolicy="no-referrer"
                 decoding="async"
-                className="h-full w-full object-cover object-top"
+                className={`h-full w-full ${
+                  isTransparentPngUrl(product.primaryImage)
+                    ? 'object-contain object-center p-6 sm:p-8 selia-png-fit drop-shadow-[0_14px_22px_rgba(24,14,9,0.14)]'
+                    : 'object-cover object-center'
+                }`}
               />
             </div>
 

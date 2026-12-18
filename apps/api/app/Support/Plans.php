@@ -85,7 +85,7 @@ final class Plans
                 'id' => 'plan-premium',
                 'name' => 'Premium',
                 'name_ar' => 'مميز',
-                'price_sar' => 500,
+                'price_sar' => 600,
                 'product_limit' => null,
                 'order_limit' => null,
                 'storage_mb' => 102400,
@@ -161,7 +161,9 @@ final class Plans
             $meta = [
                 'id' => $db->id,
                 'name' => $db->name ?: $meta['name'],
-                'price_sar' => $db->price_sar ?? $meta['price_sar'],
+                'price_sar' => ($effective === 'premium' && (int) ($db->price_sar ?? 0) === 500)
+                    ? 600
+                    : ($db->price_sar ?? $meta['price_sar']),
                 'product_limit' => $custom ? $db->product_limit : $meta['product_limit'],
                 'order_limit' => $meta['order_limit'],
                 'storage_mb' => $custom ? $db->storage_mb : $meta['storage_mb'],

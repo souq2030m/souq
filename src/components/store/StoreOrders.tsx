@@ -1,4 +1,5 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAdminInnerLayer } from '../../hooks/useAdminInnerLayer';
 import { useTenant } from '../../context/TenantContext';
 import type { Order, OrderStatus } from '../../types';
@@ -58,10 +59,20 @@ import {
   ChevronDown,
   Layers,
   RefreshCw,
+  Sliders,
 } from 'lucide-react';
 import { useToast } from '../common/ToastProvider';
 import { invoiceService, getStoreInvoiceProfile } from '../../services/invoiceService';
-import { getCustomerDisplayName, getLocalizedAddress, getLocalizedItemName } from '../../utils/storeLocalization';
+import { getCustomerDisplayName, getLocalizedAddress, getStoreDisplayName } from '../../utils/storeLocalization';
+import {
+  findCatalogProduct,
+  localizeOrderNotesText,
+  localizeOrderOptionPair,
+  localizeOrderPlaceText,
+  resolveOrderProductImage,
+  resolveOrderProductMeta,
+  resolveOrderProductName,
+} from '../../utils/orderProductDisplay';
 import {
   localizeOrderStatus,
   localizePaymentMethod,
@@ -81,18 +92,32 @@ import { formatRelativeTime } from '../../notification-system/utils/dateFilters'
 import { getOrderDate, orderStatusGrowth, parseOrderDate } from '../../utils/liveSeries';
 import { OrderFilters, type OrderFilterState } from './OrderFilters';
 import { WindowedPagination } from '../common/WindowedPagination';
-import { handleImageError, FALLBACK_PRODUCT_IMAGE, resolveProductThumbnail } from '../../utils/imageFallback';
 import { OrderSourceIcon, ShippingCarrierIcon } from '../common/BrandIcons';
 import { PaymentMethodMark } from '../../themes/coffeeRoasters/components/PaymentIcons';
 import {
   ORDER_STATUS_CATALOG,
+  PAYMENT_METHOD_CATALOG,
+  PAYMENT_STATUS_CATALOG,
   catalogLabel,
+  orderMatchesPaymentMethodFilter,
+  paymentMethodPersistValue,
 } from '../../utils/orderCatalogOptions';
 import {
   isOrderDoneStatus,
+  isSoftDeletedOrderStatus,
   orderMatchesPaymentStatusFilter,
   orderMatchesStatusFilter,
 } from '../../utils/orderStatuses';
+
+const ORDERS_PAGE_SIZE_KEY = 'unityteck_orders_page_size';
+function readOrdersPageSize(): number {
+  try {
+    const raw = localStorage.getItem(ORDERS_PAGE_SIZE_KEY);
+    const n = raw ? Number(raw) : 20;
+    if ([10, 20, 50, 100].includes(n)) return n;
+  } catch {}
+  return 20;
+}
 
 const RetailInvoiceModal = lazy(() =>
   import('../common/RetailInvoiceModal').then((m) => ({ default: m.RetailInvoiceModal })),
@@ -137,6 +162,37 @@ const CreateStoreOrderModal = lazy(() =>
  * Reference Mockup 05: designs/Master_Admin_UIUX/05_Order_Details/mockup_consistent/05_order_details.png
  * Strictly scoped to activeStore.id with identical Holst chrome & styling as Master.
  */
+const OrderProductThumb: React.FC<{ src: string; alt: string; className?: string }> = ({
+  src,
+  alt,
+  className = 'w-11 h-11',
+}) => {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+  if (!src || failed) {
+    return (
+      <div
+        className={`${className} rounded-xl border bg-slate-50 dark:bg-slate-900 text-slate-400 flex items-center justify-center shrink-0`}
+        style={{ borderColor: 'var(--border)' }}
+        aria-hidden
+      >
+        <Package className="w-4 h-4" />
+      </div>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      onError={() => setFailed(true)}
+      className={`${className} rounded-xl object-cover shrink-0 bg-slate-100 dark:bg-slate-900`}
+      style={{ border: '1px solid var(--table-border, rgba(15,23,42,0.16))' }}
+    />
+  );
+};
+
 export const StoreOrders: React.FC = () => {
   const {
     activeStore,
@@ -185,9 +241,32 @@ export const StoreOrders: React.FC = () => {
     closeOrderDetail,
   );
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(() => readOrdersPageSize());
+  const handleOrdersPageSizeChange = useCallback((size: number) => {
+    setPageSize(size);
+    setPage(1);
+    try {
+      localStorage.setItem(ORDERS_PAGE_SIZE_KEY, String(size));
+    } catch {}
+  }, []);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showNewOrderModal, setShowNewOrderModal] = useState(false);
+  const [headerActionsHost, setHeaderActionsHost] = useState<HTMLElement | null>(() => {
+    if (typeof document === 'undefined') return null;
+    const host = document.querySelector('[data-orders-header-actions="1"]');
+    return host instanceof HTMLElement ? host : null;
+  });
+  useLayoutEffect(() => {
+    const syncHost = () => {
+      const host = document.querySelector('[data-orders-header-actions="1"]');
+      setHeaderActionsHost(host instanceof HTMLElement ? host : null);
+    };
+    syncHost();
+    const wrap = document.querySelector('[data-store-tab-header-wrap="1"]') || document.body;
+    const obs = new MutationObserver(syncHost);
+    obs.observe(wrap, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [activeActionMenuId, setActiveActionMenuId] = useState<string | null>(null);
   const [actionMenuMode, setActionMenuMode] = useState<'main' | 'status'>('main');
@@ -234,6 +313,73 @@ export const StoreOrders: React.FC = () => {
   const [bulkStatusOpen, setBulkStatusOpen] = useState(false);
   const orderToolsBtnRef = useRef<HTMLButtonElement | null>(null);
   const bulkStatusBtnRef = useRef<HTMLButtonElement | null>(null);
+  const columnsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [showColumnsPopover, setShowColumnsPopover] = useState(false);
+  const [columnSearch, setColumnSearch] = useState('');
+  const [visibleColumns, setVisibleColumns] = useState<Record<string, boolean>>({
+    orderNo: true,
+    customer: true,
+    products: true,
+    total: true,
+    cost: true,
+    paymentMethod: true,
+    orderStatus: true,
+    orderSource: true,
+    orderDate: true,
+    actions: true,
+  });
+
+  const orderColVisible = useCallback(
+    (id: string) => visibleColumns[id] !== false,
+    [visibleColumns],
+  );
+
+  const orderTableColSpan = useMemo(() => {
+    const keys = [
+      'orderNo',
+      'customer',
+      'products',
+      'total',
+      'cost',
+      'paymentMethod',
+      'orderStatus',
+      'orderSource',
+      'orderDate',
+      'actions',
+    ];
+    return 1 + keys.filter((k) => orderColVisible(k)).length;
+  }, [orderColVisible]);
+
+  const orderColumnDefs = useMemo(() => {
+    const ar = locale === 'ar';
+    return [
+      { id: 'orderNo', label: ar ? 'رقم الطلب' : '# Order No.' },
+      { id: 'customer', label: ar ? 'العميل' : 'Customer' },
+      { id: 'products', label: ar ? 'المنتجات' : 'Products' },
+      { id: 'total', label: ar ? 'المبلغ الإجمالي' : 'Total Amount' },
+      { id: 'cost', label: commerceTerm('costPrice', ar) },
+      { id: 'paymentMethod', label: ar ? 'طريقة الدفع' : 'Payment Method' },
+      { id: 'orderStatus', label: ar ? 'حالة الطلب' : 'Order Status' },
+      { id: 'orderSource', label: ar ? 'مصدر الطلب' : 'Order Source' },
+      { id: 'orderDate', label: ar ? 'تاريخ الطلب' : 'Order Date' },
+      { id: 'actions', label: ar ? 'الإجراءات' : 'Actions' },
+    ];
+  }, [locale]);
+
+  const resetOrderVisibleColumns = () => {
+    setVisibleColumns({
+      orderNo: true,
+      customer: true,
+      products: true,
+      total: true,
+      cost: true,
+      paymentMethod: true,
+      orderStatus: true,
+      orderSource: true,
+      orderDate: true,
+      actions: true,
+    });
+  };
 
   const resetOrderFilters = () => {
     setOrderFilters({
@@ -315,6 +461,23 @@ export const StoreOrders: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeStore?.id]);
 
+  const orderStatusSignature = (fastOrders ?? currentOrders)
+    .map((o) => `${o.id}:${o.status}`)
+    .join('|');
+  useEffect(() => {
+    const storeId = activeStore?.id;
+    if (!storeId || !orderStatusSignature) return;
+    let cancelled = false;
+    fetchOrdersSummary(storeId)
+      .then((summary) => {
+        if (!cancelled && summary) setOrdersSummary(summary);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStore?.id, orderStatusSignature]);
+
   // Keep local list in sync after mutations that update TenantContext.
   useEffect(() => {
     if (!currentOrders.length) return;
@@ -365,23 +528,6 @@ export const StoreOrders: React.FC = () => {
     const relative = formatRelativeTime(created.toISOString(), locale);
     return isAr ? `بدون معالجة ·${relative}` : `Untouched · ${relative}`;
   };
-
-  const productThumbnailMap = useMemo(() => {
-    const map = new Map<string, string>();
-    if (currentProducts && Array.isArray(currentProducts)) {
-      for (const p of currentProducts) {
-        const img = p.image || (p.galleryUrls && p.galleryUrls[0]) || (p as any).main_image_url || (p as any).image_url;
-        if (img) {
-          if (p.id) map.set(p.id.toLowerCase(), img);
-          if (p.sku) map.set(p.sku.toLowerCase(), img);
-          if (p.name) map.set(p.name.trim().toLowerCase(), img);
-          if (p.nameAr) map.set(p.nameAr.trim().toLowerCase(), img);
-          if (p.nameEn) map.set(p.nameEn.trim().toLowerCase(), img);
-        }
-      }
-    }
-    return map;
-  }, [currentProducts]);
 
   const productCostById = useMemo(() => {
     const map = new Map<string, number>();
@@ -436,18 +582,15 @@ export const StoreOrders: React.FC = () => {
     [productCostById],
   );
 
-  const resolveItemImage = (it?: { image?: string; id?: string; sku?: string; name?: string } | null) => {
-    if (!it) return null;
-    if (it.image) return it.image;
-    const idKey = (it.id || '').toLowerCase();
-    if (idKey && productThumbnailMap.has(idKey)) return productThumbnailMap.get(idKey)!;
-    const skuKey = (it.sku || '').toLowerCase();
-    if (skuKey && productThumbnailMap.has(skuKey)) return productThumbnailMap.get(skuKey)!;
-    const nameKey = (it.name || '').trim().toLowerCase();
-    if (nameKey && productThumbnailMap.has(nameKey)) return productThumbnailMap.get(nameKey)!;
-    // Exact map keys only — fuzzy scan over whole catalog froze the Orders tab.
-    return null;
-  };
+  const resolveItemImage = (
+    it?: { image?: string; id?: string; productId?: string; sku?: string; name?: string; nameAr?: string; nameEn?: string } | null,
+    summary?: string | null,
+  ) => resolveOrderProductImage(currentProducts, it, summary, activeStore?.id);
+
+  const resolveItemName = (
+    it?: { name?: string; nameAr?: string; nameEn?: string; sku?: string; productId?: string; id?: string } | null,
+    summary?: string | null,
+  ) => resolveOrderProductName(currentProducts, it, locale, summary);
 
   const previewInvoiceDoc = useMemo<InvoiceDocument | null>(() => {
     if (!invoiceOrder) return null;
@@ -529,19 +672,23 @@ export const StoreOrders: React.FC = () => {
       zatca: {
         invoiceCategory: 'simplified',
         invoiceType: '388',
+        // Phase-1 preview until real Fatoora CSID/stamp is wired — QR encodes tags 1–5 only (scannable).
         complianceStatus: 'compliant_preview',
         vatCategoryCode: 'S',
         invoiceHash: generateInvoiceHashSha256(`${activeStore.id}-${invoiceOrder.orderNumber}-${invoiceOrder.total}`),
-        cryptographicStamp: 'MEQCID6v9320kL81_ZATCA_PHASE2_ECDSA_STAMP_VERIFIED',
         qrPayloadBase64: generateZatcaTlvBase64({
-          sellerName: profile.nameAr,
-          vatNumber: profile.vatNumber,
-          timestamp: invoiceOrder.date ? `${invoiceOrder.date}T12:00:00Z` : now,
+          sellerName:
+            (profile.nameAr || profile.companyNameAr || profile.nameEn || profile.companyNameEn || '').trim() ||
+            activeStore.name ||
+            'Store',
+          vatNumber: (profile.vatNumber || '').replace(/\s+/g, ''),
+          timestamp: (() => {
+            const raw = invoiceOrder.date || now;
+            const d = new Date(raw);
+            return Number.isNaN(d.getTime()) ? now : d.toISOString();
+          })(),
           invoiceTotal: invoiceOrder.total,
           vatTotal: taxAmount,
-          invoiceHash: generateInvoiceHashSha256(`${activeStore.id}-${invoiceOrder.orderNumber}-${invoiceOrder.total}`),
-          digitalSignature: 'MEQCID6v9320kL81_ZATCA_PHASE2_ECDSA_STAMP_VERIFIED',
-          publicKey: 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7ZATCA_PUBKEY',
         }),
       },
       isLocked: true,
@@ -607,14 +754,54 @@ export const StoreOrders: React.FC = () => {
 
   const storeOrders = fastOrders ?? currentOrders;
 
-  // Active vs Archived separation
-  const activeOrders = useMemo(() => storeOrders.filter((o) => !o.isArchived), [storeOrders]);
+  // Active vs soft-deleted vs Archived — soft "Deleted" status leaves the main list
+  const activeOrders = useMemo(
+    () => storeOrders.filter((o) => !o.isArchived && !isSoftDeletedOrderStatus(o.status)),
+    [storeOrders],
+  );
+  const softDeletedOrders = useMemo(
+    () => storeOrders.filter((o) => !o.isArchived && isSoftDeletedOrderStatus(o.status)),
+    [storeOrders],
+  );
   const archivedOrders = useMemo(() => storeOrders.filter((o) => Boolean(o.isArchived)), [storeOrders]);
 
-  // Keep selectedOrder in sync with DB state
+  const orderDetailHydrated = useRef(new Set<string>());
+  useEffect(() => {
+    const storeId = activeStore?.id;
+    const rowId = selectedOrder?.id;
+    const hasItems = Array.isArray(selectedOrder?.items) && selectedOrder.items.length > 0;
+    if (!storeId || !rowId || (hasItems && orderDetailHydrated.current.has(rowId))) return;
+    let cancelled = false;
+    fetchOrder(storeId, rowId)
+      .then((full) => {
+        if (cancelled || !full) return;
+        orderDetailHydrated.current.add(rowId);
+        setSelectedOrder((prev) => (prev?.id === rowId ? { ...prev, ...full } : prev));
+      })
+      .catch(() => {
+        orderDetailHydrated.current.delete(rowId);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStore?.id, selectedOrder?.id, selectedOrder?.items?.length]);
+
+  // Lean list rows omit line items. Keep the hydrated detail payload when the list row is thinner.
   const currentSelectedOrder = useMemo(() => {
     if (!selectedOrder) return null;
-    return storeOrders.find((o) => o.id === selectedOrder.id) || selectedOrder;
+    const lean = storeOrders.find((o) => o.id === selectedOrder.id);
+    if (!lean) return selectedOrder;
+    const leanCount = Array.isArray(lean.items) ? lean.items.length : 0;
+    const fullCount = Array.isArray(selectedOrder.items) ? selectedOrder.items.length : 0;
+    if (fullCount > leanCount) {
+      return {
+        ...lean,
+        ...selectedOrder,
+        items: selectedOrder.items,
+        status: lean.status || selectedOrder.status,
+      };
+    }
+    return { ...selectedOrder, ...lean, items: fullCount ? selectedOrder.items : lean.items };
   }, [storeOrders, selectedOrder]);
 
   // ── 4 KPI Summary Cards matching Image 1 & Mockup 04 (Store Scoped) ──
@@ -627,6 +814,7 @@ export const StoreOrders: React.FC = () => {
       (o) => o.status === 'processing' || o.status === 'shipped' || o.status === 'out_for_delivery'
     ).length;
     const deliveredFromList = activeOrders.filter((o) => isOrderDoneStatus(o.status)).length;
+    const softDeletedFromSummary = Number(byStatus.deleted || 0);
 
     const pendingFromSummary =
       Number(byStatus.pending || 0) +
@@ -641,7 +829,11 @@ export const StoreOrders: React.FC = () => {
     const deliveredFromSummary =
       Number(byStatus.completed || 0) + Number(byStatus.delivered || 0);
 
-    const total = typeof summaryTotal === 'number' ? summaryTotal : activeOrders.length;
+    // Total = active only (exclude soft-deleted + archived). Summary may still count deleted.
+    const total =
+      typeof summaryTotal === 'number'
+        ? Math.max(0, summaryTotal - softDeletedFromSummary)
+        : activeOrders.length;
     const pending = ordersSummary ? pendingFromSummary : pendingFromList;
     const inProgress = ordersSummary ? inProgressFromSummary : inProgressFromList;
     const delivered = ordersSummary ? deliveredFromSummary : deliveredFromList;
@@ -714,7 +906,12 @@ export const StoreOrders: React.FC = () => {
   // ── Filtered & Paginated orders ──
   const filteredOrders = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const sourceList = activeTab === 'archived' ? archivedOrders : activeOrders;
+    const sourceList =
+      activeTab === 'archived'
+        ? archivedOrders
+        : activeTab === 'deleted'
+          ? softDeletedOrders
+          : activeOrders;
 
     return sourceList.filter((o) => {
       const matchesSearch =
@@ -724,27 +921,7 @@ export const StoreOrders: React.FC = () => {
         o.customerPhone.includes(q);
 
       const effectivePaymentMethod = orderFilters.paymentMethod || selectedPaymentMethod;
-      const matchesPayment = (() => {
-        if (effectivePaymentMethod === 'all') return true;
-        const pm = String(o.paymentMethod || '').toLowerCase();
-        const target = String(effectivePaymentMethod).toLowerCase();
-        if (!pm) return false;
-        if (pm === target || pm.includes(target) || target.includes(pm)) return true;
-        const aliases: Record<string, string[]> = {
-          apple: ['apple pay', 'apple'],
-          googlepay: ['google pay', 'googlepay'],
-          samsung: ['samsung pay', 'samsung'],
-          customer_wallet: ['customer wallet', 'wallet', 'محفظة'],
-          mispay: ['mis pay', 'mispay'],
-          madfoat: ['madfoat', 'madfooat'],
-          stc: ['stc pay', 'stc'],
-          bank: ['bank transfer', 'bank', 'تحويل'],
-          visa: ['visa', 'visa/mc'],
-          mada: ['mada', 'مدى'],
-        };
-        const keys = aliases[target] || [target];
-        return keys.some((k) => pm.includes(k));
-      })();
+      const matchesPayment = orderMatchesPaymentMethodFilter(o.paymentMethod, effectivePaymentMethod);
 
       const effectiveSource = orderFilters.orderSource || selectedSource;
       const matchesSource = (() => {
@@ -841,9 +1018,11 @@ export const StoreOrders: React.FC = () => {
       }
 
       // Order Status tab / filter — completed ↔ delivered = same KPI Delivered bucket
+      // Soft-deleted list already scoped; "all" on that tab still shows every soft-deleted row.
+      if (activeTab === 'deleted') return true;
       return orderMatchesStatusFilter(o.status, activeTab);
     });
-  }, [activeOrders, archivedOrders, search, selectedPaymentMethod, selectedSource, selectedShippingCompany, orderFilters, activeTab]);
+  }, [activeOrders, archivedOrders, softDeletedOrders, search, selectedPaymentMethod, selectedSource, selectedShippingCompany, orderFilters, activeTab]);
 
   const handleArchiveSingleOrder = async (ord: Order) => {
     const ok = await confirm({
@@ -973,14 +1152,24 @@ export const StoreOrders: React.FC = () => {
 
   const handleBulkUpdateStatus = (newStatus: OrderStatus) => {
     if (selectedOrderIds.length === 0) return;
+    const count = selectedOrderIds.length;
     selectedOrderIds.forEach((id) => updateOrderStatus(id, newStatus, activeStore.id));
+    setSelectedOrderIds([]);
+    if (isSoftDeletedOrderStatus(newStatus)) {
+      toast(
+        isAr
+          ? `تم وضع علامة محذوف على ${count} طلبات (اختفت من القائمة النشطة). للحذف النهائي استخدم «حذف نهائي».`
+          : `Marked ${count} orders as Deleted (hidden from active list). Use “Delete Permanently” to remove them.`,
+        'success',
+      );
+      return;
+    }
     toast(
       isAr
-        ? `تم تحديث حالة${selectedOrderIds.length}طلبات إلى "${newStatus}" بنجاح`
-        : `Updated status for ${selectedOrderIds.length} orders to ${newStatus}`,
-      'success'
+        ? `تم تحديث حالة ${count} طلبات إلى "${newStatus}" بنجاح`
+        : `Updated status for ${count} orders to ${newStatus}`,
+      'success',
     );
-    setSelectedOrderIds([]);
   };
 
   const handleExportOrders = (
@@ -1174,9 +1363,9 @@ export const StoreOrders: React.FC = () => {
   const getPaymentBadge = (method: string) => {
     const label = localizePaymentMethod(method, locale);
     return (
-      <span className="inline-flex items-center gap-1.5 font-bold text-xs" style={{ color: 'var(--text)' }}>
-        <PaymentMethodMark method={method} className="h-5 w-auto" />
-        <span>{label}</span>
+      <span className="inline-flex items-center gap-1.5 font-bold text-xs max-w-full" style={{ color: 'var(--text)' }}>
+        <PaymentMethodMark method={method} className="h-6 w-6" iconOnly />
+        <span className="truncate">{label}</span>
       </span>
     );
   };
@@ -1194,6 +1383,8 @@ export const StoreOrders: React.FC = () => {
             ? 'bg-[#FEF6EB] text-[#D97706] border-[#FDE68A] dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800'
             : s === 'pending_review'
               ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800'
+              : s === 'approved'
+                ? 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800'
               : s === 'shipped'
                 ? 'bg-[#F3EBFD] text-[#7C3AED] border-[#DDD6FE] dark:bg-purple-950/40 dark:text-purple-400 dark:border-purple-800'
                 : s === 'out_for_delivery'
@@ -1222,11 +1413,20 @@ export const StoreOrders: React.FC = () => {
     // Real line items only — never invent flower SKUs / Unsplash placeholders
     const items = Array.isArray(o.items) ? o.items : [];
 
-    const subtotal =
-      typeof o.subtotal === 'number'
-        ? o.subtotal
-        : items.reduce((sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 0), 0);
-    const discount = typeof o.discountAmount === 'number' ? o.discountAmount : 0;
+    const itemsSubtotal = items.reduce(
+      (sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 0),
+      0,
+    );
+    const subtotal = typeof o.subtotal === 'number' && o.subtotal > 0 ? o.subtotal : itemsSubtotal;
+    const shippingForGap =
+      typeof o.shippingFee === 'number' && Number.isFinite(o.shippingFee) ? o.shippingFee : 0;
+    const taxForGap = typeof o.tax === 'number' ? o.tax : 0;
+    const storedGap =
+      typeof o.total === 'number'
+        ? Math.max(0, Math.round((subtotal + shippingForGap + taxForGap - o.total) * 100) / 100)
+        : 0;
+    const discount =
+      typeof o.discountAmount === 'number' && o.discountAmount > 0 ? o.discountAmount : storedGap;
     const shipping =
       typeof o.shippingFee === 'number' && Number.isFinite(o.shippingFee) ? o.shippingFee : null;
     const tax = typeof o.tax === 'number' ? o.tax : 0;
@@ -1382,7 +1582,7 @@ export const StoreOrders: React.FC = () => {
               {t('orderPlacedAt')
                 .replace('{date}', formatDisplayDate(o.date || '', locale) || '—')
                 .replace('{time}', formatDisplayTime(o.time || '', locale) || '—')
-                .replace('{store}', activeStore.name)}
+                .replace('{store}', getStoreDisplayName(activeStore, locale))}
             </p>
           </div>
 
@@ -1623,7 +1823,7 @@ export const StoreOrders: React.FC = () => {
             </span>
             <span className="text-slate-400">→</span>
             <span className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 shadow-2xs text-slate-800 dark:text-slate-200 truncate max-w-[140px]">
-              {items[0] ? getLocalizedItemName(items[0], locale) : (isAr ? 'منتجات' : 'Products')}
+              {items[0] ? resolveItemName(items[0]) : (isAr ? 'منتجات' : 'Products')}
             </span>
             <span className="text-slate-400">→</span>
             <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 font-black">
@@ -1795,7 +1995,7 @@ export const StoreOrders: React.FC = () => {
                   </div>
                   <div className="flex items-start gap-2 pt-1 font-semibold text-slate-800 dark:text-slate-200">
                     <MapPin className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400 shrink-0 mt-0.5" />
-                    <span>{getLocalizedAddress(o.deliveryLocation, locale) || '—'}</span>
+                    <span>{localizeOrderPlaceText(o.deliveryLocation, locale) || getLocalizedAddress(o.deliveryLocation, locale) || '—'}</span>
                   </div>
                 </div>
               )}
@@ -1967,7 +2167,8 @@ export const StoreOrders: React.FC = () => {
                             toast(isAr ? 'تعذر إصدار بوليصة الشحن' : 'Failed to generate waybill', 'error');
                           }
                         }}
-                        className="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-black text-[11px] hover:bg-blue-700 cursor-pointer shadow-2xs"
+                        className="px-2.5 py-1 rounded-lg text-white font-black text-[11px] cursor-pointer shadow-2xs"
+                        style={{ background: 'var(--portal-cta)' }}
                       >
                         {isAr ? 'إصدار بوليصة الشحن' : 'Dispatch / Create Waybill'}
                       </button>
@@ -1999,7 +2200,7 @@ export const StoreOrders: React.FC = () => {
                       {t('shippingAddress')}
                     </span>
                     <p className="leading-relaxed text-xs font-bold text-slate-950 dark:text-white">
-                      {getLocalizedAddress(o.shippingAddress || o.deliveryLocation, locale) || '—'}
+                      {localizeOrderPlaceText(o.shippingAddress || o.deliveryLocation, locale) || getLocalizedAddress(o.shippingAddress || o.deliveryLocation, locale) || '—'}
                     </p>
                   </div>
                 </div>
@@ -2072,17 +2273,11 @@ export const StoreOrders: React.FC = () => {
                       className={detailFieldInputClass}
                       style={detailFieldInputStyle}
                     >
-                      <option value="COD">{isAr ? 'الدفع عند الاستلام' : 'Cash on Delivery (COD)'}</option>
-                      <option value="Cash on Delivery">{isAr ? 'الدفع عند الاستلام' : 'Cash on Delivery'}</option>
-                      <option value="Mada">{isAr ? 'مدى' : 'mada'}</option>
-                      <option value="mada">{isAr ? 'مدى' : 'mada'}</option>
-                      <option value="Apple Pay">{isAr ? 'آبل باي' : 'Apple Pay'}</option>
-                      <option value="stc pay">{isAr ? 'إس تي سي باي' : 'stc pay'}</option>
-                      <option value="Visa">{isAr ? 'فيزا' : 'Visa'}</option>
-                      <option value="Visa/MC">{isAr ? 'فيزا / ماستركارد' : 'Visa/MC'}</option>
-                      <option value="Bank Transfer">{isAr ? 'تحويل بنكي' : 'Bank Transfer'}</option>
-                      <option value="Tabby">{isAr ? 'تابي' : 'Tabby'}</option>
-                      <option value="Tamara">{isAr ? 'تمارا' : 'Tamara'}</option>
+                      {PAYMENT_METHOD_CATALOG.map((opt) => (
+                        <option key={opt.value} value={paymentMethodPersistValue(opt)}>
+                          {catalogLabel(opt, isAr)}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div className="space-y-1">
@@ -2095,13 +2290,11 @@ export const StoreOrders: React.FC = () => {
                       className={detailFieldInputClass}
                       style={detailFieldInputStyle}
                     >
-                      <option value="Paid">{isAr ? 'مدفوع' : 'Paid'}</option>
-                      <option value="Pending Payment">{isAr ? 'بانتظار الدفع' : 'Pending Payment'}</option>
-                      <option value="Unpaid">{isAr ? 'غير مدفوع' : 'Unpaid'}</option>
-                      <option value="Partially Paid">{isAr ? 'مدفوع جزئياً' : 'Partially Paid'}</option>
-                      <option value="Payment Failed">{isAr ? 'فشلت عملية الدفع' : 'Payment Failed'}</option>
-                      <option value="Refunded">{isAr ? 'مسترد' : 'Refunded'}</option>
-                      <option value="Partially Refunded">{isAr ? 'مسترجع جزئياً' : 'Partially Refunded'}</option>
+                      {PAYMENT_STATUS_CATALOG.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {catalogLabel(opt, isAr)}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div className="space-y-1">
@@ -2194,124 +2387,100 @@ export const StoreOrders: React.FC = () => {
               <h3 className="font-bold text-sm mb-4" style={{ color: 'var(--text)' }}>
                 {t('orderItems')} ({items.length})
               </h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-start text-xs border-separate border-spacing-0">
-                  <thead>
-                    <tr className="border-b" style={{ borderColor: 'var(--border)' }}>
-                      <th className="pb-3 text-start font-black text-xs text-slate-950 dark:text-slate-100">
-                        #
-                      </th>
-                      <th className="pb-3 text-start font-black text-xs text-slate-950 dark:text-slate-100">
-                        {t('product')}
-                      </th>
-                      <th className="pb-3 text-end font-black text-xs text-slate-950 dark:text-slate-100">
-                        {t('price')}
-                      </th>
-                      <th className="pb-3 text-center font-black text-xs text-slate-950 dark:text-slate-100">
-                        {t('quantity')}
-                      </th>
-                      <th className="pb-3 text-end font-black text-xs text-slate-950 dark:text-slate-100">
-                        {t('total')}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={5}
-                          className="py-8 text-center text-xs font-semibold"
-                          style={{ color: 'var(--muted)' }}
-                        >
-                          {isAr ? 'لا توجد منتجات في هذا الطلب' : 'No line items on this order'}
-                        </td>
-                      </tr>
-                    ) : null}
-                    {items.map((it, idx) => (
-                      <tr
+              <div className="space-y-3">
+                {items.length === 0 ? (
+                  <div className="py-8 text-center text-xs font-semibold" style={{ color: 'var(--muted)' }}>
+                    {isAr ? 'لا توجد منتجات في هذا الطلب' : 'No line items on this order'}
+                  </div>
+                ) : (
+                  items.map((it, idx) => {
+                    const catalog = findCatalogProduct(currentProducts, it);
+                    const itemName = resolveItemName(it);
+                    const optionEntries = it.selectedOptions
+                      ? Object.entries(it.selectedOptions).filter(([k]) => !String(k).startsWith('_'))
+                      : [];
+                    return (
+                      <div
                         key={it.id || idx}
-                        className="border-b hover:bg-slate-100/60 dark:hover:bg-slate-900/50 transition-colors"
-                        style={{ borderColor: 'var(--border)' }}
+                        className="rounded-2xl border p-3 sm:p-3.5 grid grid-cols-1 sm:grid-cols-[auto_minmax(0,1fr)_auto] gap-3 items-start"
+                        style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
                       >
-                        <td
-                          className="py-3 px-1 text-start font-mono text-xs font-black text-slate-800 dark:text-slate-200"
-                          style={{ borderBottom: '1px solid var(--border)' }}
-                        >
-                          {idx + 1}
-                        </td>
-                        <td className="py-3 px-2" style={{ borderBottom: '1px solid var(--border)' }}>
-                          <div className="flex items-center gap-2.5">
-                            <img
-                              src={resolveProductThumbnail(it)}
-                              alt={getLocalizedItemName(it, locale)}
-                              onError={(e) => handleImageError(e, FALLBACK_PRODUCT_IMAGE)}
-                              className="w-9 h-9 rounded-xl object-cover shrink-0 border"
-                              style={{ borderColor: 'var(--border)' }}
-                            />
-                            <div className="min-w-0">
-                              <span className="font-black text-xs block truncate max-w-[180px] text-slate-950 dark:text-white">
-                                {getLocalizedItemName(it, locale)}
+                        <div className="flex items-start gap-3 min-w-0 sm:contents">
+                          <OrderProductThumb src={resolveItemImage(it)} alt={itemName} className="w-16 h-16" />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-[10px] font-black tabular-nums text-slate-500 shrink-0">{idx + 1}</span>
+                              <span className="font-black text-sm leading-snug text-slate-950 dark:text-white break-words">
+                                {itemName}
                               </span>
-                              <span className="text-[10px] font-mono font-bold block text-slate-700 dark:text-slate-300 mt-0.5">
-                                {it.sku
-                                  ? isAr
-                                    ? `رمز المنتج: ${it.sku}`
-                                    : `SKU: ${it.sku}`
-                                  : isAr
-                                    ? 'بدون رمز منتج'
-                                    : 'No SKU'}
+                            </div>
+                            <span className="text-[11px] font-mono font-bold block text-slate-600 dark:text-slate-300 mt-1">
+                              {it.sku
+                                ? isAr
+                                  ? `رمز المنتج: ${it.sku}`
+                                  : `SKU: ${it.sku}`
+                                : isAr
+                                  ? 'بدون رمز منتج'
+                                  : 'No SKU'}
+                            </span>
+                            {resolveOrderProductMeta(currentProducts, it, locale) ? (
+                              <span className="text-[11px] font-semibold block mt-0.5" style={{ color: 'var(--muted)' }}>
+                                {resolveOrderProductMeta(currentProducts, it, locale)}
                               </span>
-                              {(it.brand || it.category) && (
-                                <span className="text-[10px] font-semibold block mt-0.5" style={{ color: 'var(--muted)' }}>
-                                  {[it.brand, it.category].filter(Boolean).join(' · ')}
-                                </span>
-                              )}
-                              {it.selectedOptions &&
-                                Object.keys(it.selectedOptions).filter((k) => !String(k).startsWith('_')).length > 0 && (
-                                  <div className="mt-1 flex flex-wrap gap-1">
-                                    {Object.entries(it.selectedOptions)
-                                      .filter(([k]) => !String(k).startsWith('_'))
-                                      .map(([k, v]) => (
-                                        <span
-                                          key={k}
-                                          className="text-[9px] font-bold px-1.5 py-0.5 rounded-md border"
-                                          style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
-                                        >
-                                          {k}: {Array.isArray(v) ? v.join(', ') : String(v)}
-                                        </span>
-                                      ))}
-                                  </div>
-                                )}
-                              {it.selectedOptions?._purchase_notes ? (
-                                <p className="mt-1 text-[10px] font-semibold leading-snug" style={{ color: 'var(--muted)' }}>
-                                  {String(it.selectedOptions._purchase_notes)}
-                                </p>
-                              ) : null}
+                            ) : null}
+                            {optionEntries.length > 0 && (
+                              <div className="mt-2 flex flex-wrap gap-1.5">
+                                {optionEntries.map(([k, v]) => {
+                                  const pair = localizeOrderOptionPair(catalog, k, v, locale);
+                                  return (
+                                    <span
+                                      key={k}
+                                      className="text-[10px] font-bold px-2 py-1 rounded-lg border max-w-full break-words"
+                                      style={{ borderColor: 'var(--border)', color: 'var(--muted)', background: 'var(--input-bg)' }}
+                                    >
+                                      {pair.key}: {pair.value}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )}
+                            {it.selectedOptions?._purchase_notes ? (
+                              <p className="mt-1.5 text-[11px] font-semibold leading-snug" style={{ color: 'var(--muted)' }}>
+                                {localizeOrderNotesText(String(it.selectedOptions._purchase_notes), locale)}
+                              </p>
+                            ) : null}
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-3 sm:grid-cols-1 gap-2 sm:min-w-[108px] sm:text-end">
+                          <div>
+                            <div className="text-[10px] font-bold uppercase tracking-wide" style={{ color: 'var(--muted)' }}>
+                              {t('price')}
+                            </div>
+                            <div className="text-xs font-bold tabular-nums" style={{ color: 'var(--text)' }}>
+                              {money(it.price)}
                             </div>
                           </div>
-                        </td>
-                        <td
-                          className="py-3 px-2 text-end font-bold text-xs text-slate-900 dark:text-slate-100"
-                          style={{ borderBottom: '1px solid var(--border)' }}
-                        >
-                          {money(it.price)}
-                        </td>
-                        <td
-                          className="py-3 px-2 text-center font-black text-xs text-slate-950 dark:text-white"
-                          style={{ borderBottom: '1px solid var(--border)' }}
-                        >
-                          {it.quantity}
-                        </td>
-                        <td
-                          className="py-3 px-2 text-end font-black text-xs text-slate-950 dark:text-white"
-                          style={{ borderBottom: '1px solid var(--border)' }}
-                        >
-                          {money(it.price * it.quantity)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                          <div>
+                            <div className="text-[10px] font-bold uppercase tracking-wide" style={{ color: 'var(--muted)' }}>
+                              {t('quantity')}
+                            </div>
+                            <div className="text-xs font-black tabular-nums" style={{ color: 'var(--text)' }}>
+                              {it.quantity}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] font-bold uppercase tracking-wide" style={{ color: 'var(--muted)' }}>
+                              {t('total')}
+                            </div>
+                            <div className="text-xs font-black tabular-nums" style={{ color: 'var(--text)' }}>
+                              {money(it.price * it.quantity)}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
           </div>
@@ -2323,25 +2492,28 @@ export const StoreOrders: React.FC = () => {
                 {t('orderSummary')}
               </h3>
               <div className="space-y-3 text-xs">
-                <div className="flex justify-between font-bold text-slate-700 dark:text-slate-300">
-                  <span>{t('subtotalLabel')} ({items.length} {t('items')})</span>
-                  <span className="font-black text-slate-950 dark:text-white">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 font-bold text-slate-700 dark:text-slate-300">
+                  <span className="min-w-0">{t('subtotalLabel')} ({items.length} {t('items')})</span>
+                  <span className="font-black tabular-nums text-end text-slate-950 dark:text-white whitespace-nowrap">
                     {money(subtotal)}
                   </span>
                 </div>
-                <div className="flex justify-between font-bold text-rose-600">
-                  <span>{t('discountLabel')} ({o.discountCode || 'WELCOME10'})</span>
-                  <span className="font-black">- {money(discount)}</span>
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 font-bold text-rose-600">
+                  <span className="min-w-0">
+                    {t('discountLabel')}
+                    {o.discountCode ? ` (${o.discountCode})` : ''}
+                  </span>
+                  <span className="font-black tabular-nums text-end whitespace-nowrap">- {money(discount)}</span>
                 </div>
-                <div className="flex justify-between font-bold text-slate-700 dark:text-slate-300">
-                  <span>{t('shippingFeeLabel')}</span>
-                  <span className="font-black text-slate-950 dark:text-white">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 font-bold text-slate-700 dark:text-slate-300">
+                  <span className="min-w-0">{t('shippingFeeLabel')}</span>
+                  <span className="font-black tabular-nums text-end text-slate-950 dark:text-white whitespace-nowrap">
                     {shippingFeeLabel}
                   </span>
                 </div>
-                <div className="flex justify-between font-bold text-slate-700 dark:text-slate-300">
-                  <span>{t('taxVatLabel')}</span>
-                  <span className="font-black text-slate-950 dark:text-white">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 font-bold text-slate-700 dark:text-slate-300">
+                  <span className="min-w-0">{t('taxVatLabel')}</span>
+                  <span className="font-black tabular-nums text-end text-slate-950 dark:text-white whitespace-nowrap">
                     {money(tax)}
                   </span>
                 </div>
@@ -2356,7 +2528,8 @@ export const StoreOrders: React.FC = () => {
                 {t('grandTotalLabel')}
               </span>
               <span
-                className="text-lg font-black px-3 py-1 rounded-xl bg-blue-100 text-blue-950 dark:bg-blue-950/80 dark:text-blue-200 border border-blue-300 dark:border-blue-900"
+                className="text-lg font-black px-3 py-1 rounded-xl tabular-nums whitespace-nowrap border"
+                style={{ background: 'color-mix(in srgb, var(--portal-cta) 14%, white)', color: 'var(--text)', borderColor: 'var(--border)' }}
               >
                 {money(grandTotal)}
               </span>
@@ -2366,7 +2539,7 @@ export const StoreOrders: React.FC = () => {
           {/* Column 3: Order History Vertical Stepper (Mockup 05 -> 4 cols) */}
           <div className="lg:col-span-4 bg-white dark:bg-[#071E26] p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
             <h3 className="font-black text-sm mb-4 flex items-center gap-2 text-slate-950 dark:text-white">
-              <Clock className="w-4 h-4 text-blue-600" />
+              <Clock className="w-4 h-4" style={{ color: 'var(--accent)' }} />
               <span>{t('orderHistory')}</span>
             </h3>
 
@@ -2429,9 +2602,10 @@ export const StoreOrders: React.FC = () => {
                       <div
                         className={`relative z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-xl flex items-center justify-center shrink-0 shadow-2xs transition-all ${
                           isLatest
-                            ? 'bg-blue-600 text-white shadow-md shadow-blue-500/30 ring-4 ring-blue-100 dark:ring-blue-950/80 animate-pulse'
+                            ? 'text-white shadow-md ring-4 ring-teal-100 dark:ring-teal-950/80'
                             : `${toneBg} ${toneColor} border ${toneBorder} ring-4 ring-white dark:ring-[#071E26]`
                         }`}
+                        style={isLatest ? { background: 'var(--portal-cta)' } : undefined}
                       >
                         <IconComponent className="w-3.5 h-3.5" />
                       </div>
@@ -2445,8 +2619,8 @@ export const StoreOrders: React.FC = () => {
                       <div className="font-bold text-xs flex items-center gap-1.5 flex-wrap" style={{ color: 'var(--text)' }}>
                         <span>{step.title}</span>
                         {isLatest && (
-                          <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300">
-                            Current
+                          <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300">
+                            {isAr ? 'الحالية' : 'Current'}
                           </span>
                         )}
                       </div>
@@ -2516,7 +2690,7 @@ export const StoreOrders: React.FC = () => {
                 className="p-3.5 rounded-xl text-xs leading-relaxed bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800"
                 style={{ color: o.customerNotes ? 'var(--text)' : 'var(--muted)' }}
               >
-                {o.customerNotes || (isAr ? 'لا توجد ملاحظات' : 'No notes yet')}
+                {o.customerNotes ? localizeOrderNotesText(o.customerNotes, locale) : (isAr ? 'لا توجد ملاحظات' : 'No notes yet')}
               </div>
             )}
           </div>
@@ -2617,19 +2791,8 @@ export const StoreOrders: React.FC = () => {
         </div>
       )}
 
-      {/* ── TOP HEADER — Title & Subtitle + New Order Button ── */}
-      <div className="relative z-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 min-w-0">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xl sm:text-3xl font-black tracking-tight leading-tight truncate" style={{ color: 'var(--text)' }}>
-            {t('orderManagement')}
-          </h1>
-          <p className="text-xs sm:text-sm mt-0.5 line-clamp-2" style={{ color: 'var(--muted)' }}>
-            {t('orderManagementSub')}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap self-stretch sm:self-auto min-w-0">
-          {/* + New Order Primary CTA Button */}
+      {(() => {
+        const newOrderBtn = (
           <button
             type="button"
             onClick={() => setShowNewOrderModal(true)}
@@ -2640,11 +2803,12 @@ export const StoreOrders: React.FC = () => {
             <Plus className="w-4 h-4 shrink-0" />
             <span>{t('newOrder')}</span>
           </button>
-        </div>
-      </div>
+        );
+        return headerActionsHost ? createPortal(newOrderBtn, headerActionsHost) : newOrderBtn;
+      })()}
 
       {/* ── 4 KPI CARDS — click applies matching Order Status filter (same bucket as count) ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 min-w-0">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4 min-w-0">
         {/* Card 1: Total Orders */}
         <button
           type="button"
@@ -2657,7 +2821,7 @@ export const StoreOrders: React.FC = () => {
             });
             setShowMoreFilters(true);
           }}
-          className="text-start bg-emerald-50/70 dark:bg-emerald-950/20 hover:bg-emerald-50/90 dark:hover:bg-emerald-950/30 p-3 sm:p-4 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/40 flex items-center gap-2.5 sm:gap-3.5 shadow-xs transition-all min-w-0 cursor-pointer"
+          className="text-start bg-emerald-50/70 dark:bg-emerald-950/20 hover:bg-emerald-50/90 dark:hover:bg-emerald-950/30 p-3 sm:p-4 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/40 flex items-center gap-2.5 sm:gap-3.5 shadow-xs transition-all min-w-0 min-h-[84px] cursor-pointer"
         >
           <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0 shadow-2xs">
             <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -2685,7 +2849,7 @@ export const StoreOrders: React.FC = () => {
             });
             setShowMoreFilters(true);
           }}
-          className="text-start bg-amber-50/70 dark:bg-amber-950/20 hover:bg-amber-50/90 dark:hover:bg-amber-950/30 p-3 sm:p-4 rounded-2xl border border-amber-200/80 dark:border-amber-900/40 flex items-center gap-2.5 sm:gap-3.5 shadow-xs transition-all min-w-0 cursor-pointer"
+          className="text-start bg-amber-50/70 dark:bg-amber-950/20 hover:bg-amber-50/90 dark:hover:bg-amber-950/30 p-3 sm:p-4 rounded-2xl border border-amber-200/80 dark:border-amber-900/40 flex items-center gap-2.5 sm:gap-3.5 shadow-xs transition-all min-w-0 min-h-[84px] cursor-pointer"
         >
           <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 flex items-center justify-center shrink-0 shadow-2xs">
             <Clock className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -2720,7 +2884,7 @@ export const StoreOrders: React.FC = () => {
             });
             setShowMoreFilters(true);
           }}
-          className="text-start bg-sky-50/70 dark:bg-sky-950/20 hover:bg-sky-50/90 dark:hover:bg-sky-950/30 p-3 sm:p-4 rounded-2xl border border-sky-200/80 dark:border-sky-900/40 flex items-center gap-2.5 sm:gap-3.5 shadow-xs transition-all min-w-0 cursor-pointer"
+          className="text-start bg-sky-50/70 dark:bg-sky-950/20 hover:bg-sky-50/90 dark:hover:bg-sky-950/30 p-3 sm:p-4 rounded-2xl border border-sky-200/80 dark:border-sky-900/40 flex items-center gap-2.5 sm:gap-3.5 shadow-xs transition-all min-w-0 min-h-[84px] cursor-pointer"
         >
           <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 flex items-center justify-center shrink-0 shadow-2xs">
             <Truck className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -2748,7 +2912,7 @@ export const StoreOrders: React.FC = () => {
             });
             setShowMoreFilters(true);
           }}
-          className="text-start bg-teal-50/70 dark:bg-teal-950/20 hover:bg-teal-50/90 dark:hover:bg-teal-950/30 p-3 sm:p-4 rounded-2xl border border-teal-200/80 dark:border-teal-900/40 flex items-center gap-2.5 sm:gap-3.5 shadow-xs transition-all min-w-0 cursor-pointer"
+          className="text-start bg-teal-50/70 dark:bg-teal-950/20 hover:bg-teal-50/90 dark:hover:bg-teal-950/30 p-3 sm:p-4 rounded-2xl border border-teal-200/80 dark:border-teal-900/40 flex items-center gap-2.5 sm:gap-3.5 shadow-xs transition-all min-w-0 min-h-[84px] cursor-pointer"
         >
           <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-teal-100 dark:bg-teal-900/50 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0 shadow-2xs">
             <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -2808,6 +2972,7 @@ export const StoreOrders: React.FC = () => {
               onClick={() => {
                 setShowMoreFilters((v) => !v);
                 setShowOrderToolsMenu(false);
+                setShowColumnsPopover(false);
               }}
               className={`px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-2 cursor-pointer shadow-xs transition-colors ${
                 showMoreFilters || hasActiveOrderFilters
@@ -2822,6 +2987,27 @@ export const StoreOrders: React.FC = () => {
               <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform ${showMoreFilters ? 'rotate-180' : ''}`} />
             </button>
 
+            {/* Customize Columns — same pattern as Products */}
+            <button
+              type="button"
+              ref={columnsBtnRef}
+              onClick={() => {
+                setShowColumnsPopover((v) => !v);
+                setShowOrderToolsMenu(false);
+                setShowMoreFilters(false);
+              }}
+              className={`px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-2 cursor-pointer shadow-xs transition-colors whitespace-nowrap ${
+                showColumnsPopover
+                  ? 'border-teal-500 text-teal-700 bg-teal-50/70 dark:bg-teal-950/40 dark:text-teal-300'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+              aria-expanded={showColumnsPopover}
+              aria-haspopup="dialog"
+            >
+              <Sliders className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+              <span>{t('customizeColumns')}</span>
+            </button>
+
             {/* Order Tools — body portal (never clipped / overlapping table wrongly) */}
             <button
               type="button"
@@ -2829,6 +3015,7 @@ export const StoreOrders: React.FC = () => {
               onClick={() => {
                 setShowOrderToolsMenu(!showOrderToolsMenu);
                 setShowMoreFilters(false);
+                setShowColumnsPopover(false);
               }}
               className="px-4 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-2 cursor-pointer shadow-xs transition-colors bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
               aria-expanded={showOrderToolsMenu}
@@ -2876,6 +3063,95 @@ export const StoreOrders: React.FC = () => {
                 <Layers className="w-4 h-4 text-purple-600" />
                 <span>{isAr ? 'تخصيص حالات الطلب' : 'Customize Statuses'}</span>
               </button>
+            </FloatingPopover>
+
+            <FloatingPopover
+              open={showColumnsPopover}
+              anchorRef={columnsBtnRef}
+              onClose={() => setShowColumnsPopover(false)}
+              width={280}
+              align="end"
+              estimatedHeight={420}
+              preferBelow={false}
+              className="rounded-2xl border shadow-xl p-3 space-y-2.5"
+              style={{
+                background: 'var(--surface)',
+                borderColor: 'var(--border)',
+                direction: dir === 'rtl' ? 'rtl' : 'ltr',
+              }}
+            >
+              <div
+                className="flex items-center justify-between pb-2 border-b"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                <span className="font-bold text-xs" style={{ color: 'var(--text)' }}>
+                  {t('customizeColumns')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowColumnsPopover(false)}
+                  className="cursor-pointer"
+                  style={{ color: 'var(--muted)' }}
+                  aria-label={isAr ? 'إغلاق' : 'Close'}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="relative">
+                <Search
+                  className="w-3.5 h-3.5 absolute start-2.5 top-1/2 -translate-y-1/2"
+                  style={{ color: 'var(--muted)' }}
+                />
+                <input
+                  type="text"
+                  placeholder={isAr ? 'بحث في الأعمدة...' : 'Search columns...'}
+                  value={columnSearch}
+                  onChange={(e) => setColumnSearch(e.target.value)}
+                  className="w-full ps-8 pe-2.5 py-1.5 text-xs rounded-lg border focus:outline-none"
+                  style={{
+                    background: 'var(--surface)',
+                    borderColor: 'var(--border)',
+                    color: 'var(--text)',
+                  }}
+                />
+              </div>
+
+              <div className="max-h-80 overflow-y-auto space-y-1 pe-1">
+                {orderColumnDefs
+                  .filter((c) => c.label.toLowerCase().includes(columnSearch.toLowerCase()))
+                  .map((col) => (
+                    <label
+                      key={col.id}
+                      className="flex items-center justify-between gap-2 p-1.5 rounded-lg cursor-pointer text-xs"
+                      style={{ color: 'var(--text)' }}
+                    >
+                      <span className="font-medium min-w-0 truncate">{col.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={orderColVisible(col.id)}
+                        onChange={(e) =>
+                          setVisibleColumns((prev) => ({
+                            ...prev,
+                            [col.id]: e.target.checked,
+                          }))
+                        }
+                        className="rounded cursor-pointer shrink-0"
+                      />
+                    </label>
+                  ))}
+              </div>
+
+              <div className="pt-2 border-t flex justify-end" style={{ borderColor: 'var(--border)' }}>
+                <button
+                  type="button"
+                  onClick={resetOrderVisibleColumns}
+                  className="text-xs font-bold cursor-pointer px-2 py-1 rounded-lg"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  {isAr ? 'إعادة الكل' : 'Reset all'}
+                </button>
+              </div>
             </FloatingPopover>
           </div>
         </div>
@@ -2974,14 +3250,35 @@ export const StoreOrders: React.FC = () => {
                 <span>{isAr ? 'تصدير إكسل' : 'Export Excel'}</span>
               </button>
 
-              {/* Archive */}
+              {/* Archive / Restore */}
+              {activeTab === 'archived' ? (
+                <button
+                  type="button"
+                  onClick={handleBulkRestore}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1.5 hover:bg-slate-50 cursor-pointer shadow-2xs"
+                >
+                  <ArchiveRestore className="w-3.5 h-3.5 text-teal-600" />
+                  <span>{isAr ? 'استعادة' : 'Restore'}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleBulkArchive}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1.5 hover:bg-slate-50 cursor-pointer shadow-2xs"
+                >
+                  <Archive className="w-3.5 h-3.5 text-slate-500" />
+                  <span>{isAr ? 'أرشفة' : 'Archive'}</span>
+                </button>
+              )}
+
+              {/* Permanent delete — removes rows from DB (not just status Deleted) */}
               <button
                 type="button"
-                onClick={handleBulkArchive}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1.5 hover:bg-slate-50 cursor-pointer shadow-2xs"
+                onClick={handleBulkPermanentDelete}
+                className="px-3 py-1.5 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-bold flex items-center gap-1.5 hover:bg-rose-100 dark:hover:bg-rose-900/50 cursor-pointer shadow-2xs"
               >
-                <Archive className="w-3.5 h-3.5 text-slate-500" />
-                <span>{isAr ? 'أرشفة' : 'Archive'}</span>
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isAr ? 'حذف نهائي' : 'Delete Permanently'}</span>
               </button>
             </div>
 
@@ -2995,12 +3292,43 @@ export const StoreOrders: React.FC = () => {
           </div>
         )}
 
-        {/* ── ORDERS TABLE (Mockup 04) — overflow-x only; action menu uses fixed portal (no overlap) ── */}
-        <div className="overflow-x-auto overflow-y-visible pt-1 w-full relative z-0">
-          <table className="w-full min-w-[1050px] text-start text-sm border-collapse u-data-table">
+        {/* ── ORDERS TABLE (Mockup 04) — lean min-widths; less H-scroll on laptop ── */}
+        <div className={`${pagedOrders.length > 0 ? 'md:hidden' : 'hidden'} space-y-2.5 pt-1`}>
+          {pagedOrders.map((ord) => {
+            const itemsList = ord.items && ord.items.length > 0 ? ord.items : [];
+            const itemSummary = String((ord as any).itemsSummary || '');
+            const itemName = resolveItemName(itemsList[0] || null, itemSummary) || (isAr ? 'عنصر الطلب' : 'Order Item');
+            return (
+              <button
+                key={`order-card-${ord.id}`}
+                type="button"
+                onClick={() => setSelectedOrder(ord)}
+                className="w-full text-start rounded-2xl border p-3 flex items-start gap-3 cursor-pointer"
+                style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+              >
+                <OrderProductThumb src={resolveItemImage(itemsList[0] || null, itemSummary)} alt={itemName} className="w-14 h-14" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-black text-sm tabular-nums" style={{ color: 'var(--text)' }}>{displayOrderNumber(ord.orderNumber)}</span>
+                    {getStatusBadge(ord.status)}
+                  </div>
+                  <div className="text-xs font-bold truncate" style={{ color: 'var(--text)' }}>{getCustomerDisplayName(ord.customerName, locale)}</div>
+                  <div className="text-xs leading-snug line-clamp-2" style={{ color: 'var(--muted)' }}>{itemName}</div>
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    {getPaymentBadge(ord.paymentMethod)}
+                    <span className="text-sm font-black tabular-nums whitespace-nowrap" style={{ color: 'var(--text)' }}>{money(ord.total)}</span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className={`${pagedOrders.length > 0 ? 'hidden md:block' : ''} overflow-x-auto overflow-y-visible pt-1 w-full relative z-0`}>
+          <table className="w-full min-w-[980px] text-start text-sm border-collapse u-data-table">
             <thead>
               <tr>
-                <th className="w-8 text-start">
+                <th className="w-8 text-start px-1.5 py-2">
                   <input
                     type="checkbox"
                     checked={pagedOrders.length > 0 && selectedOrderIds.length === pagedOrders.length}
@@ -3008,46 +3336,66 @@ export const StoreOrders: React.FC = () => {
                     className="rounded cursor-pointer"
                   />
                 </th>
-                <th className="text-start font-extrabold min-w-[90px]">
-                  {isAr ? 'رقم الطلب' : '# Order No.'}
-                </th>
-                <th className="text-start font-extrabold min-w-[130px]">
-                  {isAr ? 'العميل' : 'Customer'}
-                </th>
-                <th className="text-start font-extrabold min-w-[180px]">
-                  {isAr ? 'المنتجات' : 'Products'}
-                </th>
-                <th className="text-start font-extrabold min-w-[85px]">
-                  {isAr ? 'المبلغ الإجمالي' : 'Total Amount'}
-                </th>
-                <th className="text-start font-extrabold min-w-[90px]">
-                  {commerceTerm('costPrice', isAr)}
-                </th>
-                <th className="text-start font-extrabold min-w-[105px]">
-                  {isAr ? 'طريقة الدفع' : 'Payment Method'}
-                </th>
-                <th className="text-start font-extrabold min-w-[95px]">
-                  {isAr ? 'حالة الطلب' : 'Order Status'}
-                </th>
-                <th className="text-start font-extrabold min-w-[100px]">
-                  {isAr ? 'مصدر الطلب' : 'Order Source'}
-                </th>
-                <th className="text-start font-extrabold min-w-[100px]">
-                  {isAr ? 'تاريخ الطلب ↓' : 'Order Date ↓'}
-                </th>
-                <th className="text-center font-extrabold w-16 min-w-[65px]">
-                  {isAr ? 'الإجراءات' : 'Actions'}
-                </th>
+                {orderColVisible('orderNo') && (
+                  <th className="text-start font-extrabold min-w-[72px] px-1.5 py-2 whitespace-nowrap">
+                    {isAr ? 'رقم الطلب' : '# Order No.'}
+                  </th>
+                )}
+                {orderColVisible('customer') && (
+                  <th className="text-start font-extrabold min-w-[108px] px-1.5 py-2">
+                    {isAr ? 'العميل' : 'Customer'}
+                  </th>
+                )}
+                {orderColVisible('products') && (
+                  <th className="text-start font-extrabold min-w-[220px] px-1.5 py-2">
+                    {isAr ? 'المنتجات' : 'Products'}
+                  </th>
+                )}
+                {orderColVisible('total') && (
+                  <th className="text-start font-extrabold min-w-[72px] px-1.5 py-2 whitespace-nowrap">
+                    {isAr ? 'المبلغ الإجمالي' : 'Total Amount'}
+                  </th>
+                )}
+                {orderColVisible('cost') && (
+                  <th className="text-start font-extrabold min-w-[72px] px-1.5 py-2 whitespace-nowrap">
+                    {commerceTerm('costPrice', isAr)}
+                  </th>
+                )}
+                {orderColVisible('paymentMethod') && (
+                  <th className="text-start font-extrabold min-w-[88px] px-1.5 py-2">
+                    {isAr ? 'طريقة الدفع' : 'Payment Method'}
+                  </th>
+                )}
+                {orderColVisible('orderStatus') && (
+                  <th className="text-start font-extrabold min-w-[84px] px-1.5 py-2 whitespace-nowrap">
+                    {isAr ? 'حالة الطلب' : 'Order Status'}
+                  </th>
+                )}
+                {orderColVisible('orderSource') && (
+                  <th className="text-start font-extrabold min-w-[84px] px-1.5 py-2">
+                    {isAr ? 'مصدر الطلب' : 'Order Source'}
+                  </th>
+                )}
+                {orderColVisible('orderDate') && (
+                  <th className="text-start font-extrabold min-w-[88px] px-1.5 py-2 whitespace-nowrap">
+                    {isAr ? 'تاريخ الطلب ↓' : 'Order Date ↓'}
+                  </th>
+                )}
+                {orderColVisible('actions') && (
+                  <th className="text-center font-extrabold w-12 min-w-[48px] px-1 py-2">
+                    {isAr ? 'الإجراءات' : 'Actions'}
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {ordersListBusy && pagedOrders.length === 0 ? (
                 Array.from({ length: 6 }).map((_, rIdx) => (
-                  <SkeletonTableRow key={`orders-skeleton-${rIdx}`} columns={11} />
+                  <SkeletonTableRow key={`orders-skeleton-${rIdx}`} columns={orderTableColSpan} />
                 ))
               ) : pagedOrders.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-16 text-center">
+                  <td colSpan={orderTableColSpan} className="py-16 text-center">
                     <div className="max-w-sm mx-auto space-y-3">
                       <div className="w-14 h-14 rounded-2xl bg-teal-50 dark:bg-teal-950/40 text-teal-600 mx-auto flex items-center justify-center shadow-xs">
                         <ShoppingBag className="w-7 h-7 stroke-[1.5]" />
@@ -3077,7 +3425,9 @@ export const StoreOrders: React.FC = () => {
                   const isChecked = selectedOrderIds.includes(ord.id);
                   const itemsList = ord.items && ord.items.length > 0 ? ord.items : [];
                   const extraCount = ord.itemsCount > 1 ? `+${ord.itemsCount - 1}` : null;
-                  const itemThumb = resolveProductThumbnail(itemsList[0] || { name: (ord as any).itemsSummary });
+                  const itemSummary = String((ord as any).itemsSummary || '');
+                  const itemThumb = resolveItemImage(itemsList[0] || null, itemSummary);
+                  const itemName = resolveItemName(itemsList[0] || null, itemSummary) || (isAr ? 'عنصر الطلب' : 'Order Item');
 
                   return (
                     <tr
@@ -3085,7 +3435,7 @@ export const StoreOrders: React.FC = () => {
                       className="hover:[background:var(--hover-bg)] transition-colors group"
                     >
                       {/* Checkbox */}
-                      <td className="w-8 text-start">
+                      <td className="w-8 text-start px-1.5 py-2">
                         <input
                           type="checkbox"
                           checked={isChecked}
@@ -3095,7 +3445,8 @@ export const StoreOrders: React.FC = () => {
                       </td>
 
                       {/* # Order No. */}
-                      <td className="font-mono font-bold whitespace-nowrap min-w-[90px]">
+                      {orderColVisible('orderNo') && (
+                      <td className="font-mono font-bold whitespace-nowrap px-1.5 py-2">
                         <button
                           type="button"
                           onClick={() => setSelectedOrder(ord)}
@@ -3106,33 +3457,31 @@ export const StoreOrders: React.FC = () => {
                           {displayOrderNumber(ord.orderNumber)}
                         </button>
                       </td>
+                      )}
 
                       {/* Customer */}
-                      <td className="min-w-[140px]">
-                        <div className="font-bold text-sm max-w-[180px] break-words leading-snug" title={getCustomerDisplayName(ord.customerName, locale)} style={{ color: 'var(--text)' }}>
+                      {orderColVisible('customer') && (
+                      <td className="px-1.5 py-2">
+                        <div className="font-bold text-sm max-w-[140px] truncate leading-snug" title={getCustomerDisplayName(ord.customerName, locale)} style={{ color: 'var(--text)' }}>
                           {getCustomerDisplayName(ord.customerName, locale)}
                         </div>
                         <div className="text-xs font-mono mt-0.5 whitespace-nowrap leading-tight" style={{ color: '#475569' }}>
                           {ord.customerPhone}
                         </div>
                       </td>
+                      )}
 
                       {/* Products */}
-                      <td className="min-w-[180px]">
-                        <div className="flex items-start gap-2">
-                          <img
-                            src={itemThumb || FALLBACK_PRODUCT_IMAGE}
-                            alt=""
-                            onError={(e) => handleImageError(e, FALLBACK_PRODUCT_IMAGE)}
-                            className="w-8 h-8 rounded-lg object-cover shrink-0 mt-0.5"
-                            style={{ border: '1px solid var(--table-border, rgba(15,23,42,0.16))' }}
-                          />
+                      {orderColVisible('products') && (
+                      <td className="px-1.5 py-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <OrderProductThumb src={itemThumb} alt={itemName} className="w-11 h-11" />
                           <div className="min-w-0 flex-1">
-                            <div className="font-bold text-sm max-w-[200px] break-words leading-snug" title={itemsList[0] ? getLocalizedItemName(itemsList[0], locale) : (getLocalizedItemName({ name: String((ord as any).itemsSummary || '').split(/[,|·]/)[0] || '' }, locale) || (isAr ? 'عنصر الطلب' : 'Order Item'))} style={{ color: 'var(--text)' }}>
-                              {itemsList[0] ? getLocalizedItemName(itemsList[0], locale) : (getLocalizedItemName({ name: String((ord as any).itemsSummary || '').split(/[,|·]/)[0] || '' }, locale) || (isAr ? 'عنصر الطلب' : 'Order Item'))}
+                            <div className="font-bold text-sm leading-snug line-clamp-2" title={itemName} style={{ color: 'var(--text)' }}>
+                              {itemName}
                             </div>
                             <div className="text-xs text-slate-600 font-mono mt-0.5 whitespace-nowrap">
-                              x {itemsList[0]?.quantity || 1}
+                              {isAr ? 'الكمية' : 'Qty'} {itemsList[0]?.quantity || 1}
                               {extraCount && (
                                 <span className="ms-1 px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 font-bold text-[11px]">
                                    {extraCount}
@@ -3142,18 +3491,22 @@ export const StoreOrders: React.FC = () => {
                           </div>
                         </div>
                       </td>
+                      )}
 
                       {/* Total Amount */}
+                      {orderColVisible('total') && (
                       <td
-                        className="whitespace-nowrap font-black text-sm min-w-[85px] text-start"
+                        className="whitespace-nowrap font-black text-sm text-start px-1.5 py-2"
                         style={{ color: 'var(--text)' }}
                       >
                         {money(ord.total)}
                       </td>
+                      )}
 
                       {/* Cost Price */}
+                      {orderColVisible('cost') && (
                       <td
-                        className="whitespace-nowrap font-bold text-sm min-w-[90px] text-start tabular-nums"
+                        className="whitespace-nowrap font-bold text-sm text-start tabular-nums px-1.5 py-2"
                         style={{ color: 'var(--muted)' }}
                       >
                         {(() => {
@@ -3161,14 +3514,18 @@ export const StoreOrders: React.FC = () => {
                           return c != null ? money(c) : '—';
                         })()}
                       </td>
+                      )}
 
                       {/* Payment Method */}
-                      <td className="whitespace-nowrap min-w-[105px] text-start">
+                      {orderColVisible('paymentMethod') && (
+                      <td className="text-start px-1.5 py-2">
                         {getPaymentBadge(ord.paymentMethod)}
                       </td>
+                      )}
 
                       {/* Order Status */}
-                      <td className="min-w-[95px] text-start">
+                      {orderColVisible('orderStatus') && (
+                      <td className="text-start px-1.5 py-2">
                         <div className="flex flex-col items-start gap-1">
                           {getStatusBadge(ord.status)}
                           {(() => {
@@ -3186,17 +3543,21 @@ export const StoreOrders: React.FC = () => {
                           })()}
                         </div>
                       </td>
+                      )}
 
                       {/* Order Source */}
-                      <td className="whitespace-nowrap min-w-[100px] text-start">
-                        <div className="flex items-center gap-1.5 font-semibold text-sm whitespace-nowrap" style={{ color: 'var(--text)' }}>
+                      {orderColVisible('orderSource') && (
+                      <td className="whitespace-nowrap text-start px-1.5 py-2">
+                        <div className="flex items-center gap-1 font-semibold text-xs whitespace-nowrap" style={{ color: 'var(--text)' }}>
                           {getSourceIcon(ord.source)}
-                          <span>{localizeSalesChannel(ord.source, locale)}</span>
+                          <span className="truncate max-w-[72px]">{localizeSalesChannel(ord.source, locale)}</span>
                         </div>
                       </td>
+                      )}
 
                       {/* Order Date */}
-                      <td className="whitespace-nowrap text-xs min-w-[100px] text-start" style={{ color: '#475569' }}>
+                      {orderColVisible('orderDate') && (
+                      <td className="whitespace-nowrap text-xs text-start px-1.5 py-2" style={{ color: '#475569' }}>
                         <div className="font-semibold whitespace-nowrap text-sm" style={{ color: 'var(--text)' }}>
                           {ord.date || '—'}
                         </div>
@@ -3204,9 +3565,11 @@ export const StoreOrders: React.FC = () => {
                           {ord.time || '—'}
                         </div>
                       </td>
+                      )}
 
                       {/* Actions */}
-                      <td className="text-center whitespace-nowrap w-16 min-w-[65px]">
+                      {orderColVisible('actions') && (
+                      <td className="text-center whitespace-nowrap w-12 px-1 py-2">
                         <div className="inline-flex items-center justify-center gap-1 w-full">
                           <button
                             type="button"
@@ -3247,6 +3610,7 @@ export const StoreOrders: React.FC = () => {
                           </button>
                         </div>
                       </td>
+                      )}
                     </tr>
                   );
                 })
@@ -3263,7 +3627,7 @@ export const StoreOrders: React.FC = () => {
             totalCount={totalCount}
             pageSize={pageSize}
             onPageChange={setPage}
-            onPageSizeChange={setPageSize}
+            onPageSizeChange={handleOrdersPageSizeChange}
             isAr={isAr}
             itemLabel={isAr ? 'طلب' : 'orders'}
             pageSizeOptions={[10, 20, 50, 100]}
@@ -3374,25 +3738,6 @@ export const StoreOrders: React.FC = () => {
                 >
                   <RefreshCw className="w-3.5 h-3.5 text-sky-500" />
                   <span>{isAr ? 'تحديث حالة الطلب' : 'Update Order Status'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const isCod =
-                      /cod|cash/i.test(String(ord.paymentMethod || '')) ||
-                      (ord.codStatus && ord.codStatus !== 'not_cod');
-                    if (isCod) {
-                      setShowCodLedgerModal(true);
-                    } else {
-                      setDetailsModalOrder(ord);
-                      setShowDetailsModal(true);
-                    }
-                    closeMenu();
-                  }}
-                  className="w-full text-start px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-200"
-                >
-                  <CreditCard className="w-3.5 h-3.5 text-amber-500" />
-                  <span>{isAr ? 'عرض الدفع المالي' : 'View Payment'}</span>
                 </button>
                 <div className="h-[1px] my-1 bg-slate-100 dark:bg-slate-800" />
                 {ord.isArchived ? (

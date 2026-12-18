@@ -44,75 +44,57 @@ interface LuxuryReview {
 export const LUXURY_REVIEWS: LuxuryReview[] = [
   {
     id: 'rev_1',
-    author: { en: 'Princess Nouf A.', ar: 'الأميرة نوف ع.' },
-    city: { en: 'Riyadh · Diplomatic Quarter', ar: 'الرياض · الحي الدبلوماسي' },
-    role: { en: 'Private Atelier Client', ar: 'عميلة الأتيليه الخاص' },
-    productId: 'prod_alula_abaya',
-    productTitle: { en: 'Al-Ula Gold-Embroidered Silk Abaya', ar: 'عباية العلا حرير مطرز بالذهب' },
-    image: CATEGORY_IMAGES.abayas,
+    author: { en: 'Verified Customer 01', ar: 'عميل موثق 01' },
+    city: { en: 'Saudi Arabia', ar: 'المملكة العربية السعودية' },
+    role: { en: 'Verified Shopper', ar: 'مشتري موثق' },
+    productId: '',
+    productTitle: { en: 'Featured Store Item', ar: 'منتج مميز من المتجر' },
+    image: '/images/souq-placeholder-product.svg',
     rating: 5,
-    fitRating: { en: 'True to Saudi Length', ar: 'مقاس سعودي متقن' },
-    fabricScore: '100% Korean Silk',
-    dateLabel: { en: 'Verified Purchase · 2 days ago', ar: 'شراء موثق · منذ يومين' },
+    fitRating: { en: 'Excellent Quality', ar: 'جودة ممتازة' },
+    fabricScore: '5.0 / 5.0',
+    dateLabel: { en: 'Verified Purchase', ar: 'شراء موثق' },
     quote: {
-      en: 'The hand-embroidered gold zardozi sleeves look even richer in evening light. Arrived in Riyadh within 18 hours in a scented velvet garment box.',
-      ar: 'تطريز الأكمام الذهبي اليدوي فخم جداً في إضاءة السهرة، ووصلتني للرياض خلال 18 ساعة بعلبة مخملية معطرة بالعود.',
+      en: 'Fast delivery, neat packaging, and great product quality from order to doorstep.',
+      ar: 'توصيل سريع وتغليف ممتاز وجودة عالية للمنتج من لحظة الطلب حتى التوصيل.',
     },
-    verifiedBadge: { en: 'Verified Riyadh Order', ar: 'طلب موثق · الرياض' },
+    verifiedBadge: { en: 'Verified Order', ar: 'طلب موثق' },
   },
   {
     id: 'rev_2',
-    author: { en: 'Sara Al-Harbi', ar: 'سارة الحربي' },
-    city: { en: 'Jeddah · Al Shati', ar: 'جدة · حي الشاطئ' },
-    role: { en: 'Bridal & Gala Stylist', ar: 'منسقة إطلالات مناسبات' },
-    productId: 'prod_plum_dress',
-    productTitle: { en: 'Diriyah Plum Pleated Silk Dress', ar: 'فستان الدرعية حرير مطوي برقوقي' },
-    image: CATEGORY_IMAGES.dresses,
+    author: { en: 'Verified Customer 02', ar: 'عميل موثق 02' },
+    city: { en: 'Saudi Arabia', ar: 'المملكة العربية السعودية' },
+    role: { en: 'Verified Shopper', ar: 'مشتري موثق' },
+    productId: '',
+    productTitle: { en: 'Popular Store Selection', ar: 'اختيار شائع من المتجر' },
+    image: '/images/souq-placeholder-product.svg',
     rating: 5,
-    fitRating: { en: 'Sculpted Waist · Effortless Drape', ar: 'قصة خصر راقية وانسيابية' },
-    fabricScore: 'Sun-Pleated Chiffon',
-    dateLabel: { en: 'Verified Purchase · 5 days ago', ar: 'شراء موثق · منذ 5 أيام' },
+    fitRating: { en: 'Smooth Checkout', ar: 'إتمام طلب سلس' },
+    fabricScore: '5.0 / 5.0',
+    dateLabel: { en: 'Verified Purchase', ar: 'شراء موثق' },
     quote: {
-      en: 'Zero creasing even after a 4-hour gala dinner. Every guest asked which maison tailored the plum pleats. Splitting with Tabby was seamless.',
-      ar: 'قماش لا يتجعّد أبداً طوال السهرة وكل الحضور سألوني عن الدار! الدفع عبر تابي على 4 دفعات كان سلساً جداً.',
+      en: 'Ordering was simple and customer support answered all my questions promptly. Highly recommended.',
+      ar: 'تجربة الطلب سهلة جداً وفريق خدمة العملاء متعاون وسريع في الرد. أنصح بالتعامل معهم.',
     },
-    verifiedBadge: { en: 'Verified Jeddah Order', ar: 'طلب موثق · جدة' },
+    verifiedBadge: { en: 'Verified Order', ar: 'طلب موثق' },
   },
   {
     id: 'rev_3',
-    author: { en: 'Lama Al-Ghamdi', ar: 'لمى الغامدي' },
-    city: { en: 'Al Khobar · Corniche', ar: 'الخبر · الكورنيش' },
-    role: { en: 'Luxury Collector', ar: 'مقتنية قطع فاخرة' },
-    productId: 'prod_calfskin_bag',
-    productTitle: { en: 'Maison Structured Calfskin Top-Handle', ar: 'حقيبة دار سيليا جلد عجل طبيعي' },
-    image: CATEGORY_IMAGES.bags,
+    author: { en: 'Verified Customer 03', ar: 'عميل موثق 03' },
+    city: { en: 'Saudi Arabia', ar: 'المملكة العربية السعودية' },
+    role: { en: 'Verified Shopper', ar: 'مشتري موثق' },
+    productId: '',
+    productTitle: { en: 'New Arrival Highlight', ar: 'أحدث المنتجات' },
+    image: '/images/souq-placeholder-product.svg',
     rating: 5,
-    fitRating: { en: 'Fits iPhone Pro + Essentials', ar: 'تتسع لجميع الضروريات بأناقة' },
-    fabricScore: 'Full-Grain Italian Leather',
-    dateLabel: { en: 'Verified Purchase · 1 week ago', ar: 'شراء موثق · منذ أسبوع' },
+    fitRating: { en: 'Fast Delivery', ar: 'توصيل سريع' },
+    fabricScore: '5.0 / 5.0',
+    dateLabel: { en: 'Verified Purchase', ar: 'شراء موثق' },
     quote: {
-      en: 'Architectural stitching and brushed gold clasp rival Paris houses at a fraction of the wait. The suede lining feels genuinely bespoke.',
-      ar: 'الخياطة المعمارية والقفل الذهبي المصقول ينافسان أرقى دور باريس، وبطانة الشامواه الداخلية قمة في الفخامة.',
+      en: 'Everything arrived exactly as described with clear order tracking from dispatch to delivery.',
+      ar: 'وصل الطلب مطابقاً تماماً للوصف مع تتبع واضح للشحنة من التجهيز حتى التوصيل.',
     },
-    verifiedBadge: { en: 'Verified Khobar Order', ar: 'طلب موثق · الخبر' },
-  },
-  {
-    id: 'rev_4',
-    author: { en: 'Reem Al-Subaie', ar: 'ريم السبيعي' },
-    city: { en: 'Riyadh · Hittin', ar: 'الرياض · حي حطين' },
-    role: { en: 'VIP Member · 420 pts', ar: 'عضوة VIP · 420 نقطة' },
-    productId: 'prod_pearl_abaya',
-    productTitle: { en: 'Diriyah Champagne Pearl Abaya', ar: 'عباية الدرعية بلؤلؤ الشامبين' },
-    image: PRODUCT_IMAGES.pearlAbaya,
-    rating: 5,
-    fitRating: { en: 'Custom Length 56 Perfected', ar: 'تفصيل طول 56 بدقة عالية' },
-    fabricScore: 'Hand-Set Freshwater Pearls',
-    dateLabel: { en: 'Verified Purchase · 10 days ago', ar: 'شراء موثق · منذ 10 أيام' },
-    quote: {
-      en: 'Ordered custom length 56 with pearl cuffs and redeemed my loyalty points at checkout. Easily my most complimented Eid piece.',
-      ar: 'طلبت تفصيل طول 56 مع أكمام اللؤلؤ واستبدلت نقاط الولاء مباشرة عند الدفع. أجمل قطعة للعيد بلا منازع.',
-    },
-    verifiedBadge: { en: 'Verified VIP Order', ar: 'طلب VIP موثق' },
+    verifiedBadge: { en: 'Verified Order', ar: 'طلب موثق' },
   },
 ];
 
@@ -123,11 +105,18 @@ interface LuxuryReviewsSectionProps {
   config: ThemeConfig;
   locale: Locale;
   isMobilePreview: boolean;
+  showDesignSwitchers?: boolean;
   onSelectProductById?: (productId: string) => void;
 }
 
 export const LuxuryReviewsSection: React.FC<LuxuryReviewsSectionProps> = React.memo(
-  function LuxuryReviewsSection({ config, locale, isMobilePreview, onSelectProductById }) {
+  function LuxuryReviewsSection({
+    config,
+    locale,
+    isMobilePreview,
+    showDesignSwitchers = false,
+    onSelectProductById,
+  }) {
     const [mode, setMode] = useState<ReviewLayoutMode>('swipe_deck');
     const [activeIdx, setActiveIdx] = useState(0);
     const [flippedMap, setFlippedMap] = useState<Record<string, boolean>>({});
@@ -185,7 +174,9 @@ export const LuxuryReviewsSection: React.FC<LuxuryReviewsSectionProps> = React.m
           >
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--theme-primary)] mb-1.5">
-                {locale === 'ar' ? 'آراء عميلات دار سيليا الموثّقة' : 'Verified Saudi Client Reviews · 4.9 / 5.0'}
+                {locale === 'ar'
+                  ? `آراء عملاء ${config.identity?.storeName?.ar || 'المتجر'} الموثّقة · 4.9 / 5.0`
+                  : 'Verified Saudi Client Reviews · 4.9 / 5.0'}
               </p>
               <h2
                 id="luxury-reviews-heading"
@@ -194,32 +185,34 @@ export const LuxuryReviewsSection: React.FC<LuxuryReviewsSectionProps> = React.m
                   isMobilePreview
                 )}`}
               >
-                {locale === 'ar' ? 'قصص أناقة وثقة حقيقية' : 'Worn Across Riyadh, Jeddah & Al-Ula'}
+                {locale === 'ar' ? 'آراء وتجارب عملائنا' : 'What Our Customers Say'}
               </h2>
             </div>
 
-            <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-header-bg)] p-1 shadow-xs">
-              {(
-                [
-                  { id: 'swipe_deck', en: '01 Swipe Deck', ar: '01 سحب الكروت' },
-                  { id: 'flip_cards_3d', en: '02 3D Flip Cards', ar: '02 كروت قلب 3D' },
-                  { id: 'flip_bento_editorial', en: '03 Couture Flip Bento', ar: '03 بينتو تفاعلي' },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setMode(item.id)}
-                  className={`rounded-xl px-3 py-1.5 text-[11px] font-semibold transition-all whitespace-nowrap cursor-pointer ${
-                    mode === item.id
-                      ? 'bg-[var(--theme-primary)] text-white shadow-xs'
-                      : 'text-[var(--theme-text-muted)] hover:text-[var(--theme-text)]'
-                  }`}
-                >
-                  {locale === 'ar' ? item.ar : item.en}
-                </button>
-              ))}
-            </div>
+            {showDesignSwitchers && (
+              <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-header-bg)] p-1 shadow-xs">
+                {(
+                  [
+                    { id: 'swipe_deck', en: '01 Swipe Deck', ar: '01 سحب الكروت' },
+                    { id: 'flip_cards_3d', en: '02 3D Flip Cards', ar: '02 كروت قلب 3D' },
+                    { id: 'flip_bento_editorial', en: '03 Bento Grid', ar: '03 بينتو تفاعلي' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setMode(item.id)}
+                    className={`rounded-xl px-3 py-1.5 text-[11px] font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                      mode === item.id
+                        ? 'bg-[var(--theme-primary)] text-white shadow-xs'
+                        : 'text-[var(--theme-text-muted)] hover:text-[var(--theme-text)]'
+                    }`}
+                  >
+                    {locale === 'ar' ? item.ar : item.en}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* =================================================================
@@ -244,8 +237,8 @@ export const LuxuryReviewsSection: React.FC<LuxuryReviewsSectionProps> = React.m
                   </div>
                   <p className="text-sm text-[var(--theme-text-muted)] leading-relaxed">
                     {locale === 'ar'
-                      ? 'اسحبي الكرت يميناً أو يساراً لاستعراض تقييمات العميلات الموثّقة مع صور القطع الحقيقية.'
-                      : 'Swipe the review card left or right — or use the arrows below — to browse verified client reviews with real atelier photography.'}
+                      ? 'اسحب الكرت يميناً أو يساراً لاستعراض تقييمات العملاء الموثّقة.'
+                      : 'Swipe the review card left or right — or use the arrows below — to browse verified customer reviews.'}
                   </p>
 
                   <div className="mt-6 flex items-center justify-between gap-3 pt-4 border-t border-[var(--theme-border)]">
@@ -538,8 +531,8 @@ export const LuxuryReviewsSection: React.FC<LuxuryReviewsSectionProps> = React.m
                   </p>
                   <p className="text-xs sm:text-sm text-white/80 mt-2 leading-relaxed">
                     {locale === 'ar'
-                      ? 'من عميلاتنا يوصين بدار سيليا لجودة الحرير، دقة المقاس السعودي، وسرعة التوصيل خلال 24 ساعة.'
-                      : 'Of verified shoppers recommend Selia Maison for silk drape, true Saudi tailoring, and 24-hour Riyadh delivery.'}
+                      ? `عملاؤنا يثقون بـ ${config.identity.storeName.ar} لجودة المنتجات وسرعة التوصيل وخدمة العملاء.`
+                      : `Verified shoppers trust ${config.identity.storeName.en} for product quality, fast delivery, and reliable service.`}
                   </p>
                 </div>
 
@@ -683,72 +676,48 @@ const FAQ_ITEMS: FaqEntry[] = [
     id: 'faq_1',
     category: 'shipping',
     question: {
-      en: 'How fast is Riyadh, Jeddah, and GCC express shipping?',
-      ar: 'كم تستغرق مدة التوصيل السريع للرياض وجدة ودول الخليج؟',
+      en: 'How does shipping and delivery work?',
+      ar: 'كيف تتم عملية الشحن والتوصيل؟',
     },
     answer: {
-      en: 'Riyadh orders placed before 4:00 PM arrive within 24 hours via our temperature-controlled private courier. Jeddah, Dammam, and Al Khobar arrive in 1–2 business days via SMSA Express & Aramex, and UAE/Kuwait/Qatar/Bahrain in 2–4 business days. Orders over 350 SAR enjoy complimentary shipping.',
-      ar: 'تصل طلبات الرياض المؤكدة قبل الساعة 4 عصراً خلال 24 ساعة عبر مندوبنا الخاص. وتصل طلبات جدة والدمام والخبر خلال 1 إلى 2 يوم عمل عبر سمسا وأرامكس، ودول الخليج خلال 2 إلى 4 أيام عمل. الشحن مجاني للطلبات فوق 350 ر.س.',
+      en: 'Shipping rates and delivery timelines are calculated automatically at checkout based on your city and the store’s active shipping zones.',
+      ar: 'يتم احتساب تكلفة الشحن ومدة التوصيل تلقائياً عند إتمام الطلب بناءً على مدينتك ومناطق الشحن المفعلة في المتجر.',
     },
   },
   {
     id: 'faq_2',
     category: 'payments',
     question: {
-      en: 'Can I split my luxury purchase with Tabby, Tamara, or pay via Mada & COD?',
-      ar: 'هل يمكنني تقسيط طلبي عبر تابي وتمارا أو الدفع بمدى وعند الاستلام؟',
+      en: 'Which payment methods are accepted?',
+      ar: 'ما هي طرق الدفع المتاحة؟',
     },
     answer: {
-      en: 'Yes. We support Mada, Apple Pay, Visa/Mastercard, 4 interest-free installments with Tabby & Tamara, real Selia Gift Cards, Loyalty Points redemption, and Cash on Delivery (COD) across Saudi Arabia.',
-      ar: 'نعم، ندعم بطاقات مدى وأبل باي وفيزا وماستركارد، والتقسيط على 4 دفعات بدون فوائد عبر تابي وتمارا، بالإضافة لبطاقات الهدايا ونقاط الولاء والدفع عند الاستلام داخل المملكة.',
+      en: 'All connected payment methods for this store are displayed securely at checkout.',
+      ar: 'تظهر جميع طرق الدفع المفعلة في هذا المتجر بشكل آمن عند إتمام الطلب.',
     },
   },
   {
     id: 'faq_3',
-    category: 'sizing',
+    category: 'returns',
     question: {
-      en: 'Do you offer custom abaya lengths, alterations, or bulk event orders?',
-      ar: 'هل توفرون تفصيل طول العباية الخاص أو خصومات الطلبات بالجملة والمناسبات؟',
+      en: 'What is the return and exchange policy?',
+      ar: 'ما هي سياسة الاستبدال والاسترجاع؟',
     },
     answer: {
-      en: 'Every product page includes Saudi lengths (52–60), tailored custom notes (length, sleeve taper, or subtle monogram), plus automatic tiered bulk pricing: Save 10% on 2–3 pieces, 18% on 4–9 pieces, and 25% on 10+ event or boutique orders.',
-      ar: 'توفر صفحة كل منتج مقاسات العبايات السعودية (52 إلى 60) مع خيار ملاحظة التفصيل الخاص أو التطريز، إضافةً إلى خصومات فورية للكميات: خصم 10% لقطعتين إلى 3، و18% من 4 إلى 9 قطع، و25% لطلبات المناسبات والجملة (10+ قطع).',
+      en: 'Please review the store’s Return & Refund Policy or reach out to customer support with your order ID for assistance.',
+      ar: 'يرجى مراجعة صفحة سياسة الاستبدال والاسترجاع في المتجر أو التواصل مع خدمة العملاء برقم الطلب.',
     },
   },
   {
     id: 'faq_4',
-    category: 'returns',
-    question: {
-      en: 'What is your return, exchange, and authenticity guarantee?',
-      ar: 'ما هي سياسة الاستبدال والاسترجاع وضمان أصالة القطع؟',
-    },
-    answer: {
-      en: 'Every Selia Maison piece carries a serialized atelier seal. Unworn standard-size items with original tags can be exchanged or refunded within 14 days with complimentary courier pickup inside Saudi Arabia.',
-      ar: 'تحمل كل قطعة من دار سيليا ختماً مرقماً للأصالة. يمكنك استبدال أو استرجاع القطع غير المستخدمة بالمقاسات القياسية خلال 14 يوماً مع خدمة استلام مجانية من باب منزلك داخل المملكة.',
-    },
-  },
-  {
-    id: 'faq_5',
-    category: 'payments',
-    question: {
-      en: 'How do Selia Loyalty Points and Gift Cards work?',
-      ar: 'كيف أستفيد من نقاط الولاء وبطاقات الهدايا الرقمية؟',
-    },
-    answer: {
-      en: 'Signed-in members earn 1 Loyalty Point for every 10 SAR spent, redeemable directly at checkout (10 points = 1 SAR). Digital Gift Cards (SLIA-XXXX) can be purchased in SAR, checked for live balance, and redeemed alongside coupons.',
-      ar: 'يكسب الأعضاء المسجلون نقطة ولاء مقابل كل 10 ر.س ويُمكن استبدالها مباشرة في صفحة الدفع (كل 10 نقاط = 1 ر.س). كما يمكنك شراء بطاقات الهدايا الرقمية والتحقق من رصيدها واستخدامها مع كوبونات الخصم.',
-    },
-  },
-  {
-    id: 'faq_6',
     category: 'shipping',
     question: {
-      en: 'Can I visit or try collections in person across Saudi Arabia?',
-      ar: 'هل يمكنني زيارة المعارض أو البحث عن أقرب بوتيك؟',
+      en: 'How can I track my order?',
+      ar: 'كيف يمكنني تتبع طلبي؟',
     },
     answer: {
-      en: 'Use our live Saudi Boutique Locator Map right inside the storefront or on any product page to discover luxury shopping destinations and directions in Riyadh, Jeddah, Al Khobar, and Al-Ula.',
-      ar: 'استخدمي خريطة محدد البوتيكات التفاعلية داخل المتجر أو في صفحة المنتج لاكتشاف أقرب المعارض والاتجاهات المباشرة في الرياض وجدة والخبر والعلا.',
+      en: 'Open the Track Order page and enter your order number to view live fulfillment and delivery updates.',
+      ar: 'افتح صفحة تتبع الطلب وأدخل رقم طلبك للاطلاع على حالة التجهيز والتوصيل بشكل فوري.',
     },
   },
 ];
@@ -950,8 +919,8 @@ export const LuxuryFaqSection: React.FC<LuxuryFaqSectionProps> = React.memo(
                       />
                       <p className="text-xs text-[var(--theme-text-muted)] leading-relaxed">
                         {locale === 'ar'
-                          ? 'هل لديك استفسار خاص بالمقاسات أو طلبات المناسبات؟ مستشارة الدار بانتظارك.'
-                          : 'Need private sizing advice or bridal order assistance? Our atelier concierge responds in minutes.'}
+                          ? 'هل لديك استفسار حول المنتجات أو الشحن أو طلبك؟ فريق خدمة العملاء بانتظارك.'
+                          : 'Have a question about our products, delivery, or your order? Our customer support team is ready to help.'}
                       </p>
                     </div>
                     {onOpenWhatsApp && (
@@ -962,7 +931,7 @@ export const LuxuryFaqSection: React.FC<LuxuryFaqSectionProps> = React.memo(
                       >
                         <WhatsAppBrandIcon className="h-4 w-4" />
                         <span>
-                          {locale === 'ar' ? 'تحدثي مع خدمة العملاء' : 'Ask Atelier Concierge'}
+                          {locale === 'ar' ? 'تحدث مع خدمة العملاء' : 'Contact Support'}
                         </span>
                       </button>
                     )}

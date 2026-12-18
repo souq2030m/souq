@@ -220,6 +220,9 @@ export async function apiFetch<T>(
   const isPublicEndpoint =
     Boolean(skipAuth) ||
     path.startsWith('/storefront') ||
+    // Guest checkout must quote zone fees without Sanctum (POST, not only GET /shipping).
+    path === '/shipping/calculate' ||
+    path.startsWith('/shipping/calculate?') ||
     path.startsWith('/health') ||
     path.startsWith('/auth/otp') ||
     path.startsWith('/auth/forgot') ||
@@ -256,6 +259,10 @@ export async function apiFetch<T>(
       path.startsWith('/reports') ||
       path.startsWith('/analytics/dashboard-home') ||
       path.includes('/store-settings') ||
+      // Public storefront must read published Selia/theme JSON without Sanctum
+      // (guest block here → DEFAULT fashion pack forever on giftshop/central).
+      path.includes('/theme-settings') ||
+      path === '/theme-settings' ||
       path.includes('/loyalty/overview') ||
       path.startsWith('/domains') ||
       path.startsWith('/shipping') ||

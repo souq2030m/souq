@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTenant } from '../../context/TenantContext';
 import type { CategoryFieldType, StoreCategory } from '../../types';
 import {
@@ -22,18 +23,18 @@ import {
 import { MediaUploadField } from '../common/MediaUploadField';
 import { GlobalModal } from '../common/GlobalModal';
 import { PortalSelect } from '../common/PortalSelect';
+import { FloatingPopover } from '../common/FloatingPopover';
 import { ConnectedWorkspaceBanner } from '../common/ConnectedWorkspaceBanner';
 import { COFFEE_CATEGORIES_SEED } from '../../data/coffeeStoreData';
 import { handleImageError, FALLBACK_PRODUCT_IMAGE } from '../../utils/imageFallback';
 import { toUserFriendlyError } from '../../utils/userFriendlyError';
 import { hasArabicScript, pickLocaleName } from '../../utils/localeLabel';
+import { getCustomFieldTypeLabel, normalizeCustomFieldType } from '../../utils/customFieldTypes';
 import {
-  CUSTOM_FIELD_TYPES,
-  customFieldNeedsOptions,
-  getCustomFieldTypeLabel,
-  normalizeCustomFieldType,
-  type CustomFieldType,
-} from '../../utils/customFieldTypes';
+  CustomFieldEditorModal,
+  type CustomFieldItem,
+} from './CustomFieldEditorModal';
+import type { CategoryFieldDefinition } from '../../types';
 
 type FormState = {
   name: string;
@@ -565,41 +566,33 @@ export const StoreCategories: React.FC = () => {
   const [form, setForm] = useState<FormState>(emptyForm);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [activeActionMenuId, setActiveActionMenuId] = useState<string | null>(null);
+  const actionMenuAnchorRef = useRef<HTMLElement | null>(null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!activeActionMenuId) return;
-    const onPointerDown = () => setActiveActionMenuId(null);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setActiveActionMenuId(null);
-    };
-    const timer = window.setTimeout(() => {
-      document.addEventListener('mousedown', onPointerDown);
-      document.addEventListener('keydown', onKeyDown);
-    }, 0);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [activeActionMenuId]);
-  type FieldDraft = {
-    id?: string;
-    nameEn: string;
-    nameAr: string;
-    fieldType: CustomFieldType;
-    optionsText: string;
-    sort: string;
-    active: boolean;
+  const closeActionMenu = () => {
+    setActiveActionMenuId(null);
+    actionMenuAnchorRef.current = null;
   };
-  const [fieldDrafts, setFieldDrafts] = useState<FieldDraft[]>([]);
+
+  const toggleActionMenu = (categoryId: string, el: HTMLElement) => {
+    if (activeActionMenuId === categoryId) {
+      closeActionMenu();
+      return;
+    }
+    actionMenuAnchorRef.current = el;
+    setActiveActionMenuId(categoryId);
+  };
+  const [fieldDrafts, setFieldDrafts] = useState<CustomFieldItem[]>([]);
+  const [fieldModalOpen, setFieldModalOpen] = useState(false);
+  const [fieldModalMode, setFieldModalMode] = useState<'add' | 'edit'>('add');
+  const [editingField, setEditingField] = useState<CustomFieldItem | null>(null);
 
   const [search, setSearch] = useState('');
   const [parentFilter, setParentFilter] = useState<string>('all');
   const [sortKey, setSortKey] = useState<string | null>('sortOrder');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(50);
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -777,6 +770,29 @@ export const StoreCategories: React.FC = () => {
     }
   };
 
+  const defToFieldItem = useCallback((d: CategoryFieldDefinition): CustomFieldItem => {
+    const rawEn = String(d.nameEn ?? '').trim();
+    const rawAr = String(d.nameAr ?? '').trim();
+    const enPolluted = hasArabicScript(rawEn);
+    const nameEn = enPolluted ? '' : rawEn;
+    const nameAr = rawAr || (enPolluted ? rawEn : '');
+    return {
+      id: d.id,
+      name: isAr ? nameAr || nameEn || 'Field' : nameEn || nameAr || 'Field',
+      nameAr: nameAr || undefined,
+      description: d.description || undefined,
+      type: normalizeCustomFieldType(d.fieldType),
+      required: Boolean(d.required),
+      extraPrice: Number(d.extraPrice ?? 0) || 0,
+      options: d.options ?? [],
+      contentEn: d.contentEn || undefined,
+      contentAr: d.contentAr || undefined,
+      conditions: d.conditions ?? undefined,
+      conditionJoin: d.conditionJoin === 'OR' ? 'OR' : 'AND',
+      conditionalRule: d.conditionalRule || undefined,
+    };
+  }, [isAr]);
+
   const loadFieldDrafts = useCallback(
     async (categoryId: string | null) => {
       if (!isApiEnabled()) {
@@ -789,28 +805,13 @@ export const StoreCategories: React.FC = () => {
           categoryId ?? undefined,
         );
         setFieldDrafts(
-          defs
-            .filter((d) => d.categoryId === categoryId)
-            .map((d) => {
-              const rawEn = String(d.nameEn ?? '').trim();
-              const rawAr = String(d.nameAr ?? '').trim();
-              const enPolluted = hasArabicScript(rawEn);
-              return {
-                id: d.id,
-                nameEn: enPolluted ? '' : rawEn,
-                nameAr: rawAr || (enPolluted ? rawEn : ''),
-                fieldType: normalizeCustomFieldType(d.fieldType),
-                optionsText: (d.options ?? []).join(', '),
-                sort: String(d.sort),
-                active: d.active,
-              };
-            }),
+          defs.filter((d) => d.categoryId === categoryId).map(defToFieldItem),
         );
       } catch {
         setFieldDrafts([]);
       }
     },
-    [activeStore.id],
+    [activeStore.id, defToFieldItem],
   );
 
   const openAdd = () => {
@@ -821,8 +822,35 @@ export const StoreCategories: React.FC = () => {
     setShowModal(true);
   };
 
+  const [headerActionsHost, setHeaderActionsHost] = useState<HTMLElement | null>(() => {
+    if (typeof document === 'undefined') return null;
+    const host = document.querySelector('[data-categories-header-actions="1"]');
+    return host instanceof HTMLElement ? host : null;
+  });
+  useLayoutEffect(() => {
+    const syncHost = () => {
+      const host = document.querySelector('[data-categories-header-actions="1"]');
+      setHeaderActionsHost(host instanceof HTMLElement ? host : null);
+    };
+    syncHost();
+    const wrap = document.querySelector('[data-store-tab-header-wrap="1"]') || document.body;
+    const obs = new MutationObserver(syncHost);
+    obs.observe(wrap, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
+
   const openAddSubcategory = (parent: StoreCategory) => {
     if (denyMutate()) return;
+    // Max 3 levels: root (0) → sub (1) → nested (2). Block deeper.
+    if (getCategoryDepth(rows, parent.id) >= 2) {
+      toast(
+        isAr
+          ? 'الحد الأقصى ٣ مستويات فقط (رئيسي · فرعي · متداخل)'
+          : 'Maximum 3 levels only (root · sub · nested)',
+        'info',
+      );
+      return;
+    }
     setEditingId(null);
     setForm({ ...emptyForm(), parentId: parent.id });
     setFieldDrafts([]);
@@ -848,6 +876,19 @@ export const StoreCategories: React.FC = () => {
     const arName = form.nameAr.trim();
     const activeName = isAr ? arName : enName;
     if (!activeName) return;
+
+    if (form.parentId) {
+      const parentDepth = getCategoryDepth(rows, form.parentId);
+      if (parentDepth >= 2) {
+        toast(
+          isAr
+            ? 'الحد الأقصى ٣ مستويات فقط (رئيسي · فرعي · متداخل)'
+            : 'Maximum 3 levels only (root · sub · nested)',
+          'error',
+        );
+        return;
+      }
+    }
 
     // Never copy Arabic into English `name` when an English value exists.
     // API still requires `name` — only fall back to Arabic when EN is empty (create from AR UI).
@@ -963,25 +1004,42 @@ export const StoreCategories: React.FC = () => {
         }
       }
 
+      if (isApiEnabled() && targetCategoryId) {
+        const { invalidateCategoryFieldDefsCache } = await import(
+          '../../hooks/useMergedProductCustomFields'
+        );
+        invalidateCategoryFieldDefsCache(activeStore.id);
+      }
+
       if (isApiEnabled() && targetCategoryId && fieldDrafts.length > 0) {
-        for (const fd of fieldDrafts) {
-          const fdEn = fd.nameEn.trim();
-          const fdAr = fd.nameAr.trim();
-          if (!(isAr ? fdAr : fdEn)) continue;
-          const fieldType = normalizeCustomFieldType(fd.fieldType);
-          const body = {
+        for (let i = 0; i < fieldDrafts.length; i++) {
+          const fd = fieldDrafts[i];
+          const nameTrim = String(fd.name || '').trim();
+          if (!nameTrim) continue;
+          const fieldType = normalizeCustomFieldType(fd.type);
+          const nameIsAr = hasArabicScript(nameTrim);
+          const nameEn = nameIsAr ? 'Field' : nameTrim;
+          const nameAr = nameIsAr
+            ? nameTrim
+            : String(fd.nameAr || '').trim() || null;
+          const body: tenantApi.CategoryFieldDefinitionWritePayload = {
             category_id: targetCategoryId,
-            // API requires name_en — never copy Arabic script into the English slot.
-            name_en: fdEn || 'Field',
-            name_ar: fdAr || null,
+            name_en: nameEn || 'Field',
+            name_ar: nameAr,
             field_type: fieldType as CategoryFieldType,
-            options: customFieldNeedsOptions(fieldType) && fd.optionsText
-              ? fd.optionsText.split(',').map((s) => s.trim()).filter(Boolean)
-              : null,
-            sort: parseInt(fd.sort, 10) || 0,
-            active: fd.active,
+            options: fd.options ?? null,
+            description: fd.description || null,
+            required: Boolean(fd.required),
+            extra_price: Number(fd.extraPrice ?? 0) || 0,
+            content_en: fd.contentEn || null,
+            content_ar: fd.contentAr || null,
+            conditions: fd.conditions ?? null,
+            condition_join: fd.conditionJoin || 'AND',
+            conditional_rule: fd.conditionalRule || null,
+            sort: (i + 1) * 10,
+            active: true,
           };
-          if (fd.id) {
+          if (fd.id && !String(fd.id).startsWith('field_')) {
             await tenantApi.updateCategoryFieldDefinition(activeStore.id, fd.id, body);
           } else {
             await tenantApi.createCategoryFieldDefinition(activeStore.id, body);
@@ -1033,9 +1091,23 @@ export const StoreCategories: React.FC = () => {
       className: 'px-3 sm:px-4 min-w-[11rem]',
       render: (c) => {
         const depth = getCategoryDepth(rows, c.id);
-        const isSub = Boolean(c.parentId);
+        const levelLabel =
+          depth <= 0
+            ? isAr
+              ? 'مستوى ١ · رئيسي'
+              : 'Level 1 · Root'
+            : depth === 1
+              ? isAr
+                ? 'مستوى ٢ · فرعي'
+                : 'Level 2 · Sub'
+              : isAr
+                ? 'مستوى ٣ · متداخل'
+                : 'Level 3 · Nested';
         return (
-        <div className="flex items-center gap-2 sm:gap-3 min-w-[10rem]" style={{ paddingInlineStart: Math.min(depth, 2) * 12 }}>
+        <div
+          className="flex items-center gap-2 sm:gap-3 min-w-[10rem]"
+          style={{ paddingInlineStart: Math.min(depth, 2) * 16 }}
+        >
           {c.imageUrl ? (
             <img
               src={c.imageUrl}
@@ -1059,11 +1131,9 @@ export const StoreCategories: React.FC = () => {
             <span className="font-bold block whitespace-normal break-words leading-snug" style={{ color: 'var(--text)' }}>
               {pickLocaleName(isAr, c.name, c.nameAr) || c.slug || '—'}
             </span>
-            {isSub ? (
-              <span className="text-[10px] font-semibold" style={{ color: 'var(--muted)' }}>
-                {isAr ? 'تابعة لتصنيف رئيسي' : 'Subcategory'}
-              </span>
-            ) : null}
+            <span className="text-[10px] font-semibold" style={{ color: 'var(--muted)' }}>
+              {levelLabel}
+            </span>
           </div>
         </div>
         );
@@ -1126,12 +1196,13 @@ export const StoreCategories: React.FC = () => {
       align: 'right',
       className: 'px-2 sm:px-4 w-12',
       render: (c) => (
-        <div className="relative inline-flex items-center justify-end">
+        <div className="inline-flex items-center justify-end">
           <button
             type="button"
+            data-cat-action-trigger="1"
             onClick={(e) => {
               e.stopPropagation();
-              setActiveActionMenuId(activeActionMenuId === c.id ? null : c.id);
+              toggleActionMenu(c.id, e.currentTarget);
             }}
             className="min-h-9 min-w-9 p-2 rounded-lg border hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer touch-manipulation flex items-center justify-center"
             style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
@@ -1142,98 +1213,30 @@ export const StoreCategories: React.FC = () => {
           >
             <MoreVertical className="w-4 h-4" />
           </button>
-          {activeActionMenuId === c.id && (
-            <div
-              role="menu"
-              className="absolute end-0 top-full mt-1 z-50 w-48 rounded-xl border p-1 shadow-lg text-xs font-semibold"
-              style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
-            >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setActiveActionMenuId(null);
-                  openAddSubcategory(c);
-                }}
-                className="w-full text-start px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5 shrink-0 text-teal-600" />
-                <span>{isAr ? 'إضافة تصنيف فرعي' : 'Add subcategory'}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setActiveActionMenuId(null);
-                  openEdit(c);
-                }}
-                className="w-full text-start px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
-              >
-                <Pencil className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
-                <span>{isAr ? 'تعديل التصنيف' : 'Edit category'}</span>
-              </button>
-              <div className="h-px my-1" style={{ background: 'var(--border)' }} />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setActiveActionMenuId(null);
-                  void handleDelete(c.id);
-                }}
-                className={`w-full text-start px-3 py-2 rounded-lg flex items-center gap-2 cursor-pointer ${
-                  confirmDeleteId === c.id
-                    ? 'text-white bg-rose-600'
-                    : 'text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40'
-                }`}
-              >
-                <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{isAr ? 'حذف التصنيف' : 'Delete category'}</span>
-              </button>
-            </div>
-          )}
         </div>
       ),
     },
   ];
 
-  const parentOptionsForForm = parentPickerOptions(rows, editingId, isAr);
+  // Parents only up to level 2 so saved child stays within 3 levels max.
+  const parentOptionsForForm = parentPickerOptions(rows, editingId, isAr).filter((r) => r.depth < 2);
   const fieldClass =
     'w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--input-bg)] text-[var(--input-fg)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]';
 
+  const addCategoryBtn = (
+    <button
+      type="button"
+      onClick={openAdd}
+      className="unity-btn-primary px-4 py-2 rounded-xl text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer w-full sm:w-auto"
+    >
+      <Plus className="w-4 h-4" />
+      {isAr ? 'إضافة تصنيف' : 'Add Category'}
+    </button>
+  );
+
   return (
     <div className="u-page p-4 sm:p-6 space-y-6 max-w-[1600px] mx-auto w-full min-w-0" style={{ color: 'var(--text)' }}>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span
-              className="p-1.5 rounded-lg border"
-              style={{
-                background: 'color-mix(in srgb, var(--accent) 14%, transparent)',
-                color: 'var(--accent)',
-                borderColor: 'var(--border)',
-              }}
-            >
-              <FolderTree className="w-5 h-5" />
-            </span>
-            <h1 className="text-2xl font-black tracking-tight" style={{ color: 'var(--text)' }}>
-              {isAr ? 'تصنيفات المتجر' : 'Categories'}
-            </h1>
-          </div>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
-            {isAr
-              ? 'شجرة التصنيفات · الصور · تحسين محركات البحث · الترتيب'
-              : 'Category taxonomy · image · SEO · sort · subcategories'}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={openAdd}
-          className="unity-btn-primary px-4 py-2 rounded-xl text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          {isAr ? 'إضافة تصنيف' : 'Add Category'}
-        </button>
-      </div>
+      {headerActionsHost ? createPortal(addCategoryBtn, headerActionsHost) : addCategoryBtn}
 
       {/* ── Connected Local Project Workspace Banner ── */}
       <ConnectedWorkspaceBanner page="categories" />
@@ -1260,51 +1263,51 @@ export const StoreCategories: React.FC = () => {
         <div className="p-5 bg-emerald-50/70 hover:bg-emerald-50/90 dark:bg-emerald-950/30 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/40 shadow-2xs space-y-1.5 transition-all">
           <div className="flex items-center justify-between">
             <span className="text-xs text-slate-700 dark:text-emerald-200 font-bold">
-              {isAr ? 'التصنيفات الرئيسية' : 'Root Categories'}
+              {isAr ? 'مستوى ١ · رئيسي' : 'Level 1 · Root'}
             </span>
             <div className="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 flex items-center justify-center shrink-0">
               <Layers className="w-4 h-4" />
             </div>
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-white tabular-nums">
-            {rows.filter(r => !r.parentId).length}
+            {rows.filter((r) => getCategoryDepth(rows, r.id) === 0).length}
           </div>
           <span className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
-            {isAr ? 'غير تابعة لأي تصنيف' : 'Not belonging to any category'}
+            {isAr ? 'تصنيفات رئيسية' : 'Main categories'}
           </span>
         </div>
 
         <div className="p-5 bg-purple-50/70 hover:bg-purple-50/90 dark:bg-purple-950/30 rounded-2xl border border-purple-200/80 dark:border-purple-900/40 shadow-2xs space-y-1.5 transition-all">
           <div className="flex items-center justify-between">
             <span className="text-xs text-slate-700 dark:text-purple-200 font-bold">
-              {isAr ? 'التصنيفات الفرعية' : 'Sub-Categories'}
+              {isAr ? 'مستوى ٢ · فرعي' : 'Level 2 · Sub'}
             </span>
             <div className="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-300 flex items-center justify-center shrink-0">
               <Tag className="w-4 h-4" />
             </div>
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-white tabular-nums">
-            {rows.filter(r => !!r.parentId).length}
+            {rows.filter((r) => getCategoryDepth(rows, r.id) === 1).length}
           </div>
           <span className="text-[11px] text-purple-800 dark:text-purple-300 font-bold">
-            {isAr ? 'تابعة لتصنيف رئيسي' : 'Belonging to a main category'}
+            {isAr ? 'تحت التصنيف الرئيسي' : 'Under a root category'}
           </span>
         </div>
 
         <div className="p-5 bg-amber-50/70 hover:bg-amber-50/90 dark:bg-amber-950/30 rounded-2xl border border-amber-200/80 dark:border-amber-900/40 shadow-2xs space-y-1.5 transition-all">
           <div className="flex items-center justify-between">
             <span className="text-xs text-slate-700 dark:text-amber-200 font-bold">
-              {isAr ? 'النشطة على الواجهة' : 'Storefront Visible'}
+              {isAr ? 'مستوى ٣ · متداخل' : 'Level 3 · Nested'}
             </span>
             <div className="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 flex items-center justify-center shrink-0">
               <CheckCircle2 className="w-4 h-4" />
             </div>
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-white tabular-nums">
-            {rows.filter(r => r.isActive).length}
+            {rows.filter((r) => getCategoryDepth(rows, r.id) >= 2).length}
           </div>
           <span className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
-            {isAr ? 'ظاهرة للمتسوقين حالياً' : 'Published to customers'}
+            {isAr ? 'تحت التصنيف الفرعي' : 'Under a subcategory'}
           </span>
         </div>
       </div>
@@ -1348,6 +1351,84 @@ export const StoreCategories: React.FC = () => {
         />
       </div>
 
+      {(() => {
+        const cat = activeActionMenuId ? rows.find((r) => r.id === activeActionMenuId) || null : null;
+        return (
+          <FloatingPopover
+            open={!!activeActionMenuId && !!cat}
+            anchorRef={actionMenuAnchorRef}
+            onClose={closeActionMenu}
+            width={192}
+            align="end"
+            estimatedHeight={160}
+            className="rounded-xl border shadow-lg p-1 text-xs font-semibold"
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+          >
+            {!cat ? null : (
+              <div role="menu" data-cat-action-menu="1">
+                {getCategoryDepth(rows, cat.id) < 2 ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      closeActionMenu();
+                      openAddSubcategory(cat);
+                    }}
+                    className="w-full text-start px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5 shrink-0 text-teal-600" />
+                    <span>
+                      {isAr
+                        ? cat.parentId
+                          ? 'إضافة مستوى ٣ · متداخل'
+                          : 'إضافة مستوى ٢ · فرعي'
+                        : cat.parentId
+                          ? 'Add level 3 · Nested'
+                          : 'Add level 2 · Sub'}
+                    </span>
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    closeActionMenu();
+                    openEdit(cat);
+                  }}
+                  className="w-full text-start px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                  <span>{isAr ? 'تعديل التصنيف' : 'Edit category'}</span>
+                </button>
+                <div className="h-px my-1" style={{ background: 'var(--border)' }} />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    closeActionMenu();
+                    void handleDelete(cat.id);
+                  }}
+                  className={`w-full text-start px-3 py-2 rounded-lg flex items-center gap-2 cursor-pointer ${
+                    confirmDeleteId === cat.id
+                      ? 'text-white bg-rose-600'
+                      : 'text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                  }`}
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isAr ? 'حذف التصنيف' : 'Delete category'}</span>
+                </button>
+              </div>
+            )}
+          </FloatingPopover>
+        );
+      })()}
+
       {showModal && (
         <GlobalModal
           onClose={() => setShowModal(false)}
@@ -1360,7 +1441,11 @@ export const StoreCategories: React.FC = () => {
           >
             <div
               className="unity-modal-header px-5 py-4 text-white flex items-center justify-between shrink-0"
-              style={{ backgroundImage: 'var(--portal-cta)', backgroundColor: 'var(--portal-600)' }}
+              style={{
+                backgroundImage: 'none',
+                backgroundColor: 'var(--modal-header, #1d8b94)',
+                color: 'var(--modal-header-fg, #fff)',
+              }}
             >
               <div className="flex items-center gap-2">
                 <FolderTree className="w-5 h-5 unity-modal-icon" />
@@ -1387,29 +1472,34 @@ export const StoreCategories: React.FC = () => {
             >
               <div>
                 <label className="block font-semibold mb-1" style={{ color: 'var(--text)' }}>
-                  {isAr ? 'الاسم *' : 'Name *'}
+                  {isAr ? 'اسم التصنيف *' : 'Category name *'}
                 </label>
                 <input
                   required
                   dir={isAr ? 'rtl' : 'ltr'}
                   value={isAr ? form.nameAr : form.name}
                   onChange={(e) => setField(isAr ? 'nameAr' : 'name', e.target.value)}
+                  placeholder={isAr ? 'مثال: القهوة' : 'Example: Coffee'}
                   className={fieldClass}
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold mb-1" style={{ color: 'var(--text)' }}>{isAr ? 'الرابط الدائم' : 'Slug'}</label>
+                  <label className="block font-semibold mb-1" style={{ color: 'var(--text)' }}>
+                    {isAr ? 'رابط الصفحة' : 'Page link'}
+                  </label>
                   <input
                     value={form.slug}
                     onChange={(e) => setField('slug', e.target.value)}
-                    placeholder={isAr ? 'يُنشأ تلقائياً' : 'Auto-generated'}
+                    placeholder={isAr ? 'يُملأ تلقائياً من الاسم' : 'Filled automatically from name'}
                     className={`${fieldClass} font-mono`}
                     dir="ltr"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold mb-1" style={{ color: 'var(--text)' }}>{isAr ? 'الترتيب' : 'Sort order'}</label>
+                  <label className="block font-semibold mb-1" style={{ color: 'var(--text)' }}>
+                    {isAr ? 'ترتيب العرض' : 'Display order'}
+                  </label>
                   <input
                     type="number"
                     min={0}
@@ -1421,26 +1511,26 @@ export const StoreCategories: React.FC = () => {
               </div>
               <div>
                 <label className="unity-modal-label block font-semibold mb-1">
-                  {isAr ? 'التصنيف الأب (اختياري)' : 'Parent category (optional)'}
+                  {isAr ? 'التصنيف الأعلى' : 'Parent category'}
                 </label>
                 <PortalSelect
                   value={form.parentId}
                   onChange={(v) => setField('parentId', v)}
                   preferBelow
                   className={fieldClass}
-                  placeholder={isAr ? 'غير تابعة لأي تصنيف' : 'Not belonging to any category'}
+                  placeholder={isAr ? 'بدون — تصنيف رئيسي' : 'None — main category'}
                   options={[
-                    { value: '', label: isAr ? 'غير تابعة لأي تصنيف' : 'Not belonging to any category' },
+                    { value: '', label: isAr ? 'بدون — تصنيف رئيسي' : 'None — main category' },
                     ...parentOptionsForForm.map((r) => ({
                       value: r.id,
-                      label: `${'— '.repeat(r.depth)}${r.label}`,
+                      label: `${'— '.repeat(Math.min(r.depth, 6))}${r.label}`,
                     })),
                   ]}
                 />
                 <p className="unity-modal-hint mt-1 text-[10px]" style={{ color: 'var(--muted)' }}>
                   {isAr
-                    ? 'فارغ = تصنيف رئيسي. اختر أباً لإنشاء تصنيف فرعي.'
-                    : 'Empty = root category. Pick a parent to create a subcategory.'}
+                    ? 'فارغ = مستوى ١. اختر رئيسياً → مستوى ٢، أو فرعياً → مستوى ٣ (الحد ٣ مستويات).'
+                    : 'Empty = level 1. Pick a root → level 2, or a sub → level 3 (max 3 levels).'}
                 </p>
               </div>
               <MediaUploadField
@@ -1486,19 +1576,11 @@ export const StoreCategories: React.FC = () => {
                   </span>
                   <button
                     type="button"
-                    onClick={() =>
-                      setFieldDrafts((prev) => [
-                        ...prev,
-                        {
-                          nameEn: '',
-                          nameAr: '',
-                          fieldType: 'Short Text',
-                          optionsText: '',
-                          sort: String((prev.length + 1) * 10),
-                          active: true,
-                        },
-                      ])
-                    }
+                    onClick={() => {
+                      setFieldModalMode('add');
+                      setEditingField(null);
+                      setFieldModalOpen(true);
+                    }}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer"
                     style={{
                       borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))',
@@ -1510,6 +1592,11 @@ export const StoreCategories: React.FC = () => {
                     <span>{isAr ? 'إضافة حقل' : 'Add Field'}</span>
                   </button>
                 </div>
+                <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
+                  {isAr
+                    ? 'هذه الحقول تظهر لكل منتجات هذا التصنيف — نفس أسئلة صفحة المنتج.'
+                    : 'These fields appear on every product in this category — same as the product Add Custom Field form.'}
+                </p>
                 {fieldDrafts.length === 0 ? (
                   <p className="text-xs" style={{ color: 'var(--muted)' }}>
                     {isAr
@@ -1517,100 +1604,63 @@ export const StoreCategories: React.FC = () => {
                       : 'No custom fields added yet. Click “Add Field” above.'}
                   </p>
                 ) : (
-                  fieldDrafts.map((fd, idx) => {
-                    const typeValue = normalizeCustomFieldType(fd.fieldType);
-                    const needsOptions = customFieldNeedsOptions(typeValue);
-                    return (
-                      <div
-                        key={fd.id ?? `draft-${idx}`}
-                        className="p-3 rounded-xl space-y-2 border"
-                        style={{ borderColor: 'var(--border)', boxShadow: 'none' }}
-                      >
-                        <input
-                          dir={isAr ? 'rtl' : 'ltr'}
-                          value={isAr ? fd.nameAr : fd.nameEn}
-                          onChange={(e) =>
-                            setFieldDrafts((prev) =>
-                              prev.map((x, i) =>
-                                i === idx
-                                  ? { ...x, ...(isAr ? { nameAr: e.target.value } : { nameEn: e.target.value }) }
-                                  : x,
-                              ),
-                            )
-                          }
-                          placeholder={isAr ? 'اسم الحقل' : 'Field Name'}
-                          className="w-full px-2.5 py-2 text-xs rounded-xl border focus:outline-none"
-                          style={{
-                            borderColor: 'var(--border)',
-                            background: 'var(--input-bg)',
-                            color: 'var(--input-fg)',
-                            boxShadow: 'none',
-                          }}
-                        />
-                        <div className="flex flex-wrap gap-2 items-center">
-                          <select
-                            value={typeValue}
-                            onChange={(e) => {
-                              const next = normalizeCustomFieldType(e.target.value);
-                              setFieldDrafts((prev) =>
-                                prev.map((x, i) =>
-                                  i === idx
-                                    ? {
-                                        ...x,
-                                        fieldType: next,
-                                        optionsText: customFieldNeedsOptions(next) ? x.optionsText : '',
-                                      }
-                                    : x,
-                                ),
-                              );
-                            }}
-                            className="min-w-[11rem] flex-1 px-2.5 py-2 text-xs rounded-xl border focus:outline-none cursor-pointer"
-                            style={{
-                              borderColor: 'var(--border)',
-                              background: 'var(--input-bg)',
-                              color: 'var(--input-fg)',
-                              boxShadow: 'none',
-                            }}
-                            aria-label={isAr ? 'نوع الحقل' : 'Field Type'}
-                          >
-                            {CUSTOM_FIELD_TYPES.map((type) => (
-                              <option key={type} value={type}>
-                                {getCustomFieldTypeLabel(type, isAr)}
-                              </option>
-                            ))}
-                          </select>
-                          {needsOptions ? (
-                            <input
-                              value={fd.optionsText}
-                              onChange={(e) =>
-                                setFieldDrafts((prev) =>
-                                  prev.map((x, i) => (i === idx ? { ...x, optionsText: e.target.value } : x)),
-                                )
-                              }
-                              placeholder={
-                                isAr ? 'خيارات مفصولة بفاصلة' : 'Options, comma-separated'
-                              }
-                              className="flex-1 min-w-[140px] px-2.5 py-2 text-xs rounded-xl border focus:outline-none"
-                              style={{
-                                borderColor: 'var(--border)',
-                                background: 'var(--input-bg)',
-                                color: 'var(--input-fg)',
-                                boxShadow: 'none',
-                              }}
-                            />
-                          ) : null}
-                          <button
-                            type="button"
-                            onClick={() => setFieldDrafts((prev) => prev.filter((_, i) => i !== idx))}
-                            className="text-xs font-semibold px-2 py-1.5 cursor-pointer"
-                            style={{ color: 'var(--muted)' }}
-                          >
-                            {isAr ? 'حذف' : 'Remove'}
-                          </button>
-                        </div>
+                  fieldDrafts.map((fd) => (
+                    <div
+                      key={fd.id}
+                      className="p-3 rounded-xl space-y-2 border flex flex-wrap items-center gap-2 justify-between"
+                      style={{ borderColor: 'var(--border)', boxShadow: 'none' }}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold truncate" style={{ color: 'var(--text)' }}>
+                          {fd.name}
+                        </p>
+                        <p className="text-[10px]" style={{ color: 'var(--muted)' }}>
+                          {getCustomFieldTypeLabel(fd.type, isAr)}
+                          {fd.required
+                            ? isAr
+                              ? ' · إلزامي'
+                              : ' · Required'
+                            : ''}
+                        </p>
                       </div>
-                    );
-                  })
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFieldModalMode('edit');
+                            setEditingField(fd);
+                            setFieldModalOpen(true);
+                          }}
+                          className="text-xs font-semibold px-2 py-1.5 rounded-lg border cursor-pointer"
+                          style={{ borderColor: 'var(--border)', color: 'var(--accent)' }}
+                        >
+                          {isAr ? 'تعديل' : 'Edit'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const id = fd.id;
+                            if (isApiEnabled() && id && !String(id).startsWith('field_')) {
+                              try {
+                                await tenantApi.deleteCategoryFieldDefinition(activeStore.id, id);
+                              } catch (err) {
+                                toast(
+                                  err instanceof Error ? err.message : 'Delete field failed',
+                                  'error',
+                                );
+                                return;
+                              }
+                            }
+                            setFieldDrafts((prev) => prev.filter((x) => x.id !== id));
+                          }}
+                          className="text-xs font-semibold px-2 py-1.5 cursor-pointer"
+                          style={{ color: 'var(--muted)' }}
+                        >
+                          {isAr ? 'حذف' : 'Remove'}
+                        </button>
+                      </div>
+                    </div>
+                  ))
                 )}
               </div>
 
@@ -1638,6 +1688,32 @@ export const StoreCategories: React.FC = () => {
           </div>
         </GlobalModal>
       )}
+
+      {fieldModalOpen ? (
+        <CustomFieldEditorModal
+          isAr={isAr}
+          mode={fieldModalMode}
+          initial={editingField}
+          siblingFields={fieldDrafts}
+          onClose={() => {
+            setFieldModalOpen(false);
+            setEditingField(null);
+          }}
+          onSave={(field) => {
+            if (fieldModalMode === 'add') {
+              setFieldDrafts((prev) => [...prev, field]);
+              toast(isAr ? 'تمت إضافة الحقل' : 'Custom field added', 'success');
+            } else if (editingField) {
+              setFieldDrafts((prev) =>
+                prev.map((f) => (f.id === editingField.id ? { ...f, ...field, id: editingField.id } : f)),
+              );
+              toast(isAr ? 'تم تحديث الحقل' : 'Custom field updated', 'success');
+            }
+            setFieldModalOpen(false);
+            setEditingField(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 };

@@ -12,7 +12,9 @@ export const ORDER_STATUS_CATALOG: LabeledOption[] = [
   { value: 'pending', labelEn: 'Pending Payment', labelAr: 'بانتظار الدفع' },
   { value: 'partially_paid', labelEn: 'Partially Paid', labelAr: 'مدفوع جزئياً' },
   { value: 'pending_review', labelEn: 'Pending Review', labelAr: 'بانتظار المراجعة' },
-  { value: 'processing', labelEn: 'Processing', labelAr: 'قيد التنفيذ' },
+  { value: 'approved', labelEn: 'Approved', labelAr: 'تم الاعتماد' },
+  // Distinct from KPI bucket "In Progress" (قيد التنفيذ) — no language mix / no duplicate AR label
+  { value: 'processing', labelEn: 'Processing', labelAr: 'قيد المعالجة' },
   { value: 'completed', labelEn: 'Completed', labelAr: 'تم التنفيذ' },
   { value: 'out_for_delivery', labelEn: 'Out for Delivery', labelAr: 'جاري التوصيل' },
   { value: 'delivered', labelEn: 'Delivered', labelAr: 'تم التوصيل' },
@@ -77,16 +79,18 @@ export const SHIPPING_COMPANY_CATALOG: LabeledOption[] = [
   { value: 'Redbox', labelEn: 'Redbox', labelAr: 'ريدبوكس' },
 ];
 
-/** حالة / طريقة الدفع — Payment Method */
+/**
+ * حالة / طريقة الدفع — Payment Method (UNIQUE labels only).
+ * Aliases (atm→mada, bank_transfer→bank, card→credit_card) live in PAYMENT_METHOD_ALIASES
+ * so filters still match legacy stored values without duplicate dropdown rows.
+ */
 export const PAYMENT_METHOD_CATALOG: LabeledOption[] = [
   { value: 'visa', labelEn: 'Visa', labelAr: 'فيزا' },
   { value: 'visa_mc', labelEn: 'Visa/MC', labelAr: 'فيزا / ماستركارد' },
   { value: 'credit_card', labelEn: 'Credit Card', labelAr: 'بطاقة ائتمانية' },
-  { value: 'card', labelEn: 'Credit Card', labelAr: 'بطاقة ائتمانية' },
   { value: 'apple', labelEn: 'Apple Pay', labelAr: 'أبل باي' },
   { value: 'paypal', labelEn: 'PayPal', labelAr: 'باي بال' },
   { value: 'mada', labelEn: 'Mada', labelAr: 'مدى' },
-  { value: 'atm', labelEn: 'Mada', labelAr: 'مدى' },
   { value: 'customer_wallet', labelEn: 'Customer Wallet', labelAr: 'محفظة العميل' },
   { value: 'samsung', labelEn: 'Samsung Pay', labelAr: 'سامسونج باي' },
   { value: 'tamara', labelEn: 'Tamara', labelAr: 'تمارا' },
@@ -96,12 +100,110 @@ export const PAYMENT_METHOD_CATALOG: LabeledOption[] = [
   { value: 'stc', labelEn: 'stc pay', labelAr: 'أس تي سي باي' },
   { value: 'googlepay', labelEn: 'Google Pay', labelAr: 'جوجل باي' },
   { value: 'bank', labelEn: 'Bank Transfer', labelAr: 'تحويل بنكي' },
-  { value: 'bank_transfer', labelEn: 'Bank Transfer', labelAr: 'تحويل بنكي' },
   { value: 'cod', labelEn: 'Cash on Delivery', labelAr: 'الدفع عند الاستلام' },
 ];
 
+/** Legacy / synonym keys → canonical catalog `value` */
+export const PAYMENT_METHOD_ALIASES: Record<string, string> = {
+  atm: 'mada',
+  bank_transfer: 'bank',
+  card: 'credit_card',
+  cash: 'cod',
+  'cash on delivery': 'cod',
+  'bank transfer': 'bank',
+  'apple pay': 'apple',
+  'google pay': 'googlepay',
+  'samsung pay': 'samsung',
+  'customer wallet': 'customer_wallet',
+  'mis pay': 'mispay',
+  'stc pay': 'stc',
+  'credit card': 'credit_card',
+  'visa/mc': 'visa_mc',
+  مدى: 'mada',
+  'تحويل بنكي': 'bank',
+  'الدفع عند الاستلام': 'cod',
+};
+
+const PAYMENT_METHOD_MATCH_KEYS: Record<string, string[]> = {
+  apple: ['apple pay', 'apple', 'أبل'],
+  googlepay: ['google pay', 'googlepay', 'جوجل'],
+  samsung: ['samsung pay', 'samsung', 'سامسونج'],
+  customer_wallet: ['customer wallet', 'wallet', 'محفظة'],
+  mispay: ['mis pay', 'mispay', 'ام اي اس'],
+  madfoat: ['madfoat', 'madfooat', 'مدفوع'],
+  stc: ['stc pay', 'stc', 'أس تي سي', 'اس تي سي'],
+  bank: ['bank transfer', 'bank', 'تحويل', 'bank_transfer'],
+  visa: ['visa', 'فيزا'],
+  visa_mc: ['visa/mc', 'visa', 'mastercard', 'master', 'ماستركارد'],
+  credit_card: ['credit card', 'card', 'بطاقة'],
+  mada: ['mada', 'مدى', 'atm'],
+  paypal: ['paypal', 'باي بال'],
+  tamara: ['tamara', 'تمارا'],
+  tabby: ['tabby', 'تابي'],
+  cod: ['cod', 'cash', 'استلام', 'cash on delivery'],
+};
+
 export function catalogLabel(opt: LabeledOption, isAr: boolean): string {
   return isAr ? opt.labelAr : opt.labelEn;
+}
+
+/** Normalize any raw payment string to a catalog `value` when possible. */
+export function canonicalizePaymentMethodValue(raw: string | null | undefined): string {
+  const text = String(raw || '').trim();
+  if (!text) return '';
+  const key = text.toLowerCase();
+  if (PAYMENT_METHOD_ALIASES[key]) return PAYMENT_METHOD_ALIASES[key];
+  if (PAYMENT_METHOD_ALIASES[text]) return PAYMENT_METHOD_ALIASES[text];
+  const byValue = PAYMENT_METHOD_CATALOG.find((o) => o.value.toLowerCase() === key);
+  if (byValue) return byValue.value;
+  const byLabel = PAYMENT_METHOD_CATALOG.find(
+    (o) => o.labelEn.toLowerCase() === key || o.labelAr === text,
+  );
+  if (byLabel) return byLabel.value;
+  for (const [canon, keys] of Object.entries(PAYMENT_METHOD_MATCH_KEYS)) {
+    if (keys.some((k) => key.includes(k.toLowerCase()) || text.includes(k))) return canon;
+  }
+  return key;
+}
+
+/** Persist value for order edit forms (matches Order.paymentMethod style). */
+export function paymentMethodPersistValue(opt: LabeledOption): string {
+  if (opt.value === 'cod') return 'COD';
+  return opt.labelEn;
+}
+
+/** PortalSelect / native <option> list — same across dashboard filters. */
+export function paymentMethodFilterOptions(
+  isAr: boolean,
+  allLabel?: string,
+): Array<{ value: string; label: string }> {
+  const all = { value: 'all', label: allLabel ?? (isAr ? 'الكل' : 'All') };
+  return [
+    all,
+    ...PAYMENT_METHOD_CATALOG.map((opt) => ({
+      value: opt.value,
+      label: catalogLabel(opt, isAr),
+    })),
+  ];
+}
+
+export function orderMatchesPaymentMethodFilter(
+  orderMethod: string | null | undefined,
+  filter: string | null | undefined,
+): boolean {
+  if (!filter || filter === 'all') return true;
+  const pm = String(orderMethod || '').toLowerCase();
+  if (!pm) return false;
+  const target = canonicalizePaymentMethodValue(filter);
+  if (pm === target || pm.includes(target) || target.includes(pm)) return true;
+  const keys = PAYMENT_METHOD_MATCH_KEYS[target] || [target];
+  if (keys.some((k) => pm.includes(k.toLowerCase()))) return true;
+  const opt = PAYMENT_METHOD_CATALOG.find((o) => o.value === target);
+  if (opt) {
+    const en = opt.labelEn.toLowerCase();
+    if (pm === en || pm.includes(en) || opt.labelAr === String(orderMethod || '').trim()) return true;
+  }
+  return canonicalizePaymentMethodValue(orderMethod) === target;
 }
 
 export function findCatalogLabel(
@@ -111,6 +213,11 @@ export function findCatalogLabel(
 ): string {
   const raw = String(value || '').trim();
   if (!raw) return '';
+  if (list === PAYMENT_METHOD_CATALOG) {
+    const canon = canonicalizePaymentMethodValue(raw);
+    const byCanon = list.find((o) => o.value === canon);
+    if (byCanon) return catalogLabel(byCanon, isAr);
+  }
   const hit =
     list.find((o) => o.value.toLowerCase() === raw.toLowerCase()) ||
     list.find(

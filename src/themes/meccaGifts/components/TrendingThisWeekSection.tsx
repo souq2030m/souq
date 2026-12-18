@@ -316,6 +316,7 @@ export const TrendingThisWeekSection: React.FC<TrendingThisWeekSectionProps> = (
         <div
           ref={scrollRef}
           className="flex gap-4 sm:gap-5 overflow-x-auto pb-4 no-scrollbar scroll-smooth"
+          style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y pinch-zoom' }}
         >
           {items.map((item) => {
             const name = isAr ? ((item as any).nameAr || item.name) : ((item as any).nameEn || item.name);

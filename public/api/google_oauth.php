@@ -286,8 +286,121 @@ function souq_google_pick_defaults(PDO $pdo, string $storeId, array $discovered,
 }
 
 /**
+ * Live GA4 Data API runReport pack (overview + channels + devices + countries).
+ * Empty array on failure — never invent metrics.
+ *
+ * @return array<string, mixed>
+ */
+function souq_google_fetch_analytics_snapshot(string $token, string $propertyId): array
+{
+    $propertyId = trim(str_replace('properties/', '', $propertyId));
+    if ($token === '' || $propertyId === '' || !preg_match('/^\d+$/', $propertyId)) {
+        return [];
+    }
+    $url = 'https://analyticsdata.googleapis.com/v1beta/properties/' . rawurlencode($propertyId) . ':runReport';
+    $overview = souq_google_http_json('POST', $url, [
+        'dateRanges' => [['startDate' => '30daysAgo', 'endDate' => 'today']],
+        'metrics' => [
+            ['name' => 'activeUsers'],
+            ['name' => 'sessions'],
+            ['name' => 'newUsers'],
+            ['name' => 'screenPageViews'],
+            ['name' => 'conversions'],
+            ['name' => 'purchaseRevenue'],
+            ['name' => 'bounceRate'],
+        ],
+        'dimensions' => [['name' => 'date']],
+    ], $token, true);
+    if (($overview['_http'] ?? 0) < 200 || ($overview['_http'] ?? 0) >= 300) {
+        return [];
+    }
+    $channels = souq_google_http_json('POST', $url, [
+        'dateRanges' => [['startDate' => '30daysAgo', 'endDate' => 'today']],
+        'metrics' => [
+            ['name' => 'sessions'],
+            ['name' => 'activeUsers'],
+            ['name' => 'conversions'],
+            ['name' => 'purchaseRevenue'],
+        ],
+        'dimensions' => [
+            ['name' => 'sessionDefaultChannelGroup'],
+            ['name' => 'sessionSource'],
+            ['name' => 'sessionMedium'],
+        ],
+        'limit' => 25,
+    ], $token, true);
+    $devices = souq_google_http_json('POST', $url, [
+        'dateRanges' => [['startDate' => '30daysAgo', 'endDate' => 'today']],
+        'metrics' => [['name' => 'sessions']],
+        'dimensions' => [['name' => 'deviceCategory']],
+    ], $token, true);
+    $countries = souq_google_http_json('POST', $url, [
+        'dateRanges' => [['startDate' => '30daysAgo', 'endDate' => 'today']],
+        'metrics' => [['name' => 'sessions']],
+        'dimensions' => [['name' => 'country']],
+        'limit' => 10,
+    ], $token, true);
+    $realtimeUsers = 0;
+    $rt = souq_google_http_json(
+        'POST',
+        'https://analyticsdata.googleapis.com/v1beta/properties/' . rawurlencode($propertyId) . ':runRealtimeReport',
+        ['metrics' => [['name' => 'activeUsers']]],
+        $token,
+        true
+    );
+    if (($rt['_http'] ?? 0) >= 200 && ($rt['_http'] ?? 0) < 300) {
+        $realtimeUsers = (int)($rt['rows'][0]['metricValues'][0]['value'] ?? 0);
+    }
+    $okChannels = ($channels['_http'] ?? 0) >= 200 && ($channels['_http'] ?? 0) < 300;
+    $okDevices = ($devices['_http'] ?? 0) >= 200 && ($devices['_http'] ?? 0) < 300;
+    $okCountries = ($countries['_http'] ?? 0) >= 200 && ($countries['_http'] ?? 0) < 300;
+    unset($overview['_http'], $channels['_http'], $devices['_http'], $countries['_http'], $rt['_http']);
+    return [
+        'overview' => $overview,
+        'channels' => $okChannels ? $channels : null,
+        'devices' => $okDevices ? $devices : null,
+        'countries' => $okCountries ? $countries : null,
+        'realtimeUsers' => $realtimeUsers,
+        'fetchedAt' => date('c'),
+    ];
+}
+
+/**
  * Resolve real GA4 web Measurement ID (G-…) from Analytics Admin data streams.
  */
+/**
+ * Probe Google Calendar access for THIS store token (never invent Connected).
+ * @return array{ready:bool,calendar_id:?string,error:?string}
+ */
+function souq_google_calendar_probe(string $token): array
+{
+    $res = souq_google_http_json(
+        'GET',
+        'https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=5&minAccessRole=writer',
+        null,
+        $token
+    );
+    $http = (int)($res['_http'] ?? 0);
+    if ($http === 401 || $http === 403) {
+        return ['ready' => false, 'calendar_id' => null, 'error' => 'calendar_scope_missing'];
+    }
+    if ($http < 200 || $http >= 300) {
+        return ['ready' => false, 'calendar_id' => null, 'error' => 'calendar_probe_failed'];
+    }
+    $items = is_array($res['items'] ?? null) ? $res['items'] : [];
+    $primary = null;
+    foreach ($items as $item) {
+        if (!empty($item['primary'])) {
+            $primary = (string)($item['id'] ?? 'primary');
+            break;
+        }
+    }
+    if ($primary === null && !empty($items[0]['id'])) {
+        $primary = (string)$items[0]['id'];
+    }
+    return ['ready' => true, 'calendar_id' => $primary ?: 'primary', 'error' => null];
+}
+
 function souq_google_resolve_measurement_id(string $token, string $propertyId): string
 {
     $propertyId = trim(str_replace('properties/', '', $propertyId));
@@ -369,6 +482,9 @@ function souq_google_dispatch(PDO $pdo, string $uri, string $method, string $sto
             'https://www.googleapis.com/auth/tagmanager.readonly',
             'https://www.googleapis.com/auth/adwords',
             'https://www.googleapis.com/auth/indexing',
+            // E-commerce Google Calendar (delivery / appointment / follow-up)
+            'https://www.googleapis.com/auth/calendar.events',
+            'https://www.googleapis.com/auth/calendar.readonly',
         ];
         $state = base64_encode(json_encode(['store_id' => $storeId, 'ts' => time()], JSON_UNESCAPED_UNICODE));
         $authUrl = 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query([
@@ -395,10 +511,17 @@ function souq_google_dispatch(PDO $pdo, string $uri, string $method, string $sto
     if ($uri === '/google/status' && $method === 'GET') {
         $int = souq_google_load_integration($pdo, $storeId);
         $pub = souq_google_public_integration($int);
+        $connected = $pub !== null;
+        $calendar = ['ready' => false, 'calendar_id' => null, 'error' => $connected ? 'not_probed' : 'not_connected'];
+        $token = trim((string)($int['access_token'] ?? ''));
+        if ($connected && $token !== '') {
+            $calendar = souq_google_calendar_probe($token);
+        }
         echo json_encode([
-            'is_connected' => $pub !== null,
+            'is_connected' => $connected,
             'integration' => $pub,
             'store_id' => $storeId,
+            'calendar' => $calendar,
         ]);
         return true;
     }
@@ -536,6 +659,13 @@ function souq_google_dispatch(PDO $pdo, string $uri, string $method, string $sto
             'last_synced_at' => date('c'),
             'last_error' => null,
         ];
+        if ($accessToken !== '' && !empty($integration['ga4_property_id'])) {
+            $snap = souq_google_fetch_analytics_snapshot($accessToken, (string)$integration['ga4_property_id']);
+            if ($snap !== []) {
+                $integration['analytics_snapshot'] = $snap;
+                $integration['sync_status'] = 'synced';
+            }
+        }
         souq_google_save_integration($pdo, $storeId, $integration);
 
         echo json_encode([
@@ -638,6 +768,182 @@ function souq_google_dispatch(PDO $pdo, string $uri, string $method, string $sto
         return true;
     }
 
+    // GET /google/calendar/events — e-commerce calendar list (store-scoped)
+    if ($uri === '/google/calendar/events' && $method === 'GET') {
+        $int = souq_google_load_integration($pdo, $storeId);
+        $token = trim((string)($int['access_token'] ?? ''));
+        if (empty($int['is_connected']) || $token === '') {
+            http_response_code(422);
+            echo json_encode([
+                'success' => false,
+                'connected' => false,
+                'calendar_ready' => false,
+                'message' => 'Google is Not Connected for this store.',
+                'data' => ['store_id' => $storeId, 'events' => []],
+            ]);
+            return true;
+        }
+        $probe = souq_google_calendar_probe($token);
+        if (empty($probe['ready'])) {
+            http_response_code(422);
+            echo json_encode([
+                'success' => false,
+                'connected' => true,
+                'calendar_ready' => false,
+                'needs_reconnect' => (($probe['error'] ?? '') === 'calendar_scope_missing'),
+                'message' => 'Google Calendar permission missing. Reconnect Google and allow Calendar.',
+                'data' => ['store_id' => $storeId, 'events' => [], 'error' => $probe['error'] ?? null],
+            ]);
+            return true;
+        }
+        $calId = (string)($probe['calendar_id'] ?: 'primary');
+        $max = max(1, min(50, (int)($_GET['max'] ?? 25)));
+        $timeMin = rawurlencode(gmdate('c', time() - 3600));
+        $listUrl = 'https://www.googleapis.com/calendar/v3/calendars/' . rawurlencode($calId)
+            . '/events?maxResults=' . $max . '&singleEvents=true&orderBy=startTime&timeMin=' . $timeMin;
+        $list = souq_google_http_json('GET', $listUrl, null, $token);
+        $http = (int)($list['_http'] ?? 0);
+        if ($http < 200 || $http >= 300) {
+            http_response_code(422);
+            echo json_encode([
+                'success' => false,
+                'connected' => true,
+                'calendar_ready' => false,
+                'message' => 'Could not load calendar events.',
+                'data' => ['store_id' => $storeId, 'events' => [], 'error' => 'calendar_list_failed'],
+            ]);
+            return true;
+        }
+        $events = [];
+        foreach ((array)($list['items'] ?? []) as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $atts = [];
+            foreach ((array)($item['attendees'] ?? []) as $a) {
+                if (is_array($a) && !empty($a['email'])) {
+                    $atts[] = (string)$a['email'];
+                }
+            }
+            $events[] = [
+                'id' => $item['id'] ?? null,
+                'summary' => $item['summary'] ?? '',
+                'description' => $item['description'] ?? '',
+                'location' => $item['location'] ?? '',
+                'html_link' => $item['htmlLink'] ?? null,
+                'status' => $item['status'] ?? null,
+                'start' => $item['start']['dateTime'] ?? ($item['start']['date'] ?? null),
+                'end' => $item['end']['dateTime'] ?? ($item['end']['date'] ?? null),
+                'attendees' => $atts,
+            ];
+        }
+        echo json_encode([
+            'success' => true,
+            'connected' => true,
+            'calendar_ready' => true,
+            'data' => [
+                'store_id' => $storeId,
+                'calendar_id' => $calId,
+                'events' => $events,
+            ],
+        ]);
+        return true;
+    }
+
+    // POST /google/calendar/events — create e-commerce calendar event
+    if ($uri === '/google/calendar/events' && $method === 'POST') {
+        $int = souq_google_load_integration($pdo, $storeId);
+        $token = trim((string)($int['access_token'] ?? ''));
+        if (empty($int['is_connected']) || $token === '') {
+            http_response_code(422);
+            echo json_encode([
+                'success' => false,
+                'connected' => false,
+                'calendar_ready' => false,
+                'message' => 'Google is Not Connected for this store.',
+            ]);
+            return true;
+        }
+        $summary = trim((string)($input['summary'] ?? ''));
+        $start = trim((string)($input['start'] ?? ''));
+        $end = trim((string)($input['end'] ?? ''));
+        if ($summary === '' || $start === '' || $end === '') {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'message' => 'summary, start, and end are required.']);
+            return true;
+        }
+        $probe = souq_google_calendar_probe($token);
+        if (empty($probe['ready'])) {
+            http_response_code(422);
+            echo json_encode([
+                'success' => false,
+                'connected' => true,
+                'calendar_ready' => false,
+                'needs_reconnect' => true,
+                'message' => 'Google Calendar permission missing. Reconnect Google and allow Calendar.',
+                'error' => $probe['error'] ?? 'calendar_scope_missing',
+            ]);
+            return true;
+        }
+        $calId = (string)($probe['calendar_id'] ?: 'primary');
+        $tz = trim((string)($input['timezone'] ?? 'Asia/Riyadh')) ?: 'Asia/Riyadh';
+        $desc = trim((string)($input['description'] ?? ''));
+        $orderNumber = trim((string)($input['order_number'] ?? ''));
+        $eventType = trim((string)($input['event_type'] ?? 'ecommerce'));
+        if ($orderNumber !== '') {
+            $desc = trim($desc . "\n\nOrder: #" . $orderNumber);
+        }
+        $desc = trim($desc . "\nSource: Souq Platform · " . $eventType);
+        $body = [
+            'summary' => $summary,
+            'description' => $desc,
+            'location' => trim((string)($input['location'] ?? '')),
+            'start' => ['dateTime' => $start, 'timeZone' => $tz],
+            'end' => ['dateTime' => $end, 'timeZone' => $tz],
+        ];
+        $attendee = strtolower(trim((string)($input['attendee_email'] ?? '')));
+        if ($attendee !== '' && filter_var($attendee, FILTER_VALIDATE_EMAIL)) {
+            $body['attendees'] = [['email' => $attendee]];
+        }
+        $created = souq_google_http_json(
+            'POST',
+            'https://www.googleapis.com/calendar/v3/calendars/' . rawurlencode($calId) . '/events',
+            $body,
+            $token,
+            true
+        );
+        $http = (int)($created['_http'] ?? 0);
+        if ($http < 200 || $http >= 300) {
+            http_response_code(422);
+            echo json_encode([
+                'success' => false,
+                'connected' => true,
+                'calendar_ready' => false,
+                'message' => 'Could not create calendar event.',
+                'error' => 'calendar_create_failed',
+            ]);
+            return true;
+        }
+        echo json_encode([
+            'success' => true,
+            'connected' => true,
+            'calendar_ready' => true,
+            'message' => 'Calendar event created.',
+            'data' => [
+                'store_id' => $storeId,
+                'event' => [
+                    'id' => $created['id'] ?? null,
+                    'summary' => $created['summary'] ?? $summary,
+                    'html_link' => $created['htmlLink'] ?? null,
+                    'start' => $created['start']['dateTime'] ?? ($created['start']['date'] ?? $start),
+                    'end' => $created['end']['dateTime'] ?? ($created['end']['date'] ?? $end),
+                    'calendar_id' => $calId,
+                ],
+            ],
+        ]);
+        return true;
+    }
+
     // POST /google/indexing — real Indexing API (store-scoped token)
     if ($uri === '/google/indexing' && $method === 'POST') {
         $pageUrl = trim((string)($input['url'] ?? ''));
@@ -693,7 +999,7 @@ function souq_google_dispatch(PDO $pdo, string $uri, string $method, string $sto
         return true;
     }
 
-    // POST /google/sync
+    // POST /google/sync — pull live GA4 (+ keep GSC snapshot if site linked)
     if ($uri === '/google/sync' && $method === 'POST') {
         $int = souq_google_load_integration($pdo, $storeId);
         if (empty($int['is_connected'])) {
@@ -701,12 +1007,81 @@ function souq_google_dispatch(PDO $pdo, string $uri, string $method, string $sto
             echo json_encode(['error' => 'Store does not have a connected Google Account.']);
             return true;
         }
+        $token = trim((string)($int['access_token'] ?? ''));
+        $prop = trim((string)($int['ga4_property_id'] ?? ''));
+        if ($token !== '' && $prop !== '') {
+            $snap = souq_google_fetch_analytics_snapshot($token, $prop);
+            if ($snap !== []) {
+                $int['analytics_snapshot'] = $snap;
+            }
+        }
         $int['last_synced_at'] = date('c');
         $int['sync_status'] = 'synced';
+        $int['last_error'] = null;
         souq_google_save_integration($pdo, $storeId, $int);
         echo json_encode([
             'message' => 'Real Google data synced successfully',
             'integration' => souq_google_public_integration($int),
+            'has_analytics_snapshot' => !empty($int['analytics_snapshot']),
+        ]);
+        return true;
+    }
+
+    // GET /google/analytics — GA4 snapshot for Analytics page (never invent)
+    if ($uri === '/google/analytics' && $method === 'GET') {
+        $int = souq_google_load_integration($pdo, $storeId);
+        if (empty($int['is_connected'])) {
+            echo json_encode([
+                'is_connected' => false,
+                'message' => 'Google Analytics is not connected for this store.',
+                'snapshot' => null,
+                'realtime_users' => 0,
+            ]);
+            return true;
+        }
+        $token = trim((string)($int['access_token'] ?? ''));
+        $prop = trim((string)($int['ga4_property_id'] ?? ''));
+        $snap = is_array($int['analytics_snapshot'] ?? null) ? $int['analytics_snapshot'] : [];
+        $refresh = isset($_GET['refresh']) && (string)$_GET['refresh'] === '1';
+        if ($token !== '' && $prop !== '' && ($refresh || $snap === [])) {
+            $fresh = souq_google_fetch_analytics_snapshot($token, $prop);
+            if ($fresh !== []) {
+                $snap = $fresh;
+                $int['analytics_snapshot'] = $fresh;
+                $int['last_synced_at'] = date('c');
+                $int['sync_status'] = 'synced';
+                souq_google_save_integration($pdo, $storeId, $int);
+            }
+        }
+        echo json_encode([
+            'is_connected' => true,
+            'ga4_property_id' => $int['ga4_property_id'] ?? null,
+            'ga4_measurement_id' => $int['ga4_measurement_id'] ?? null,
+            'last_synced_at' => $int['last_synced_at'] ?? null,
+            'snapshot' => $snap !== [] ? $snap : null,
+            'realtime_users' => (int)($snap['realtimeUsers'] ?? 0),
+        ]);
+        return true;
+    }
+
+    // GET /google/search-console — real only when site URL linked
+    if ($uri === '/google/search-console' && $method === 'GET') {
+        $int = souq_google_load_integration($pdo, $storeId);
+        $site = trim((string)($int['gsc_site_url'] ?? ''));
+        if (empty($int['is_connected']) || $site === '') {
+            echo json_encode([
+                'is_connected' => false,
+                'site_url' => null,
+                'snapshot' => null,
+                'message' => 'Search Console site is not linked for this store yet.',
+            ]);
+            return true;
+        }
+        echo json_encode([
+            'is_connected' => true,
+            'site_url' => $site,
+            'last_synced_at' => $int['last_synced_at'] ?? null,
+            'snapshot' => $int['search_console_snapshot'] ?? null,
         ]);
         return true;
     }
@@ -717,6 +1092,21 @@ function souq_google_dispatch(PDO $pdo, string $uri, string $method, string $sto
         $strategy = strtolower(trim((string)($_GET['strategy'] ?? 'mobile')));
         if (!in_array($strategy, ['mobile', 'desktop'], true)) {
             $strategy = 'mobile';
+        }
+        if ($url === '') {
+            $row = souq_store_row($pdo, $storeId);
+            $host = '';
+            if ($row) {
+                $host = trim((string)($row['custom_domain'] ?: $row['domain'] ?: $row['demo_domain'] ?: ''));
+            }
+            $host = preg_replace('#^https?://#i', '', $host) ?: '';
+            $host = explode('/', $host)[0];
+            if ($host !== '') {
+                $url = 'https://' . $host;
+            }
+        }
+        if ($url !== '' && !preg_match('#^https?://#i', $url)) {
+            $url = 'https://' . ltrim($url, '/');
         }
         if ($url === '' || !preg_match('#^https?://#i', $url)) {
             http_response_code(422);

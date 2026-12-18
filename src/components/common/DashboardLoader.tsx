@@ -157,13 +157,13 @@ export const DashboardLoader: React.FC<DashboardLoaderProps> = ({
             <div className="absolute inset-0 rounded-full border-2 border-dashed border-[#d97706]/35 animate-spin [animation-duration:10s]" />
             <div className="absolute inset-1 rounded-full border-[2.5px] border-transparent border-t-[#f59e0b] border-r-[#d97706] animate-spin [animation-duration:1.4s]" />
 
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#1c1917] via-[#292524] to-[#451a03] shadow-md shadow-black/40 border border-[#d97706]/50 flex items-center justify-center overflow-hidden p-2">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#1c1917] via-[#292524] to-[#451a03] shadow-md shadow-black/40 border border-[#d97706]/50 flex items-center justify-center overflow-hidden">
               {effectiveLogo && !imgError ? (
                 <img
                   src={effectiveLogo}
                   alt={storeName || 'Store'}
                   onError={() => setImgError(true)}
-                  className="w-full h-full object-contain filter drop-shadow-sm"
+                  className="w-full h-full object-cover filter drop-shadow-sm"
                 />
               ) : (
                 <Coffee className="w-8 h-8 text-[#f59e0b] animate-pulse" />
@@ -205,13 +205,13 @@ export const DashboardLoader: React.FC<DashboardLoaderProps> = ({
             <div className="absolute inset-0 rounded-full border-2 border-dashed border-[#d5a027]/35 animate-spin [animation-duration:10s]" />
             <div className="absolute inset-1 rounded-full border-[2.5px] border-transparent border-t-[#f6c344] border-r-[#d5a027] animate-spin [animation-duration:1.4s]" />
 
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#16032e] to-[#25074d] shadow-md shadow-[#16032e]/30 border border-[#f6c344]/50 flex items-center justify-center overflow-hidden p-2">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#16032e] to-[#25074d] shadow-md shadow-[#16032e]/30 border border-[#f6c344]/50 flex items-center justify-center overflow-hidden">
               {effectiveLogo && !imgError ? (
                 <img
                   src={effectiveLogo}
                   alt={storeName || 'Store'}
                   onError={() => setImgError(true)}
-                  className="w-full h-full object-contain"
+                  className="w-full h-full object-cover"
                 />
               ) : (
                 <Car className="w-8 h-8 text-[#f6c344] animate-pulse" />
@@ -291,13 +291,13 @@ export const DashboardLoader: React.FC<DashboardLoaderProps> = ({
           <div className="absolute inset-0 rounded-full border-2 border-dashed border-emerald-500/35 animate-spin [animation-duration:10s]" />
           <div className="absolute inset-1 rounded-full border-[2.5px] border-transparent border-t-emerald-500 border-r-teal-400 animate-spin [animation-duration:1.4s]" />
 
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#064e3b] to-[#047857] shadow-md shadow-emerald-950/40 border border-emerald-400/50 flex items-center justify-center overflow-hidden p-2">
+          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#064e3b] to-[#047857] shadow-md shadow-emerald-950/40 border border-emerald-400/50 flex items-center justify-center overflow-hidden">
             {effectiveLogo && !imgError ? (
               <img
                 src={effectiveLogo}
                 alt={storeName || "Makkah Flowers & Gifts"}
                 onError={() => setImgError(true)}
-                className="w-full h-full object-contain filter drop-shadow-sm"
+                className="w-full h-full object-cover filter drop-shadow-sm"
               />
             ) : (
               <Flower2 className="w-8 h-8 text-emerald-300 animate-pulse" />

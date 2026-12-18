@@ -26,7 +26,7 @@ export type OnboardingInvite = {
   label: string;
   locale: 'en' | 'ar';
   textDir: 'ltr' | 'rtl';
-  currency: 'SAR' | 'USD' | 'AED' | 'EUR';
+  currency: 'SAR';
   timezone: string;
   createdAt: string;
   expiresAt: string;
@@ -71,7 +71,7 @@ function mapRow(row: Record<string, unknown>): OnboardingInvite {
     label: String(row.label ?? ''),
     locale: row.locale === 'ar' ? 'ar' : 'en',
     textDir: row.textDir === 'rtl' || row.text_dir === 'rtl' ? 'rtl' : 'ltr',
-    currency: (row.currency as OnboardingInvite['currency']) || 'SAR',
+    currency: 'SAR',
     timezone: String(row.timezone ?? 'Asia/Riyadh'),
     createdAt: String(row.createdAt ?? row.created_at ?? new Date().toISOString()),
     expiresAt: String(row.expiresAt ?? row.expires_at ?? ''),

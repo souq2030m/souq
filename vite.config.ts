@@ -1,7 +1,65 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
 import path from 'path';
 import {defineConfig, loadEnv, type Plugin} from 'vite';
+import { createDevStoreTeamMiddleware } from './scripts/dev-store-team-middleware.mjs';
+
+/** DEV: real MySQL /api/store/team until Hostinger dual-path is deployed. */
+function serveDevStoreTeamApi(): Plugin {
+  return {
+    name: 'serve-dev-store-team-api',
+    configureServer(server) {
+      server.middlewares.use(createDevStoreTeamMiddleware());
+    },
+  };
+}
+
+/** Serve newly written public/images/* files in dev even when watch.ignored skips public/. */
+function serveFreshPublicImages(): Plugin {
+  const mimeByExt: Record<string, string> = {
+    '.svg': 'image/svg+xml; charset=utf-8',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.webp': 'image/webp',
+    '.avif': 'image/avif',
+    '.gif': 'image/gif',
+    '.ico': 'image/x-icon',
+  };
+  return {
+    name: 'serve-fresh-public-images',
+    configureServer(server) {
+      const imagesRoot = path.resolve(import.meta.dirname, 'public', 'images');
+      server.middlewares.use((req, res, next) => {
+        const rawUrl = String(req.url || '');
+        const cleanPath = rawUrl.split('?')[0];
+        if (!cleanPath.startsWith('/images/')) return next();
+        const rel = decodeURIComponent(cleanPath.slice('/images/'.length));
+        if (!rel || rel.includes('..')) return next();
+        const full = path.resolve(imagesRoot, rel);
+        if (!full.startsWith(imagesRoot)) return next();
+        try {
+          if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+            const ext = path.extname(full).toLowerCase();
+            res.setHeader('Content-Type', mimeByExt[ext] || 'application/octet-stream');
+            res.setHeader('Cache-Control', 'no-cache');
+            if (req.method === 'HEAD') {
+              res.statusCode = 200;
+              res.end();
+              return;
+            }
+            fs.createReadStream(full).pipe(res);
+            return;
+          }
+        } catch {
+          /* fall through */
+        }
+        next();
+      });
+    },
+  };
+}
 
 /** Public Clerk pk_ — same as src/auth/clerkSession.ts fallback (safe in SPA). */
 const CLERK_PUBLISHABLE_KEY_FALLBACK =
@@ -88,7 +146,13 @@ export default defineConfig(({mode}) => {
       'import.meta.env.VITE_GOOGLE_PLACES_API_KEY': JSON.stringify(googlePlacesApiKey),
       'import.meta.env.VITE_GOOGLE_GEOCODING_API_KEY': JSON.stringify(googleGeocodingApiKey),
     },
-    plugins: [react(), tailwindcss(), injectClerkPublishableKey(clerkPublishableKey)],
+    plugins: [
+      serveDevStoreTeamApi(),
+      serveFreshPublicImages(),
+      react(),
+      tailwindcss(),
+      injectClerkPublishableKey(clerkPublishableKey),
+    ],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
@@ -116,7 +180,10 @@ export default defineConfig(({mode}) => {
           '**/backups/**',
           '**/docs/**',
           '**/.deploy-manifests/**',
+          '**/.deploy-snap/**',
+          '**/.deploy-snap.tmp*/**',
           '**/agent-tools/**',
+          '**/.qa-tmp/**',
           '**/node_modules/**',
         ],
       },

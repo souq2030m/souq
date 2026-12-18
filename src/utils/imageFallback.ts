@@ -43,6 +43,22 @@ export function sanitizeProductImageUrl(url?: string | null): string {
   if (isSyntheticProductImage(cleaned)) return '';
   return cleaned;
 }
+
+/** PNG cutouts keep object-contain; JPEG/WebP/photos use object-cover to box border. */
+export function isPngProductImageUrl(url?: string | null): boolean {
+  return Boolean(url && /\.png(?:$|\?|#)/i.test(String(url).trim()));
+}
+
+/**
+ * Admin product cards/gallery: fill the box border.
+ * Only named cutouts keep object-contain (transparent PNG machines).
+ * Opaque .png photos (common on coffee) must still cover — extension alone is not enough.
+ */
+export function productImageUsesContainFit(url?: string | null): boolean {
+  const u = String(url || '').trim();
+  if (!u) return false;
+  return /cutout/i.test(u);
+}
 /**
  * Validates that an image URL is non-empty and has a valid protocol/scheme
  * (handles http, https, data:image, blob, relative path, svg)

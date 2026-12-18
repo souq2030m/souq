@@ -139,11 +139,11 @@ export const StoreAiQuotaMeter: React.FC<{
         locked: videosLimit <= 0,
         subEn:
           videosLimit <= 0
-            ? 'Locked — Premium Suite unlocks 3 clips/mo'
+            ? 'Coming Soon — video provider not connected'
             : `Used ${videosUsed}/${videosLimit}`,
         subAr:
           videosLimit <= 0
-            ? 'مقفل — الباقة المميزة تفتح ٣ مقاطع/شهر'
+            ? 'قريباً — مزوّد الفيديو غير متصل'
             : `المستخدم ${videosUsed}/${videosLimit}`,
       },
       {
@@ -241,8 +241,8 @@ export const StoreAiQuotaMeter: React.FC<{
               <Lock className="w-3.5 h-3.5" />
               <span>
                 {isAr
-                  ? `انتهت التجربة المجانية (${trial?.used ?? 5}/${trial?.limit ?? 5})`
-                  : `Free Trial Expired (${trial?.used ?? 5}/${trial?.limit ?? 5} used)`}
+                  ? `انتهت التجربة المجانية (${trial?.used ?? 0}/${trial?.limit ?? 5})`
+                  : `Free Trial Expired (${trial?.used ?? 0}/${trial?.limit ?? 5} used)`}
               </span>
             </div>
           )}

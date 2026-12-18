@@ -111,7 +111,9 @@ export const OrderInvoiceTemplate: React.FC<TemplateProps> = ({ document, config
             {qrUri && config.showZatcaQr && (
               <div className="pt-1">
                 <img src={qrUri} alt="ZATCA TLV QR Code" className="w-20 h-20 border rounded-lg p-1 bg-white shadow-2xs" />
-                <span className="text-[9px] text-slate-400 block text-center font-mono">ZATCA Verified</span>
+                <span className="text-[9px] text-slate-400 block text-center font-mono">
+                  {isAr ? 'فاتورة طلب إلكترونية' : 'Electronic order invoice'}
+                </span>
               </div>
             )}
           </div>

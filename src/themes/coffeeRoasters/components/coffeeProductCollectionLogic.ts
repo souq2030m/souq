@@ -41,6 +41,7 @@ export type CollectionCatalogProduct = {
   taglineAr?: string;
   overview?: string;
   overviewAr?: string;
+  customFields?: Array<{ id?: string; hidden?: boolean; type?: string }> | null;
 };
 
 function matchCategory(category: string | undefined, categoryId: string): boolean {

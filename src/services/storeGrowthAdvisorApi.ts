@@ -22,6 +22,18 @@ export type ExecutionMode =
   | 'merchant_approval'
   | 'preapproved_automation';
 
+export type GrowthSeverity = 'critical' | 'attention' | 'opportunity';
+export type GrowthStage = 'pre_order' | 'during_order' | 'post_order';
+export type GrowthVerificationType = 'instant' | 'monitoring' | 'external_wait';
+export type GrowthActionTier = 'platform' | 'diy' | 'ai' | 'upgrade' | 'merchant_services';
+
+export interface GrowthAllowedAction {
+  id: string;
+  tier: GrowthActionTier;
+  label_ar: string;
+  label_en: string;
+}
+
 export interface GrowthHealth {
   score: number;
   grade: string;
@@ -60,11 +72,30 @@ export interface GrowthRecommendation {
   reason: string;
   supporting_store_data?: Record<string, unknown> | null;
   expected_benefit: string;
+  expected_benefit_en?: string;
+  expected_benefit_ar?: string;
   implementation_steps: string[];
+  implementation_steps_ar?: string[];
   required_credits: number;
   action_key: string;
   manual_config_url?: string | null;
   status: 'pending' | 'approved' | 'executing' | 'completed' | 'skipped' | 'failed';
+  severity?: GrowthSeverity;
+  verification_type?: GrowthVerificationType;
+  stage?: GrowthStage;
+  title_ar?: string;
+  title_en?: string;
+  body_ar?: string;
+  body_en?: string;
+  allowed_actions?: GrowthAllowedAction[];
+  accepted_plan?: {
+    option_id?: string | null;
+    custom_plan?: string | null;
+    plan_text?: string | null;
+    execution_mode?: string | null;
+    auto_execute?: boolean;
+    accepted_at?: string;
+  } | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -89,9 +120,21 @@ export interface GrowthAction {
   recommendation?: GrowthRecommendation | null;
 }
 
+export interface GrowthKpis {
+  sales_sar: number;
+  orders: number;
+  avg_order_value_sar: number;
+  abandonment_rate_pct: number;
+  total_revenue_sar: number;
+  paid_orders: number;
+  repeat_customers: number;
+  retention_rate_pct: number;
+}
+
 export interface GrowthOverviewResponse {
   ok: boolean;
   health: GrowthHealth;
+  kpis?: GrowthKpis;
   wallet: GrowthWallet;
   settings: GrowthSettings;
   stats: {
@@ -99,35 +142,6 @@ export interface GrowthOverviewResponse {
     completed_recommendations: number;
   };
   recent_actions: GrowthAction[];
-}
-
-export interface GrowthPlanResponse {
-  ok: boolean;
-  data: {
-    can_execute: boolean;
-    feature_available: boolean;
-    subscription_permission: boolean;
-    plan_code: string;
-    required_credits: number;
-    current_balance: number;
-    has_enough_credits: boolean;
-    recommendation: GrowthRecommendation;
-    proposed_changes: {
-      target: string;
-      action: string;
-      safe_html: boolean;
-    };
-  };
-}
-
-export interface GrowthExecuteResponse {
-  ok: boolean;
-  message: string;
-  code?: string;
-  action?: GrowthAction;
-  new_balance?: number;
-  current_balance?: number;
-  required_credits?: number;
 }
 
 export async function fetchGrowthOverview(storeId: string): Promise<GrowthOverviewResponse> {
@@ -155,21 +169,43 @@ export async function fetchGrowthRecommendations(
   });
 }
 
-export async function fetchRecommendationPlan(
+export async function chatGrowthRecommendation(
   storeId: string,
-  recId: string
-): Promise<GrowthPlanResponse> {
-  return apiFetch(`/growth-advisor/recommendations/${recId}/plan`, {
-    method: 'GET',
+  recId: string,
+  body: {
+    message: string;
+    locale?: 'ar' | 'en';
+    history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  }
+): Promise<{ ok: boolean; reply: string; refused_off_topic?: boolean }> {
+  return apiFetch(`/growth-advisor/recommendations/${recId}/chat`, {
+    method: 'POST',
     storeId,
+    body,
   });
 }
 
-export async function executeGrowthRecommendation(
+export async function acceptGrowthRecommendation(
+  storeId: string,
+  recId: string,
+  body: { option_id?: string; custom_plan?: string; plan_text?: string }
+): Promise<{ ok: boolean; message: string; data: GrowthRecommendation }> {
+  return apiFetch(`/growth-advisor/recommendations/${recId}/accept`, {
+    method: 'POST',
+    storeId,
+    body,
+  });
+}
+
+export async function verifyGrowthRecommendation(
   storeId: string,
   recId: string
-): Promise<GrowthExecuteResponse> {
-  return apiFetch(`/growth-advisor/recommendations/${recId}/execute`, {
+): Promise<{
+  ok: boolean;
+  verification: { ok: boolean; status: string; message: string; evidence?: Record<string, unknown> };
+  data: GrowthRecommendation;
+}> {
+  return apiFetch(`/growth-advisor/recommendations/${recId}/verify`, {
     method: 'POST',
     storeId,
   });
@@ -180,16 +216,6 @@ export async function skipGrowthRecommendation(
   recId: string
 ): Promise<{ ok: boolean; message: string }> {
   return apiFetch(`/growth-advisor/recommendations/${recId}/skip`, {
-    method: 'POST',
-    storeId,
-  });
-}
-
-export async function rollbackGrowthAction(
-  storeId: string,
-  actionId: string
-): Promise<{ ok: boolean; message: string }> {
-  return apiFetch(`/growth-advisor/actions/${actionId}/rollback`, {
     method: 'POST',
     storeId,
   });

@@ -16,6 +16,30 @@ import { resolveCoffeeThemeSettings } from '../../settings/coffeeThemeDefaults';
 import { bi, coffeeModularSeed } from '../../settings/coffeeModularSettings';
 import { normalizeWhatsAppDigits, resolveStoreContact } from '../../settings/storeContact';
 
+function coffeeFooterRouteLabel(route: string, isAr: boolean): string {
+  const labels: Record<string, [string, string]> = {
+    cart: ['السلة', 'Cart'],
+    checkout: ['إتمام الشراء', 'Checkout'],
+    profile: ['الحساب', 'Account'],
+    reviews: ['التقييمات', 'Reviews'],
+    thankyou: ['شكراً لطلبك', 'Thank you'],
+    'custom-order': ['طلب خاص', 'Custom order'],
+    'track-order': ['تتبع الطلب', 'Track order'],
+    about: ['من نحن', 'About'],
+    contact: ['تواصل معنا', 'Contact'],
+    faq: ['الأسئلة الشائعة', 'FAQ'],
+    privacy: ['الخصوصية', 'Privacy'],
+    return: ['الإرجاع', 'Returns'],
+    terms: ['الشروط', 'Terms'],
+    shipping: ['الشحن', 'Shipping'],
+    warranty: ['الضمان', 'Warranty'],
+    locator: ['المعارض', 'Stores'],
+  };
+  const pair = labels[route];
+  if (pair) return isAr ? pair[0] : pair[1];
+  return route.replace(/-/g, ' ');
+}
+
 export const Footer: React.FC = () => {
   const { navigateTo, language, toggleLanguage, storeIdentity, currentRoute, selectedProduct } = useCart();
   const { activeStore } = useTenant();
@@ -186,7 +210,7 @@ export const Footer: React.FC = () => {
   return (
     <footer
       data-customize-section="C-FOOT"
-      className="w-full text-neutral-200 text-start selection:bg-neutral-800 selection:text-white border-t border-neutral-800 relative z-30"
+      className="w-full text-neutral-200 text-start selection:bg-neutral-800 selection:text-white border-t border-neutral-800 relative z-0"
       style={{ backgroundColor: footerBg, color: footerText, fontSize: `${fontSizePx}px` }}
     >
       {/* 1. Breadcrumb & Back to Top Strip (Screenshot 5) */}
@@ -223,8 +247,8 @@ export const Footer: React.FC = () => {
             {currentRoute !== 'home' && currentRoute !== 'products' && currentRoute !== 'product-detail' && currentRoute !== 'product-buy' && (
               <>
                 <span className="text-neutral-500">&gt;</span>
-                <span className="text-white font-semibold capitalize">
-                  {currentRoute.replace('-', ' ')}
+                <span className="text-white font-semibold">
+                  {coffeeFooterRouteLabel(currentRoute, isAr)}
                 </span>
               </>
             )}
@@ -511,7 +535,9 @@ export const Footer: React.FC = () => {
                 language,
                 footerCfg?.copyrightEn,
                 footerCfg?.copyrightAr,
-                `Copyright © ${storeDisplayName} 2017-${new Date().getFullYear()}. All rights reserved.`,
+                language === 'AR'
+                  ? `جميع الحقوق محفوظة © ${storeDisplayName} 2017-${new Date().getFullYear()}`
+                  : `Copyright © ${storeDisplayName} 2017-${new Date().getFullYear()}. All rights reserved.`,
               )}
             </span>
           </div>

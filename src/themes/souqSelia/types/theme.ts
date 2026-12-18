@@ -1,7 +1,7 @@
 export type Locale = 'en' | 'ar';
 export type UserRole = 'super_admin' | 'merchant_admin' | 'store_editor' | 'customer';
 export type ViewportMode = 'desktop' | 'tablet' | 'mobile';
-export type CurrencyCode = 'SAR' | 'AED' | 'USD';
+export type CurrencyCode = 'SAR';
 
 export type TopBarTemplateId = 'topbar_minimal' | 'topbar_marquee_countdown';
 export type HeaderTemplateId = 'header_centered' | 'header_split';
@@ -32,7 +32,9 @@ export type FeaturedCategoriesTemplateId =
 export type ProductShowcaseTemplateId =
   | 'products_top_selling'
   | 'products_new_arrivals'
-  | 'products_deals_of_day';
+  | 'products_deals_of_day'
+  /** Design 04 — boutique editorial magazine rail (distinct from arch / diamond / 3D). */
+  | 'products_boutique_rail';
 export type OfferBannerTemplateId =
   | 'offers_diagonal_panels'
   | 'offers_capsule_arches'
@@ -73,6 +75,8 @@ export interface ProductDetailConfig {
 export type StorePageRoute =
   | 'home'
   | 'shop'
+  | 'category'
+  | 'brand'
   | 'product'
   | 'cart'
   | 'checkout'
@@ -82,7 +86,14 @@ export type StorePageRoute =
   | 'policy_refund'
   | 'policy_privacy'
   | 'policy_terms';
-export type PaymentMethodId = 'mada' | 'apple_pay' | 'tabby' | 'tamara' | 'cod';
+export type PaymentMethodId =
+  | 'mada'
+  | 'apple_pay'
+  | 'card'
+  | 'tabby'
+  | 'tamara'
+  | 'cod'
+  | 'bank_transfer';
 
 export type CartIconStyle = 'bag' | 'cart' | 'basket';
 export type TransitionEffect =
@@ -151,6 +162,8 @@ export interface HeroSlide {
 export interface FeaturedCategoryItem {
   id: string;
   slug: string;
+  /** MySQL `categories.parent_id` — null/empty = parent category. */
+  parentId?: string | null;
   iconKey?: 'abaya' | 'dress' | 'bag' | 'shoes' | 'accessories';
   title: LocalizedText;
   subtitle: LocalizedText;
@@ -162,6 +175,13 @@ export interface FeaturedCategoryItem {
   ctaText: LocalizedText;
   enabled: boolean;
 }
+
+/** Home Featured Categories rail: parents / subs / both / custom picks. */
+export type FeaturedCategoriesRailMode =
+  | 'categories'
+  | 'subcategories'
+  | 'both'
+  | 'custom';
 
 /** How many enabled categories to show (custom 1–50; presets 10/20/30/40 still in UI). */
 export type FeaturedCategoriesMaxDisplay = number;
@@ -175,6 +195,12 @@ export type FeaturedCategoriesRailIconShape = 'circle' | 'rounded' | 'soft' | 's
 export interface FeaturedCategoriesConfig {
   enabled: boolean;
   selectedTemplate: FeaturedCategoriesTemplateId;
+  /**
+   * Home rail contents:
+   * `categories` = parents only · `subcategories` = children only ·
+   * `both` = all · `custom` = only items with `enabled: true`.
+   */
+  railMode: FeaturedCategoriesRailMode;
   sectionKicker: LocalizedText;
   sectionTitle: LocalizedText;
   sectionSubtitle: LocalizedText;
@@ -225,7 +251,16 @@ export interface ProductItem {
   sizes: string[];
   primaryImage: string;
   hoverImage: string;
+  /** This product's own gallery URLs only (never other catalog products). */
+  galleryImages?: string[];
   discountEndsAt?: string;
+  /** Hostinger `store_id` — purchase custom fields merge (ALL Selia tenants). */
+  storeId?: string;
+  /** Dashboard custom fields / options — storefront ProductDynamicPurchase. */
+  customFields?: import('../../../types').ProductCustomField[];
+  productOptions?: import('../../../types').ProductOptionDefinition[];
+  conditionalRules?: import('../../../types').ProductConditionalRuleDefinition[];
+  variations?: import('../../../types').ProductVariation[];
 }
 
 export type ProductShowcasePool =
@@ -238,6 +273,7 @@ export type ProductShowcasePool =
   | 'deals';
 
 export type ProductShowcaseDisplayMode = 'grid' | 'carousel';
+export type ProductCardShapeId = 'rounded' | 'sharp' | 'arch' | 'pill' | 'angled';
 export type ProductShowcaseCategoryMode = 'all' | 'one' | 'brand';
 export type ProductShowcaseSortBy =
   | 'id'
@@ -258,6 +294,8 @@ export interface ProductShowcaseConfig {
   productPool: ProductShowcasePool;
   /** Grid cards vs carousel strip. */
   displayMode: ProductShowcaseDisplayMode;
+  /** Product card corner/silhouette shape across all 4 designs (isolated per store). */
+  cardShape?: ProductCardShapeId;
   /** Max products shown in this row (real catalog only). */
   maxProducts: number;
   productsPerRowDesktop: 2 | 3 | 4 | 5 | 6;
@@ -279,6 +317,12 @@ export interface ProductShowcaseConfig {
   showNotifyMeOutOfStock: boolean;
   autoPlaySlider: boolean;
   showViewAllLink: boolean;
+  /** Independent Top Selling Banner controls (isolated per store_id). */
+  showTopSellingBanner?: boolean;
+  showTopSellingProducts?: boolean;
+  topSellingBannerBgColor?: string;
+  topSellingBannerBgImage?: string;
+  topSellingBannerOverlayOpacity?: number;
 }
 
 export interface LookbookVideoItem {
@@ -366,6 +410,9 @@ export interface ThemeColorPalette {
   headerBackground: string;
   headerText: string;
   promoAccent: string;
+  /** Optional overrides — default to each store's global `primary` color. */
+  skeletonColor?: string;
+  scrollbarColor?: string;
 }
 
 export interface TypographyConfig {
@@ -584,6 +631,18 @@ export interface PageSectionStyle {
   buttonText?: string;
   /** Optional per-section font family override. */
   fontFamily?: string;
+  /** Optional corner radius (CSS length, e.g. `12px` / `1rem`). */
+  borderRadius?: string;
+  /** Optional box-shadow CSS value (empty = none / inherit). */
+  boxShadow?: string;
+  /** Elementor-style shape divider on section top edge. */
+  shapeDividerTop?: string;
+  /** Elementor-style shape divider on section bottom edge. */
+  shapeDividerBottom?: string;
+  /** Shape divider fill (defaults to page/section background). */
+  shapeDividerColor?: string;
+  /** Shape divider height in px (default 56). */
+  shapeDividerHeight?: number;
   paddingY: 'compact' | 'normal' | 'spacious';
   textAlign: 'start' | 'center' | 'end';
   motionEffect?: SectionMotionEffect;
@@ -635,7 +694,59 @@ export interface ReusableSectionTemplate {
   savedAt: string;
 }
 
-/** Optional per-store customer review cards (photo + quote). Empty → component fallback pack. */
+/** Home Brands & Clients — 4 brand layouts · 4 client layouts · shapes · count filters. */
+export type BrandsClientsShape = 'circle' | 'rounded' | 'soft' | 'square';
+export type BrandsTemplateId =
+  | 'brands_marquee'
+  | 'brands_grid'
+  | 'brands_spotlight'
+  | 'brands_pills';
+export type ClientsTemplateId =
+  | 'clients_cards'
+  | 'clients_carousel'
+  | 'clients_quotes'
+  | 'clients_avatars';
+
+export interface BrandsClientsBrandItem {
+  id: string;
+  title: LocalizedText;
+  subtitle?: LocalizedText;
+  image: string;
+  enabled: boolean;
+}
+
+export interface BrandsClientsClientItem {
+  id: string;
+  name: LocalizedText;
+  city?: LocalizedText;
+  quote: LocalizedText;
+  image: string;
+  productTitle?: LocalizedText;
+  enabled: boolean;
+}
+
+export interface BrandsClientsConfig {
+  enabled: boolean;
+  brandsTemplate: BrandsTemplateId;
+  clientsTemplate: ClientsTemplateId;
+  brandShape: BrandsClientsShape;
+  clientShape: BrandsClientsShape;
+  /** How many brand logos to show (1–24). */
+  maxBrands: number;
+  /** How many client cards to show (1–24). */
+  maxClients: number;
+  /** Mobile: horizontal carousel for brands + clients. */
+  mobileCarousel: boolean;
+  brandsKicker: LocalizedText;
+  brandsTitle: LocalizedText;
+  clientsKicker: LocalizedText;
+  clientsTitle: LocalizedText;
+  showPaymentBadges: boolean;
+  brands: BrandsClientsBrandItem[];
+  clients: BrandsClientsClientItem[];
+}
+
+/** Optional per-store customer review cards (photo + quote). Empty → hide / Waiting for Data. */
 export interface CustomerReviewItem {
   id: string;
   author: LocalizedText;
@@ -678,6 +789,7 @@ export interface ThemeConfig {
   productVideos: ProductVideosConfig;
   faq: FaqConfig;
   blog: BlogConfig;
+  brandsClients: BrandsClientsConfig;
   customerReviews?: CustomerReviewsConfig;
   shopPage?: ShopPageConfig;
   productDetail?: ProductDetailConfig;
@@ -780,6 +892,8 @@ export interface AuthUser {
   email: string;
   phone: string;
   city: string;
+  address?: string;
+  avatarUrl?: string;
   role: string;
   loyaltyPoints: number;
   createdAt: string;

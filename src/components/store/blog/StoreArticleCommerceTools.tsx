@@ -484,7 +484,14 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
     if (!selectedArticleId) return;
     try {
       setSaving(true);
-      await saveArticleCommerceToolsApi(activeStore.id, selectedArticleId, config);
+      await saveArticleCommerceToolsApi(activeStore.id, selectedArticleId, {
+        ...config,
+        product_bundles: { ...config.product_bundles, enabled: false },
+        ai_assistant: { ...config.ai_assistant, enabled: false },
+        stock_alert: { ...config.stock_alert, enabled: false },
+        performance_analytics: { ...config.performance_analytics, enabled: false },
+        social_sharing: { ...config.social_sharing, show_share_count: false },
+      });
       toast(
         isAr
           ? 'تم حفظ جميع أدوات التجارة للمقال بنجاح.'
@@ -995,127 +1002,6 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
               </div>
             </div>
 
-            {/* CARD 4: Product Bundles */}
-            <div className="ct-tool-card">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <span className="ct-tool-num">
-                    4
-                  </span>
-                  <h3 className="font-bold text-sm">{toolTitle('Product Bundles', 'باقات المنتجات')}</h3>
-                </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={config.product_bundles.enabled}
-                    onChange={() => toggleTool('product_bundles')}
-                    className="sr-only peer"
-                  />
-                  <div className="ct-toggle" aria-hidden />
-                </label>
-              </div>
-
-              <div className="space-y-1.5 text-xs">
-                <div>
-                  <label className="text-[10px] text-slate-400">{fl('Bundle Title', 'عنوان الحزمة')}</label>
-                  <input
-                    type="text"
-                    value={config.product_bundles.bundle_title}
-                    onChange={(e) =>
-                      setConfig((prev) => ({
-                        ...prev,
-                        product_bundles: { ...prev.product_bundles, bundle_title: e.target.value },
-                      }))
-                    }
-                    className="w-full mt-0.5 px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-                  />
-                </div>
-
-                <div className="flex gap-2">
-                  {config.product_bundles.images.map((img, i) => (
-                    <div
-                      key={i}
-                      className="w-10 h-10 rounded-lg overflow-hidden bg-slate-100 border border-slate-200"
-                    >
-                      <img src={img} alt="Bundle Item" className="w-full h-full object-cover" />
-                    </div>
-                  ))}
-                </div>
-
-                <div className="space-y-0.5 pt-1 text-[10px]">
-                  <label className="flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={config.product_bundles.show_bundle_discount}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          product_bundles: { ...prev.product_bundles, show_bundle_discount: e.target.checked },
-                        }))
-                      }
-                      className="w-3 h-3 text-emerald-600"
-                    />
-                    <span className="text-slate-500">Show bundle discount</span>
-                  </label>
-                  <label className="flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={config.product_bundles.show_original_price}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          product_bundles: { ...prev.product_bundles, show_original_price: e.target.checked },
-                        }))
-                      }
-                      className="w-3 h-3 text-emerald-600"
-                    />
-                    <span className="text-slate-500">Show original price</span>
-                  </label>
-                  <label className="flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={config.product_bundles.show_savings_badge}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          product_bundles: { ...prev.product_bundles, show_savings_badge: e.target.checked },
-                        }))
-                      }
-                      className="w-3 h-3 text-emerald-600"
-                    />
-                    <span className="text-slate-500">Show savings badge</span>
-                  </label>
-                </div>
-
-                <div className="flex items-center gap-2 pt-1">
-                  <span className="text-[10px] text-slate-400 line-through">
-                    ${config.product_bundles.original_price}
-                  </span>
-                  <span className="font-extrabold text-xs text-emerald-600">
-                    ${config.product_bundles.bundle_price}
-                  </span>
-                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">
-                    {config.product_bundles.savings_badge}
-                  </span>
-                </div>
-
-                <div>
-                  <label className="text-[10px] text-slate-400">{fl('Bundle Button Text', 'نص زر الحزمة')}</label>
-                  <input
-                    type="text"
-                    value={config.product_bundles.bundle_button_text}
-                    onChange={(e) =>
-                      setConfig((prev) => ({
-                        ...prev,
-                        product_bundles: { ...prev.product_bundles, bundle_button_text: e.target.value },
-                      }))
-                    }
-                    className="w-full mt-0.5 px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-                  />
-                </div>
-              </div>
-            </div>
-
             {/* CARD 5: Discount Coupon Box */}
             <div className="ct-tool-card">
               <div className="flex items-center justify-between">
@@ -1373,21 +1259,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                       className="w-full mt-0.5 px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
                     />
                   </div>
-                  <div>
-                    <label className="text-[10px] text-slate-400">{fl('Current Cart ($)', 'سلة حالية ($)')}</label>
-                    <input
-                      type="number"
-                      value={config.free_shipping_bar.current_cart_amount}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          free_shipping_bar: { ...prev.free_shipping_bar, current_cart_amount: Number(e.target.value) },
-                        }))
-                      }
-                      className="w-full mt-0.5 px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-                    />
-                  </div>
                 </div>
+                <p className="text-[10px] text-slate-500">
+                  {isAr ? 'التقدم يظهر للعميل من سلة مشترياته الحالية.' : 'Progress uses the customer’s current cart.'}
+                </p>
 
                 <div className="space-y-1 pt-1">
                   <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -1874,107 +1749,6 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
               </div>
             </div>
 
-            {/* CARD 12: AI Product Assistant */}
-            <div className="ct-tool-card">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <span className="ct-tool-num">
-                    12
-                  </span>
-                  <h3 className="font-bold text-sm">{toolTitle('AI Product Assistant', 'مساعد المنتجات الذكي')}</h3>
-                </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={config.ai_assistant.enabled}
-                    onChange={() => toggleTool('ai_assistant')}
-                    className="sr-only peer"
-                  />
-                  <div className="ct-toggle" aria-hidden />
-                </label>
-              </div>
-
-              <div className="space-y-1.5 text-xs">
-                <div>
-                  <label className="text-[10px] text-slate-400">{fl('Assistant Name', 'اسم المساعد')}</label>
-                  <input
-                    type="text"
-                    value={config.ai_assistant.assistant_name}
-                    onChange={(e) =>
-                      setConfig((prev) => ({
-                        ...prev,
-                        ai_assistant: { ...prev.ai_assistant, assistant_name: e.target.value },
-                      }))
-                    }
-                    className="w-full mt-0.5 px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] text-slate-400">{fl('Welcome Message', 'رسالة الترحيب')}</label>
-                  <input
-                    type="text"
-                    value={config.ai_assistant.welcome_message}
-                    onChange={(e) =>
-                      setConfig((prev) => ({
-                        ...prev,
-                        ai_assistant: { ...prev.ai_assistant, welcome_message: e.target.value },
-                      }))
-                    }
-                    className="w-full mt-0.5 px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-                  />
-                </div>
-
-                <div className="space-y-1 pt-1">
-                  <div className="text-[10px] text-slate-400">{fl('Suggested Questions', 'أسئلة مقترحة')}</div>
-                  {config.ai_assistant.suggested_questions.map((q, i) => (
-                    <div
-                      key={i}
-                      className="p-1 px-2 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-[10px] text-slate-700 dark:text-slate-300 flex items-center justify-between"
-                    >
-                      <span className="truncate">
-                        {i + 1}. {q}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setConfig((prev) => ({
-                            ...prev,
-                            ai_assistant: {
-                              ...prev.ai_assistant,
-                              suggested_questions: prev.ai_assistant.suggested_questions.filter((_, idx) => idx !== i),
-                            },
-                          }))
-                        }
-                        className="text-slate-400 hover:text-rose-500"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setConfig((prev) => ({
-                        ...prev,
-                        ai_assistant: {
-                          ...prev.ai_assistant,
-                          suggested_questions: [
-                            ...prev.ai_assistant.suggested_questions,
-                            'What ingredients are used in this product?',
-                          ],
-                        },
-                      }))
-                    }
-                    className="ct-link-action text-[10px] font-bold flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>{fl('Add Question', 'إضافة سؤال')}</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
             {/* CARD 13: Newsletter Signup */}
             <div className="ct-tool-card">
               <div className="flex items-center justify-between">
@@ -2161,12 +1935,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-1">
-                  <span className="text-[10px] text-slate-500">{fl('Show share count', 'إظهار عدد المشاركات')}</span>
-                  <div className="w-7 h-3.5 bg-slate-200 dark:bg-slate-700 rounded-full relative cursor-pointer">
-                    <div className="w-2.5 h-2.5 bg-white rounded-full absolute top-0.5 left-0.5" />
-                  </div>
-                </div>
+                
               </div>
             </div>
 
@@ -2456,224 +2225,6 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                       <div className="w-2.5 h-2.5 bg-white rounded-full absolute top-0.5 right-0.5" />
                     </div>
                   </div>
-                </div>
-              </div>
-            </div>
-
-            {/* CARD 18: Back in Stock / Price Drop Alert */}
-            <div className="ct-tool-card">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <span className="ct-tool-num">
-                    18
-                  </span>
-                  <h3 className="font-bold text-sm truncate">{toolTitle('Back in Stock / Alert', 'تنبيه توفر المنتج / انخفاض السعر')}</h3>
-                </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={config.stock_alert.enabled}
-                    onChange={() => toggleTool('stock_alert')}
-                    className="sr-only peer"
-                  />
-                  <div className="ct-toggle" aria-hidden />
-                </label>
-              </div>
-
-              <div className="space-y-1.5 text-xs">
-                <div>
-                  <label className="text-[10px] text-slate-400">{fl('Alert Type', 'نوع التنبيه')}</label>
-                  <select
-                    value={config.stock_alert.alert_type}
-                    onChange={(e) =>
-                      setConfig((prev) => ({
-                        ...prev,
-                        stock_alert: { ...prev.stock_alert, alert_type: e.target.value },
-                      }))
-                    }
-                    className="w-full mt-0.5 px-2 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 truncate"
-                  >
-                    <option value="Both (Back in Stock & Price Drop)">Both (Back in Stock & Price Drop)</option>
-                    <option value="Back in Stock Only">Back in Stock Only</option>
-                    <option value="Price Drop Only">Price Drop Only</option>
-                  </select>
-                </div>
-
-                <div className="flex gap-2 items-center">
-                  <div className="w-10 h-10 rounded-lg overflow-hidden bg-slate-100 border border-slate-200 shrink-0">
-                    <img
-                      src={config.stock_alert.product_image}
-                      alt="Alert product"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <label className="text-[10px] text-slate-400">{fl('Product', 'المنتج')}</label>
-                    <select
-                      value={config.stock_alert.product_name}
-                      onChange={(e) => {
-                        const found = availableProducts.find((p) => p.name === e.target.value);
-                        if (found) {
-                          setConfig((prev) => ({
-                            ...prev,
-                            stock_alert: {
-                              ...prev.stock_alert,
-                              product_name: found.name,
-                              product_image: found.image || prev.stock_alert.product_image,
-                            },
-                          }));
-                        }
-                      }}
-                      className="w-full mt-0.5 px-2 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 truncate"
-                    >
-                      {availableProducts.map((p) => (
-                        <option key={p.id} value={p.name}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="space-y-0.5 pt-1 text-[10px]">
-                  <label className="flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={config.stock_alert.notify_price_drops}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          stock_alert: { ...prev.stock_alert, notify_price_drops: e.target.checked },
-                        }))
-                      }
-                      className="w-3 h-3 text-emerald-600"
-                    />
-                    <span className="text-slate-500">Notify for price drops</span>
-                  </label>
-                  <label className="flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={config.stock_alert.notify_back_in_stock}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          stock_alert: { ...prev.stock_alert, notify_back_in_stock: e.target.checked },
-                        }))
-                      }
-                      className="w-3 h-3 text-emerald-600"
-                    />
-                    <span className="text-slate-500">Notify when back in stock</span>
-                  </label>
-                </div>
-
-                <div className="flex gap-1.5 pt-1">
-                  <input
-                    type="email"
-                    placeholder="Enter your email"
-                    className="flex-1 px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-                  />
-                  <button
-                    type="button"
-                    className="px-2.5 py-1 rounded bg-teal-600 hover:bg-teal-700 text-white text-[10px] font-bold"
-                  >
-                    Notify Me
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* CARD 19: Article Performance Analytics */}
-            <div className="ct-tool-card">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <span className="ct-tool-num">
-                    19
-                  </span>
-                  <h3 className="font-bold text-sm truncate">
-                    {toolTitle('Article Analytics', 'تحليلات المقال')}
-                  </h3>
-                </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={config.performance_analytics.enabled}
-                    onChange={() => toggleTool('performance_analytics')}
-                    className="sr-only peer"
-                  />
-                  <div className="ct-toggle" aria-hidden />
-                </label>
-              </div>
-
-              <div className="space-y-1.5 text-xs">
-                <div className="text-[10px] text-slate-400">
-                  {isAr ? 'المقاييس المعروضة' : 'Metrics to Display'}
-                </div>
-                <div className="grid grid-cols-2 gap-1 text-[10px]">
-                  {(
-                    isAr
-                      ? [
-                          { key: 'views', label: 'المشاهدات' },
-                          { key: 'product_clicks', label: 'نقرات المنتجات' },
-                          { key: 'add_to_cart', label: 'إضافة إلى سلة التسوق' },
-                          { key: 'orders', label: 'الطلبات' },
-                        ]
-                      : [
-                          { key: 'views', label: 'Views' },
-                          { key: 'product_clicks', label: 'Product Clicks' },
-                          { key: 'add_to_cart', label: 'Add to Cart' },
-                          { key: 'orders', label: 'Orders' },
-                        ]
-                  ).map((m) => (
-                    <label key={m.key} className="flex items-center gap-1 text-slate-600 dark:text-slate-300">
-                      <input type="checkbox" defaultChecked className="w-3 h-3 text-emerald-600" />
-                      <span>{m.label}</span>
-                    </label>
-                  ))}
-                </div>
-
-                <div className="pt-0.5">
-                  <label className="text-[10px] text-slate-400">
-                    {isAr ? 'النطاق الزمني' : 'Time Range'}
-                  </label>
-                  <select
-                    value={config.performance_analytics.time_range}
-                    onChange={(e) =>
-                      setConfig((prev) => ({
-                        ...prev,
-                        performance_analytics: { ...prev.performance_analytics, time_range: e.target.value },
-                      }))
-                    }
-                    className="w-full mt-0.5 px-2 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-                  >
-                    <option value="Last 30 Days">{isAr ? 'آخر ٣٠ يوماً' : 'Last 30 Days'}</option>
-                    <option value="Last 7 Days">{isAr ? 'آخر ٧ أيام' : 'Last 7 Days'}</option>
-                    <option value="All Time">{isAr ? 'كل الأوقات' : 'All Time'}</option>
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-4 gap-1 text-center pt-1">
-                  <div className="p-1 rounded bg-slate-50 dark:bg-slate-800">
-                    <div className="font-extrabold text-slate-900 dark:text-white text-[11px]">24,532</div>
-                    <div className="text-[8px] text-slate-400">{isAr ? 'المشاهدات' : 'Views'}</div>
-                  </div>
-                  <div className="p-1 rounded bg-slate-50 dark:bg-slate-800">
-                    <div className="font-extrabold text-slate-900 dark:text-white text-[11px]">3,420</div>
-                    <div className="text-[8px] text-slate-400">{isAr ? 'النقرات' : 'Clicks'}</div>
-                  </div>
-                  <div className="p-1 rounded bg-slate-50 dark:bg-slate-800">
-                    <div className="font-extrabold text-slate-900 dark:text-white text-[11px]">620</div>
-                    <div className="text-[8px] text-slate-400">{isAr ? 'سلة التسوق' : 'Cart'}</div>
-                  </div>
-                  <div className="p-1 rounded bg-slate-50 dark:bg-slate-800">
-                    <div className="font-extrabold text-slate-900 dark:text-white text-[11px]">210</div>
-                    <div className="text-[8px] text-slate-400">{isAr ? 'الطلبات' : 'Orders'}</div>
-                  </div>
-                </div>
-
-                <div className="w-full h-8 flex items-center justify-center">
-                  <svg viewBox="0 0 100 24" className="w-full h-6 text-emerald-500 fill-none stroke-current stroke-2">
-                    <path d="M0 18 Q 20 6, 40 14 T 70 8 T 100 4" />
-                  </svg>
                 </div>
               </div>
             </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Sparkles,
   Wand2,
@@ -62,6 +63,7 @@ import {
   FolderKanban,
   Compass,
   ArrowRight,
+  ArrowLeft,
   Sparkle,
   GripVertical,
   Eye,
@@ -79,6 +81,7 @@ import {
   Settings,
   FileJson,
   FileUp,
+  ImagePlus,
   Film,
   Play,
   Pause,
@@ -89,6 +92,7 @@ import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { useToast } from '../common/ToastProvider';
 import { GlobalModal } from '../common/GlobalModal';
+import { FloatingPopover } from '../common/FloatingPopover';
 import type { MediaAsset } from '../../types/media';
 import {
   getStudioQuota,
@@ -127,7 +131,7 @@ import {
   type CanvaAnimPreset,
 } from '../../services/canvaTimeline';
 import { exportAnimatedGif, exportMotionVideo } from '../../services/canvaMotionExport';
-import { downscaleDataUrlToPng, optimizeHomeThumb } from '../../services/canvaStudioPreview';
+import { coverFileToPreview, downscaleDataUrlToPng, optimizeHomeThumb } from '../../services/canvaStudioPreview';
 import { snapElementCenter, type SnapGuide } from '../../services/canvaSnapGuides';
 import {
   MAGIC_RESIZE_PRESETS,
@@ -170,6 +174,7 @@ import {
   rectToPercentStyle,
   type StudioRect,
 } from '../../services/canvaElementBounds';
+import { resolvePackThumbUrl } from '../../services/canvaPptxPackIndex';
 import { CanvaTemplatesPanel } from './CanvaTemplatesPanel';
 import { CanvaSocialPostModal } from './CanvaSocialPostModal';
 import {
@@ -227,7 +232,10 @@ export interface CanvaImageStudioModalProps {
   onOpenSocialHub?: () => void;
   /** Master Admin: Save opens store picker via this payload (Media + Canva library). */
   masterMode?: boolean;
-  onSaveDesignPayload?: (payload: CanvaSavePayload) => void | Promise<void>;
+  /** Returns saved template id when available (Continue designing refresh). */
+  onSaveDesignPayload?: (payload: CanvaSavePayload) => void | Promise<void | string | undefined>;
+  /** After successful save to store — home grid can refresh */
+  onSaveComplete?: (payload: CanvaSavePayload) => void;
 }
 
 // Draggable & Resizable Element on canvas
@@ -524,6 +532,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
   onOpenSocialHub,
   masterMode = false,
   onSaveDesignPayload,
+  onSaveComplete,
 }) => {
   const { activeStore, currentProducts, currentMedia } = useTenant();
   const { locale } = usePrefs();
@@ -545,6 +554,11 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   /** True only after real Save to Media — never pretend "cloud saved" */
   const [savedToMediaLibrary, setSavedToMediaLibrary] = useState(false);
+  const [saveCelebration, setSaveCelebration] = useState<{
+    ok: boolean;
+    preview?: string;
+    title?: string;
+  } | null>(null);
   /** Local draft autosave (store_id scoped) — Survives soft-refresh / remount */
   const [autoSaveState, setAutoSaveState] = useState<'idle' | 'saving' | 'saved' | 'restored'>(
     'idle',
@@ -620,6 +634,9 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
   const [canvasW, setCanvasW] = useState(1080);
   const [canvasH, setCanvasH] = useState(1080);
   const [showResizeMenu, setShowResizeMenu] = useState(false);
+  const resizeMenuBtnRef = useRef<HTMLButtonElement>(null);
+  const exportMenuBtnRef = useRef<HTMLButtonElement>(null);
+  const saveMenuBtnRef = useRef<HTMLDivElement>(null);
 
   // Studio Lighting & Backdrop Presets (light luxury default — not heavy dark navy)
   const [selectedBackdrop, setSelectedBackdrop] = useState<string>('soft-ivory');
@@ -652,6 +669,29 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
 
   // Interactive Elements List
   const [elements, setElements] = useState<CanvasElement[]>([]);
+  /** Live paint buffer — drag/resize mutates this WITHOUT React setState (ultra-speed). */
+  const elementsLiveRef = useRef<CanvasElement[]>([]);
+  const productLiveRef = useRef({ x: productPosX, y: productPosY, scale: productScale });
+  const dragFlagsRef = useRef({
+    element: false,
+    product: false,
+    resizeEl: false,
+    resizeProd: false,
+  });
+  /** Color/style live edits pending commit — block React sync from wiping them */
+  const liveStyleDirtyRef = useRef(false);
+  const liveStyleCommitTimerRef = useRef<number | null>(null);
+  // Never clobber live drag/color buffer mid-gesture (re-render was restoring old color)
+  if (
+    !liveStyleDirtyRef.current &&
+    !dragFlagsRef.current.element &&
+    !dragFlagsRef.current.product &&
+    !dragFlagsRef.current.resizeEl &&
+    !dragFlagsRef.current.resizeProd
+  ) {
+    elementsLiveRef.current = elements;
+    productLiveRef.current = { x: productPosX, y: productPosY, scale: productScale };
+  }
   /** Canva multi-page — active page content is mirrored in `elements` */
   const [studioPages, setStudioPages] = useState<StudioPageLocal[]>(() => [
     makeBlankStudioPage(0, false, { id: 'page-1', name: 'Page 1' }),
@@ -672,6 +712,20 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
   const [iconSearch, setIconSearch] = useState('');
   const customIconInputRef = useRef<HTMLInputElement | null>(null);
   const multiDragOriginsRef = useRef<Record<string, { x: number; y: number }> | null>(null);
+  /** Coalesce drag setState to 1× per frame (ultra-smooth edit) */
+  const dragMoveRafRef = useRef<number | null>(null);
+  const pendingDragMoveRef = useRef<null | (() => void)>(null);
+  const flushDragMove = () => {
+    dragMoveRafRef.current = null;
+    const fn = pendingDragMoveRef.current;
+    pendingDragMoveRef.current = null;
+    fn?.();
+  };
+  const queueDragMove = (fn: () => void) => {
+    pendingDragMoveRef.current = fn;
+    if (dragMoveRafRef.current != null) return;
+    dragMoveRafRef.current = requestAnimationFrame(flushDragMove);
+  };
   /** Temporary alignment guides while dragging */
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
   const [isDraggingElement, setIsDraggingElement] = useState(false);
@@ -680,56 +734,68 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
   const [isResizingProduct, setIsResizingProduct] = useState(false);
   const [isResizingElement, setIsResizingElement] = useState(false);
   const [resizeCorner, setResizeCorner] = useState<string | null>(null);
-  /** Canva-like cursor over hit layers on the artboard */
-  const [canvasHoverCursor, setCanvasHoverCursor] = useState<'default' | 'move' | 'grab' | 'grabbing'>(
-    'default',
-  );
-  const canvasHoverCursorRef = useRef(canvasHoverCursor);
-  const setCanvasHoverCursorSafe = (next: typeof canvasHoverCursor) => {
+  /**
+   * Hover cursor = DOM-only (no React setState).
+   * setState on mousemove/leave was causing Maximum update depth + editor hang.
+   */
+  const canvasHoverCursorRef = useRef<'default' | 'move' | 'grab' | 'grabbing'>('default');
+  const hoverCursorRafRef = useRef<number | null>(null);
+  const pendingHoverPtRef = useRef<{ x: number; y: number } | null>(null);
+  const applyCanvasHoverCursor = useCallback((next: 'default' | 'move' | 'grab' | 'grabbing') => {
     if (canvasHoverCursorRef.current === next) return;
     canvasHoverCursorRef.current = next;
-    setCanvasHoverCursor(next);
-  };
-  /** Comfortable default — tall Story (9:16) fits without looking like a square */
-  const DEFAULT_VIEW_ZOOM = 0.6;
+    const el = canvasFrameRef.current;
+    if (!el) return;
+    const hovering = next === 'grab' || next === 'grabbing';
+    el.classList.toggle('is-layer-hover', hovering);
+    el.classList.toggle('is-pan-ready', !hovering);
+    el.style.cursor =
+      next === 'grabbing'
+        ? 'grabbing'
+        : next === 'grab'
+          ? 'grab'
+          : next === 'move'
+            ? 'move'
+            : 'default';
+  }, []);
+  /** Comfortable default — full page editor uses larger fit */
+  const DEFAULT_VIEW_ZOOM = variant === 'page' ? 0.85 : 0.6;
   const [viewZoom, setViewZoom] = useState(DEFAULT_VIEW_ZOOM);
 
-  const canvasFrameBoxStyle = (w: number, h: number): React.CSSProperties => {
-    const pageMode = variant === 'page';
-    const portrait = h > w * 1.05;
-    const landscape = w > h * 1.2;
-    const maxH = pageMode ? 'min(72vh, 760px)' : 'min(60vh, 580px)';
-    if (portrait) {
+  /** Explicit pixel frame (no transform scale) — flex children won't collapse to "Click to edit" pill size */
+  const canvasFrameBoxStyle = useCallback(
+    (w: number, h: number, zoom = viewZoom): React.CSSProperties => {
+      const pageMode = variant === 'page';
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+      const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+      const maxH = Math.min(vh * (pageMode ? 0.72 : 0.58), pageMode ? 760 : 580);
+      const maxW = Math.min(vw * 0.9, pageMode ? 920 : 640);
+      const ratio = w / Math.max(1, h);
+      let displayW = maxW;
+      let displayH = displayW / ratio;
+      if (displayH > maxH) {
+        displayH = maxH;
+        displayW = displayH * ratio;
+      }
+      if (h > w * 1.05) {
+        displayH = maxH;
+        displayW = displayH * ratio;
+        displayW = Math.min(displayW, 440);
+        displayH = displayW / ratio;
+      }
+      const zw = Math.round(displayW * zoom);
+      const zh = Math.round(displayH * zoom);
       return {
-        aspectRatio: `${w} / ${h}`,
-        height: maxH,
-        width: 'auto',
-        maxWidth: 'min(92%, 400px)',
-        maxHeight: maxH,
-        transform: `scale(${viewZoom})`,
-        transformOrigin: 'center top',
+        width: zw,
+        height: zh,
+        minWidth: zw,
+        minHeight: zh,
+        flexShrink: 0,
+        maxWidth: '100%',
       };
-    }
-    if (landscape) {
-      return {
-        aspectRatio: `${w} / ${h}`,
-        width: '100%',
-        maxWidth: 'min(100%, 920px)',
-        maxHeight: maxH,
-        height: 'auto',
-        transform: `scale(${viewZoom})`,
-        transformOrigin: 'center center',
-      };
-    }
-    return {
-      aspectRatio: '1 / 1',
-      width: 'min(100%, 520px)',
-      maxHeight: maxH,
-      height: 'auto',
-      transform: `scale(${viewZoom})`,
-      transformOrigin: 'center center',
-    };
-  };
+    },
+    [variant, viewZoom],
+  );
   const [layoutEpoch, setLayoutEpoch] = useState(0);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [initialResizeState, setInitialResizeState] = useState<{
@@ -769,6 +835,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
   const [myTemplates, setMyTemplates] = useState<CanvaMyTemplate[]>([]);
   const [lastImported, setLastImported] = useState<ImportedStudioDesign | null>(null);
   const designFileInputRef = useRef<HTMLInputElement | null>(null);
+  const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const projectJsonInputRef = useRef<HTMLInputElement | null>(null);
 
   // Undo / Redo History Stack
@@ -919,43 +986,99 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
       const tpl = homeLaunch.myTemplate;
       const applyMine = (ready: typeof tpl) => {
         const payload = myTemplateToDesignPayload(ready);
+        // Never paint a blank canvas when this card had artwork — use preview as image layer
+        let layers = payload.layers;
+        if (!layers.length) {
+          const thumb = payload.previewDataUrl || ready.previewDataUrl;
+          if (thumb) {
+            const w = payload.width || 1080;
+            const h = payload.height || 1080;
+            layers = [
+              {
+                id: `el-preview-${ready.id}`,
+                type: 'image',
+                text: '',
+                x: Math.round(w / 2),
+                y: Math.round(h / 2),
+                width: w,
+                height: h,
+                fontSize: 16,
+                fontColor: '#0f172a',
+                opacity: 1,
+                imageUrl: thumb,
+              },
+            ];
+          }
+        }
+        if (!layers.length) {
+          const thumb =
+            payload.previewDataUrl ||
+            ready.previewDataUrl ||
+            resolvePackThumbUrl(ready);
+          if (thumb) {
+            const w = payload.width || ready.width || 1080;
+            const h = payload.height || ready.height || 1080;
+            layers = [
+              {
+                id: `el-preview-${ready.id}`,
+                type: 'image',
+                text: '',
+                x: Math.round(w / 2),
+                y: Math.round(h / 2),
+                width: w,
+                height: h,
+                fontSize: 16,
+                fontColor: '#0f172a',
+                opacity: 1,
+                imageUrl: thumb,
+              },
+            ];
+          } else {
+            skipAutosaveRef.current = false;
+            return;
+          }
+        }
         pendingHomeMineRef.current = {
           width: payload.width,
           height: payload.height,
           name: isAr ? ready.nameAr || ready.nameEn : ready.nameEn,
           source:
             ready.source === 'psd' ? 'psd' : ready.source === 'pptx' ? 'pptx' : 'image',
-          layers: payload.layers,
-          previewDataUrl: payload.previewDataUrl,
+          layers,
+          previewDataUrl: payload.previewDataUrl || ready.previewDataUrl,
           categoryHint: ready.category,
           templateId: ready.id,
         };
         setCanvasW(payload.width);
         setCanvasH(payload.height);
-        setElements([]);
         setSelectedTemplateId(ready.id);
         setSavedDesignId(ready.id);
-        setLastImported(ready);
         setDocTitle(isAr ? ready.nameAr || ready.nameEn : ready.nameEn);
         setUploadCategory(ready.category);
         skipAutosaveRef.current = false;
-        void Promise.resolve().then(() => {
-          const pending = pendingHomeMineRef.current;
-          if (!pending) return;
-          pendingHomeMineRef.current = null;
-          applyImportedDesignRef.current?.(
-            {
-              width: pending.width,
-              height: pending.height,
-              name: pending.name,
-              source: pending.source,
-              layers: pending.layers,
-              previewDataUrl: pending.previewDataUrl,
-              categoryHint: pending.categoryHint,
-            },
-            { templateId: pending.templateId, keepCategory: true },
-          );
-        });
+        const imported: ImportedStudioDesign = {
+          width: payload.width || ready.width || 1080,
+          height: payload.height || ready.height || 1080,
+          name: isAr ? ready.nameAr || ready.nameEn : ready.nameEn,
+          source:
+            ready.source === 'psd' ? 'psd' : ready.source === 'pptx' ? 'pptx' : 'image',
+          layers,
+          previewDataUrl:
+            payload.previewDataUrl ||
+            ready.previewDataUrl ||
+            resolvePackThumbUrl(ready),
+          categoryHint: ready.category,
+        };
+        setLastImported(imported);
+        // Apply immediately when helper exists; else queue one microtask
+        const runApply = () =>
+          applyImportedDesignRef.current?.(imported, {
+            templateId: ready.id,
+            keepCategory: true,
+            preserveTextStyle: ready.source === 'studio',
+          });
+        if (applyImportedDesignRef.current) runApply();
+        else void Promise.resolve().then(runApply);
       };
 
       if (!tpl.layers?.length && activeStore?.id) {
@@ -964,11 +1087,44 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
         setDocTitle(isAr ? tpl.nameAr || tpl.nameEn : tpl.nameEn);
         void (async () => {
           try {
+            const { getMyCanvaTemplate } = await import('../../services/canvaMyTemplates');
+            const localFull = await getMyCanvaTemplate(activeStore.id, tpl.id);
+            if (localFull?.layers?.length) {
+              applyMine(localFull);
+              return;
+            }
             const { ensurePptxTemplateLayers } = await import('../../services/canvaPptxPackHydrate');
-            const ready = await ensurePptxTemplateLayers(activeStore.id, tpl);
+            const ready = await ensurePptxTemplateLayers(activeStore.id, localFull || tpl);
             applyMine(ready);
           } catch {
-            applyMine(tpl);
+            const thumb = tpl.previewDataUrl || resolvePackThumbUrl(tpl);
+            if (thumb && !(tpl.layers?.length)) {
+              const w = tpl.width || 1080;
+              const h = tpl.height || 1080;
+              applyMine({
+                ...tpl,
+                width: w,
+                height: h,
+                layers: [
+                  {
+                    id: `el-preview-${tpl.id}`,
+                    type: 'image',
+                    text: '',
+                    x: Math.round(w / 2),
+                    y: Math.round(h / 2),
+                    width: w,
+                    height: h,
+                    fontSize: 16,
+                    fontColor: '#0f172a',
+                    opacity: 1,
+                    imageUrl: thumb,
+                  },
+                ],
+                layerCount: 1,
+              });
+            } else {
+              applyMine(tpl);
+            }
           }
         })();
         return;
@@ -1178,7 +1334,18 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
     skipAutosaveRef.current = false;
     // intentionally omit resolveCandidateUrl / currentProducts — product soft-refresh must not wipe canvas
     // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      bootKeyRef.current = null;
+    };
   }, [isOpen, initialAsset?.id, activeStore?.id, editorKind, masterMode, homeLaunch?.key]);
+
+  /** Never leave activePageId pointing at a missing page (all stacks would show tiny inactive tiles). */
+  useEffect(() => {
+    if (!studioPages.length) return;
+    if (studioPages.some((p) => p.id === activePageId)) return;
+    const first = studioPages[0];
+    if (first) setActivePageId(first.id);
+  }, [studioPages, activePageId]);
 
   const activePageMeta = studioPages.find((p) => p.id === activePageId) || studioPages[0];
   const activePageLocked = Boolean(activePageMeta?.locked);
@@ -1186,14 +1353,16 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
 
   const flushPagesFromEditor = useCallback(
     (overrideElements?: CanvasElement[]): StudioPageLocal[] => {
-      const els = overrideElements ?? elements;
+      // Prefer live buffer so color/drag edits autosave correctly before React commit
+      const els = overrideElements ?? elementsLiveRef.current ?? elements;
+      const liveProd = productLiveRef.current;
       return studioPages.map((page) => {
         if (page.id !== activePageId) return page;
         return {
           ...page,
           backdrop: selectedBackdrop,
           customSolidColor,
-          productPos: { x: productPosX, y: productPosY, scale: productScale },
+          productPos: { x: liveProd.x, y: liveProd.y, scale: liveProd.scale },
           flipH,
           flipV,
           bgRemoved,
@@ -1249,9 +1418,10 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
   const pushHistorySnapshot = useCallback(
     (overrideElements?: CanvasElement[]) => {
       const pagesSnap = flushPagesFromEditor(overrideElements);
+      const liveProd = productLiveRef.current;
       const snap: StudioHistorySnapshot = {
-        elements: JSON.parse(JSON.stringify(overrideElements ?? elements)),
-        productPos: { x: productPosX, y: productPosY, scale: productScale },
+        elements: JSON.parse(JSON.stringify(overrideElements ?? elementsLiveRef.current)),
+        productPos: { x: liveProd.x, y: liveProd.y, scale: liveProd.scale },
         selectedBackdrop,
         customSolidColor,
         bgRemoved,
@@ -1402,19 +1572,20 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
 
       const baseDim = Math.min(W, H) * 0.75;
       const aspect = loadedImg.width / loadedImg.height;
-      let drawW = baseDim * (productScale / 100);
+      const liveProd = productLiveRef.current;
+      let drawW = baseDim * (liveProd.scale / 100);
       let drawH = drawW / aspect;
       if (drawH > H * 0.85) {
-        drawH = H * 0.85 * (productScale / 100);
+        drawH = H * 0.85 * (liveProd.scale / 100);
         drawW = drawH * aspect;
       }
 
-      let drawX = productPosX - drawW / 2;
-      let drawY = productPosY - drawH / 2;
+      let drawX = liveProd.x - drawW / 2;
+      let drawY = liveProd.y - drawH / 2;
 
       // Handle Flip
       if (flipH || flipV) {
-        ctx.translate(productPosX, productPosY);
+        ctx.translate(liveProd.x, liveProd.y);
         ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
         drawX = -drawW / 2;
         drawY = -drawH / 2;
@@ -1438,7 +1609,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
 
     // 3. Draw All Interactive Draggable Elements (Shapes, Icons, Images, Text)
     const motionTime = timelineTimeRef.current;
-    elements.forEach((el) => {
+    elementsLiveRef.current.forEach((el) => {
       if (el.hidden) return;
       const motion = sampleLayerMotion(el, motionTime, timelineDurationMs);
       if (!motion.visible) return;
@@ -1708,18 +1879,9 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
         return;
       }
 
-      const canvasApprox = resolveCanvasApproxColor(
-        selectedBackdrop,
-        customSolidColor,
-        gradientColor2,
-      );
-      // Full readable: flip ink first (black/white); pill only if still weak
-      const readable = ensureReadableTextStyle(el.fontColor, el.bgColor, canvasApprox, {
-        preferPill: true,
-        minRatio: 4.5,
-      });
-      const drawFontColor = readable.fontColor;
-      const drawBgColor = readable.bgColor;
+      // Merchant-picked colors win — never force-flip during paint (was blocking color picker)
+      const drawFontColor = el.fontColor || '#0f172a';
+      const drawBgColor = el.bgColor;
 
       const family = el.fontFamily || (isAr ? 'Tajawal' : 'Outfit');
       const weightMap: Record<NonNullable<CanvasElement['fontWeight']>, number> = {
@@ -1915,22 +2077,37 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
     contrast,
     saturation,
     blurAmount,
-    productPosX,
-    productPosY,
-    productScale,
     flipH,
     flipV,
     bgRemoved,
     bgTolerance,
-    elements,
     isAr,
     timelineDurationMs,
   ]);
 
+  /** One paint per animation frame — stops drag/scroll from flooding the main thread */
+  const renderRafRef = useRef<number | null>(null);
+  const scheduleRenderCanvas = useCallback(() => {
+    if (renderRafRef.current != null) return;
+    renderRafRef.current = requestAnimationFrame(() => {
+      renderRafRef.current = null;
+      renderCanvas();
+    });
+  }, [renderCanvas]);
+
   useEffect(() => {
     timelineTimeRef.current = playheadMs;
-    if (isOpen) renderCanvas();
-  }, [isOpen, playheadMs, renderCanvas]);
+    if (isOpen) scheduleRenderCanvas();
+  }, [isOpen, playheadMs, scheduleRenderCanvas]);
+
+  // Commit paints when React state changes — NOT during live drag/color scrub
+  useEffect(() => {
+    if (!isOpen) return;
+    const d = dragFlagsRef.current;
+    if (d.element || d.product || d.resizeEl || d.resizeProd) return;
+    if (liveStyleDirtyRef.current) return;
+    scheduleRenderCanvas();
+  }, [elements, productPosX, productPosY, productScale, isOpen, scheduleRenderCanvas]);
 
   useEffect(() => {
     if (!isPlayingTimeline) {
@@ -1947,7 +2124,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
       const t = Math.min(timelineDurationMs, from + elapsed);
       timelineTimeRef.current = t;
       setPlayheadMs(t);
-      renderCanvas();
+      scheduleRenderCanvas();
       if (t >= timelineDurationMs) {
         setIsPlayingTimeline(false);
         return;
@@ -1968,32 +2145,6 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
   useEffect(() => {
     setShowSpacingPopover(false);
   }, [selectedElementId]);
-
-  useEffect(() => {
-    const approx = resolveCanvasApproxColor(selectedBackdrop, customSolidColor, gradientColor2);
-    setElements((prev) => {
-      let changed = false;
-      const next = prev.map((el) => {
-        if (
-          el.type === 'shape' ||
-          el.type === 'image' ||
-          el.type === 'icon' ||
-          el.type === 'sticker'
-        ) {
-          return el;
-        }
-        const readable = ensureReadableTextStyle(el.fontColor, el.bgColor, approx, {
-          preferPill: true,
-          minRatio: 4.5,
-        });
-        if (readable.fontColor === el.fontColor && readable.bgColor === el.bgColor) return el;
-        changed = true;
-        return { ...el, fontColor: readable.fontColor, bgColor: readable.bgColor };
-      });
-      return changed ? next : prev;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- backdrop palette only
-  }, [selectedBackdrop, customSolidColor, gradientColor2]);
 
   // Keep drag / resize working when pointer leaves the design frame
   useEffect(() => {
@@ -2183,7 +2334,10 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
     );
   };
 
-  const mapImportedLayers = (layers: ImportedStudioLayer[]): CanvasElement[] => {
+  const mapImportedLayers = (
+    layers: ImportedStudioLayer[],
+    opts?: { preserveTextStyle?: boolean },
+  ): CanvasElement[] => {
     const canvasApprox = '#ffffff';
     return layers.map((layer, idx) => {
       const isTextLayer =
@@ -2191,15 +2345,17 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
         layer.type !== 'shape' &&
         layer.type !== 'icon' &&
         Boolean(layer.text?.trim());
-      const readable = isTextLayer
-        ? ensureReadableTextStyle(layer.fontColor, layer.bgColor, canvasApprox, {
-            preferPill: true,
-            minRatio: 4.5,
-          })
-        : {
-            fontColor: layer.fontColor || '#0f172a',
-            bgColor: layer.bgColor || 'transparent',
-          };
+      // Saved studio designs already store the merchant's chosen ink. Do not flip white text to black on reopen.
+      const readable =
+        isTextLayer && !opts?.preserveTextStyle
+          ? ensureReadableTextStyle(layer.fontColor, layer.bgColor, canvasApprox, {
+              preferPill: true,
+              minRatio: 4.5,
+            })
+          : {
+              fontColor: layer.fontColor || '#0f172a',
+              bgColor: layer.bgColor || 'transparent',
+            };
       return {
         id: layer.id || `el-${Date.now()}-${idx}`,
         type: layer.type,
@@ -2215,9 +2371,11 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
         isItalic: layer.isItalic ?? false,
         textAlign: layer.textAlign || 'center',
         // Imported text: keep fully opaque so white-on-white never looks “ghost”
-        opacity: isTextLayer
-          ? Math.max(0.95, layer.opacity ?? 1)
-          : layer.opacity ?? 1,
+        opacity: opts?.preserveTextStyle
+          ? layer.opacity ?? 1
+          : isTextLayer
+            ? Math.max(0.95, layer.opacity ?? 1)
+            : layer.opacity ?? 1,
         imageUrl: layer.imageUrl,
         locked: layer.locked,
         fontFamily: layer.fontFamily || (isAr ? 'Tajawal' : 'Outfit'),
@@ -2255,44 +2413,122 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
 
   const applyImportedDesign = (
     design: ImportedStudioDesign,
-    opts?: { templateId?: string; keepCategory?: boolean },
+    opts?: { templateId?: string; keepCategory?: boolean; preserveTextStyle?: boolean },
   ) => {
-    setCanvasW(design.width);
-    setCanvasH(design.height);
+    const w = Math.max(1, design.width || 1080);
+    const h = Math.max(1, design.height || 1080);
+    setCanvasW(w);
+    setCanvasH(h);
     setViewZoom(DEFAULT_VIEW_ZOOM);
-    setSelectedBackdrop('custom');
+    // pure-white → solid frame CSS + opaque canvas (never leave checkerboard blank)
+    setSelectedBackdrop('pure-white');
     setCustomSolidColor('#ffffff');
     setProductScale(0);
-    setProductPosX(Math.round(design.width / 2));
-    setProductPosY(Math.round(design.height / 2));
+    setProductPosX(Math.round(w / 2));
+    setProductPosY(Math.round(h / 2));
 
-    const mapped = mapImportedLayers(design.layers);
+    let sourceLayers = Array.isArray(design.layers) ? [...design.layers] : [];
+    // Always keep a full-bleed preview under editable layers so open is never blank
+    const previewUrl =
+      design.previewDataUrl ||
+      (opts?.templateId
+        ? resolvePackThumbUrl({
+            id: opts.templateId,
+            width: w,
+            height: h,
+            nameEn: design.name,
+            previewDataUrl: design.previewDataUrl,
+          } as CanvaMyTemplate)
+        : undefined);
+    const hasFullBleedImage = sourceLayers.some(
+      (l) =>
+        l.type === 'image' &&
+        l.imageUrl &&
+        (l.width || 0) >= w * 0.85 &&
+        (l.height || 0) >= h * 0.85,
+    );
+    if (previewUrl && !hasFullBleedImage) {
+      sourceLayers = [
+        {
+          id: `el-preview-base-${opts?.templateId || Date.now()}`,
+          type: 'image',
+          text: '',
+          x: Math.round(w / 2),
+          y: Math.round(h / 2),
+          width: w,
+          height: h,
+          fontSize: 16,
+          fontColor: '#0f172a',
+          opacity: 1,
+          imageUrl: previewUrl,
+        },
+        ...sourceLayers,
+      ];
+    }
+    if (!sourceLayers.length && previewUrl) {
+      sourceLayers = [
+        {
+          id: `el-preview-only-${opts?.templateId || Date.now()}`,
+          type: 'image',
+          text: '',
+          x: Math.round(w / 2),
+          y: Math.round(h / 2),
+          width: w,
+          height: h,
+          fontSize: 16,
+          fontColor: '#0f172a',
+          opacity: 1,
+          imageUrl: previewUrl,
+        },
+      ];
+    }
+
+    const mapped = mapImportedLayers(sourceLayers, { preserveTextStyle: opts?.preserveTextStyle });
     for (const el of mapped) {
       if (el.fontFamily) ensureStoreGoogleFontLoaded(el.fontFamily);
     }
     const page = makeBlankStudioPage(0, isAr, {
-      backdrop: 'custom',
+      id: 'page-1',
+      name: isAr ? 'الصفحة 1' : 'Page 1',
+      backdrop: 'pure-white',
       customSolidColor: '#ffffff',
       productPos: {
-        x: Math.round(design.width / 2),
-        y: Math.round(design.height / 2),
+        x: Math.round(w / 2),
+        y: Math.round(h / 2),
         scale: 0,
       },
       elements: mapped,
     });
+    // Set pages + elements together — do NOT call pushHistorySnapshot here
+    // (it flushes stale studioPages and can wipe the new design).
     setStudioPages([page]);
     setActivePageId(page.id);
     setElements(mapped);
     setSelectedElementId(mapped[0]?.id || null);
+    setSelectedElementIds([]);
     setDocTitle(design.name);
     setSelectedTemplateId(opts?.templateId || `import-${design.source}`);
-    setLastImported(design);
+    setLastImported({ ...design, width: w, height: h, layers: sourceLayers });
     if (design.categoryHint && !opts?.keepCategory) {
       setUploadCategory(design.categoryHint);
     }
-    pushHistorySnapshot(mapped);
+    const snap: StudioHistorySnapshot = {
+      elements: JSON.parse(JSON.stringify(mapped)),
+      productPos: { x: Math.round(w / 2), y: Math.round(h / 2), scale: 0 },
+      selectedBackdrop: 'pure-white',
+      customSolidColor: '#ffffff',
+      bgRemoved: false,
+      bgTolerance: 38,
+      filters: { brightness: 100, contrast: 100, saturation: 100, blur: 0 },
+      pages: [JSON.parse(JSON.stringify(page))],
+      activePageId: page.id,
+    };
+    historyIndexRef.current = 0;
+    setHistory([snap]);
+    setHistoryIndex(0);
     void preloadLayerImages(mapped).then(() => {
       setElements((prev) => [...prev]);
+      requestAnimationFrame(() => renderCanvas());
     });
     toast(
       design.source === 'pptx'
@@ -3033,12 +3269,13 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
     if (!isOpen || !activePageId) return;
     const block = pageBlockRefs.current[activePageId];
     if (!block) return;
-    block.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    block.scrollIntoView({ behavior: 'auto', block: 'nearest' });
   }, [activePageId, isOpen, studioPages.length]);
 
   const hitTestElementAt = (x: number, y: number): CanvasElement | null => {
-    for (let i = elements.length - 1; i >= 0; i--) {
-      const el = elements[i];
+    const live = elementsLiveRef.current;
+    for (let i = live.length - 1; i >= 0; i--) {
+      const el = live[i];
       if (el.hidden) continue;
       const bounds = layoutCacheRef.current[el.id] || estimateElementBounds(el);
       if (rectContainsPoint(bounds, x, y, 8)) return el;
@@ -3128,11 +3365,48 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
       const next = prev.map((el) =>
         el.id === selectedElementId ? { ...el, ...updates } : el,
       );
+      elementsLiveRef.current = next;
       if (commit) {
         queueMicrotask(() => pushHistorySnapshot(next));
       }
       return next;
     });
+  };
+
+  /** Color / slider scrub — paint live, NO React setState until commit (stops hang). */
+  const paintSelectedElementLive = (updates: Partial<CanvasElement>) => {
+    if (!selectedElementId || activePageLocked) return;
+    liveStyleDirtyRef.current = true;
+    elementsLiveRef.current = elementsLiveRef.current.map((el) =>
+      el.id === selectedElementId ? { ...el, ...updates } : el,
+    );
+    scheduleRenderCanvas();
+    // Auto-commit so color persists even if native picker skips blur (autosave-safe)
+    if (liveStyleCommitTimerRef.current != null) {
+      window.clearTimeout(liveStyleCommitTimerRef.current);
+    }
+    liveStyleCommitTimerRef.current = window.setTimeout(() => {
+      liveStyleCommitTimerRef.current = null;
+      commitSelectedElementLive();
+    }, 420);
+  };
+
+  const lastStyleCommitRef = useRef(0);
+  const commitSelectedElementLive = () => {
+    if (activePageLocked) return;
+    if (!liveStyleDirtyRef.current) return;
+    const now = Date.now();
+    if (now - lastStyleCommitRef.current < 80) return;
+    lastStyleCommitRef.current = now;
+    if (liveStyleCommitTimerRef.current != null) {
+      window.clearTimeout(liveStyleCommitTimerRef.current);
+      liveStyleCommitTimerRef.current = null;
+    }
+    const next = elementsLiveRef.current;
+    liveStyleDirtyRef.current = false;
+    // Commit into React — triggers autosave effect with real colors
+    setElements(next);
+    pushHistorySnapshot(next);
   };
 
   // Layer Ordering
@@ -3240,6 +3514,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
     e.preventDefault();
     if (!loadedImg || productScale <= 0) return;
     const { x, y } = getCanvasCoords(e);
+    dragFlagsRef.current = { element: false, product: false, resizeEl: false, resizeProd: true };
     setIsResizingProduct(true);
     setIsResizingElement(false);
     setIsDraggingElement(false);
@@ -3264,6 +3539,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
     const el = elements.find((x) => x.id === selectedElementId);
     if (!el || el.locked) return;
     const { x, y } = getCanvasCoords(e);
+    dragFlagsRef.current = { element: false, product: false, resizeEl: true, resizeProd: false };
     setIsResizingElement(true);
     setIsResizingProduct(false);
     setResizeCorner(corner);
@@ -3363,6 +3639,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
           return row && !row.locked;
         });
         if (unlocked.length && !el.locked) {
+          dragFlagsRef.current = { element: true, product: false, resizeEl: false, resizeProd: false };
           setIsDraggingElement(true);
           setDragOffset({ x: x - el.x, y: y - el.y });
           const origins: Record<string, { x: number; y: number }> = {};
@@ -3382,6 +3659,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
     if (productBounds && productScale > 0 && rectContainsPoint(productBounds, x, y, 4)) {
       setProductHeroSelected(true);
       selectSingleLayer(null);
+      dragFlagsRef.current = { element: false, product: true, resizeEl: false, resizeProd: false };
       setIsDraggingProduct(true);
       setDragOffset({ x: x - productPosX, y: y - productPosY });
       return;
@@ -3395,27 +3673,45 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
     const { x, y } = getCanvasCoords(e);
 
     if (!isDraggingElement && !isDraggingProduct && !isResizingElement && !isResizingProduct) {
-      const hit = hitTestElementAt(x, y);
-      if (hit) {
-        setCanvasHoverCursorSafe(hit.locked ? 'default' : 'grab');
-      } else if (productBoundsRef.current && rectContainsPoint(productBoundsRef.current, x, y, 6)) {
-        setCanvasHoverCursorSafe('grab');
-      } else {
-        setCanvasHoverCursorSafe('default');
+      pendingHoverPtRef.current = { x, y };
+      if (hoverCursorRafRef.current == null) {
+        hoverCursorRafRef.current = requestAnimationFrame(() => {
+          hoverCursorRafRef.current = null;
+          const pt = pendingHoverPtRef.current;
+          pendingHoverPtRef.current = null;
+          if (!pt) return;
+          const d = dragFlagsRef.current;
+          if (d.element || d.product || d.resizeEl || d.resizeProd) return;
+          const hit = hitTestElementAt(pt.x, pt.y);
+          if (hit) {
+            applyCanvasHoverCursor(hit.locked ? 'default' : 'grab');
+          } else if (
+            productBoundsRef.current &&
+            rectContainsPoint(productBoundsRef.current, pt.x, pt.y, 6)
+          ) {
+            applyCanvasHoverCursor('grab');
+          } else {
+            applyCanvasHoverCursor('default');
+          }
+        });
       }
       return;
     }
 
     if (isDraggingElement || isDraggingProduct) {
-      setCanvasHoverCursorSafe('grabbing');
+      applyCanvasHoverCursor('grabbing');
     }
 
     if (isResizingProduct) {
       const dx = x - initialResizeState.startX;
       const dy = y - initialResizeState.startY;
       const delta = Math.max(dx, dy);
-      const base = initialResizeState.productScale ?? productScale;
-      setProductScale(Math.max(18, Math.min(120, Math.round(base + delta * 0.12))));
+      const base = initialResizeState.productScale ?? productLiveRef.current.scale;
+      const nextScale = Math.max(18, Math.min(120, Math.round(base + delta * 0.12)));
+      queueDragMove(() => {
+        productLiveRef.current = { ...productLiveRef.current, scale: nextScale };
+        scheduleRenderCanvas();
+      });
       return;
     }
 
@@ -3432,38 +3728,41 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
         const signY = resizeCorner.includes('s') ? 1 : -1;
         delta = Math.max(dx * signX, dy * signY);
       }
-
-      setElements((prev) =>
-        prev.map((el) => {
-          if (el.id !== selectedElementId) return el;
+      const selId = selectedElementId;
+      const init = initialResizeState;
+      queueDragMove(() => {
+        elementsLiveRef.current = elementsLiveRef.current.map((el) => {
+          if (el.id !== selId) return el;
           if (el.type === 'image' || el.type === 'shape') {
             return {
               ...el,
-              width: Math.max(40, Math.round(initialResizeState.elW + delta)),
-              height: Math.max(40, Math.round(initialResizeState.elH + delta)),
+              width: Math.max(40, Math.round(init.elW + delta)),
+              height: Math.max(40, Math.round(init.elH + delta)),
             };
           }
           return {
             ...el,
-            fontSize: Math.max(12, Math.min(160, Math.round(initialResizeState.fontSize + delta * 0.35))),
-            width: Math.max(40, Math.round(initialResizeState.elW + delta)),
-            height: Math.max(24, Math.round(initialResizeState.elH + delta * 0.5)),
+            fontSize: Math.max(12, Math.min(160, Math.round(init.fontSize + delta * 0.35))),
+            width: Math.max(40, Math.round(init.elW + delta)),
+            height: Math.max(24, Math.round(init.elH + delta * 0.5)),
           };
-        }),
-      );
+        });
+        scheduleRenderCanvas();
+      });
       return;
     }
 
     if (isDraggingElement && selectedElementId) {
       let nextX = Math.max(15, Math.min(canvasW - 15, x - dragOffset.x));
       let nextY = Math.max(15, Math.min(canvasH - 15, y - dragOffset.y));
-      const moving = elements.find((el) => el.id === selectedElementId);
+      const liveEls = elementsLiveRef.current;
+      const moving = liveEls.find((el) => el.id === selectedElementId);
       const bounds = moving
         ? layoutCacheRef.current[moving.id] || estimateElementBounds(moving)
         : null;
       const mw = bounds?.w || moving?.width || 120;
       const mh = bounds?.h || moving?.height || 40;
-      const others = elements
+      const others = liveEls
         .filter((el) => {
           if (el.id === selectedElementId || el.hidden) return false;
           const origins = multiDragOriginsRef.current;
@@ -3485,29 +3784,33 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
       });
       nextX = Math.max(15, Math.min(canvasW - 15, snapped.cx));
       nextY = Math.max(15, Math.min(canvasH - 15, snapped.cy));
-      setSnapGuides(snapped.guides);
       const origins = multiDragOriginsRef.current;
-      if (origins && Object.keys(origins).length > 1 && origins[selectedElementId]) {
-        const ox = origins[selectedElementId].x;
-        const oy = origins[selectedElementId].y;
-        const dx = nextX - ox;
-        const dy = nextY - oy;
-        setElements((prev) =>
-          prev.map((el) => {
+      const selId = selectedElementId;
+      const nx = nextX;
+      const ny = nextY;
+      queueDragMove(() => {
+        // Live paint only — no React setState during drag (was causing hang)
+        if (origins && Object.keys(origins).length > 1 && origins[selId]) {
+          const ox = origins[selId].x;
+          const oy = origins[selId].y;
+          const ddx = nx - ox;
+          const ddy = ny - oy;
+          elementsLiveRef.current = elementsLiveRef.current.map((el) => {
             const o = origins[el.id];
             if (!o) return el;
             return {
               ...el,
-              x: Math.max(15, Math.min(canvasW - 15, o.x + dx)),
-              y: Math.max(15, Math.min(canvasH - 15, o.y + dy)),
+              x: Math.max(15, Math.min(canvasW - 15, o.x + ddx)),
+              y: Math.max(15, Math.min(canvasH - 15, o.y + ddy)),
             };
-          }),
-        );
-      } else {
-        setElements((prev) =>
-          prev.map((el) => (el.id === selectedElementId ? { ...el, x: nextX, y: nextY } : el)),
-        );
-      }
+          });
+        } else {
+          elementsLiveRef.current = elementsLiveRef.current.map((el) =>
+            el.id === selId ? { ...el, x: nx, y: ny } : el,
+          );
+        }
+        scheduleRenderCanvas();
+      });
     } else if (isDraggingProduct) {
       let nextX = Math.max(30, Math.min(canvasW - 30, x - dragOffset.x));
       let nextY = Math.max(30, Math.min(canvasH - 30, y - dragOffset.y));
@@ -3518,23 +3821,41 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
         h: 120,
         canvasW,
         canvasH,
-        others: elements
+        others: elementsLiveRef.current
           .filter((el) => !el.hidden)
           .map((el) => {
             const b = layoutCacheRef.current[el.id] || estimateElementBounds(el);
             return { id: el.id, cx: el.x, cy: el.y, w: b.w, h: b.h };
           }),
       });
-      nextX = snapped.cx;
-      nextY = snapped.cy;
-      setSnapGuides(snapped.guides);
-      setProductPosX(nextX);
-      setProductPosY(nextY);
+      const nx = snapped.cx;
+      const ny = snapped.cy;
+      queueDragMove(() => {
+        productLiveRef.current = { ...productLiveRef.current, x: nx, y: ny };
+        scheduleRenderCanvas();
+      });
     }
   };
 
   const handlePointerUp = () => {
+    if (dragMoveRafRef.current != null) {
+      cancelAnimationFrame(dragMoveRafRef.current);
+      dragMoveRafRef.current = null;
+    }
+    if (pendingDragMoveRef.current) {
+      pendingDragMoveRef.current();
+      pendingDragMoveRef.current = null;
+    }
     if (isDraggingElement || isDraggingProduct || isResizingElement || isResizingProduct) {
+      const wasDragging = dragFlagsRef.current;
+      dragFlagsRef.current = { element: false, product: false, resizeEl: false, resizeProd: false };
+      // Commit live buffer → React once (not every mouse frame)
+      setElements(elementsLiveRef.current);
+      if (wasDragging.product || wasDragging.resizeProd) {
+        setProductPosX(productLiveRef.current.x);
+        setProductPosY(productLiveRef.current.y);
+        setProductScale(productLiveRef.current.scale);
+      }
       setIsDraggingElement(false);
       setIsDraggingProduct(false);
       setIsResizingElement(false);
@@ -3542,8 +3863,8 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
       setResizeCorner(null);
       multiDragOriginsRef.current = null;
       setSnapGuides([]);
-      setCanvasHoverCursorSafe('grab');
-      pushHistorySnapshot();
+      applyCanvasHoverCursor('grab');
+      pushHistorySnapshot(elementsLiveRef.current);
     }
   };
 
@@ -3883,7 +4204,9 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, homeLaunch?.key]);
 
-  const layersToProjectPayload = (els: CanvasElement[] = elements): CanvaProjectLayer[] =>
+  const layersToProjectPayload = (
+    els: CanvasElement[] = elementsLiveRef.current.length ? elementsLiveRef.current : elements,
+  ): CanvaProjectLayer[] =>
     els.map((el) => ({
       id: el.id,
       type: el.type,
@@ -3979,6 +4302,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
         imageUrl: layer.imageUrl,
         locked: layer.locked,
       })),
+      { preserveTextStyle: true },
     ).map((el, idx) => {
       const src = projectLayers[idx];
       if (!src) return el;
@@ -4105,6 +4429,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
         imageUrl: layer.imageUrl,
         locked: layer.locked,
       })),
+      { preserveTextStyle: true },
     ).map((el, idx) => {
       const src = project.layers[idx];
       if (!src) return el;
@@ -4177,7 +4502,9 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
       editorKind: editorKind || null,
       assetId: initialAsset?.id || null,
     });
-    const flushed = flushPagesFromEditor();
+    const liveEls = elementsLiveRef.current;
+    const liveProd = productLiveRef.current;
+    const flushed = flushPagesFromEditor(liveEls);
     const project = buildDraftProject({
       title: docTitle || 'Untitled Design',
       width: canvasW,
@@ -4192,9 +4519,9 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
         c2: gradientColor2,
         c3: gradientColor3,
       },
-      product: { x: productPosX, y: productPosY, scale: productScale, flipH, flipV },
+      product: { x: liveProd.x, y: liveProd.y, scale: liveProd.scale, flipH, flipV },
       filters: { brightness, contrast, saturation, blur: blurAmount },
-      layers: layersToProjectPayload(),
+      layers: layersToProjectPayload(liveEls),
       pages: pagesToProjectJson(flushed),
       activePageId,
     });
@@ -4294,8 +4621,12 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
   const exportCanvasDataUrl = (format: 'image/png' | 'image/webp' | 'image/jpeg' = 'image/webp') => {
     const canvas = canvasRef.current;
     if (!canvas) return '';
-    // JPG has no alpha — flatten transparent designs onto pure white
-    if (format === 'image/jpeg' && selectedBackdrop === 'transparent') {
+    renderCanvas();
+    // Always flatten onto white for JPG, and for PNG/WebP when backdrop is transparent
+    // so home thumbs never save as empty checkerboard.
+    const needsWhiteFlat =
+      format === 'image/jpeg' || selectedBackdrop === 'transparent';
+    if (needsWhiteFlat) {
       const flat = document.createElement('canvas');
       flat.width = canvas.width;
       flat.height = canvas.height;
@@ -4304,7 +4635,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
       fctx.fillStyle = '#ffffff';
       fctx.fillRect(0, 0, flat.width, flat.height);
       fctx.drawImage(canvas, 0, 0);
-      return flat.toDataURL(format, 0.95);
+      return flat.toDataURL(format, format === 'image/jpeg' ? 0.92 : 0.95);
     }
     return canvas.toDataURL(format, 0.95);
   };
@@ -4312,14 +4643,25 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
   // Handle Export / Download
   const handleDownload = (format: 'webp' | 'png' | 'jpg' = 'png') => {
     const mime = format === 'jpg' ? 'image/jpeg' : format === 'webp' ? 'image/webp' : 'image/png';
-    const dataUrl = exportCanvasDataUrl(mime);
-    if (!dataUrl) return;
-    const a = document.createElement('a');
-    a.href = dataUrl;
-    a.download = `${(docTitle || 'studio-design').toLowerCase().replace(/\s+/g, '-')}.${format}`;
-    a.click();
-    setShowExportMenu(false);
-    toast(isAr ? 'تم تنزيل التصميم بجودة عالية!' : 'Design downloaded in high quality!', 'success');
+    try {
+      const dataUrl = exportCanvasDataUrl(mime);
+      if (!dataUrl || dataUrl === 'data:,') {
+        toast(isAr ? 'تعذر تصدير الصورة. حاول مرة أخرى.' : 'Could not export the image. Try again.', 'error');
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `${(docTitle || 'studio-design').toLowerCase().replace(/\s+/g, '-')}.${format}`;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setShowExportMenu(false);
+      setShowSaveMenu(false);
+      toast(isAr ? 'تم تنزيل التصميم بجودة عالية!' : 'Design downloaded in high quality!', 'success');
+    } catch {
+      toast(isAr ? 'تعذر تصدير الصورة. حاول مرة أخرى.' : 'Could not export the image. Try again.', 'error');
+    }
   };
 
   const renderMotionFrameTo = async (timeMs: number, target: HTMLCanvasElement) => {
@@ -4400,6 +4742,16 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
     setSocialModalOpen(true);
   };
 
+  const isPackTemplateId = (id?: string | null) => {
+    const s = String(id || '');
+    return (
+      s.startsWith('mytpl-pptx-') ||
+      s.startsWith('dsd-pptx-') ||
+      s.startsWith('mytpl-psd-') ||
+      s.startsWith('dsd-psd-')
+    );
+  };
+
   const buildSavePayload = (dataUrl: string): CanvaSavePayload => {
     const layers: ImportedStudioLayer[] = elements.map((el) => ({
       id: el.id,
@@ -4419,15 +4771,19 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
       imageUrl: el.imageUrl,
       locked: el.locked,
     }));
+    // Pack/PPTX open → first Save creates a NEW studio row (full composite in Continue).
+    // Re-save updates only a real studio id — never mutate pack/pptx row ids.
+    const persistId =
+      savedDesignId && !isPackTemplateId(savedDesignId) ? savedDesignId : undefined;
     return {
-      id: savedDesignId || lastImported?.id || (homeLaunch?.myTemplate?.id ?? undefined),
+      id: persistId,
       dataUrl,
       title: docTitle || (isAr ? 'تصميم' : 'Design'),
       width: canvasW,
       height: canvasH,
       category: uploadCategory,
       layers,
-      source: lastImported?.source || 'studio',
+      source: 'studio',
       designJson: {
         elements,
         productPos: { x: productPosX, y: productPosY, scale: productScale },
@@ -4450,34 +4806,95 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
   };
 
   // Save: Master → destinations picker (All / Multiple / Local PC). Store → own store_id (+ optional local).
-  const handleSaveToMedia = (opts?: { alsoLocal?: boolean }) => {
-    setShowSaveMenu(false);
-    const dataUrl = exportCanvasDataUrl('image/png');
-    if (!dataUrl) return;
-    const run = async () => {
-      const thumb = (await optimizeHomeThumb(dataUrl)) || (await downscaleDataUrlToPng(dataUrl));
-      const fullPayload: CanvaSavePayload = {
-        ...buildSavePayload(dataUrl),
-        previewDataUrl: thumb,
-      };
-      if (opts?.alsoLocal) {
-        handleDownload('png');
-      }
-      if (onSaveDesignPayload) {
-        await Promise.resolve(onSaveDesignPayload(fullPayload));
-        setSavedToMediaLibrary(true);
-        await refreshMyTemplates();
-        if (!masterMode) {
-          toast(
-            isAr ? 'تم الحفظ — معاينة PNG في آخر المحفوظات.' : 'Saved — PNG preview in last saved.',
-            'success',
-          );
-        }
+  const flushCanvasBeforeExport = (): Promise<void> =>
+    new Promise((resolve) => {
+      renderCanvas();
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    });
+
+  const showSaveCelebration = (ok: boolean, preview?: string, title?: string) => {
+    setSaveCelebration({ ok, preview, title: title || docTitle });
+    window.setTimeout(() => setSaveCelebration(null), ok ? 3200 : 2400);
+  };
+
+  const handleCoverUpload = async (file: File) => {
+    if (!activeStore?.id) return;
+    const templateId = savedDesignId && !isPackTemplateId(savedDesignId) ? savedDesignId : '';
+    if (!templateId) {
+      toast(isAr ? 'احفظ التصميم أولاً، ثم ارفع غلاف البطاقة.' : 'Save the design first, then upload the card cover.', 'error');
+      return;
+    }
+    try {
+      const preview = await coverFileToPreview(file);
+      const { updateMyCanvaTemplatePreview } = await import('../../services/canvaMyTemplates');
+      const ok = await updateMyCanvaTemplatePreview(activeStore.id, templateId, preview, { customCover: true });
+      if (!ok) {
+        toast(isAr ? 'تعذر حفظ غلاف البطاقة.' : 'Could not save the card cover.', 'error');
         return;
       }
-      onSaveNewAsset(dataUrl, docTitle, canvasW, canvasH);
-      setSavedToMediaLibrary(true);
-      toast(isAr ? 'تم حفظ التصميم في مكتبة وسائط المتجر!' : 'Saved to Store Media Library!', 'success');
+      toast(isAr ? 'ظهر الغلاف على البطاقة في الخارج.' : 'The cover now shows on the outside card.', 'success');
+    } catch (err) {
+      const code = err instanceof Error ? err.message : '';
+      toast(
+        code === 'COVER_SIZE'
+          ? isAr
+            ? 'حجم الصورة أكبر من الحد المسموح.'
+            : 'The image is larger than the allowed size.'
+          : isAr
+            ? 'ارفع صورة PNG أو JPG أو WebP.'
+            : 'Upload a PNG, JPG, or WebP image.',
+        'error',
+      );
+    }
+  };
+
+  const handleSaveToMedia = (opts?: { alsoLocal?: boolean }) => {
+    setShowSaveMenu(false);
+    const run = async () => {
+      try {
+        await flushCanvasBeforeExport();
+        const dataUrl = exportCanvasDataUrl('image/png');
+        if (!dataUrl) {
+          toast(isAr ? 'تعذر تصدير التصميم — أعد المحاولة.' : 'Could not export design — try again.', 'error');
+          showSaveCelebration(false);
+          return;
+        }
+        const thumb =
+          (await optimizeHomeThumb(dataUrl)) ||
+          (await downscaleDataUrlToPng(dataUrl, 1080));
+        const fullPayload: CanvaSavePayload = {
+          ...buildSavePayload(dataUrl),
+          previewDataUrl: thumb,
+        };
+        // Show popup immediately with full composite thumb (icons + text)
+        showSaveCelebration(true, thumb, fullPayload.title);
+        if (opts?.alsoLocal) {
+          handleDownload('png');
+        }
+        if (onSaveDesignPayload) {
+          const returned = await Promise.resolve(onSaveDesignPayload(fullPayload));
+          if (typeof returned === 'string' && returned) {
+            setSavedDesignId(returned);
+            fullPayload.id = returned;
+          }
+          setSavedToMediaLibrary(true);
+          await refreshMyTemplates();
+          onSaveComplete?.(fullPayload);
+          if (!masterMode) {
+            toast(
+              isAr ? 'تم الحفظ — يظهر في واصل التصميم.' : 'Saved — shown in Continue designing.',
+              'success',
+            );
+          }
+          return;
+        }
+        onSaveNewAsset(dataUrl, docTitle, canvasW, canvasH);
+        setSavedToMediaLibrary(true);
+        toast(isAr ? 'تم حفظ التصميم في مكتبة وسائط المتجر!' : 'Saved to Store Media Library!', 'success');
+      } catch {
+        showSaveCelebration(false);
+        toast(isAr ? 'فشل الحفظ — حاول مرة أخرى.' : 'Save failed — try again.', 'error');
+      }
     };
     void run();
   };
@@ -4593,6 +5010,18 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
           onChange={handleImportDesignFile}
         />
         <input
+          ref={coverFileInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            void handleCoverUpload(file);
+          }}
+        />
+        <input
           ref={projectJsonInputRef}
           type="file"
           accept="application/json,.json"
@@ -4604,6 +5033,17 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
         <div className="cs-header cs-glass px-3 sm:px-4 py-2 sm:py-2.5 border-b shrink-0">
           {/* Left: Studio Brand & Editable Title */}
           <div className="cs-header-left flex items-center gap-2 sm:gap-3 min-w-0">
+            {isPage ? (
+              <button
+                type="button"
+                onClick={onClose}
+                className="cs-header-chip inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[12px] font-bold cursor-pointer shrink-0 hover:bg-white/60"
+                title={isAr ? 'العودة لرئيسية الاستوديو' : 'Back to studio home'}
+              >
+                {isAr ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
+                <span className="hidden sm:inline">{isAr ? 'رجوع' : 'Back'}</span>
+              </button>
+            ) : null}
             <div
               className="w-9 h-9 rounded-lg text-white flex items-center justify-center font-black text-sm cs-btn-primary"
               style={{ background: 'var(--accent, #1d8b94)' }}
@@ -4614,6 +5054,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
             {/* Resize Button & Menu */}
             <div className="relative">
               <button
+                ref={resizeMenuBtnRef}
                 type="button"
                 onClick={() => setShowResizeMenu(!showResizeMenu)}
                 className="cs-header-chip px-2.5 py-1.5 rounded-lg text-[13px] flex items-center gap-1.5"
@@ -4622,8 +5063,16 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                 <ChevronDown className="w-3.5 h-3.5 opacity-80" />
               </button>
 
-              {showResizeMenu && (
-                <div className="cs-dropdown absolute start-0 top-full mt-1.5 w-64 p-2 space-y-1">
+              <FloatingPopover
+                open={showResizeMenu}
+                anchorRef={resizeMenuBtnRef}
+                onClose={() => setShowResizeMenu(false)}
+                width={256}
+                align="start"
+                estimatedHeight={360}
+                preferBelow
+                className="cs-dropdown cs-dropdown-portal p-2 space-y-1"
+              >
                   <div className="cs-dropdown-muted text-[10px] font-black uppercase px-2 py-1">
                     {isAr ? 'تغيير أبعاد التصميم' : 'Design size'}
                   </div>
@@ -4658,8 +5107,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                       <span className="cs-dropdown-muted text-[10px] font-mono">{preset.w}×{preset.h}</span>
                     </button>
                   ))}
-                </div>
-              )}
+              </FloatingPopover>
             </div>
 
             {/* Editable Title */}
@@ -4722,13 +5170,13 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
             </span>
           </div>
 
-          {/* Center: Undo / Redo / Copy / Paste (live) */}
-          <div className="cs-header-center cs-header-chip flex items-center gap-0.5 p-0.5 rounded-lg shrink-0">
+          {/* Center: Undo / Redo / Copy / Paste — solid tools (no glass ghost overlap) */}
+          <div className="cs-header-center cs-header-tools flex items-center gap-0.5 shrink-0" role="group">
             <button
               type="button"
               onClick={handleUndo}
               disabled={historyIndex <= 0}
-              className="p-1.5 rounded-md disabled:opacity-35 cursor-pointer hover:opacity-100"
+              className="cs-header-tool-btn disabled:opacity-35 cursor-pointer"
               title={isAr ? 'تراجع' : 'Undo (Ctrl+Z)'}
             >
               <Undo2 className="w-4 h-4" />
@@ -4737,17 +5185,17 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
               type="button"
               onClick={handleRedo}
               disabled={historyIndex >= history.length - 1}
-              className="p-1.5 rounded-md disabled:opacity-35 cursor-pointer"
+              className="cs-header-tool-btn disabled:opacity-35 cursor-pointer"
               title={isAr ? 'إعادة' : 'Redo (Ctrl+Y)'}
             >
               <Redo2 className="w-4 h-4" />
             </button>
-            <span className="w-px h-4 mx-0.5 opacity-30 bg-current" aria-hidden />
+            <span className="cs-header-tool-sep" aria-hidden />
             <button
               type="button"
               onClick={handleCopySelected}
               disabled={!selectedElementId && selectedElementIds.length === 0}
-              className="p-1.5 rounded-md disabled:opacity-35 cursor-pointer"
+              className="cs-header-tool-btn disabled:opacity-35 cursor-pointer"
               title={isAr ? 'نسخ الطبقة' : 'Copy layer (Ctrl+C)'}
             >
               <Copy className="w-4 h-4" />
@@ -4755,7 +5203,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
             <button
               type="button"
               onClick={() => void handlePasteLive()}
-              className="p-1.5 rounded-md cursor-pointer"
+              className="cs-header-tool-btn cursor-pointer"
               title={
                 isAr
                   ? 'لصق — طبقات أو نص أو صورة من كانفا (Ctrl+V)'
@@ -4794,19 +5242,29 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
             {/* Export dropdown: PNG / JPG / WebP / Project JSON */}
             <div className="relative flex items-center gap-1">
               <button
+                ref={exportMenuBtnRef}
                 type="button"
-                onClick={() => setShowExportMenu((v) => !v)}
+                onClick={() => {
+                  setShowSaveMenu(false);
+                  setShowResizeMenu(false);
+                  setShowExportMenu((v) => !v);
+                }}
                 className="cs-header-chip px-3 py-1.5 rounded-lg text-[13px] flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span className="hidden md:inline">{isAr ? 'تصدير' : 'Export'}</span>
                 <ChevronDown className="w-3 h-3 opacity-80" />
               </button>
-              {showExportMenu && (
-                <div
-                  className="cs-dropdown absolute end-0 top-full mt-1.5 w-52 p-1.5 space-y-0.5"
-                  role="menu"
-                >
+              <FloatingPopover
+                open={showExportMenu}
+                anchorRef={exportMenuBtnRef}
+                onClose={() => setShowExportMenu(false)}
+                width={208}
+                align="end"
+                estimatedHeight={420}
+                preferBelow
+                className="cs-dropdown cs-dropdown-portal p-1.5 space-y-0.5"
+              >
                   {(
                     [
                       ['png', isAr ? 'صورة عالية الجودة' : 'PNG image'],
@@ -4889,16 +5347,18 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                       </span>
                     </button>
                   ))}
-                </div>
-              )}
-              <div className="relative">
+              </FloatingPopover>
+              <div ref={saveMenuBtnRef} className="relative flex items-stretch">
                 <button
                   type="button"
                   onClick={() => {
                     setShowExportMenu(false);
-                    setShowSaveMenu((v) => !v);
+                    setShowSaveMenu(false);
+                    // One-click Save — popup + Media + Continue thumb (full composite)
+                    handleSaveToMedia();
                   }}
-                  className="cs-header-chip px-3 py-1.5 rounded-lg text-[13px] flex items-center gap-1.5 cs-active-soft"
+                  className="cs-header-chip px-3 py-1.5 rounded-l-lg rounded-r-none text-[13px] flex items-center gap-1.5 cs-active-soft border-e-0"
+                  title={isAr ? 'حفظ التصميم' : 'Save design'}
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span className="hidden md:inline">
@@ -4910,13 +5370,28 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                         ? 'حفظ'
                         : 'Save'}
                   </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={isAr ? 'خيارات الحفظ' : 'Save options'}
+                  onClick={() => {
+                    setShowExportMenu(false);
+                    setShowSaveMenu((v) => !v);
+                  }}
+                  className="cs-header-chip px-1.5 py-1.5 rounded-r-lg rounded-l-none text-[13px] flex items-center cs-active-soft"
+                >
                   <ChevronDown className="w-3 h-3 opacity-80" />
                 </button>
-                {showSaveMenu && (
-                  <div
-                    className="cs-dropdown absolute end-0 top-full mt-1.5 w-64 p-1.5 space-y-0.5 z-50"
-                    role="menu"
-                  >
+                <FloatingPopover
+                  open={showSaveMenu}
+                  anchorRef={saveMenuBtnRef}
+                  onClose={() => setShowSaveMenu(false)}
+                  width={256}
+                  align="end"
+                  estimatedHeight={360}
+                  preferBelow
+                  className="cs-dropdown cs-dropdown-portal p-1.5 space-y-0.5"
+                >
                     {masterMode ? (
                       <>
                         <button
@@ -5034,10 +5509,25 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                       <FileUp className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent, #1d8b94)' }} />
                       {isAr ? 'استيراد ملف المشروع' : 'Import project JSON'}
                     </button>
-                  </div>
-                )}
+                </FloatingPopover>
               </div>
             </div>
+
+            {!masterMode ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExportMenu(false);
+                  setShowSaveMenu(false);
+                  coverFileInputRef.current?.click();
+                }}
+                className="cs-header-chip px-3 py-1.5 rounded-lg text-[13px] flex items-center gap-1.5 shrink-0"
+                title={isAr ? 'غلاف البطاقة' : 'Card cover'}
+              >
+                <ImagePlus className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">{isAr ? 'غلاف البطاقة' : 'Card cover'}</span>
+              </button>
+            ) : null}
 
             <button
               type="button"
@@ -5247,13 +5737,45 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                             ready = local;
                           } else {
                             const { ensurePptxTemplateLayers } = await import('../../services/canvaPptxPackHydrate');
-                            ready = await ensurePptxTemplateLayers(activeStore.id, tpl);
+                            ready = await ensurePptxTemplateLayers(activeStore.id, local || tpl);
                           }
                         } catch {
                           /* keep stub */
                         }
                       }
                       const payload = myTemplateToDesignPayload(ready);
+                      let layers = payload.layers;
+                      if (!layers.length) {
+                        const thumb = payload.previewDataUrl || ready.previewDataUrl || tpl.previewDataUrl;
+                        if (thumb) {
+                          const w = payload.width || 1080;
+                          const h = payload.height || 1080;
+                          layers = [
+                            {
+                              id: `el-preview-${ready.id}`,
+                              type: 'image',
+                              text: '',
+                              x: Math.round(w / 2),
+                              y: Math.round(h / 2),
+                              width: w,
+                              height: h,
+                              fontSize: 16,
+                              fontColor: '#0f172a',
+                              opacity: 1,
+                              imageUrl: thumb,
+                            },
+                          ];
+                        }
+                      }
+                      if (!layers.length) {
+                        toast(
+                          isAr
+                            ? 'تعذر فتح هذا القالب — الطبقات غير متوفرة.'
+                            : 'Could not open this template — layers unavailable.',
+                          'error',
+                        );
+                        return;
+                      }
                       applyImportedDesign(
                         {
                           width: payload.width,
@@ -5265,11 +5787,11 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                               : ready.source === 'pptx'
                                 ? 'pptx'
                                 : 'image',
-                          layers: payload.layers,
-                          previewDataUrl: payload.previewDataUrl,
+                          layers,
+                          previewDataUrl: payload.previewDataUrl || ready.previewDataUrl,
                           categoryHint: ready.category,
                         },
-                        { templateId: ready.id, keepCategory: true },
+                        { templateId: ready.id, keepCategory: true, preserveTextStyle: ready.source === 'studio' },
                       );
                       setUploadCategory(ready.category);
                     }}
@@ -6248,7 +6770,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                             <img
                               src={logoUrl}
                               alt=""
-                              className="w-10 h-10 rounded-lg object-contain bg-slate-50 border border-slate-100"
+                              className="w-10 h-10 rounded-lg object-cover bg-slate-50 border border-slate-100"
                             />
                             <div className="min-w-0 flex-1">
                               <p className="text-[11px] font-bold truncate" style={{ color: 'var(--text)' }}>
@@ -7330,11 +7852,11 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
           </div>
 
           {/* ── CANVAS WORKSPACE & CONTEXTUAL TOOLBAR ── */}
-          <div className="cs-workspace flex-1 flex flex-col justify-between p-3 sm:p-4 overflow-hidden min-w-0">
-            {/* FLOATING CONTEXTUAL TOOLBAR ABOVE DESIGN */}
-            <div className="cs-toolbar cs-glass mb-2 px-2 sm:px-3 py-1.5 rounded-lg border border-slate-200 text-xs shrink-0">
+          <div className="cs-workspace flex-1 flex flex-col justify-between p-2 sm:p-3 overflow-hidden min-w-0">
+            {/* Sticky contextual toolbar — aligned under header, no float overlap */}
+            <div className="cs-toolbar cs-glass mb-2 px-2 sm:px-3 py-1.5 rounded-xl border border-slate-200/90 text-xs shrink-0 sticky top-0 z-20">
               {selectedElement ? (
-                <div className="cs-toolbar-scroll flex items-center gap-1.5 sm:gap-2 scrollbar-none">
+                <div className="cs-toolbar-scroll flex items-center">
                   {/* Text edit */}
                   {(selectedElement.type === 'sticker' || selectedElement.type === 'icon') && (
                     <>
@@ -7379,10 +7901,10 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                         value={selectedElement.text}
                         onChange={(e) => updateSelectedElement({ text: e.target.value }, false)}
                         onBlur={() => pushHistorySnapshot()}
-                        className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-900 min-w-[120px] max-w-[200px]"
+                        className="cs-tb-chip cs-tb-text px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-900 min-w-[112px] max-w-[180px]"
                         placeholder={isAr ? 'تعديل النص...' : 'Edit text...'}
                       />
-                      <div className="min-w-[160px] max-w-[220px]" title={isAr ? 'الخط' : 'Font'}>
+                      <div className="cs-tb-chip cs-tb-font min-w-[148px] max-w-[200px]" title={isAr ? 'الخط' : 'Font'}>
                         <StoreFontSelect
                           isAr={isAr}
                           value={selectedElement.fontFamily || (isAr ? 'Tajawal' : 'Outfit')}
@@ -7391,20 +7913,20 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                             ensureStoreGoogleFontLoaded(fontFamily);
                             updateSelectedElement({ fontFamily });
                           }}
-                          className="!py-1 !rounded-lg !text-xs"
+                          className="!py-1.5 !rounded-lg !text-xs !border-0"
                         />
                       </div>
-                      <div className="flex items-center border border-slate-200 rounded-lg overflow-hidden bg-white">
+                      <div className="cs-tb-chip flex items-center overflow-hidden">
                         <button
                           type="button"
                           onClick={() =>
                             updateSelectedElement({ fontSize: Math.max(12, selectedElement.fontSize - 2) })
                           }
-                          className="px-2 py-1 hover:bg-slate-100 text-slate-700 font-black cursor-pointer"
+                          className="px-2.5 py-1.5 hover:bg-slate-100 text-slate-700 font-black cursor-pointer"
                         >
                           -
                         </button>
-                        <span className="px-2 py-1 text-xs font-mono font-bold text-slate-900 min-w-[28px] text-center">
+                        <span className="px-2 py-1.5 text-xs font-mono font-bold text-slate-900 min-w-[30px] text-center">
                           {selectedElement.fontSize}
                         </span>
                         <button
@@ -7412,73 +7934,115 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                           onClick={() =>
                             updateSelectedElement({ fontSize: Math.min(160, selectedElement.fontSize + 2) })
                           }
-                          className="px-2 py-1 hover:bg-slate-100 text-slate-700 font-black cursor-pointer"
+                          className="px-2.5 py-1.5 hover:bg-slate-100 text-slate-700 font-black cursor-pointer"
                         >
                           +
                         </button>
                       </div>
                       <div
-                        className="flex items-center gap-1 px-1.5 py-0.5 rounded-lg border border-slate-200 bg-white"
+                        className="cs-tb-chip flex items-center gap-1.5"
                         title={isAr ? 'لون النص' : 'Text color'}
                       >
-                        <span className="text-[10px] text-slate-500">A</span>
+                        <span className="text-[10px] text-slate-500 font-bold">A</span>
                         <input
+                          key={`fc-${selectedElement.id}-${selectedElement.fontColor}`}
                           type="color"
-                          value={selectedElement.fontColor}
-                          onChange={(e) => updateSelectedElement({ fontColor: e.target.value })}
-                          className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent"
+                          defaultValue={selectedElement.fontColor || '#0f172a'}
+                          onInput={(e) =>
+                            paintSelectedElementLive({
+                              fontColor: (e.target as HTMLInputElement).value,
+                            })
+                          }
+                          onChange={(e) =>
+                            paintSelectedElementLive({ fontColor: e.target.value })
+                          }
+                          onBlur={() => commitSelectedElementLive()}
+                          onPointerUp={() => commitSelectedElementLive()}
+                          className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent shrink-0"
                         />
                       </div>
                       <div
-                        className="flex items-center gap-1 px-1.5 py-0.5 rounded-lg border border-slate-200 bg-white"
+                        className="cs-tb-chip flex items-center gap-1.5"
                         title={isAr ? 'خلفية النص' : 'Text fill'}
                       >
-                        <span className="text-[10px] text-slate-500">{isAr ? 'خلفية' : 'Fill'}</span>
+                        <span className="text-[10px] text-slate-500 font-bold whitespace-nowrap">
+                          {isAr ? 'خلفية' : 'Fill'}
+                        </span>
                         <input
+                          key={`bg-${selectedElement.id}-${selectedElement.bgColor || 't'}`}
                           type="color"
-                          value={
+                          defaultValue={
                             !selectedElement.bgColor || selectedElement.bgColor === 'transparent'
                               ? '#ffffff'
                               : selectedElement.bgColor
                           }
-                          onChange={(e) => updateSelectedElement({ bgColor: e.target.value })}
-                          className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent"
+                          onInput={(e) =>
+                            paintSelectedElementLive({
+                              bgColor: (e.target as HTMLInputElement).value,
+                            })
+                          }
+                          onChange={(e) =>
+                            paintSelectedElementLive({ bgColor: e.target.value })
+                          }
+                          onBlur={() => commitSelectedElementLive()}
+                          onPointerUp={() => commitSelectedElementLive()}
+                          className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent shrink-0"
                         />
                         <button
                           type="button"
                           onClick={() => updateSelectedElement({ bgColor: 'transparent' })}
-                          className="text-[9px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                          className="text-[9px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer px-1"
                         >
                           {isAr ? 'إزالة' : 'Clear'}
                         </button>
                       </div>
                       <div
-                        className="flex items-center gap-1 px-1.5 py-0.5 rounded-lg border border-slate-200 bg-white"
+                        className="cs-tb-chip cs-tb-border flex items-center gap-2"
                         title={isAr ? 'حدود النص' : 'Text border'}
                       >
-                        <span className="text-[10px] text-slate-500">{isAr ? 'حد' : 'Border'}</span>
+                        <span className="text-[10px] text-slate-500 font-bold whitespace-nowrap">
+                          {isAr ? 'حد' : 'Border'}
+                        </span>
                         <input
+                          key={`st-${selectedElement.id}-${selectedElement.strokeColor || 'n'}`}
                           type="color"
-                          value={selectedElement.strokeColor || '#0f172a'}
+                          defaultValue={selectedElement.strokeColor || '#0f172a'}
+                          onInput={(e) =>
+                            paintSelectedElementLive({
+                              strokeColor: (e.target as HTMLInputElement).value,
+                              strokeWidth: Math.max(1, selectedElement.strokeWidth || 2),
+                            })
+                          }
                           onChange={(e) =>
-                            updateSelectedElement({
+                            paintSelectedElementLive({
                               strokeColor: e.target.value,
                               strokeWidth: Math.max(1, selectedElement.strokeWidth || 2),
                             })
                           }
-                          className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent"
+                          onBlur={() => commitSelectedElementLive()}
+                          onPointerUp={() => commitSelectedElementLive()}
+                          className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent shrink-0"
                         />
                         <input
                           type="range"
                           min={0}
                           max={12}
-                          value={selectedElement.strokeWidth || 0}
-                          onChange={(e) =>
-                            updateSelectedElement({ strokeWidth: Number(e.target.value) })
+                          defaultValue={selectedElement.strokeWidth || 0}
+                          key={`sw-${selectedElement.id}-${selectedElement.strokeWidth || 0}`}
+                          onInput={(e) =>
+                            paintSelectedElementLive({
+                              strokeWidth: Number((e.target as HTMLInputElement).value),
+                            })
                           }
-                          className="w-12 accent-[var(--cs-accent,#1d8b94)] cursor-pointer"
+                          onChange={(e) =>
+                            paintSelectedElementLive({ strokeWidth: Number(e.target.value) })
+                          }
+                          onMouseUp={() => commitSelectedElementLive()}
+                          onTouchEnd={() => commitSelectedElementLive()}
+                          className="cs-tb-range accent-[var(--cs-accent,#1d8b94)] cursor-pointer"
                         />
                       </div>
+                      <span className="cs-tb-sep" aria-hidden />
                       <button
                         type="button"
                         onClick={() =>
@@ -7489,10 +8053,10 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                             shadowOffsetY: selectedElement.shadowOffsetY ?? 3,
                           })
                         }
-                        className={`px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer ${
+                        className={`cs-tb-chip cs-tb-btn text-[10px] font-bold cursor-pointer ${
                           selectedElement.shadowEnabled
                             ? 'cs-active'
-                            : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                            : 'text-slate-700 hover:bg-slate-50'
                         }`}
                         title={isAr ? 'ظل النص' : 'Text shadow'}
                       >
@@ -7500,9 +8064,19 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                       </button>
                       {selectedElement.shadowEnabled && (
                         <input
+                          key={`sh-${selectedElement.id}-${(selectedElement.shadowColor || '#000').slice(0, 7)}`}
                           type="color"
-                          value={(selectedElement.shadowColor || '#000000').slice(0, 7)}
-                          onChange={(e) => updateSelectedElement({ shadowColor: e.target.value })}
+                          defaultValue={(selectedElement.shadowColor || '#000000').slice(0, 7)}
+                          onInput={(e) =>
+                            paintSelectedElementLive({
+                              shadowColor: (e.target as HTMLInputElement).value,
+                            })
+                          }
+                          onChange={(e) =>
+                            paintSelectedElementLive({ shadowColor: e.target.value })
+                          }
+                          onBlur={() => commitSelectedElementLive()}
+                          onPointerUp={() => commitSelectedElementLive()}
                           className="w-5 h-5 rounded cursor-pointer border border-slate-200"
                           title={isAr ? 'لون الظل' : 'Shadow color'}
                         />
@@ -7796,24 +8370,41 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                       >
                         <span className="text-[10px] text-slate-500">{isAr ? 'حد' : 'Border'}</span>
                         <input
+                          key={`img-st-${selectedElement.id}-${selectedElement.strokeColor || 'n'}`}
                           type="color"
-                          value={selectedElement.strokeColor || '#0f172a'}
+                          defaultValue={selectedElement.strokeColor || '#0f172a'}
+                          onInput={(e) =>
+                            paintSelectedElementLive({
+                              strokeColor: (e.target as HTMLInputElement).value,
+                              strokeWidth: Math.max(1, selectedElement.strokeWidth || 2),
+                            })
+                          }
                           onChange={(e) =>
-                            updateSelectedElement({
+                            paintSelectedElementLive({
                               strokeColor: e.target.value,
                               strokeWidth: Math.max(1, selectedElement.strokeWidth || 2),
                             })
                           }
+                          onBlur={() => commitSelectedElementLive()}
+                          onPointerUp={() => commitSelectedElementLive()}
                           className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent"
                         />
                         <input
+                          key={`img-sw-${selectedElement.id}-${selectedElement.strokeWidth || 0}`}
                           type="range"
                           min={0}
                           max={16}
-                          value={selectedElement.strokeWidth || 0}
-                          onChange={(e) =>
-                            updateSelectedElement({ strokeWidth: Number(e.target.value) })
+                          defaultValue={selectedElement.strokeWidth || 0}
+                          onInput={(e) =>
+                            paintSelectedElementLive({
+                              strokeWidth: Number((e.target as HTMLInputElement).value),
+                            })
                           }
+                          onChange={(e) =>
+                            paintSelectedElementLive({ strokeWidth: Number(e.target.value) })
+                          }
+                          onMouseUp={() => commitSelectedElementLive()}
+                          onTouchEnd={() => commitSelectedElementLive()}
                           className="w-12 accent-[var(--cs-accent,#1d8b94)] cursor-pointer"
                         />
                       </div>
@@ -7853,28 +8444,56 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                       <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-slate-200 bg-white">
                         <span className="text-[10px] text-slate-500">{isAr ? 'تعبئة' : 'Fill'}</span>
                         <input
+                          key={`shape-bg-${selectedElement.id}-${selectedElement.bgColor || 'x'}`}
                           type="color"
-                          value={selectedElement.bgColor || '#2563eb'}
-                          onChange={(e) => updateSelectedElement({ bgColor: e.target.value })}
+                          defaultValue={selectedElement.bgColor || '#2563eb'}
+                          onInput={(e) =>
+                            paintSelectedElementLive({
+                              bgColor: (e.target as HTMLInputElement).value,
+                            })
+                          }
+                          onChange={(e) =>
+                            paintSelectedElementLive({ bgColor: e.target.value })
+                          }
+                          onBlur={() => commitSelectedElementLive()}
+                          onPointerUp={() => commitSelectedElementLive()}
                           className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent"
                         />
                       </div>
                       <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-slate-200 bg-white">
                         <span className="text-[10px] text-slate-500">{isAr ? 'حد' : 'Border'}</span>
                         <input
+                          key={`shape-st-${selectedElement.id}-${selectedElement.strokeColor || 'n'}`}
                           type="color"
-                          value={selectedElement.strokeColor || '#0f172a'}
-                          onChange={(e) => updateSelectedElement({ strokeColor: e.target.value })}
+                          defaultValue={selectedElement.strokeColor || '#0f172a'}
+                          onInput={(e) =>
+                            paintSelectedElementLive({
+                              strokeColor: (e.target as HTMLInputElement).value,
+                            })
+                          }
+                          onChange={(e) =>
+                            paintSelectedElementLive({ strokeColor: e.target.value })
+                          }
+                          onBlur={() => commitSelectedElementLive()}
+                          onPointerUp={() => commitSelectedElementLive()}
                           className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent"
                         />
                         <input
+                          key={`shape-sw-${selectedElement.id}-${selectedElement.strokeWidth || 0}`}
                           type="range"
                           min={0}
                           max={12}
-                          value={selectedElement.strokeWidth || 0}
-                          onChange={(e) =>
-                            updateSelectedElement({ strokeWidth: Number(e.target.value) })
+                          defaultValue={selectedElement.strokeWidth || 0}
+                          onInput={(e) =>
+                            paintSelectedElementLive({
+                              strokeWidth: Number((e.target as HTMLInputElement).value),
+                            })
                           }
+                          onChange={(e) =>
+                            paintSelectedElementLive({ strokeWidth: Number(e.target.value) })
+                          }
+                          onMouseUp={() => commitSelectedElementLive()}
+                          onTouchEnd={() => commitSelectedElementLive()}
                           className="w-12 accent-[var(--cs-accent,#1d8b94)] cursor-pointer"
                         />
                       </div>
@@ -8046,33 +8665,38 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
               )}
 
               <div className="cs-toolbar-end flex items-center gap-1.5 sm:gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleAiRemoveBg}
-                  disabled={isProcessingAi}
-                  className="px-2 sm:px-2.5 py-1 rounded-lg text-[10px] font-black text-white flex items-center gap-1 cursor-pointer disabled:opacity-60 cs-btn-primary"
-                  style={{ background: 'var(--accent, #1d8b94)' }}
-                  title={
-                    isAr
-                      ? 'عزل الخلفية محلياً (ليس ذكاء اصطناعي)'
-                      : 'Local background cutout (not AI)'
-                  }
-                >
-                  <Wand2 className="w-3.5 h-3.5 shrink-0" />
-                  <span className="cs-toolbar-end-label">
-                    {isProcessingAi
-                      ? isAr
-                        ? 'جارٍ العزل...'
-                        : 'Cutting out...'
-                      : bgRemoved
+                {/* Cutout only for image/product — never sit on top of text Border tools */}
+                {(!selectedElement ||
+                  selectedElement.type === 'image' ||
+                  productHeroSelected) && (
+                  <button
+                    type="button"
+                    onClick={handleAiRemoveBg}
+                    disabled={isProcessingAi}
+                    className="px-2 sm:px-2.5 py-1 rounded-lg text-[10px] font-black text-white flex items-center gap-1 cursor-pointer disabled:opacity-60 cs-btn-primary shrink-0"
+                    style={{ background: 'var(--accent, #1d8b94)' }}
+                    title={
+                      isAr
+                        ? 'عزل الخلفية محلياً (ليس ذكاء اصطناعي)'
+                        : 'Local background cutout (not AI)'
+                    }
+                  >
+                    <Wand2 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="cs-toolbar-end-label">
+                      {isProcessingAi
                         ? isAr
-                          ? 'عزل مفعّل'
-                          : 'Isolated'
-                        : isAr
-                          ? 'عزل محلي'
-                          : 'Local cutout'}
-                  </span>
-                </button>
+                          ? 'جارٍ العزل...'
+                          : 'Cutting out...'
+                        : bgRemoved
+                          ? isAr
+                            ? 'عزل مفعّل'
+                            : 'Isolated'
+                          : isAr
+                            ? 'عزل محلي'
+                            : 'Local cutout'}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -8087,7 +8711,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                     }
                     toast(isAr ? 'تم التوسيط' : 'Centered', 'info');
                   }}
-                  className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-[10px] font-bold text-slate-700 whitespace-nowrap"
+                  className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-[10px] font-bold text-slate-700 whitespace-nowrap shrink-0"
                 >
                   {isAr ? 'توسيط' : 'Center'}
                 </button>
@@ -8215,15 +8839,17 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                           </button>
                         </div>
                         <div className="cs-page-bar-title flex flex-nowrap items-center gap-1.5 min-w-0 flex-1 justify-end ms-auto">
-                          <span className="cs-page-toolbar-label shrink-0 text-[12px] font-semibold whitespace-nowrap">
-                            {isAr ? `الصفحة ${idx + 1}` : `Page ${idx + 1}`}
-                            <span className="opacity-50 mx-1">-</span>
-                          </span>
                           <input
                             type="text"
                             className="cs-page-toolbar-title-input min-w-0 flex-1 max-w-[220px] text-[12px] font-semibold bg-transparent border-0 outline-none truncate text-end"
-                            value={page.name || ''}
-                            placeholder={isAr ? 'إضافة عنوان للصفحة' : 'Add a page title'}
+                            value={
+                              page.name &&
+                              page.name !== `Page ${idx + 1}` &&
+                              page.name !== `الصفحة ${idx + 1}`
+                                ? page.name
+                                : ''
+                            }
+                            placeholder={isAr ? `الصفحة ${idx + 1}` : `Page ${idx + 1}`}
                             onFocus={() => handleSelectPage(page.id)}
                             onChange={(e) => handleRenamePage(page.id, e.target.value)}
                             onClick={(e) => e.stopPropagation()}
@@ -8237,26 +8863,14 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                     {isActive ? (
                       <div
                         ref={canvasFrameRef}
-                        className={`cs-canvas-frame relative overflow-visible flex items-center justify-center select-none w-full max-w-full${
+                        className={`cs-canvas-frame is-pan-ready relative overflow-visible flex items-center justify-center select-none mx-auto${
                           selectedBackdrop === 'transparent' ? ' cs-canvas-transparent-border' : ''
                         }${selectedBackdrop === 'pure-white' ? ' cs-canvas-pure-white' : ''}${
-                          canvasHoverCursor === 'grab' || canvasHoverCursor === 'grabbing'
-                            ? ' is-layer-hover'
-                            : ' is-pan-ready'
-                        }${pageHidden ? ' cs-page-hidden' : ''}${pageLocked ? ' cs-page-locked' : ''}`}
+                          pageHidden ? ' cs-page-hidden' : ''
+                        }${pageLocked ? ' cs-page-locked' : ''}`}
                         style={{
                           ...canvasFrameBoxStyle(canvasW, canvasH),
-                          cursor: pageLocked
-                            ? 'not-allowed'
-                            : isDraggingElement || isDraggingProduct
-                              ? 'grabbing'
-                              : isResizingElement || isResizingProduct
-                                ? 'nwse-resize'
-                                : canvasHoverCursor === 'grab'
-                                  ? 'grab'
-                                  : canvasHoverCursor === 'move'
-                                    ? 'move'
-                                    : 'default',
+                          cursor: pageLocked ? 'not-allowed' : undefined,
                           opacity: pageHidden ? 0.35 : 1,
                         }}
                         onMouseDown={(e) => {
@@ -8266,7 +8880,9 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                         onMouseMove={handlePointerMove}
                         onMouseUp={handlePointerUp}
                         onMouseLeave={() => {
-                          if (!isDraggingElement && !isDraggingProduct) setCanvasHoverCursorSafe('default');
+                          if (!dragFlagsRef.current.element && !dragFlagsRef.current.product) {
+                            applyCanvasHoverCursor('default');
+                          }
                         }}
                         onTouchStart={handlePointerDown}
                         onTouchMove={handlePointerMove}
@@ -8369,7 +8985,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                             );
                           })}
 
-                        {selectedElement && elementSelectionRect && (
+                        {selectedElement && elementSelectionRect && !isDraggingElement && !isResizingElement && (
                           <div
                             key={`sel-el-${selectedElement.id}`}
                             className="cs-selection-box absolute"
@@ -8505,7 +9121,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                     ) : (
                       <button
                         type="button"
-                        className={`cs-page-inactive-frame cs-canvas-frame relative overflow-hidden flex items-center justify-center select-none w-full max-w-full border-0 p-0 cursor-pointer${
+                        className={`cs-page-inactive-frame cs-canvas-frame relative overflow-hidden flex items-center justify-center select-none mx-auto border-0 p-0 cursor-pointer${
                           pageHidden ? ' cs-page-hidden' : ''
                         }${pageLocked ? ' cs-page-locked' : ''}`}
                         style={{
@@ -8516,7 +9132,21 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                         title={isAr ? 'انقر لفتح الصفحة' : 'Click to edit page'}
                         aria-label={isAr ? `فتح ${pageLabel}` : `Open ${pageLabel}`}
                       >
-                        <span className="cs-page-inactive-hint pointer-events-none px-3 py-1.5 rounded-lg text-[11px] font-bold">
+                        {(() => {
+                          const previewImg =
+                            page.elements.find((el) => el.type === 'image' && el.imageUrl)?.imageUrl ||
+                            lastImported?.previewDataUrl ||
+                            '';
+                          return previewImg ? (
+                            <img
+                              src={previewImg}
+                              alt=""
+                              className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+                              draggable={false}
+                            />
+                          ) : null;
+                        })()}
+                        <span className="cs-page-inactive-hint pointer-events-none px-3 py-1.5 rounded-lg text-[11px] font-bold z-[1]">
                           {pageLocked ? (isAr ? 'مقفل · ' : 'Locked · ') : ''}
                           {isAr ? 'انقر للتعديل' : 'Click to edit'}
                         </span>
@@ -8534,21 +9164,21 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
                   {isAr ? 'استوديو التصميم' : 'Design Studio'} • {canvasW}×{canvasH} px
                 </span>
               </div>
-              <div className="cs-footer-actions relative flex items-center justify-center">
+              <div className="cs-footer-actions flex items-center">
                 <button
                   type="button"
                   onClick={() => {
                     openPositionPanel('layers');
                     setShowAddLayerMenu(true);
                   }}
-                  className="cs-add-layer-btn px-3 py-1.5 rounded-xl text-[12px] font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="cs-add-layer-btn px-3 py-1.5 rounded-xl text-[12px] font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                   title={isAr ? 'إضافة طبقة' : 'Add layer'}
                 >
                   <Plus className="w-4 h-4 shrink-0" />
                   <span className="cs-footer-add-label">{isAr ? 'إضافة طبقة' : 'Add layer'}</span>
                 </button>
               </div>
-              <div className="cs-footer-zoom flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-1.5 py-0.5 shrink-0">
+              <div className="cs-footer-zoom flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-1.5 py-0.5 shrink-0 ms-0">
                 <button
                   type="button"
                   onClick={() => setViewZoom((z) => Math.max(0.3, Math.round((z - 0.1) * 100) / 100))}
@@ -8637,6 +9267,51 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
             </div>
           </div>
         </div>
+
+        {saveCelebration && typeof document !== 'undefined'
+          ? createPortal(
+              <div className="cs-save-celebrate-overlay" role="status" aria-live="polite">
+                <div
+                  className={`cs-save-celebrate-card ${saveCelebration.ok ? 'is-ok' : 'is-fail'}`}
+                >
+                  {saveCelebration.ok ? (
+                    <CheckCircle2 className="cs-save-celebrate-icon text-emerald-500" strokeWidth={2.5} />
+                  ) : (
+                    <X className="cs-save-celebrate-icon text-rose-500" strokeWidth={2.5} />
+                  )}
+                  <p className="cs-save-celebrate-title">
+                    {saveCelebration.ok
+                      ? isAr
+                        ? 'تم الحفظ بنجاح'
+                        : 'Saved successfully'
+                      : isAr
+                        ? 'فشل الحفظ'
+                        : 'Save failed'}
+                  </p>
+                  {saveCelebration.title ? (
+                    <p className="cs-save-celebrate-sub truncate max-w-[240px]">{saveCelebration.title}</p>
+                  ) : null}
+                  {saveCelebration.preview ? (
+                    <img
+                      src={saveCelebration.preview}
+                      alt=""
+                      className="cs-save-celebrate-thumb"
+                    />
+                  ) : null}
+                  {isPage && saveCelebration.ok ? (
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="cs-save-celebrate-back unity-btn-primary mt-1 px-4 py-2 rounded-xl text-xs font-black cursor-pointer"
+                    >
+                      {isAr ? 'العودة للرئيسية' : 'Back to home'}
+                    </button>
+                  ) : null}
+                </div>
+              </div>,
+              document.body,
+            )
+          : null}
       </div>
   );
 

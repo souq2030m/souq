@@ -297,7 +297,7 @@ function DesignBlock({
         <div
           ref={scrollRef}
           className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-2 souq-no-scrollbar"
-          style={{ WebkitOverflowScrolling: 'touch' }}
+          style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y pinch-zoom' }}
         >
           {products.map((p, idx) => (
             <div

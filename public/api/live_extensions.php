@@ -273,6 +273,14 @@ function souq_store_payload(array $row): array
         $data['master_granted_pro'] = $granted;
         $data['masterGrantedPro'] = $granted;
     }
+    if (array_key_exists('appearance_customize', $row) && $row['appearance_customize'] !== null) {
+        $appearanceOn = (bool) $row['appearance_customize'];
+        $data['appearance_customize'] = $appearanceOn;
+        $data['appearanceCustomize'] = $appearanceOn;
+    } else {
+        $data['appearance_customize'] = false;
+        $data['appearanceCustomize'] = false;
+    }
 
     $email = strtolower(trim((string) (
         $data['email']
@@ -311,7 +319,32 @@ function souq_store_payload(array $row): array
         $data['domain'] = (string) $row['domain'];
     }
 
-    return $data;
+    return souq_strip_store_secrets($data);
+}
+
+/** Public store payloads must never include OAuth tokens or passwords. */
+function souq_strip_store_secrets(array $data): array
+{
+    $secretKeys = [
+        'access_token', 'refresh_token', 'id_token', 'client_secret', 'password',
+        'smtp_password', 'api_key', 'api_secret', 'webhook_secret',
+    ];
+    $walk = function ($value) use (&$walk, $secretKeys) {
+        if (!is_array($value)) {
+            return $value;
+        }
+        $out = [];
+        foreach ($value as $key => $item) {
+            $name = strtolower((string) $key);
+            if (in_array($name, $secretKeys, true) || str_ends_with($name, '_token') || str_ends_with($name, '_secret')) {
+                continue;
+            }
+            $out[$key] = $walk($item);
+        }
+        return $out;
+    };
+
+    return $walk($data);
 }
 
 /** Ensure Master Active/Inactive column exists on Hostinger MySQL. */
@@ -790,8 +823,9 @@ function souq_gemini_curl_json(string $url, array $payload, int $timeout = 120, 
 
 /**
  * Resolve Gemini text model from env.
- * New AI Studio keys: gemini-2.5-flash returns 404 → must use gemini-3.8-flash.
- * (Outbound hang was IPv6; fixed via CURL_IPRESOLVE_V4 — not a 3.8 model ban.)
+ * New AI Studio keys: 2.0/2.5 → 404; flash-latest / 3.8 / 3.5 often 503 high-demand.
+ * Prefer gemini-3.5-flash-lite (probed working on free-tier keys).
+ * (Outbound hang was IPv6; fixed via CURL_IPRESOLVE_V4.)
  */
 function souq_gemini_resolve_text_model(?string $configured = null): string
 {
@@ -801,10 +835,19 @@ function souq_gemini_resolve_text_model(?string $configured = null): string
     }
     $model = trim((string)$configured);
     $model = trim($model, "\"'");
-    // New AI Studio keys: 2.0/2.5 → 404. Prefer flash-latest (stable).
-    // gemini-3.8-flash often 503 high-demand on free tier — keep as fallback only.
-    if ($model === '' || $model === 'gemini-2.0-flash' || $model === 'gemini-2.5-flash' || $model === 'gemini-2.5-flash-lite' || $model === 'gemini-3.8-flash') {
-        return 'gemini-flash-latest';
+    $overloadedOrRetired = [
+        '',
+        'gemini-2.0-flash',
+        'gemini-2.5-flash',
+        'gemini-2.5-flash-lite',
+        'gemini-3.8-flash',
+        'gemini-flash-latest',
+        'gemini-3.5-flash',
+        'gemini-3.6-flash',
+        'gemini-3.7-flash',
+    ];
+    if (in_array($model, $overloadedOrRetired, true)) {
+        return 'gemini-3.5-flash-lite';
     }
     return $model;
 }
@@ -828,8 +871,8 @@ function souq_gemini_text_model_candidates(?string $preferred = null): array
 {
     $primary = souq_gemini_resolve_text_model($preferred);
     $out = [$primary];
-    // flash-latest first (works on free AI Studio). 3.8 often 503 — try last.
-    foreach (['gemini-flash-latest', 'gemini-3.8-flash'] as $fallback) {
+    // Lite aliases answer when full Flash is 503/high-demand on free AI Studio.
+    foreach (['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3-flash-preview'] as $fallback) {
         if (!in_array($fallback, $out, true)) {
             $out[] = $fallback;
         }
@@ -861,9 +904,10 @@ function souq_gemini_text_generation_config(string $model, array $base): array
 function souq_gemini_curl_json_retry(string $url, array $payload, int $timeout, string $apiKey): array
 {
     $res = souq_gemini_curl_json($url, $payload, $timeout, $apiKey);
+    // High-demand 503: one short retry, then let caller fall through to next model.
     if ($res['status'] === 503) {
-        usleep(600000);
-        $res = souq_gemini_curl_json($url, $payload, $timeout, $apiKey);
+        usleep(250000);
+        $res = souq_gemini_curl_json($url, $payload, min(12, max(6, $timeout)), $apiKey);
     }
     return $res;
 }
@@ -1482,16 +1526,68 @@ function souq_gemini_suggest_product_copy(array $input): array
             }
         }
     }
+    $catalogSamples = [];
+    if (is_array($input['catalog_samples'] ?? null)) {
+        foreach ($input['catalog_samples'] as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $sampleName = trim((string)($row['name'] ?? ''));
+            $sampleNameAr = trim((string)($row['name_ar'] ?? ''));
+            if ($sampleName === '' && $sampleNameAr === '') {
+                continue;
+            }
+            $sample = [
+                'name' => mb_substr($sampleName, 0, 120),
+                'name_ar' => mb_substr($sampleNameAr, 0, 120),
+                'brand' => mb_substr(trim((string)($row['brand'] ?? '')), 0, 80),
+                'category' => mb_substr(trim((string)($row['category'] ?? '')), 0, 120),
+                'sku' => mb_substr(trim((string)($row['sku'] ?? '')), 0, 60),
+            ];
+            if (isset($row['price']) && $row['price'] !== null && $row['price'] !== '') {
+                $p = (float)$row['price'];
+                if ($p > 0 && $p < 500000) {
+                    $sample['price_sar'] = round($p, 2);
+                }
+            }
+            $tags = [];
+            if (is_array($row['tags'] ?? null)) {
+                foreach ($row['tags'] as $tag) {
+                    $t = trim((string)$tag);
+                    if ($t !== '' && mb_strlen($t) <= 40) {
+                        $tags[] = $t;
+                    }
+                    if (count($tags) >= 6) {
+                        break;
+                    }
+                }
+            }
+            if ($tags !== []) {
+                $sample['tags'] = $tags;
+            }
+            $catalogSamples[] = $sample;
+            if (count($catalogSamples) >= 12) {
+                break;
+            }
+        }
+    }
 
-    if (mb_strlen($name) < 2) {
+    $inline = $imageUrl !== '' ? souq_fetch_remote_image_inline($imageUrl) : null;
+
+    if (mb_strlen($name) < 2 && !$inline) {
         return [
             'ok' => false,
             'code' => 'missing_context',
-            'message' => 'Enter a product name first so AI can fetch real product details.',
+            'message' => 'Add a product image or enter a product name so AI can fetch real product details.',
         ];
     }
 
-    $facts = ['Product name (required): ' . $name];
+    $facts = [];
+    if (mb_strlen($name) >= 2) {
+        $facts[] = 'Product name: ' . $name;
+    } else {
+        $facts[] = 'Product name not set yet — derive title/model from the attached photo and catalog samples.';
+    }
     if ($category !== '') {
         $facts[] = 'Current category: ' . $category;
     }
@@ -1513,26 +1609,28 @@ function souq_gemini_suggest_product_copy(array $input): array
     if ($availableBrands !== []) {
         $facts[] = 'Store brand options (prefer exact matches when possible): ' . implode(' | ', $availableBrands);
     }
-
-    $inline = $imageUrl !== '' ? souq_fetch_remote_image_inline($imageUrl) : null;
+    if ($catalogSamples !== []) {
+        $facts[] = 'Previous real products in THIS store catalog (use as reference for brand/category/tags/price band when the same or very similar model appears — never invent fake products): '
+            . json_encode($catalogSamples, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
     if ($inline) {
         $facts[] = 'A real product photo is attached — read brand/logo, model text, labels, visible specs, and any printed SAR price from the image.';
     }
 
     $instruction = implode("\n", [
-        'You enrich Saudi e-commerce product catalog fields from the REAL product name and optional product photo.',
+        'You enrich Saudi e-commerce product catalog fields from the REAL product photo and/or name, using prior store catalog rows as reference.',
         'Always return BOTH Arabic and English text for every copy field (bilingual). Arabic values = formal Arabic only (no English words). English values = English only (no Arabic words). Brand names and model codes may stay as printed.',
         'Return ONLY valid JSON with keys: title_en, title_ar, subtitle_en, subtitle_ar, description_en, description_ar, seo_title_en, seo_title_ar, seo_description_en, seo_description_ar, seo_keywords_en, seo_keywords_ar, tags_en, tags_ar, brand, categories, price_sar, price_source, google_taxonomy, barcode, weight_kg.',
         'title_en / title_ar = accurate product display names, max 80 chars each.',
         'subtitle_en / subtitle_ar = one short factual marketing line each, max 120 chars.',
-        'description_en / description_ar = 2-4 short HTML <p> paragraphs each based on identifiable product facts from name/image. No invented reviews, ratings, or competitor claims.',
+        'description_en / description_ar = 2-4 short HTML <p> paragraphs each based on identifiable product facts from name/image/catalog. No invented reviews, ratings, or competitor claims.',
         'seo_title_* max 60 chars; seo_description_* max 155 chars — honest Saudi shopper SEO in that language.',
         'seo_keywords_en / seo_keywords_ar = comma-separated 4-8 real keywords for that language.',
-        'tags_en / tags_ar = JSON arrays of 3-6 short catalog tags in that language. No fake sales numbers.',
-        'brand = real brand if identifiable from name or image logo/text; else empty string. Prefer a store brand option when it matches.',
+        'tags_en / tags_ar = JSON arrays of 3-6 short catalog tags in that language. Prefer tags style from prior catalog samples when similar. No fake sales numbers.',
+        'brand = real brand if identifiable from name, image logo/text, or matching catalog sample; else empty string. Prefer a store brand option when it matches.',
         'categories = JSON array of 1-3 labels chosen ONLY from the store category options list when provided; if no good match, return []. Never invent unrelated categories.',
-        'price_sar = number in Saudi Riyal ONLY if a price is clearly printed on the image OR you are highly certain of the official list price for this exact model. Otherwise null. NEVER guess a random price.',
-        'price_source = "image" | "known_model" | null matching price_sar.',
+        'price_sar = number in Saudi Riyal ONLY if (1) clearly printed on the image, (2) highly certain official list price for this exact model, OR (3) a catalog sample is clearly the same/very similar model — then reuse that sample price. Otherwise null. NEVER guess a random price.',
+        'price_source = "image" | "known_model" | "catalog_match" | null matching price_sar.',
         'google_taxonomy = short Google product category path if confidently known, else empty string.',
         'barcode = only if clearly readable on the image, else empty string.',
         'weight_kg = only if clearly printed on packaging/image, else null.',
@@ -1691,7 +1789,7 @@ function souq_gemini_suggest_product_copy(array $input): array
         if (array_key_exists('price_sar', $decoded) && $decoded['price_sar'] !== null && $decoded['price_sar'] !== '') {
             $p = (float)$decoded['price_sar'];
             $src = strtolower(trim((string)($decoded['price_source'] ?? '')));
-            if ($p > 0 && $p < 500000 && ($src === 'image' || $src === 'known_model')) {
+            if ($p > 0 && $p < 500000 && ($src === 'image' || $src === 'known_model' || $src === 'catalog_match')) {
                 $priceSar = round($p, 2);
                 $priceSource = $src;
             }
@@ -1768,30 +1866,33 @@ function souq_media_row(array $row): array
     $v = (int)($row['version'] ?? 1);
     $url = (string)($row['url'] ?? '');
     $path = strtok($url, '?') ?: $url;
-    $versioned = $path !== '' ? ($path . '?v=' . ($row['updated_at'] ? strtotime((string)$row['updated_at']) : $v)) : $url;
+    $stamp = !empty($row['updated_at']) ? strtotime((string)$row['updated_at']) : false;
+    $versioned = $path !== '' ? ($path . '?v=' . ($stamp ?: $v)) : $url;
+    $width = $row['width'] ?? null;
+    $height = $row['height'] ?? null;
     return [
-        'id' => $row['id'],
-        'store_id' => $row['store_id'],
-        'file_name' => $row['file_name'],
+        'id' => $row['id'] ?? '',
+        'store_id' => $row['store_id'] ?? '',
+        'file_name' => $row['file_name'] ?? '',
         'file_type' => $row['file_type'] ?? 'image',
-        'mime' => $row['mime'],
+        'mime' => $row['mime'] ?? null,
         'size_bytes' => (int)($row['size_bytes'] ?? 0),
-        'width' => $row['width'] !== null ? (int)$row['width'] : null,
-        'height' => $row['height'] !== null ? (int)$row['height'] : null,
+        'width' => $width !== null && $width !== '' ? (int)$width : null,
+        'height' => $height !== null && $height !== '' ? (int)$height : null,
         'url' => $versioned,
         'optimized_url' => $versioned,
         'webp_url' => $versioned,
         'thumbnail_url' => $versioned,
         'poster_url' => $row['poster_url'] ?? null,
-        'alt' => $row['alt'],
-        'caption' => $row['caption'],
+        'alt' => $row['alt'] ?? null,
+        'caption' => $row['caption'] ?? null,
         'folder' => $row['folder'] ?? 'general',
         'processing_status' => $row['processing_status'] ?? 'ready',
         'optimization_status' => $row['optimization_status'] ?? 'optimized',
         'version' => $v,
         'metadata' => !empty($row['metadata']) ? (json_decode((string)$row['metadata'], true) ?: null) : null,
-        'created_at' => $row['created_at'],
-        'updated_at' => $row['updated_at'],
+        'created_at' => $row['created_at'] ?? null,
+        'updated_at' => $row['updated_at'] ?? null,
     ];
 }
 
@@ -1851,6 +1952,20 @@ function souq_table_exists(PDO $pdo, string $table): bool
 }
 
 /** Catalog Free/Paid/Pro/Premium/Custom — matches apps/api Plans support. */
+/** Lift legacy Premium 500 SAR rows to the 600 SAR catalog price. */
+function souq_heal_premium_plan_price(PDO $pdo): void
+{
+    if (!souq_table_exists($pdo, 'plans')) {
+        return;
+    }
+    try {
+        $pdo->prepare("UPDATE plans SET price_sar = 600, updated_at = ? WHERE code = 'premium' AND price_sar = 500")
+            ->execute([date('Y-m-d H:i:s')]);
+    } catch (Throwable) {
+        /* keep prior row */
+    }
+}
+
 function souq_plans_catalog(): array
 {
     return [
@@ -1858,7 +1973,7 @@ function souq_plans_catalog(): array
         ['code' => 'paid', 'id' => 'plan-paid', 'name' => 'Paid', 'name_ar' => 'مدفوع', 'price_sar' => null, 'currency' => 'SAR', 'product_limit' => 500, 'order_limit' => 2000, 'storage_mb' => 5120, 'team_seats' => 5, 'features' => ['catalog', 'orders', 'seo', 'coupons', 'shipping', 'analytics', 'reports', 'themes_basic', 'media_studio', 'whatsapp'], 'help_chat_ai_monthly' => 100],
         ['code' => 'starter', 'id' => 'plan-starter', 'name' => 'Starter', 'name_ar' => 'أساسي', 'price_sar' => 100, 'currency' => 'SAR', 'product_limit' => 250, 'order_limit' => 500, 'storage_mb' => 2048, 'team_seats' => 2, 'features' => ['catalog', 'orders', 'basic_seo', 'seo', 'coupons', 'shipping', 'themes_basic', 'media_studio', 'whatsapp']],
         ['code' => 'pro', 'id' => 'plan-pro', 'name' => 'Pro', 'name_ar' => 'احترافي', 'price_sar' => 300, 'currency' => 'SAR', 'product_limit' => 5000, 'order_limit' => null, 'storage_mb' => 51200, 'team_seats' => 20, 'features' => ['catalog', 'orders', 'seo', 'coupons', 'shipping', 'analytics', 'reports', 'themes_basic', 'themes', 'media_studio', 'custom_domain', 'whatsapp', 'social', 'openai_mgmt'], 'help_chat_ai_monthly' => 300],
-        ['code' => 'premium', 'id' => 'plan-premium', 'name' => 'Premium', 'name_ar' => 'مميز', 'price_sar' => 500, 'currency' => 'SAR', 'product_limit' => null, 'order_limit' => null, 'storage_mb' => 102400, 'team_seats' => 50, 'features' => ['catalog', 'orders', 'seo', 'coupons', 'shipping', 'analytics', 'reports', 'themes_basic', 'themes', 'media_studio', 'custom_domain', 'whatsapp', 'social', 'openai_mgmt', 'backups', 'zatca', 'ai', 'api_access', 'advanced_seo', 'advanced_analytics'], 'help_chat_ai_monthly' => 500],
+        ['code' => 'premium', 'id' => 'plan-premium', 'name' => 'Premium', 'name_ar' => 'مميز', 'price_sar' => 600, 'currency' => 'SAR', 'product_limit' => null, 'order_limit' => null, 'storage_mb' => 102400, 'team_seats' => 50, 'features' => ['catalog', 'orders', 'seo', 'coupons', 'shipping', 'analytics', 'reports', 'themes_basic', 'themes', 'media_studio', 'custom_domain', 'whatsapp', 'social', 'openai_mgmt', 'backups', 'zatca', 'ai', 'api_access', 'advanced_seo', 'advanced_analytics'], 'help_chat_ai_monthly' => 500],
         ['code' => 'custom', 'id' => 'plan-custom', 'name' => 'Custom', 'name_ar' => 'مخصص', 'price_sar' => null, 'currency' => 'SAR', 'product_limit' => null, 'order_limit' => null, 'storage_mb' => null, 'team_seats' => null, 'features' => ['all']],
     ];
 }
@@ -2570,6 +2685,7 @@ function souq_phase1_master_dispatch(PDO $pdo, string $uri, string $method, stri
     if ($uri === '/plans' && $method === 'GET') {
         $out = souq_plans_catalog();
         if (souq_table_exists($pdo, 'plans')) {
+            souq_heal_premium_plan_price($pdo);
             try {
                 $rows = $pdo->query('SELECT * FROM plans')->fetchAll(PDO::FETCH_ASSOC) ?: [];
                 $byCode = [];
@@ -2588,7 +2704,11 @@ function souq_phase1_master_dispatch(PDO $pdo, string $uri, string $method, stri
                         $plan['name'] = $hit['name'];
                     }
                     if (array_key_exists('price_sar', $hit)) {
-                        $plan['price_sar'] = $hit['price_sar'] === null ? null : (is_numeric($hit['price_sar']) ? (float) $hit['price_sar'] : $plan['price_sar']);
+                        $dbPrice = $hit['price_sar'] === null ? null : (is_numeric($hit['price_sar']) ? (float) $hit['price_sar'] : $plan['price_sar']);
+                        if (($plan['code'] ?? '') === 'premium' && is_numeric($dbPrice) && (int) $dbPrice === 500) {
+                            $dbPrice = 600;
+                        }
+                        $plan['price_sar'] = $dbPrice;
                     }
                     if (!empty($hit['id'])) {
                         $plan['id'] = $hit['id'];
@@ -3401,6 +3521,14 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
         return true;
     }
 
+    // Merchant Email Agent (OTP connect + compose send)
+    if (!function_exists('souq_store_email_agent_dispatch')) {
+        require_once __DIR__ . '/store_email_agent_ops.php';
+    }
+    if (souq_store_email_agent_dispatch($pdo, $uri, $method, $storeId, $input)) {
+        return true;
+    }
+
     // ── Official Canva Connect (Master testing — separate from Design Studio) ──
     if (!function_exists('souq_canva_dispatch')) {
         require_once __DIR__ . '/canva_connect.php';
@@ -3426,6 +3554,22 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
         require_once __DIR__ . '/help_chatbot.php';
     }
     if (souq_help_chatbot_dispatch($pdo, $uri, $method, $storeId, $input)) {
+        return true;
+    }
+
+    // ── Merchant KYC (KSA) — store submit + Master review ──
+    if (!function_exists('souq_store_kyc_dispatch')) {
+        require_once __DIR__ . '/store_kyc_ops.php';
+    }
+    if (souq_store_kyc_dispatch($pdo, $uri, $method, $storeId, $input)) {
+        return true;
+    }
+
+    // ── Store Employees & Permissions (team / roles) ──
+    if (!function_exists('souq_store_team_dispatch')) {
+        require_once __DIR__ . '/store_team_ops.php';
+    }
+    if (souq_store_team_dispatch($pdo, $uri, $method, $storeId, $input)) {
         return true;
     }
 
@@ -4045,12 +4189,13 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             } catch (Throwable) {
                 $storeName = '';
             }
+            $clientStoreName = trim((string)($input['store_name'] ?? ''));
             $result = souq_gemini_suggest_product_copy([
                 'name' => (string)($input['name'] ?? ''),
                 'category' => (string)($input['category'] ?? ''),
                 'brand' => (string)($input['brand'] ?? ''),
                 'product_type' => (string)($input['product_type'] ?? ''),
-                'store_name' => $storeName,
+                'store_name' => $clientStoreName !== '' ? $clientStoreName : $storeName,
                 'seed' => (string)($input['seed'] ?? ''),
                 'locale' => (string)($input['locale'] ?? 'en'),
                 'image_url' => (string)($input['image_url'] ?? ''),
@@ -4059,6 +4204,9 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                     : [],
                 'available_brands' => is_array($input['available_brands'] ?? null)
                     ? $input['available_brands']
+                    : [],
+                'catalog_samples' => is_array($input['catalog_samples'] ?? null)
+                    ? $input['catalog_samples']
                     : [],
             ]);
             if (!$result['ok']) {
@@ -4244,24 +4392,10 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             ], JSON_UNESCAPED_UNICODE);
             return true;
         }
-        $localeRaw = strtolower(trim((string)($input['locale'] ?? '')));
-        $toneRaw = strtolower(trim((string)($input['tone'] ?? '')));
-        $isSaudi = $toneRaw === 'saudi' || $localeRaw === 'ar-saudi' || $localeRaw === 'saudi';
-        $isFormalAr = $toneRaw === 'formal' || $localeRaw === 'ar' || $localeRaw === 'ar-formal' || str_starts_with($localeRaw, 'ar');
-        $locale = ($isSaudi || $isFormalAr) ? 'ar' : 'en';
-        if ($module === 'customer_support') {
-            if ($isSaudi) {
-                $system = 'أنت موظف دعم عملاء لمتجر إلكتروني سعودي. قاعدة اللغة: الرد باللهجة السعودية العامية فقط. ممنوع أي كلمة إنجليزية أو خليط أو كتابة عربية بحروف لاتينية. كن مهذباً وواضحاً. لا تخترع أرقام طلب أو تتبع أو رسوم أو حالة دفع. إذا نقصت معلومة فاطلب من التاجر الحقيقة.';
-            } elseif ($isFormalAr) {
-                $system = 'أنت موظف دعم عملاء لمتجر إلكتروني سعودي. قاعدة اللغة: الرد بالعربية الفصحى فقط. ممنوع أي كلمة إنجليزية أو خليط. كن مهذباً وواضحاً. لا تخترع أرقام طلب أو تتبع أو رسوم أو حالة دفع. إذا نقصت معلومة فاطلب من التاجر الحقيقة.';
-            } else {
-                $system = 'You are a customer-support agent for a Saudi ecommerce store. LANGUAGE LOCK: English ONLY. No Arabic script and no Latin transliteration of Arabic. Be polite and clear. Never invent order IDs, tracking, fees, or payment status. If a fact is missing, ask the merchant for the real fact.';
-            }
-        } else {
-            $system = $locale === 'ar'
-                ? 'أنت مساعد متجر إلكتروني سعودي لمنصة سوق. أجب باختصار ووضوح بالعربية الفصحى فقط. لا تخترع أرقاماً أو طلبات أو مخزوناً.'
-                : 'You are a Saudi e-commerce store assistant for Souq Platform. Reply briefly in English only. Never invent metrics, orders, or stock.';
-        }
+        $locale = str_starts_with(strtolower((string)($input['locale'] ?? '')), 'ar') ? 'ar' : 'en';
+        $system = $locale === 'ar'
+            ? 'أنت مساعد متجر إلكتروني سعودي لمنصة سوق. أجب باختصار ووضوح بالعربية الفصحى فقط. لا تخترع أرقاماً أو طلبات أو مخزوناً.'
+            : 'You are a Saudi e-commerce store assistant for Souq Platform. Reply briefly in English only. Never invent metrics, orders, or stock.';
         if ($module === 'seo_assistant' || $module === 'seo') {
             $system .= $locale === 'ar'
                 ? ' ركّز على عناوين ووصف سيو بدون ادعاء ترتيب مزيف.'
@@ -4279,18 +4413,10 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                     'temperature' => 0.5,
                     'maxOutputTokens' => 1024,
                 ]),
-            ], 22, souq_gemini_api_key());
+            ], 12, souq_gemini_api_key());
             if ($res['raw'] === false || $res['status'] < 200 || $res['status'] >= 300) {
                 $decoded = json_decode((string)$res['raw'], true);
                 $lastErr = (string)($decoded['error']['message'] ?? ($res['err'] !== '' ? $res['err'] : $lastErr));
-                // Hostinger→Google hang (0 bytes) — do not burn nginx 504 on every fallback model
-                if (
-                    stripos($lastErr, '0 bytes received') !== false
-                    || stripos($lastErr, 'Failed to connect') !== false
-                    || stripos($lastErr, 'Could not resolve') !== false
-                ) {
-                    break;
-                }
                 continue;
             }
             $json = json_decode((string)$res['raw'], true);
@@ -4307,25 +4433,10 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             $lastErr = 'AI returned empty text.';
         }
         if ($text === '') {
-            $failCode = 'provider_error';
-            $failStatus = 502;
-            if (
-                stripos($lastErr, 'quota') !== false
-                || stripos($lastErr, 'rate limit') !== false
-                || stripos($lastErr, 'RESOURCE_EXHAUSTED') !== false
-                || stripos($lastErr, 'billing') !== false
-            ) {
-                $failCode = 'provider_quota_exceeded';
-                $failStatus = 429;
-                $lastErr = 'Google AI free quota is exhausted for now. Wait for reset or enable billing in Google AI Studio, then retry.';
-            } elseif (stripos($lastErr, 'timed out') !== false || stripos($lastErr, 'timeout') !== false) {
-                $failCode = 'provider_timeout';
-                $failStatus = 504;
-            }
-            http_response_code($failStatus);
+            http_response_code(502);
             echo json_encode([
                 'ok' => false,
-                'code' => $failCode,
+                'code' => 'provider_error',
                 'message' => mb_substr($lastErr, 0, 280),
             ], JSON_UNESCAPED_UNICODE);
             return true;
@@ -4351,10 +4462,14 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             echo json_encode(['message' => 'store_id is required.']);
             return true;
         }
+        try {
         if (!function_exists('souq_openai_ensure_tables')) {
             require_once __DIR__ . '/openai_management.php';
         }
         souq_openai_ensure_tables($pdo);
+        if (function_exists('souq_openai_ensure_legacy_merchant_ai_free')) {
+            souq_openai_ensure_legacy_merchant_ai_free($pdo, $storeId);
+        }
         $meta = souq_openai_store_plan($pdo, $storeId);
         $img = souq_openai_image_cfg($pdo, $storeId);
         $txt = souq_openai_text_cfg($pdo, $storeId);
@@ -4390,8 +4505,9 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
         // Phase 2 engine catalog (parity with Laravel SouqAiModules) — honest BLOCKED rows.
         $engineSeed = [
             ['id' => 'store_advisor', 'gate' => 'text', 'status' => 'available', 'name_en' => 'AI Store Advisor', 'name_ar' => 'مستشار المتجر بالذكاء الاصطناعي', 'description_en' => 'Advice for THIS store only. Never invent metrics.', 'description_ar' => 'نصائح لهذا المتجر فقط. لا تخترع أرقاماً.', 'provider' => 'openai'],
-            ['id' => 'developer_diagnostics', 'gate' => 'none', 'status' => 'blocked', 'name_en' => 'AI Developer Diagnostics', 'name_ar' => 'تشخيص المطوّر بالذكاء الاصطناعي', 'description_en' => 'Master-only code diagnostics. Merchants cannot edit platform source.', 'description_ar' => 'تشخيص الكود للماستر فقط. التاجر لا يعدّل مصدر المنصة.', 'provider' => 'none'],
-            ['id' => 'customer_support', 'gate' => 'text', 'status' => 'available', 'name_en' => 'AI Customer Support', 'name_ar' => 'دعم العملاء بالذكاء الاصطناعي', 'description_en' => 'Draft polite support replies in ONE language only (no EN/AR mix). No fake order status.', 'description_ar' => 'مسودات ردود دعم بلغة واحدة فقط بلا خليط. بلا حالة طلب وهمية.', 'provider' => 'openai'],
+            ['id' => 'developer_diagnostics', 'gate' => 'text', 'status' => 'available', 'name_en' => 'AI Bug Fix & Code Diagnostics', 'name_ar' => 'تشخيص وإصلاح أخطاء المتجر', 'description_en' => 'Store bug analysis + fix steps. Merchants cannot edit platform source.', 'description_ar' => 'تحليل أخطاء المتجر وخطوات الإصلاح. التاجر لا يعدّل مصدر المنصة.', 'provider' => 'openai'],
+            ['id' => 'voice_partner', 'gate' => 'none', 'status' => 'blocked', 'name_en' => 'AI Voice Calling', 'name_ar' => 'المكالمات الصوتية', 'description_en' => 'Coming Soon — live calling not connected.', 'description_ar' => 'قريباً — المكالمات الحية غير متصلة.', 'provider' => 'none'],
+            ['id' => 'customer_support', 'gate' => 'text', 'status' => 'available', 'name_en' => 'AI Customer Support', 'name_ar' => 'دعم العملاء بالذكاء الاصطناعي', 'description_en' => 'Draft bilingual support replies. No fake order status.', 'description_ar' => 'مسودات ردود دعم ثنائية اللغة. بلا حالة طلب وهمية.', 'provider' => 'openai'],
             ['id' => 'seo_assistant', 'gate' => 'text', 'status' => 'available', 'name_en' => 'AI SEO Assistant', 'name_ar' => 'مساعد تحسين محركات البحث', 'description_en' => 'Titles, meta, alt text. No fake rankings.', 'description_ar' => 'عناوين ووصف وبديل صور. بلا ترتيب وهمي.', 'provider' => 'openai'],
             ['id' => 'marketing_assistant', 'gate' => 'text', 'status' => 'available', 'name_en' => 'AI Marketing Assistant', 'name_ar' => 'مساعد التسويق بالذكاء الاصطناعي', 'description_en' => 'Campaign copy and captions. No fake engagement.', 'description_ar' => 'نصوص حملات وتعليقات. بلا تفاعل وهمي.', 'provider' => 'openai'],
             ['id' => 'product_description', 'gate' => 'text', 'status' => 'available', 'name_en' => 'AI Product Description Generator', 'name_ar' => 'مولّد وصف المنتج', 'description_en' => 'Product titles and descriptions EN/AR.', 'description_ar' => 'عناوين ووصف المنتجات عربي/إنجليزي.', 'provider' => 'openai'],
@@ -4567,68 +4683,76 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                     'status' => $ready ? 'connected' : 'not_connected',
                 ];
             })(),
-            'payment_packages' => [
-                [
-                    'id' => 'ai_basic',
-                    'code' => 'basic',
-                    'level' => 'low',
-                    'label_en' => 'AI Basic',
-                    'label_ar' => 'الذكاء الأساسي',
-                    'list_price_sar' => 70,
-                    'price_sar' => 50,
-                    'effective_price_sar' => 50,
-                    'offer_active' => true,
-                    'includes_en' => 'Offer 70→50 SAR · 230 images · 3000 support replies · Video/Voice Coming Soon',
-                    'includes_ar' => 'عرض ٧٠←٥٠ ر.س · ٢٣٠ صورة · ٣٠٠٠ رد دعم · فيديو/صوت قريباً',
-                    'chat_messages' => 3000,
-                    'image_quota' => 230,
-                    'video_quota' => 0,
-                    'text_tokens' => 2500000,
-                    'auto_questions' => 100,
-                    'calling_minutes' => 0,
-                    'coming_soon' => ['video' => true, 'voice' => true, 'more' => true],
-                ],
-                [
-                    'id' => 'ai_pro',
-                    'code' => 'pro',
-                    'level' => 'medium',
-                    'label_en' => 'AI Pro',
-                    'label_ar' => 'الذكاء الاحترافي',
-                    'list_price_sar' => 150,
-                    'price_sar' => 120,
-                    'effective_price_sar' => 120,
-                    'offer_active' => true,
-                    'includes_en' => 'Offer 150→120 SAR · 550 images · 7200 support replies · Support · Automation · Video/Voice Soon',
-                    'includes_ar' => 'عرض ١٥٠←١٢٠ ر.س · ٥٥٠ صورة · ٧٢٠٠ رد دعم · دعم عملاء · أتمتة · فيديو/صوت قريباً',
-                    'chat_messages' => 7200,
-                    'image_quota' => 550,
-                    'video_quota' => 0,
-                    'text_tokens' => 6000000,
-                    'auto_questions' => 300,
-                    'calling_minutes' => 0,
-                    'coming_soon' => ['video' => true, 'voice' => true, 'more' => true],
-                ],
-                [
-                    'id' => 'ai_ultra',
-                    'code' => 'ultra',
-                    'level' => 'high',
-                    'label_en' => 'AI Ultra',
-                    'label_ar' => 'الذكاء الفائق',
-                    'list_price_sar' => 250,
-                    'price_sar' => 200,
-                    'effective_price_sar' => 200,
-                    'offer_active' => true,
-                    'includes_en' => 'Offer 250→200 SAR · 920 images · 12000 support replies · Full tools · Video/Voice Coming Soon',
-                    'includes_ar' => 'عرض ٢٥٠←٢٠٠ ر.س · ٩٢٠ صورة · ١٢٠٠٠ رد دعم · كل الأدوات · فيديو/صوت قريباً',
-                    'chat_messages' => 12000,
-                    'image_quota' => 920,
-                    'video_quota' => 0,
-                    'text_tokens' => 10000000,
-                    'auto_questions' => 600,
-                    'calling_minutes' => 0,
-                    'coming_soon' => ['video' => true, 'voice' => true, 'more' => true],
-                ],
-            ],
+            'payment_packages' => (function () use ($pdo, $storeId) {
+                $fallbackPkgs = [
+                        [
+                            'id' => 'ai_basic', 'level' => 'low',
+                            'label_en' => 'AI Basic', 'label_ar' => 'الذكاء الأساسي',
+                            'list_price_sar' => 70, 'price_sar' => 50, 'effective_price_sar' => 50, 'offer_active' => true,
+                            'includes_en' => 'Offer 70→50 · 230 images · 3000 chat+bug fix · Video/Voice Coming Soon',
+                            'includes_ar' => 'عرض ٧٠←٥٠ · ٢٣٠ صورة · ٣٠٠٠ دردشة+إصلاح · فيديو/صوت قريباً',
+                            'image_quota' => 230, 'chat_messages' => 3000, 'text_tokens' => 2500000,
+                            'auto_questions' => 100, 'calling_minutes' => 0, 'video_quota' => 0,
+                            'feat_chat' => true, 'feat_images' => true, 'feat_video' => false, 'feat_voice' => false,
+                            'feat_video_coming_soon' => true, 'feat_voice_coming_soon' => true,
+                            'feat_fix_assistant' => true, 'feat_customer_support' => false, 'feat_automation' => false,
+                        ],
+                        [
+                            'id' => 'ai_pro', 'level' => 'medium',
+                            'label_en' => 'AI Pro', 'label_ar' => 'الذكاء الاحترافي',
+                            'list_price_sar' => 150, 'price_sar' => 120, 'effective_price_sar' => 120, 'offer_active' => true,
+                            'includes_en' => 'Offer 150→120 · 550 images · 7200 chat+bug fix · Support · Automation · Soon',
+                            'includes_ar' => 'عرض ١٥٠←١٢٠ · ٥٥٠ صورة · ٧٢٠٠ دردشة+إصلاح · دعم · أتمتة · قريباً',
+                            'image_quota' => 550, 'chat_messages' => 7200, 'text_tokens' => 6000000,
+                            'auto_questions' => 300, 'calling_minutes' => 0, 'video_quota' => 0,
+                            'feat_chat' => true, 'feat_customer_support' => true, 'feat_images' => true,
+                            'feat_fix_assistant' => true, 'feat_automation' => true, 'feat_video' => false, 'feat_voice' => false,
+                            'feat_video_coming_soon' => true, 'feat_voice_coming_soon' => true,
+                        ],
+                        [
+                            'id' => 'ai_ultra', 'level' => 'high',
+                            'label_en' => 'AI Ultra', 'label_ar' => 'الذكاء الفائق',
+                            'list_price_sar' => 250, 'price_sar' => 200, 'effective_price_sar' => 200, 'offer_active' => true,
+                            'includes_en' => 'Offer 250→200 · 920 images · 12000 chat+bug fix · Full tools · Coming Soon',
+                            'includes_ar' => 'عرض ٢٥٠←٢٠٠ · ٩٢٠ صورة · ١٢٠٠٠ دردشة+إصلاح · كل الأدوات · قريباً',
+                            'image_quota' => 920, 'chat_messages' => 12000, 'text_tokens' => 10000000,
+                            'auto_questions' => 600, 'calling_minutes' => 0, 'video_quota' => 0,
+                            'feat_chat' => true, 'feat_customer_support' => true, 'feat_images' => true,
+                            'feat_video' => false, 'feat_voice' => false, 'feat_video_coming_soon' => true, 'feat_voice_coming_soon' => true,
+                            'feat_fix_assistant' => true, 'feat_automation' => true,
+                        ],
+                    ];
+                try {
+                    if (!function_exists('souq_gemini_list_api_packages')) {
+                        require_once __DIR__ . '/gemini_management.php';
+                    }
+                    $pkgs = function_exists('souq_gemini_list_api_packages')
+                        ? souq_gemini_list_api_packages($pdo)
+                        : $fallbackPkgs;
+                    if (!is_array($pkgs) || $pkgs === []) {
+                        $pkgs = $fallbackPkgs;
+                    }
+                    try {
+                        if (function_exists('souq_gemini_ensure_tables')) {
+                            souq_gemini_ensure_tables($pdo);
+                        }
+                        $gst = $pdo->prepare('SELECT packages_enabled, payment_enabled FROM ai_api_store_gates WHERE store_id = ? LIMIT 1');
+                        $gst->execute([$storeId]);
+                        $g = $gst->fetch(PDO::FETCH_ASSOC);
+                        if ($g && (empty($g['packages_enabled']) || empty($g['payment_enabled']))) {
+                            return [];
+                        }
+                    } catch (Throwable $e) {
+                    }
+                    return array_values(array_filter($pkgs, static function ($p) {
+                        return !empty($p['is_enabled'] ?? true)
+                            && !empty($p['sales_enabled'] ?? true)
+                            && !empty($p['payment_enabled'] ?? true);
+                    }));
+                } catch (Throwable $e) {
+                    return $fallbackPkgs;
+                }
+            })(),
             'addons' => [
                 ['id' => 'addon-ai-agent', 'category' => 'ai', 'name_en' => 'AI Calling / Sales Agent', 'name_ar' => 'وكيل المبيعات والمكالمات بالذكاء الاصطناعي', 'price_sar' => 99, 'billing' => 'monthly', 'currency' => 'SAR', 'unlocked' => false, 'description_en' => 'Sales agent + outreach assist.', 'description_ar' => 'وكيل مبيعات ومساعدة تواصل.', 'master_must_approve' => true],
                 ['id' => 'addon-ai-images', 'category' => 'ai', 'name_en' => 'AI Image Studio', 'name_ar' => 'استوديو الصور بالذكاء الاصطناعي', 'price_sar' => 149, 'billing' => 'monthly', 'currency' => 'SAR', 'unlocked' => false, 'description_en' => 'Product photoshoot and creatives.', 'description_ar' => 'تصوير المنتجات والإبداعات.', 'master_must_approve' => true],
@@ -4637,12 +4761,74 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                 ['id' => 'addon-ai-credits-pack', 'category' => 'credits', 'name_en' => 'AI Credits Pack (100)', 'name_ar' => 'حزمة رصيد الذكاء الاصطناعي (١٠٠)', 'price_sar' => 50, 'billing' => 'one_time', 'currency' => 'SAR', 'unlocked' => false, 'description_en' => '+50 studio images · +100 AI chat msgs when monthly quota ends. Master unlock after pay.', 'description_ar' => '+٥٠ صورة استوديو · +١٠٠ رسالة ذكاء عند نفاد الحصة. يفتحها الماستر بعد الدفع.', 'master_must_approve' => true, 'grants' => ['images' => 50, 'messages' => 100, 'credits' => 100]],
             ],
             'levels' => ['low' => ['label' => 'Low'], 'medium' => ['label' => 'Medium'], 'high' => ['label' => 'High']],
+            'store_ai_gate' => (function () use ($pdo, $storeId) {
+                try {
+                    if (function_exists('souq_gemini_ensure_tables')) {
+                        souq_gemini_ensure_tables($pdo);
+                    }
+                    $st = $pdo->prepare('SELECT packages_enabled, payment_enabled, ai_usage_enabled, disabled_reason FROM ai_api_store_gates WHERE store_id = ? LIMIT 1');
+                    $st->execute([$storeId]);
+                    $g = $st->fetch(PDO::FETCH_ASSOC);
+                    if ($g) {
+                        return [
+                            'packages_enabled' => !empty($g['packages_enabled']),
+                            'payment_enabled' => !empty($g['payment_enabled']),
+                            'ai_usage_enabled' => !empty($g['ai_usage_enabled']),
+                            'disabled_reason' => $g['disabled_reason'] ?? null,
+                        ];
+                    }
+                } catch (Throwable $e) {
+                }
+                return [
+                    'packages_enabled' => true,
+                    'payment_enabled' => true,
+                    'ai_usage_enabled' => true,
+                    'disabled_reason' => null,
+                ];
+            })(),
+            'active_package' => (function () use ($pdo, $storeId) {
+                try {
+                    $st = $pdo->prepare("SELECT package_id FROM store_ai_payments WHERE store_id = ? AND status = 'approved' ORDER BY COALESCE(reviewed_at, created_at) DESC LIMIT 1");
+                    $st->execute([$storeId]);
+                    $row = $st->fetch(PDO::FETCH_ASSOC);
+                    if (!$row) {
+                        return null;
+                    }
+                    $pkgs = function_exists('souq_gemini_list_api_packages') ? souq_gemini_list_api_packages($pdo) : [];
+                    foreach ($pkgs as $p) {
+                        if (($p['id'] ?? '') === ($row['package_id'] ?? '')) {
+                            return $p;
+                        }
+                    }
+                } catch (Throwable $e) {
+                }
+                return null;
+            })(),
             'master_owned' => true,
             'gateway_build' => 'ai-pay-iso-live-20261128',
-            'note_en' => 'Master Admin owns Pro, limits, and payment unlock. Raising limits requires a new payment unlock.',
-            'note_ar' => 'الماستر يملك الخطة الاحترافية والحدود وفتح الدفع. رفع الحدود يتطلب فتح دفع جديد.',
+            'merchant_tiers' => [
+                'free_trial' => ['limit' => 5, 'for' => 'new_merchants'],
+                'basic' => ['package_id' => 'ai_basic', 'price_sar' => 50],
+                'upgrade' => ['package_ids' => ['ai_pro', 'ai_ultra'], 'prices_sar' => [120, 200]],
+                'legacy_flagship_free' => ['store_ids' => ['store-1', 'store-coffee', 'store-bleco']],
+            ],
+            'note_en' => 'New merchants: 5 free AI uses once. Then Basic (50) / Pro (120) / Ultra (200) with real slip. Flagships get one-time free AI unlock.',
+            'note_ar' => 'التاجر الجديد: 5 استخدامات مجانية مرة واحدة. ثم أساسي (٥٠) / احترافي (١٢٠) / فائق (٢٠٠) بإيصال حقيقي. المتاجر الرائدة فتح مجاني لمرة واحدة.',
         ]], JSON_UNESCAPED_UNICODE);
         return true;
+        } catch (Throwable $e) {
+            http_response_code(500);
+            echo json_encode([
+                'ok' => false,
+                'code' => 'ai_suite_status_failed',
+                'message' => 'AI suite status failed. Retry or contact Master.',
+                'message_ar' => 'تعذر تحميل حالة أدوات الذكاء. أعد المحاولة أو تواصل مع الماستر.',
+                'error' => substr($e->getMessage(), 0, 240),
+                'error_file' => basename((string) $e->getFile()),
+                'error_line' => $e->getLine(),
+            ], JSON_UNESCAPED_UNICODE);
+            return true;
+        }
     }
 
 
@@ -4675,16 +4861,19 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             return true;
         }
         $packageId = trim((string)($body['package_id'] ?? ''));
+        // Official ladder: Basic 70→50 · Pro 150→120 · Ultra 250→200 (+ legacy id aliases)
+        $legacyPkg = [
+            'ai_low' => 'ai_basic', 'ai_starter' => 'ai_basic', 'basic' => 'ai_basic',
+            'ai_medium' => 'ai_pro', 'ai_growth_pro' => 'ai_pro', 'pro' => 'ai_pro',
+            'ai_high' => 'ai_ultra', 'ai_enterprise' => 'ai_ultra', 'ultra' => 'ai_ultra',
+        ];
+        if (isset($legacyPkg[$packageId])) {
+            $packageId = $legacyPkg[$packageId];
+        }
         $pkgMap = [
-            'ai_basic' => ['label_en' => 'AI Basic', 'label_ar' => 'الذكاء الأساسي', 'price_sar' => 50, 'image_quota' => 230, 'text_tokens' => 2500000, 'auto_questions' => 100, 'calling_minutes' => 0, 'chat_messages' => 3000],
-            'ai_pro' => ['label_en' => 'AI Pro', 'label_ar' => 'الذكاء الاحترافي', 'price_sar' => 120, 'image_quota' => 550, 'text_tokens' => 6000000, 'auto_questions' => 300, 'calling_minutes' => 0, 'chat_messages' => 7200],
-            'ai_ultra' => ['label_en' => 'AI Ultra', 'label_ar' => 'الذكاء الفائق', 'price_sar' => 200, 'image_quota' => 920, 'text_tokens' => 10000000, 'auto_questions' => 600, 'calling_minutes' => 0, 'chat_messages' => 12000],
-            // Legacy ids → same ladder
-            'ai_low' => ['label_en' => 'AI Basic', 'label_ar' => 'الذكاء الأساسي', 'price_sar' => 50, 'image_quota' => 230, 'text_tokens' => 2500000, 'auto_questions' => 100, 'calling_minutes' => 0, 'chat_messages' => 3000],
-            'ai_medium' => ['label_en' => 'AI Pro', 'label_ar' => 'الذكاء الاحترافي', 'price_sar' => 120, 'image_quota' => 550, 'text_tokens' => 6000000, 'auto_questions' => 300, 'calling_minutes' => 0, 'chat_messages' => 7200],
-            'ai_high' => ['label_en' => 'AI Ultra', 'label_ar' => 'الذكاء الفائق', 'price_sar' => 200, 'image_quota' => 920, 'text_tokens' => 10000000, 'auto_questions' => 600, 'calling_minutes' => 0, 'chat_messages' => 12000],
-            'ai_starter' => ['label_en' => 'AI Basic', 'label_ar' => 'الذكاء الأساسي', 'price_sar' => 50, 'image_quota' => 230, 'text_tokens' => 2500000, 'auto_questions' => 100, 'calling_minutes' => 0, 'chat_messages' => 3000],
-            'ai_enterprise' => ['label_en' => 'AI Ultra', 'label_ar' => 'الذكاء الفائق', 'price_sar' => 200, 'image_quota' => 920, 'text_tokens' => 10000000, 'auto_questions' => 600, 'calling_minutes' => 0, 'chat_messages' => 12000],
+            'ai_basic' => ['label_en' => 'AI Basic', 'label_ar' => 'الذكاء الأساسي', 'price_sar' => 50, 'image_quota' => 230, 'text_tokens' => 2500000, 'auto_questions' => 100, 'calling_minutes' => 0],
+            'ai_pro' => ['label_en' => 'AI Pro', 'label_ar' => 'الذكاء الاحترافي', 'price_sar' => 120, 'image_quota' => 550, 'text_tokens' => 6000000, 'auto_questions' => 300, 'calling_minutes' => 0],
+            'ai_ultra' => ['label_en' => 'AI Ultra', 'label_ar' => 'الذكاء الفائق', 'price_sar' => 200, 'image_quota' => 920, 'text_tokens' => 10000000, 'auto_questions' => 600, 'calling_minutes' => 0],
         ];
         if ($packageId === '' || !isset($pkgMap[$packageId])) {
             http_response_code(422);
@@ -4692,6 +4881,23 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             return true;
         }
         $pkg = $pkgMap[$packageId];
+        if (!function_exists('souq_gemini_list_api_packages')) {
+            require_once __DIR__ . '/gemini_management.php';
+        }
+        if (function_exists('souq_gemini_list_api_packages')) {
+            foreach (souq_gemini_list_api_packages($pdo) as $livePkg) {
+                if (($livePkg['id'] ?? '') === $packageId) {
+                    $pkg['label_en'] = (string) ($livePkg['label_en'] ?? $pkg['label_en']);
+                    $pkg['label_ar'] = (string) ($livePkg['label_ar'] ?? $pkg['label_ar']);
+                    $pkg['price_sar'] = (float) ($livePkg['effective_price_sar'] ?? $livePkg['price_sar'] ?? $pkg['price_sar']);
+                    $pkg['image_quota'] = (int) ($livePkg['image_quota'] ?? $pkg['image_quota']);
+                    $pkg['text_tokens'] = (int) ($livePkg['text_tokens'] ?? $pkg['text_tokens']);
+                    $pkg['auto_questions'] = (int) ($livePkg['auto_questions'] ?? $pkg['auto_questions']);
+                    $pkg['calling_minutes'] = (int) ($livePkg['calling_minutes'] ?? $pkg['calling_minutes']);
+                    break;
+                }
+            }
+        }
         $amountHalalas = (int) round(((float)$pkg['price_sar']) * 100);
         $cardNumber = preg_replace('/\s+/', '', (string)($body['card_number'] ?? ''));
         $name = trim((string)($body['cardholder_name'] ?? ''));
@@ -4849,6 +5055,17 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
     }
 
     if ($uri === '/ai-suite/payment/submit' && $method === 'POST') {
+        if (function_exists('souq_require_store_bearer') && !souq_require_store_bearer()) {
+            return true;
+        }
+        if (!function_exists('souq_require_store_bearer')) {
+            $auth = trim((string) ($_SERVER['HTTP_AUTHORIZATION'] ?? ''));
+            if (!preg_match('/^Bearer\s+\S+/i', $auth)) {
+                http_response_code(401);
+                echo json_encode(['ok' => false, 'message' => 'Store session required.']);
+                return true;
+            }
+        }
         $body = is_array($input) && $input !== [] ? $input : ($GLOBALS['souq_json_body'] ?? []);
         if (!is_array($body) || $body === []) {
             $raw = file_get_contents('php://input');
@@ -4908,15 +5125,18 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             // ignore
         }
 
+        $legacyPkg = [
+            'ai_low' => 'ai_basic', 'ai_starter' => 'ai_basic', 'basic' => 'ai_basic',
+            'ai_medium' => 'ai_pro', 'ai_growth_pro' => 'ai_pro', 'pro' => 'ai_pro',
+            'ai_high' => 'ai_ultra', 'ai_enterprise' => 'ai_ultra', 'ultra' => 'ai_ultra',
+        ];
+        if (isset($legacyPkg[$packageId])) {
+            $packageId = $legacyPkg[$packageId];
+        }
         $pkgMap = [
-            'ai_basic' => ['label_en' => 'AI Basic', 'label_ar' => 'الذكاء الأساسي', 'image_quota' => 230, 'text_tokens' => 2500000, 'auto_questions' => 100, 'calling_minutes' => 0, 'chat_messages' => 3000],
-            'ai_pro' => ['label_en' => 'AI Pro', 'label_ar' => 'الذكاء الاحترافي', 'image_quota' => 550, 'text_tokens' => 6000000, 'auto_questions' => 300, 'calling_minutes' => 0, 'chat_messages' => 7200],
-            'ai_ultra' => ['label_en' => 'AI Ultra', 'label_ar' => 'الذكاء الفائق', 'image_quota' => 920, 'text_tokens' => 10000000, 'auto_questions' => 600, 'calling_minutes' => 0, 'chat_messages' => 12000],
-            'ai_low' => ['label_en' => 'AI Basic', 'label_ar' => 'الذكاء الأساسي', 'image_quota' => 230, 'text_tokens' => 2500000, 'auto_questions' => 100, 'calling_minutes' => 0, 'chat_messages' => 3000],
-            'ai_starter' => ['label_en' => 'AI Basic', 'label_ar' => 'الذكاء الأساسي', 'image_quota' => 230, 'text_tokens' => 2500000, 'auto_questions' => 100, 'calling_minutes' => 0, 'chat_messages' => 3000],
-            'ai_medium' => ['label_en' => 'AI Pro', 'label_ar' => 'الذكاء الاحترافي', 'image_quota' => 550, 'text_tokens' => 6000000, 'auto_questions' => 300, 'calling_minutes' => 0, 'chat_messages' => 7200],
-            'ai_high' => ['label_en' => 'AI Ultra', 'label_ar' => 'الذكاء الفائق', 'image_quota' => 920, 'text_tokens' => 10000000, 'auto_questions' => 600, 'calling_minutes' => 0, 'chat_messages' => 12000],
-            'ai_enterprise' => ['label_en' => 'AI Ultra', 'label_ar' => 'الذكاء الفائق', 'image_quota' => 920, 'text_tokens' => 10000000, 'auto_questions' => 600, 'calling_minutes' => 0, 'chat_messages' => 12000],
+            'ai_basic' => ['label_en' => 'AI Basic', 'label_ar' => 'الذكاء الأساسي', 'image_quota' => 230, 'text_tokens' => 2500000, 'auto_questions' => 100, 'calling_minutes' => 0],
+            'ai_pro' => ['label_en' => 'AI Pro', 'label_ar' => 'الذكاء الاحترافي', 'image_quota' => 550, 'text_tokens' => 6000000, 'auto_questions' => 300, 'calling_minutes' => 0],
+            'ai_ultra' => ['label_en' => 'AI Ultra', 'label_ar' => 'الذكاء الفائق', 'image_quota' => 920, 'text_tokens' => 10000000, 'auto_questions' => 600, 'calling_minutes' => 0],
         ];
         $pkg = $pkgMap[$packageId] ?? [
             'label_en' => $packageId,
@@ -5071,7 +5291,8 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
         $gAuto = $unlockedFor($autoM);
         $seed = [
             ['id' => 'store_advisor', 'gate' => 'text', 'status' => 'available', 'name_en' => 'AI Store Advisor', 'name_ar' => 'مستشار المتجر بالذكاء الاصطناعي', 'description_en' => 'Advice for THIS store only.', 'description_ar' => 'نصائح لهذا المتجر فقط.', 'provider' => 'openai'],
-            ['id' => 'developer_diagnostics', 'gate' => 'none', 'status' => 'blocked', 'name_en' => 'AI Developer Diagnostics', 'name_ar' => 'تشخيص المطوّر بالذكاء الاصطناعي', 'description_en' => 'Master-only. Merchants cannot edit source.', 'description_ar' => 'للماستر فقط. التاجر لا يعدّل المصدر.', 'provider' => 'none'],
+            ['id' => 'developer_diagnostics', 'gate' => 'text', 'status' => 'available', 'name_en' => 'AI Bug Fix & Code Diagnostics', 'name_ar' => 'تشخيص وإصلاح أخطاء المتجر', 'description_en' => 'Store bug analysis. Merchants cannot edit platform source.', 'description_ar' => 'تحليل أخطاء المتجر. التاجر لا يعدّل المصدر.', 'provider' => 'openai'],
+            ['id' => 'voice_partner', 'gate' => 'none', 'status' => 'blocked', 'name_en' => 'AI Voice Calling', 'name_ar' => 'المكالمات الصوتية', 'description_en' => 'Coming Soon.', 'description_ar' => 'قريباً.', 'provider' => 'none'],
             ['id' => 'customer_support', 'gate' => 'text', 'status' => 'available', 'name_en' => 'AI Customer Support', 'name_ar' => 'دعم العملاء بالذكاء الاصطناعي', 'description_en' => 'Support reply drafts.', 'description_ar' => 'مسودات ردود الدعم.', 'provider' => 'openai'],
             ['id' => 'seo_assistant', 'gate' => 'text', 'status' => 'available', 'name_en' => 'AI SEO Assistant', 'name_ar' => 'مساعد تحسين محركات البحث', 'description_en' => 'SEO copy assist.', 'description_ar' => 'مساعدة نصوص تحسين البحث.', 'provider' => 'openai'],
             ['id' => 'marketing_assistant', 'gate' => 'text', 'status' => 'available', 'name_en' => 'AI Marketing Assistant', 'name_ar' => 'مساعد التسويق بالذكاء الاصطناعي', 'description_en' => 'Marketing copy.', 'description_ar' => 'نصوص التسويق.', 'provider' => 'openai'],
@@ -5130,13 +5351,13 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                 'is_default' => (bool) ($m['is_default'] ?? ($id === (string) ($snap['default_model'] ?? ''))),
             ];
         }
-        $freeModelId = 'gemini-2.5-flash-image';
         if ($modelsOut === []) {
+            $def = (string) ($snap['default_model'] ?? 'gemini-2.5-flash-image');
             $modelsOut[] = [
-                'id' => $freeModelId,
-                'name_en' => 'Flash Image (fast)',
-                'name_ar' => 'فلاش صورة (سريع)',
-                'tier' => 'standard',
+                'id' => $def,
+                'name_en' => 'Gemini Image',
+                'name_ar' => 'جيميني للصور',
+                'tier' => 'balanced',
                 'capabilities' => ['text_to_image'],
                 'supports_image_generation' => true,
                 'supports_image_editing' => false,
@@ -5158,7 +5379,7 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                 'monthly_remaining' => (int) ($snap['images_remaining'] ?? 0),
                 'max_images_per_request' => 1,
                 'models' => $modelsOut,
-                'default_model' => $freeModelId,
+                'default_model' => (string) ($snap['default_model'] ?? ($modelsOut[0]['id'] ?? '')),
                 'default_aspect' => '1:1',
                 'allowed_aspects' => array_values((array) ($snap['aspects'] ?? ['1:1', '4:5', '9:16', '16:9'])),
                 'max_resolution' => '2K',
@@ -5217,73 +5438,50 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
         return true;
     }
 
-    // Merchant AI Studio generate — Free Flash Image only (parity with Laravel StoreAiStudioController)
     if ($uri === '/ai-studio/generate' && $method === 'POST') {
         if ($storeId === '') {
             http_response_code(422);
-            echo json_encode(['message' => 'store_id is required.', 'ok' => false, 'code' => 'missing_store']);
+            echo json_encode(['ok' => false, 'message' => 'store_id is required.']);
             return true;
         }
         $prompt = trim((string) ($input['prompt'] ?? ''));
-        if (mb_strlen($prompt) < 4) {
+        if (strlen($prompt) < 3) {
             http_response_code(422);
-            echo json_encode([
-                'message' => 'Prompt must be at least 4 characters.',
-                'ok' => false,
-                'code' => 'invalid_prompt',
-            ]);
+            echo json_encode(['ok' => false, 'code' => 'invalid_prompt', 'message' => 'Prompt must be at least 3 characters.']);
             return true;
         }
-
         $snap = souq_ai_quota_snapshot($pdo, $storeId);
         if (empty($snap['image_provider_ready'])) {
             http_response_code(503);
-            echo json_encode([
-                'message' => 'AI image provider is not connected.',
-                'ok' => false,
-                'code' => 'provider_not_connected',
-            ]);
+            echo json_encode(['ok' => false, 'code' => 'provider_not_connected', 'message' => 'AI image provider is not connected.']);
             return true;
         }
-        if ((int) ($snap['images_remaining'] ?? 0) <= 0) {
+        if ((int) ($snap['images_remaining'] ?? 0) <= 0 || (int) ($snap['images_remaining_today'] ?? 0) <= 0) {
             http_response_code(403);
+            echo json_encode(['ok' => false, 'code' => 'no_credits', 'message' => 'AI credits exhausted for this store.']);
+            return true;
+        }
+        $consume = souq_ai_consume($pdo, $storeId, 'image');
+        if (empty($consume['ok'])) {
+            http_response_code(429);
             echo json_encode([
-                'message' => 'AI credits exhausted for this store.',
                 'ok' => false,
-                'code' => 'no_credits',
+                'code' => $consume['code'] ?? 'image_quota_exhausted',
+                'message' => 'AI image generation limit reached for this store.',
             ]);
             return true;
         }
-
-        $freeModelId = 'gemini-2.5-flash-image';
-        $requestedModel = trim((string) ($input['model_id'] ?? $input['model'] ?? ''));
-        $modelId = $freeModelId;
-        if ($requestedModel !== '' && $requestedModel !== $freeModelId) {
-            $modelId = $freeModelId;
-        }
-
-        $aspect = trim((string) ($input['aspect_ratio'] ?? $input['aspect'] ?? '1:1'));
-        if (!in_array($aspect, ['1:1', '4:5', '9:16', '16:9', '3:4', '4:3', '21:9'], true)) {
-            $aspect = '1:1';
-        }
-        $imageSize = strtoupper(trim((string) ($input['image_size'] ?? '1K')));
-        if (!in_array($imageSize, ['1K', '2K', '4K'], true)) {
-            $imageSize = '1K';
-        }
-        $style = trim((string) ($input['style'] ?? 'studio'));
         $actionType = trim((string) ($input['action_type'] ?? 'text_to_image'));
-        if (!in_array($actionType, ['text_to_image', 'edit', 'remove_bg', 'replace_bg', 'banner', 'lifestyle', 'product_photography'], true)) {
-            $actionType = 'text_to_image';
+        $enriched = $prompt;
+        if ($actionType === 'replace_bg' || $actionType === 'remove_bg') {
+            $enriched = 'Product background replacement studio scene. Keep the exact foreground product intact, replace background with ' . $prompt . '. Soft studio shadow underneath.';
+        } elseif ($actionType === 'lifestyle') {
+            $enriched = 'Authentic commercial lifestyle product photograph. ' . $prompt . '. Saudi lifestyle ambient lighting, natural depth of field, premium quality.';
+        } elseif ($actionType === 'banner') {
+            $enriched = 'High-impact promotional marketing banner for e-commerce store. ' . $prompt . '. Clean space for promotional text, commercial color grading.';
+        } elseif ($actionType === 'product_photography') {
+            $enriched = 'Professional product studio photography on clean pedestal. ' . $prompt . '. Softbox rim lighting, pristine commercial catalog appearance.';
         }
-
-        $enriched = match ($actionType) {
-            'remove_bg', 'replace_bg' => 'Product background replacement studio scene. Keep the exact foreground product intact, replace background with '.$prompt.'. Soft studio shadow underneath.',
-            'lifestyle' => 'Authentic commercial lifestyle product photograph. '.$prompt.'. Saudi lifestyle ambient lighting, natural depth of field, premium quality.',
-            'banner' => 'High-impact promotional marketing banner for e-commerce store. '.$prompt.'. Clean space for promotional text, commercial color grading.',
-            'product_photography' => 'Professional product studio photography on clean pedestal. '.$prompt.'. Softbox rim lighting, pristine commercial catalog appearance.',
-            default => $prompt,
-        };
-
         $productImage = null;
         $productB64 = trim((string) ($input['product_image_base64'] ?? ''));
         if ($productB64 !== '') {
@@ -5296,274 +5494,171 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                 ];
             }
         }
-
-        $consume = souq_ai_consume($pdo, $storeId, 'image');
-        if (empty($consume['ok'])) {
-            http_response_code(429);
-            echo json_encode([
-                'message' => 'Daily or monthly AI image limit reached for this store.',
-                'ok' => false,
-                'code' => $consume['code'] ?? 'limit_exceeded',
-            ]);
-            return true;
+        $aspect = (string) ($input['aspect_ratio'] ?? '1:1');
+        if (!in_array($aspect, ['1:1', '4:5', '9:16', '16:9', '3:4', '4:3', '21:9'], true)) {
+            $aspect = '1:1';
         }
-
-        $t0 = microtime(true);
+        $modelId = trim((string) ($input['model_id'] ?? $snap['default_model'] ?? 'gemini-2.5-flash-image'));
+        $started = microtime(true);
         $result = souq_gemini_generate_image($enriched, [
-            'model' => $modelId,
+            'model' => $modelId !== '' ? $modelId : null,
             'aspect' => $aspect,
-            'image_size' => $imageSize,
-            'style' => $style !== '' ? $style : null,
+            'image_size' => (string) ($input['image_size'] ?? '1K'),
+            'style' => isset($input['style']) ? (string) $input['style'] : 'studio',
             'brand_locked' => true,
             'product_image' => $productImage,
         ]);
-        $durationMs = (int) round((microtime(true) - $t0) * 1000);
-
+        $durationMs = (int) round((microtime(true) - $started) * 1000);
         if (empty($result['ok'])) {
             souq_ai_refund_image($pdo, $storeId);
-            $failCode = (string) ($result['code'] ?? 'provider_error');
-            $failStatus = match ($failCode) {
-                'provider_quota_exceeded', 'no_credits', 'limit_exceeded' => 429,
-                'provider_not_connected', 'maintenance' => 503,
-                'invalid_prompt' => 422,
-                default => 502,
-            };
-            http_response_code($failStatus);
+            http_response_code(502);
             echo json_encode([
-                'message' => (string) ($result['message'] ?? 'Image generation failed'),
                 'ok' => false,
-                'code' => $failCode,
+                'code' => $result['code'] ?? 'provider_error',
+                'message' => $result['message'] ?? 'Image generation failed.',
             ]);
             return true;
         }
-
         $binary = base64_decode((string) ($result['base64'] ?? ''), true);
         if ($binary === false || $binary === '') {
             souq_ai_refund_image($pdo, $storeId);
             http_response_code(502);
-            echo json_encode(['message' => 'Failed to decode AI image bytes.', 'ok' => false, 'code' => 'decode_error']);
+            echo json_encode(['ok' => false, 'code' => 'decode_error', 'message' => 'Failed to decode generated image bytes.']);
             return true;
         }
-
-        $mime = (string) ($result['mime'] ?? 'image/png');
-        $usedModel = (string) ($result['model'] ?? $modelId);
-        $historyId = 'aigen-' . substr(md5(uniqid($storeId, true)), 0, 12);
         $media = souq_save_binary_media(
             $pdo,
             $storeId,
             $binary,
-            $mime,
-            'ai-studio-'.time(),
+            (string) ($result['mime'] ?? 'image/png'),
+            'ai-studio-' . substr(md5($prompt), 0, 8),
             'ai-studio',
-            mb_substr($prompt, 0, 80),
-            mb_substr($enriched, 0, 500),
+            substr($prompt, 0, 80),
+            substr($enriched, 0, 500),
             [
                 'source' => 'gemini_ai_studio',
-                'model' => $usedModel,
+                'model' => $result['model'] ?? $modelId,
                 'aspect_ratio' => $aspect,
                 'action_type' => $actionType,
-                'history_id' => $historyId,
             ]
         );
-        $mediaId = (string) ($media['id'] ?? '');
-        $url = (string) ($media['url'] ?? $media['optimized_url'] ?? '');
-
+        $historyId = 'aigen-' . substr(bin2hex(random_bytes(6)), 0, 12);
         try {
             $chk = $pdo->query("SHOW TABLES LIKE 'ai_generation_history'");
             if ($chk && $chk->fetchColumn()) {
-                $ins = $pdo->prepare('INSERT INTO ai_generation_history
-                    (id, store_id, model_id, action_type, prompt, revised_prompt, aspect_ratio, image_size, style, media_id, image_url, size_bytes, mime_type, execution_time_ms, status, created_at)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                $ins = $pdo->prepare('INSERT INTO ai_generation_history (id, store_id, merchant_id, provider_id, model_id, action_type, prompt, revised_prompt, aspect_ratio, image_size, style, media_id, image_url, size_bytes, mime_type, execution_time_ms, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())');
                 $ins->execute([
                     $historyId,
                     $storeId,
-                    $usedModel,
+                    null,
+                    'google_gemini',
+                    (string) ($result['model'] ?? $modelId),
                     $actionType,
                     $prompt,
                     $enriched,
                     $aspect,
-                    $imageSize,
-                    $style !== '' ? $style : null,
-                    $mediaId !== '' ? $mediaId : null,
-                    $url,
+                    (string) ($input['image_size'] ?? '1K'),
+                    (string) ($input['style'] ?? 'studio'),
+                    $media['id'] ?? null,
+                    $media['url'] ?? '',
                     strlen($binary),
-                    $mime,
+                    (string) ($result['mime'] ?? 'image/png'),
                     $durationMs,
                     'success',
-                    date('Y-m-d H:i:s'),
                 ]);
             }
         } catch (Throwable $e) {
-            // History write must not discard the image.
+            // History table optional on some hosts — generated media still saved.
         }
-
-        // Rebuild quota in same shape as /ai-studio/quota
-        $quotaSnap = souq_ai_quota_snapshot($pdo, $storeId);
-        $modelsOut = [];
-        foreach ((array) ($quotaSnap['models'] ?? []) as $m) {
-            if (!is_array($m)) {
-                continue;
-            }
-            $id = (string) ($m['id'] ?? $m['model'] ?? '');
-            if ($id === '') {
-                continue;
-            }
-            $modelsOut[] = [
-                'id' => $id,
-                'name_en' => (string) ($m['name_en'] ?? $m['label_en'] ?? $m['name'] ?? $id),
-                'name_ar' => (string) ($m['name_ar'] ?? $m['label_ar'] ?? $m['name'] ?? $id),
-                'tier' => (string) ($m['tier'] ?? 'standard'),
-                'capabilities' => array_values((array) ($m['capabilities'] ?? ['text_to_image'])),
-                'supports_image_generation' => (bool) ($m['supports_image_generation'] ?? true),
-                'supports_image_editing' => (bool) ($m['supports_image_editing'] ?? false),
-                'is_default' => (bool) ($m['is_default'] ?? ($id === $freeModelId)),
-            ];
-        }
-        if ($modelsOut === []) {
-            $modelsOut[] = [
-                'id' => $freeModelId,
-                'name_en' => 'Flash Image (fast)',
-                'name_ar' => 'فلاش صورة (سريع)',
-                'tier' => 'standard',
-                'capabilities' => ['text_to_image'],
-                'supports_image_generation' => true,
-                'supports_image_editing' => false,
-                'is_default' => true,
-            ];
-        }
-
-        $quotaOut = [
-            'store_id' => $storeId,
-            'ai_enabled' => !empty($quotaSnap['image_provider_ready']),
-            'is_paused' => false,
-            'pause_reason' => null,
-            'remaining_credits' => (int) ($quotaSnap['images_remaining'] ?? 0),
-            'daily_limit' => (int) ($quotaSnap['images_daily_limit'] ?? 0),
-            'daily_used' => (int) ($quotaSnap['images_used_today'] ?? 0),
-            'daily_remaining' => (int) ($quotaSnap['images_remaining_today'] ?? 0),
-            'monthly_limit' => (int) ($quotaSnap['images_limit'] ?? 0),
-            'monthly_used' => (int) ($quotaSnap['images_used'] ?? 0),
-            'monthly_remaining' => (int) ($quotaSnap['images_remaining'] ?? 0),
-            'max_images_per_request' => 1,
-            'models' => $modelsOut,
-            'default_model' => $freeModelId,
-            'default_aspect' => '1:1',
-            'allowed_aspects' => array_values((array) ($quotaSnap['aspects'] ?? ['1:1', '4:5', '9:16', '16:9'])),
-            'max_resolution' => '2K',
-            'features' => [
-                'text_to_image' => true,
-                'image_to_image' => !empty($quotaSnap['image_provider_ready']),
-                'product_photography' => !empty($quotaSnap['image_provider_ready']),
-                'background_replacement' => false,
-                'lifestyle_scenes' => !empty($quotaSnap['image_provider_ready']),
-                'promotional_banners' => !empty($quotaSnap['image_provider_ready']),
-                'social_creatives' => !empty($quotaSnap['image_provider_ready']),
-                'product_variations' => false,
-            ],
-        ];
-
+        $after = souq_ai_quota_snapshot($pdo, $storeId);
         http_response_code(201);
         echo json_encode([
             'ok' => true,
             'image' => [
                 'id' => $historyId,
-                'media_id' => $mediaId,
-                'url' => $url,
-                // URL only — embedding full base64 blows Hostinger gateway/memory
-                'preview_data_url' => $url,
+                'media_id' => (string) ($media['id'] ?? ''),
+                'url' => (string) ($media['url'] ?? ''),
+                'preview_data_url' => 'data:' . ($result['mime'] ?? 'image/png') . ';base64,' . ($result['base64'] ?? ''),
                 'prompt' => $prompt,
-                'model' => $usedModel,
+                'model' => (string) ($result['model'] ?? $modelId),
                 'aspect_ratio' => $aspect,
                 'action_type' => $actionType,
                 'created_at' => date('c'),
             ],
-            'quota' => $quotaOut,
-            'message' => 'Image generated successfully.',
+            'quota' => [
+                'store_id' => $storeId,
+                'ai_enabled' => !empty($after['image_provider_ready']),
+                'is_paused' => false,
+                'pause_reason' => null,
+                'remaining_credits' => (int) ($after['images_remaining'] ?? 0),
+                'daily_limit' => (int) ($after['images_daily_limit'] ?? 0),
+                'daily_used' => (int) ($after['images_used_today'] ?? 0),
+                'daily_remaining' => (int) ($after['images_remaining_today'] ?? 0),
+                'monthly_limit' => (int) ($after['images_limit'] ?? 0),
+                'monthly_used' => (int) ($after['images_used'] ?? 0),
+                'monthly_remaining' => (int) ($after['images_remaining'] ?? 0),
+                'max_images_per_request' => 1,
+                'models' => $snap['models'] ?? [],
+                'default_model' => (string) ($after['default_model'] ?? $modelId),
+                'default_aspect' => '1:1',
+                'allowed_aspects' => array_values((array) ($after['aspects'] ?? ['1:1'])),
+                'max_resolution' => '2K',
+                'features' => [
+                    'text_to_image' => true,
+                    'image_to_image' => true,
+                    'product_photography' => true,
+                    'background_replacement' => false,
+                    'lifestyle_scenes' => true,
+                    'promotional_banners' => true,
+                    'social_creatives' => true,
+                    'product_variations' => false,
+                ],
+            ],
+            'message' => 'Image generated successfully with Gemini AI.',
             'store_id' => $storeId,
         ], JSON_UNESCAPED_UNICODE);
         return true;
     }
 
-    // Merchant AI Studio — pin generated media into a library folder (store_id isolated)
     if ($uri === '/ai-studio/save-to-media' && $method === 'POST') {
         if ($storeId === '') {
             http_response_code(422);
-            echo json_encode(['message' => 'store_id is required.', 'ok' => false]);
+            echo json_encode(['ok' => false, 'message' => 'store_id is required.']);
             return true;
         }
         $historyId = trim((string) ($input['history_id'] ?? ''));
+        $folder = trim((string) ($input['folder'] ?? 'ai-studio')) ?: 'ai-studio';
         if ($historyId === '') {
             http_response_code(422);
-            echo json_encode(['message' => 'history_id is required.', 'ok' => false]);
+            echo json_encode(['ok' => false, 'message' => 'history_id is required.']);
             return true;
         }
-        $folder = trim((string) ($input['folder'] ?? 'ai-studio'));
-        if ($folder === '' || strlen($folder) > 64) {
-            $folder = 'ai-studio';
-        }
-        $folder = preg_replace('/[^a-zA-Z0-9_-]+/', '-', $folder) ?: 'ai-studio';
-
-        $mediaId = '';
-        $imageUrl = '';
         try {
-            $chk = $pdo->query("SHOW TABLES LIKE 'ai_generation_history'");
-            if ($chk && $chk->fetchColumn()) {
-                $st = $pdo->prepare('SELECT media_id, image_url FROM ai_generation_history WHERE id = ? AND store_id = ? LIMIT 1');
-                $st->execute([$historyId, $storeId]);
-                $row = $st->fetch(PDO::FETCH_ASSOC);
-                if (!$row) {
-                    http_response_code(404);
-                    echo json_encode(['message' => 'Generation record not found for this store.', 'ok' => false]);
-                    return true;
-                }
-                $mediaId = trim((string) ($row['media_id'] ?? ''));
-                $imageUrl = trim((string) ($row['image_url'] ?? ''));
-            } else {
-                http_response_code(404);
-                echo json_encode(['message' => 'Generation history unavailable.', 'ok' => false]);
-                return true;
-            }
+            $st = $pdo->prepare('SELECT * FROM ai_generation_history WHERE id = ? AND store_id = ? LIMIT 1');
+            $st->execute([$historyId, $storeId]);
+            $hist = $st->fetch(PDO::FETCH_ASSOC);
         } catch (Throwable $e) {
-            http_response_code(500);
-            echo json_encode(['message' => 'Failed to load generation record.', 'ok' => false]);
+            $hist = false;
+        }
+        if (!$hist) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'message' => 'Generation record not found for this store.']);
             return true;
         }
-
+        $mediaId = (string) ($hist['media_id'] ?? '');
         if ($mediaId === '') {
             http_response_code(404);
-            echo json_encode(['message' => 'Media record not found.', 'ok' => false]);
+            echo json_encode(['ok' => false, 'message' => 'Media record not found.']);
             return true;
         }
-
-        try {
-            $upd = $pdo->prepare('UPDATE media SET folder = ?, updated_at = ? WHERE id = ? AND store_id = ?');
-            $upd->execute([$folder, date('c'), $mediaId, $storeId]);
-            if ($upd->rowCount() < 1) {
-                // Media row may already have same folder — still verify ownership
-                $chkMed = $pdo->prepare('SELECT id FROM media WHERE id = ? AND store_id = ? LIMIT 1');
-                $chkMed->execute([$mediaId, $storeId]);
-                if (!$chkMed->fetchColumn()) {
-                    http_response_code(404);
-                    echo json_encode(['message' => 'Media record not found.', 'ok' => false]);
-                    return true;
-                }
-            }
-            $st = $pdo->prepare('SELECT * FROM media WHERE id = ? AND store_id = ? LIMIT 1');
-            $st->execute([$mediaId, $storeId]);
-            $mediaRow = $st->fetch(PDO::FETCH_ASSOC) ?: [];
-            $mediaOut = function_exists('souq_media_row') ? souq_media_row($mediaRow) : $mediaRow;
-        } catch (Throwable $e) {
-            http_response_code(500);
-            echo json_encode(['message' => 'Failed to update media folder.', 'ok' => false]);
-            return true;
-        }
-
+        $pdo->prepare('UPDATE media SET folder = ?, updated_at = NOW() WHERE id = ? AND store_id = ?')->execute([$folder, $mediaId, $storeId]);
+        $mediaSt = $pdo->prepare('SELECT * FROM media WHERE id = ? AND store_id = ? LIMIT 1');
+        $mediaSt->execute([$mediaId, $storeId]);
+        $mediaRow = $mediaSt->fetch(PDO::FETCH_ASSOC);
         echo json_encode([
             'ok' => true,
-            'message' => 'Image saved to media library in folder: '.$folder,
-            'media' => $mediaOut,
-            'history_id' => $historyId,
-            'url' => $imageUrl !== '' ? $imageUrl : ($mediaOut['url'] ?? null),
+            'message' => 'Image saved to media library in folder: ' . $folder,
+            'media' => $mediaRow ? souq_media_row($mediaRow) : null,
             'store_id' => $storeId,
         ], JSON_UNESCAPED_UNICODE);
         return true;
@@ -5994,24 +6089,58 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             echo json_encode(['message' => 'store_id is required.']);
             return true;
         }
-        // MySQL live Hostinger — do NOT use SQLite datetime(); empty 500 was from invalid ORDER BY.
+        $perPage = min(200, max(1, (int) ($_GET['per_page'] ?? 100)));
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        $offset = ($page - 1) * $perPage;
         try {
-            $q = $pdo->prepare('SELECT * FROM media WHERE store_id = ? ORDER BY created_at DESC');
+            $countSt = $pdo->prepare('SELECT COUNT(*) FROM media WHERE store_id = ?');
+            $countSt->execute([$storeId]);
+            $total = (int) $countSt->fetchColumn();
+            $q = $pdo->prepare(
+                'SELECT id, store_id, file_name, file_type, mime, size_bytes, width, height, url, poster_url, alt, caption, folder, processing_status, optimization_status, version, metadata, created_at, updated_at
+                 FROM media WHERE store_id = ? ORDER BY created_at DESC LIMIT ' . $perPage . ' OFFSET ' . $offset
+            );
             $q->execute([$storeId]);
-            $rows = array_map('souq_media_row', $q->fetchAll(PDO::FETCH_ASSOC) ?: []);
-            echo json_encode([
-                'data' => $rows,
-                'meta' => [
-                    'current_page' => 1,
-                    'per_page' => max(1, count($rows)),
-                    'total' => count($rows),
-                    'last_page' => 1,
-                ],
-            ]);
+            $rawRows = $q->fetchAll(PDO::FETCH_ASSOC) ?: [];
         } catch (Throwable $e) {
             http_response_code(500);
-            echo json_encode(['message' => 'media_list_failed', 'error' => $e->getMessage()]);
+            echo json_encode(['message' => 'Media library could not be loaded.', 'data' => []]);
+            return true;
         }
+        $seenIds = [];
+        $rows = [];
+        foreach ($rawRows as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            try {
+                $mapped = souq_media_row($raw);
+            } catch (Throwable) {
+                continue;
+            }
+            $mid = (string) ($mapped['id'] ?? '');
+            if ($mid === '' || isset($seenIds[$mid])) {
+                continue;
+            }
+            $seenIds[$mid] = true;
+            $rows[] = $mapped;
+        }
+        $payload = [
+            'data' => $rows,
+            'meta' => [
+                'current_page' => $page,
+                'per_page' => $perPage,
+                'total' => $total,
+                'last_page' => max(1, (int) ceil($total / $perPage)),
+            ],
+        ];
+        $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        if ($json === false) {
+            http_response_code(500);
+            echo json_encode(['message' => 'Media library could not be loaded.', 'data' => []]);
+            return true;
+        }
+        echo $json;
         return true;
     }
 

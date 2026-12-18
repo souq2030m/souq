@@ -252,11 +252,174 @@ class GoogleIntegrationController extends Controller
         }
 
         $integration = StoreGoogleIntegration::query()->forStore($storeId)->first();
+        $connected = $integration ? (bool) $integration->is_connected : false;
+        $calendar = [
+            'ready' => false,
+            'calendar_id' => null,
+            'error' => $connected ? 'not_probed' : 'not_connected',
+        ];
+
+        if ($connected && $integration) {
+            $token = $this->googleService->getValidToken($integration);
+            if ($token) {
+                $calendar = $this->googleService->probeCalendarAccess($token);
+            } else {
+                $calendar['error'] = 'token_expired';
+            }
+        }
 
         return response()->json([
-            'is_connected' => $integration ? (bool) $integration->is_connected : false,
+            'is_connected' => $connected,
             'integration' => $integration,
             'store_id' => $storeId,
+            'calendar' => $calendar,
+        ]);
+    }
+
+    /**
+     * List upcoming Google Calendar events for THIS store's connected merchant account.
+     */
+    public function listCalendarEvents(Request $request): JsonResponse
+    {
+        $storeId = $this->requireStoreId($request);
+        if ($storeId instanceof JsonResponse) {
+            return $storeId;
+        }
+
+        $integration = StoreGoogleIntegration::query()->forStore($storeId)->first();
+        if (!$integration || !$integration->is_connected) {
+            return response()->json([
+                'success' => false,
+                'connected' => false,
+                'calendar_ready' => false,
+                'message' => 'Google is Not Connected for this store.',
+                'data' => ['store_id' => $storeId, 'events' => []],
+            ], 422);
+        }
+
+        $token = $this->googleService->getValidToken($integration);
+        if (!$token) {
+            return response()->json([
+                'success' => false,
+                'connected' => true,
+                'calendar_ready' => false,
+                'message' => 'Google token expired. Reconnect Google for this store.',
+                'data' => ['store_id' => $storeId, 'events' => []],
+            ], 401);
+        }
+
+        $max = (int) $request->query('max', 25);
+        $result = $this->googleService->listCalendarEvents($token, $max);
+
+        if (!$result['ok']) {
+            $needsReconnect = ($result['error'] ?? '') === 'calendar_scope_missing';
+
+            return response()->json([
+                'success' => false,
+                'connected' => true,
+                'calendar_ready' => false,
+                'needs_reconnect' => $needsReconnect,
+                'message' => $needsReconnect
+                    ? 'Google Calendar permission missing. Reconnect Google and allow Calendar.'
+                    : 'Could not load calendar events.',
+                'data' => [
+                    'store_id' => $storeId,
+                    'events' => [],
+                    'error' => $result['error'],
+                ],
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'connected' => true,
+            'calendar_ready' => true,
+            'data' => [
+                'store_id' => $storeId,
+                'calendar_id' => $result['calendar_id'],
+                'events' => $result['events'],
+            ],
+        ]);
+    }
+
+    /**
+     * Create e-commerce Google Calendar event (delivery / appointment / follow-up) for THIS store.
+     */
+    public function createCalendarEvent(Request $request): JsonResponse
+    {
+        $storeId = $this->requireStoreId($request);
+        if ($storeId instanceof JsonResponse) {
+            return $storeId;
+        }
+
+        $validated = $request->validate([
+            'summary' => ['required', 'string', 'max:250'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'location' => ['nullable', 'string', 'max:500'],
+            'start' => ['required', 'string', 'max:64'],
+            'end' => ['required', 'string', 'max:64'],
+            'timezone' => ['nullable', 'string', 'max:64'],
+            'attendee_email' => ['nullable', 'email', 'max:191'],
+            'order_number' => ['nullable', 'string', 'max:64'],
+            'event_type' => ['nullable', 'string', 'max:64'],
+        ]);
+
+        $integration = StoreGoogleIntegration::query()->forStore($storeId)->first();
+        if (!$integration || !$integration->is_connected) {
+            return response()->json([
+                'success' => false,
+                'connected' => false,
+                'calendar_ready' => false,
+                'message' => 'Google is Not Connected for this store.',
+            ], 422);
+        }
+
+        $token = $this->googleService->getValidToken($integration);
+        if (!$token) {
+            return response()->json([
+                'success' => false,
+                'connected' => true,
+                'calendar_ready' => false,
+                'message' => 'Google token expired. Reconnect Google for this store.',
+            ], 401);
+        }
+
+        $result = $this->googleService->createCalendarEvent($token, [
+            'summary' => $validated['summary'],
+            'description' => $validated['description'] ?? '',
+            'location' => $validated['location'] ?? '',
+            'start' => $validated['start'],
+            'end' => $validated['end'],
+            'timezone' => $validated['timezone'] ?? 'Asia/Riyadh',
+            'attendee_email' => $validated['attendee_email'] ?? null,
+            'order_number' => $validated['order_number'] ?? null,
+            'event_type' => $validated['event_type'] ?? 'ecommerce',
+        ]);
+
+        if (!$result['ok']) {
+            $needsReconnect = ($result['error'] ?? '') === 'calendar_scope_missing';
+
+            return response()->json([
+                'success' => false,
+                'connected' => true,
+                'calendar_ready' => false,
+                'needs_reconnect' => $needsReconnect,
+                'message' => $needsReconnect
+                    ? 'Google Calendar permission missing. Reconnect Google and allow Calendar.'
+                    : 'Could not create calendar event.',
+                'error' => $result['error'],
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'connected' => true,
+            'calendar_ready' => true,
+            'data' => [
+                'store_id' => $storeId,
+                'event' => $result['event'],
+            ],
+            'message' => 'Calendar event created.',
         ]);
     }
 
@@ -726,7 +889,32 @@ class GoogleIntegrationController extends Controller
                     'order_sources' => array_values($orderSources),
                 ],
                 'snapshot' => null,
+                'realtime_users' => 0,
             ]);
+        }
+
+        $snapshot = is_array($integration->analytics_snapshot) ? $integration->analytics_snapshot : null;
+        $refresh = $request->boolean('refresh') || empty($snapshot);
+        if ($refresh && ! empty($integration->ga4_property_id)) {
+            $token = $this->googleService->getValidToken($integration);
+            if ($token) {
+                $fresh = $this->googleService->fetchAnalyticsReport(
+                    $token,
+                    (string) $integration->ga4_property_id
+                );
+                if (! empty($fresh)) {
+                    $fresh['realtimeUsers'] = $this->googleService->fetchAnalyticsRealtime(
+                        $token,
+                        (string) $integration->ga4_property_id
+                    );
+                    $snapshot = $fresh;
+                    $integration->analytics_snapshot = $fresh;
+                    $integration->last_synced_at = now();
+                    $integration->sync_status = 'synced';
+                    $integration->last_error = null;
+                    $integration->save();
+                }
+            }
         }
 
         return response()->json([
@@ -734,9 +922,9 @@ class GoogleIntegrationController extends Controller
             'ga4_property_id' => $integration->ga4_property_id,
             'ga4_measurement_id' => $integration->ga4_measurement_id,
             'last_synced_at' => $integration->last_synced_at,
-            'snapshot' => $integration->analytics_snapshot,
+            'snapshot' => $snapshot,
             'order_attribution' => array_values($orderSources),
-            'realtime_users' => $integration->analytics_snapshot['realtimeUsers'] ?? 0,
+            'realtime_users' => (int) ($snapshot['realtimeUsers'] ?? 0),
         ]);
     }
 

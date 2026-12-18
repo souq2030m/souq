@@ -626,8 +626,9 @@ export const CoffeeStaticPage: React.FC<CoffeeStaticPageProps> = ({ pageRoute, s
                       <span className="font-mono text-[11px]">
                         {isAr ? 'رقم التتبع:' : 'Tracking:'} {trackingResult.trackingNumber} ({trackingResult.courier})
                       </span>
+                      {/smsa/i.test(String(trackingResult.courier || '')) ? (
                       <a
-                        href={`https://www.smsaexpress.com`}
+                        href="https://www.smsaexpress.com"
                         target="_blank"
                         rel="noreferrer"
                         className="text-black font-bold hover:underline inline-flex items-center gap-1 text-[11px]"
@@ -635,6 +636,7 @@ export const CoffeeStaticPage: React.FC<CoffeeStaticPageProps> = ({ pageRoute, s
                         <span>{isAr ? 'بوابة سمسا الرسمية' : 'Open SMSA'}</span>
                         <ExternalLink className="w-3 h-3" />
                       </a>
+                      ) : null}
                     </div>
                   </div>
                 )}

@@ -518,6 +518,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
   const [discountFixedPrice, setDiscountFixedPrice] = useState<number>(initialDiscount.fixedPrice);
   const [discountBuyQty, setDiscountBuyQty] = useState<number>(initialDiscount.buyQty);
   const [discountGetQty, setDiscountGetQty] = useState<number>(initialDiscount.getQty);
+  const [discountGetReward, setDiscountGetReward] = useState(initialDiscount.getReward);
   const discountTouchedRef = useRef(false);
   const [salesChannels, setSalesChannels] = useState<string[]>(() =>
     normalizeProductSalesChannels(product.salesChannels),
@@ -791,6 +792,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
     setDiscountFixedPrice(next.fixedPrice);
     setDiscountBuyQty(next.buyQty);
     setDiscountGetQty(next.getQty);
+    setDiscountGetReward(next.getReward);
     setDiscountStartAt(next.discountStartAt);
     setDiscountEndAt(next.discountEndAt);
   }, [
@@ -802,6 +804,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
     product.discountFixedPrice,
     product.discountBuyQty,
     product.discountGetQty,
+    product.discountGetReward,
     product.taxRate,
     product.discountedPrice,
     product.price,
@@ -1834,6 +1837,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
       discountFixedPrice: Number(discountFixedPrice) || 0,
       discountBuyQty: Number(discountBuyQty) || 2,
       discountGetQty: Number(discountGetQty) || 1,
+      discountGetReward: discountGetReward || 'free',
       stock: computedStock,
       lowStockAlert: Number(lowStockAlert),
       stockStatus,
@@ -2228,7 +2232,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
   }, [createSteps]);
 
   return (
-    <div className="u-page p-3 sm:p-5 pb-28 sm:pb-32 max-w-[1600px] mx-auto space-y-4 w-full min-w-0 product-editor-page">
+    <div className={`u-page p-3 sm:p-5 max-w-[1600px] mx-auto space-y-4 w-full min-w-0 product-editor-page ${isCreateMode ? 'pb-28 sm:pb-32' : ''}`}>
       {/* ── HEADER ROW (sticky so Save stays visible; opaque so sections never bleed through) ── */}
       <div
         className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sticky top-0 z-30 product-editor-top-bar"
@@ -2352,6 +2356,16 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                     : 'Save Changes'}
             </span>
           </button>
+
+          {!isCreateMode && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="px-3.5 py-2 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 flex items-center gap-2 cursor-pointer shadow-xs hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+            >
+              <span>{isAr ? 'إلغاء' : 'Cancel'}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -2419,7 +2433,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
       {/* ── MAIN GRID (100% Mockup 07 Layout) ── */}
       <form
         onSubmit={handleSubmit}
-        className={`space-y-4 pb-32 sm:pb-36 ${isCreateMode ? 'product-create-form-animate' : ''}`}
+        className={`space-y-4 ${isCreateMode ? 'pb-32 sm:pb-36 product-create-form-animate' : 'pb-4'}`}
       >
         {/* ROW 1: Product Images + Basic Information */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
@@ -2494,6 +2508,18 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                   {gallery.length > 0 && !isSyntheticProductImage(gallery[selectedImageIndex] || gallery[0]) ? (
                     <>
                       <div className="u-media-actions absolute top-2 end-2">
+                        {onNavigateTab ? (
+                          <button
+                            type="button"
+                            onClick={() => onNavigateTab('design-image-gen')}
+                            className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-bold"
+                            style={{ background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)' }}
+                            title={isAr ? 'فتح مولّد الصور بالذكاء الاصطناعي' : 'Open AI image generator'}
+                          >
+                            <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                            <span className="hidden sm:inline">{isAr ? 'ذكاء' : 'AI'}</span>
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => mainFileInputRef.current?.click()}
@@ -3025,6 +3051,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                   fixedPrice: discountFixedPrice,
                   buyQty: discountBuyQty,
                   getQty: discountGetQty,
+                  getReward: discountGetReward,
                   discountStartAt,
                   discountEndAt,
                 }}
@@ -3041,6 +3068,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                   setDiscountFixedPrice(next.fixedPrice);
                   setDiscountBuyQty(next.buyQty);
                   setDiscountGetQty(next.getQty);
+                  setDiscountGetReward(next.getReward);
                   setDiscountStartAt(next.discountStartAt);
                   setDiscountEndAt(next.discountEndAt);
                 }}
@@ -3233,9 +3261,9 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                         else if (allowShippingCompany) setShippingMode('shipping_company');
                         else setShippingMode('store_default');
                       }}
-                      className={`px-3 py-2.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                      className={`u-pe-delivery-toggle px-3 py-2.5 rounded-xl text-xs font-bold border cursor-pointer ${
                         allowOwnDelivery
-                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          ? 'is-on bg-emerald-600 text-white border-emerald-600'
                           : 'bg-slate-50 dark:bg-slate-800 text-slate-600 border-slate-200 dark:border-slate-700'
                       }`}
                     >
@@ -3250,9 +3278,9 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                         else if (!next && allowOwnDelivery) setShippingMode('own_delivery');
                         else if (!next && !allowOwnDelivery) setShippingMode('store_default');
                       }}
-                      className={`px-3 py-2.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                      className={`u-pe-delivery-toggle px-3 py-2.5 rounded-xl text-xs font-bold border cursor-pointer ${
                         allowShippingCompany
-                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          ? 'is-on bg-emerald-600 text-white border-emerald-600'
                           : 'bg-slate-50 dark:bg-slate-800 text-slate-600 border-slate-200 dark:border-slate-700'
                       }`}
                     >
@@ -4596,7 +4624,8 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
         </div>
       </form>
 
-      {/* Fixed bottom Save — always pinned to viewport bottom (never mid-screen overlap) */}
+      {/* Fixed bottom Save — create flow only; edit uses the top bar */}
+      {isCreateMode && (
       <div
         className="fixed inset-x-0 bottom-0 z-40 product-editor-sticky-footer"
         style={{
@@ -4676,6 +4705,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       {/* ── CENTRAL MEDIA PICKER MODAL ── */}
       <MediaPickerModal

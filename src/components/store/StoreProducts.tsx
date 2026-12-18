@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTenant } from '../../context/TenantContext';
 import { FloatingPopover } from '../common/FloatingPopover';
 import {
@@ -77,7 +78,11 @@ import { WindowedPagination } from '../common/WindowedPagination';
 import { ProductVariationsPanel } from './ProductVariationsPanel';
 import type { ProductColorOption } from '../../types';
 import { SEAT_COLORS, getProductColors } from '../../data/blecoStoreData';
-import { getProductDisplayName, getProductDisplayCategory } from '../../utils/storeLocalization';
+import {
+  getProductDisplayName,
+  getProductDisplayCategory,
+  getBrandDisplayLabel,
+} from '../../utils/storeLocalization';
 import {
   handleImageError,
   FALLBACK_PRODUCT_IMAGE,
@@ -107,9 +112,16 @@ import { useAdminInnerLayer } from '../../hooks/useAdminInnerLayer';
  */
 export interface StoreProductsProps {
   onNavigateTab?: (tab: string) => void;
+  /** Topbar live search — sync into products list (AR/EN). */
+  externalSearch?: string;
+  onExternalSearchChange?: (value: string) => void;
 }
 
-export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) => {
+export const StoreProducts: React.FC<StoreProductsProps> = ({
+  onNavigateTab,
+  externalSearch,
+  onExternalSearchChange,
+}) => {
   const {
     activeStore,
     currentProducts,
@@ -137,8 +149,8 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
   // Navigation / View State: 'list' | 'edit' | 'brands' | 'filters'
   const [currentView, setCurrentView] = useState<'list' | 'edit' | 'brands' | 'filters'>('list');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  /** Grid density: products per row on large screens (3–6). */
-  const [gridCols, setGridCols] = useState<3 | 4 | 5 | 6>(3);
+  /** Grid density: products per row on large screens (3–10). */
+  const [gridCols, setGridCols] = useState<3 | 4 | 5 | 6 | 8 | 10>(3);
   const [isSideDrawerOpen, setIsSideDrawerOpen] = useState(false);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   /** Full product (options + variations) fetched on edit open — list rows may omit them. */
@@ -172,11 +184,26 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
     slug: activeStore.slug,
     themeId: undefined,
   });
-  const [search, setSearch] = useState('');
+  const [search, setSearchLocal] = useState('');
+  const setSearch = useCallback(
+    (value: string) => {
+      setSearchLocal(value);
+      onExternalSearchChange?.(value);
+    },
+    [onExternalSearchChange],
+  );
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [activeActionMenuId, setActiveActionMenuId] = useState<string | null>(null);
+  const actionMenuAnchorRef = useRef<HTMLElement | null>(null);
   const [page, setPage] = useState(1);
+
+  // Topbar → products: apply external query (page reset via search effect below)
+  useEffect(() => {
+    if (externalSearch === undefined) return;
+    if (externalSearch === search) return;
+    setSearchLocal(externalSearch);
+  }, [externalSearch, search]);
   /** Admin list: default 40 rows per page so one long page shows a full batch. */
   const [pageSize, setPageSize] = useState(40);
   const listScrollRef = useRef<HTMLDivElement | null>(null);
@@ -220,8 +247,23 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
     setShowColumnsPopover((v) => !v);
   };
 
+  const closeProductActionMenu = () => {
+    setActiveActionMenuId(null);
+    actionMenuAnchorRef.current = null;
+  };
+
   const closeFloatingPopovers = () => {
     setShowColumnsPopover(false);
+    closeProductActionMenu();
+  };
+
+  const toggleProductActionMenu = (prodId: string, el: HTMLElement) => {
+    if (activeActionMenuId === prodId) {
+      closeProductActionMenu();
+      return;
+    }
+    actionMenuAnchorRef.current = el;
+    setActiveActionMenuId(prodId);
   };
 
   const [catalogBusy, setCatalogBusy] = useState(false);
@@ -346,6 +388,42 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
         .then((res) => applyPage(res))
         .catch(async () => {
           if (cancelled || reqId !== catalogReqSeqRef.current) return;
+          // Live search API 500 / timeout → client filter cache so AR/EN typing still works
+          const qLower = (q || '').toLowerCase();
+          const pool = rowCacheRef.current[activeStore.id] || [];
+          if (qLower && pool.length > 0) {
+            const seen = new Set<string>();
+            const matched = pool.filter((p) => {
+              if (!p?.id || seen.has(p.id)) return false;
+              seen.add(p.id);
+              const hay = [
+                p.name,
+                p.nameAr,
+                p.nameEn,
+                p.sku,
+                ...(p.variations || []).map((v) => v.sku),
+                p.category,
+                p.categoryAr,
+                p.categoryEn,
+                getProductDisplayName(p, locale),
+                getProductDisplayCategory(p, locale),
+                String((p as { brand?: string }).brand || ''),
+              ]
+                .filter(Boolean)
+                .join(' ')
+                .toLowerCase();
+              return hay.includes(qLower);
+            });
+            const start = (Math.max(1, page) - 1) * pageSize;
+            applyPage({
+              data: matched.slice(start, start + pageSize),
+              meta: {
+                total: matched.length,
+                last_page: Math.max(1, Math.ceil(matched.length / pageSize) || 1),
+              },
+            });
+            return;
+          }
           try {
             // Admin /products timed out or aborted — public catalog keeps the table usable.
             const catalog = await fetchStorefrontCatalogPage(activeStore.id, page, pageSize);
@@ -384,6 +462,7 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
     filterCriteria.category,
     filterCriteria.search,
     catalogNonce,
+    locale,
   ]);
 
   const [filterBrand, setFilterBrand] = useState('All');
@@ -460,21 +539,16 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
 
   useEffect(() => {
     if (!activeActionMenuId) return;
-    const onPointerDown = () => setActiveActionMenuId(null);
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setActiveActionMenuId(null);
+      if (e.key === 'Escape') closeProductActionMenu();
     };
-    // Defer so the opening click does not immediately close the menu.
-    const timer = window.setTimeout(() => {
-      document.addEventListener('mousedown', onPointerDown);
-      document.addEventListener('keydown', onKeyDown);
-    }, 0);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
   }, [activeActionMenuId]);
+
+  useEffect(() => {
+    closeProductActionMenu();
+  }, [page, viewMode, search, activeStore?.id]);
 
   // Dynamically load brands for active store
   const [availableStoreBrands, setAvailableStoreBrands] = useState(() => getStoreBrands(activeStore.id));
@@ -667,25 +741,51 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
         }
       }
 
-      // 6. Search query filter (combines top search input and filter panel search input)
+      // 6. Search query filter — AR + EN fields (topbar + page + filters panel)
       const q = (filterCriteria.search.trim() || search.trim()).toLowerCase();
       if (q) {
+        const brand = String((p as { brand?: string; brandName?: string }).brand || (p as { brandName?: string }).brandName || '').toLowerCase();
         const matchName =
           p.name?.toLowerCase().includes(q) ||
           p.nameAr?.toLowerCase().includes(q) ||
           p.nameEn?.toLowerCase().includes(q) ||
           getProductDisplayName(p, locale).toLowerCase().includes(q);
-        const matchSku = p.sku?.toLowerCase().includes(q);
+        const matchSku =
+          p.sku?.toLowerCase().includes(q) ||
+          String(p.id || '').toLowerCase().includes(q) ||
+          (p.variations || []).some((v) => String(v.sku || '').toLowerCase().includes(q));
         const matchCat =
           p.category?.toLowerCase().includes(q) ||
           p.categoryAr?.toLowerCase().includes(q) ||
           p.categoryEn?.toLowerCase().includes(q) ||
           getProductDisplayCategory(p, locale).toLowerCase().includes(q);
-        if (!matchName && !matchSku && !matchCat) return false;
+        const matchBrand = brand.includes(q);
+        if (!matchName && !matchSku && !matchCat && !matchBrand) return false;
       }
       return true;
     });
   }, [currentProducts, selectedCategory, filterCriteria, search, locale]);
+
+  const skuLookupHits = useMemo(() => {
+    const q = (filterCriteria.search.trim() || search.trim()).toLowerCase();
+    if (q.length < 2) return [] as Array<{ id: string; sku: string; name: string; viaVariant: boolean }>;
+    const hits: Array<{ id: string; sku: string; name: string; viaVariant: boolean }> = [];
+    for (const p of filteredProducts) {
+      const name = getProductDisplayName(p, locale);
+      const parentSku = String(p.sku || '').trim();
+      if (parentSku && parentSku.toLowerCase().includes(q)) {
+        hits.push({ id: p.id, sku: parentSku, name, viaVariant: false });
+      }
+      for (const v of p.variations || []) {
+        const vSku = String(v.sku || '').trim();
+        if (vSku && vSku.toLowerCase().includes(q)) {
+          hits.push({ id: p.id, sku: vSku, name, viaVariant: true });
+        }
+      }
+      if (hits.length >= 8) break;
+    }
+    return hits.slice(0, 8);
+  }, [filteredProducts, filterCriteria.search, search, locale]);
 
   const sortedProducts = useMemo(() => {
     const list = [...filteredProducts];
@@ -842,21 +942,14 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
     );
   };
 
-  // Open Edit Mode (Side Drawer or Full View) — hydrate full options/variations from API
-  // Mobile: always full-page editor (side drawer sits below fold / looks like “click dead”).
-  const handleOpenEdit = (product: Product, openAsFullPage = false) => {
+  // Open Edit — always full StoreProductEditorView (same fields as create/full page).
+  // Side drawer was a partial form; Owner needs pricing/inventory/options/SEO/brand parity.
+  const handleOpenEdit = (product: Product, _openAsFullPage = false) => {
     setCreatingProduct(null);
     setEditingProductId(product.id);
     setEditingProductDetail(product);
-    const isMobileViewport =
-      typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches;
-    const useFullPage = openAsFullPage || isMobileViewport;
-    if (useFullPage) {
-      setCurrentView('edit');
-      setIsSideDrawerOpen(false);
-    } else {
-      setIsSideDrawerOpen(true);
-    }
+    setIsSideDrawerOpen(false);
+    setCurrentView('edit');
     if (isApiEnabled() && activeStore?.id) {
       void fetchProduct(activeStore.id, product.id)
         .then((full) => {
@@ -973,6 +1066,23 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
     return () => window.removeEventListener('unityteck-product-view', handleSubView);
   }, [handleOpenNewProduct]);
 
+  const [headerActionsHost, setHeaderActionsHost] = useState<HTMLElement | null>(() => {
+    if (typeof document === 'undefined') return null;
+    const host = document.querySelector('[data-products-header-actions="1"]');
+    return host instanceof HTMLElement ? host : null;
+  });
+  useLayoutEffect(() => {
+    const syncHost = () => {
+      const host = document.querySelector('[data-products-header-actions="1"]');
+      setHeaderActionsHost(host instanceof HTMLElement ? host : null);
+    };
+    syncHost();
+    const wrap = document.querySelector('[data-store-tab-header-wrap="1"]') || document.body;
+    const obs = new MutationObserver(syncHost);
+    obs.observe(wrap, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
+
   // Soft-delete → Recycle Bin (store-scoped, restoreable)
   const handleDeleteProduct = async (product: Product) => {
     const ok = await confirm({
@@ -1069,34 +1179,48 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
     });
   };
 
-  // Status Badge Component
+  // Status Badge — opaque ink (never glass --surface / white-on-white)
   const getStatusChip = (status: string, stock: number) => {
     if (stock === 0) {
       return (
-        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-600 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-900 inline-flex items-center gap-1">
-          <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+        <span
+          className="u-product-status-chip u-product-status-chip--out px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 border"
+          style={{
+            background: '#fff1f2',
+            borderColor: '#fecdd3',
+            color: '#be123c',
+          }}
+        >
+          <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: '#e11d48' }} />
           <span>{t('outOfStock')}</span>
         </span>
       );
     }
     if (status === 'published' || status === 'active') {
       return (
-        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-900 inline-flex items-center gap-1">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+        <span
+          className="u-product-status-chip u-product-status-chip--active px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 border"
+          style={{
+            background: '#ecfdf5',
+            borderColor: '#a7f3d0',
+            color: '#047857',
+          }}
+        >
+          <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: '#10b981' }} />
           <span>{t('activeProducts')}</span>
         </span>
       );
     }
     return (
       <span
-        className="px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 border"
+        className="u-product-status-chip u-product-status-chip--draft px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 border"
         style={{
-          background: 'var(--surface)',
-          borderColor: 'var(--border)',
-          color: 'var(--muted)',
+          background: '#f1f5f9',
+          borderColor: '#cbd5e1',
+          color: '#0f172a',
         }}
       >
-        <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--muted)' }} />
+        <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: '#64748b' }} />
         <span>{t('draftProducts')}</span>
       </span>
     );
@@ -1122,7 +1246,8 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
         categoryOptions={categoryOptions.map((o) => ({ value: o.value, label: o.label, id: o.id, depth: o.depth }))}
         storeCategories={storeCategoryRows}
         onCategoriesCreated={() => void reloadStoreCategories()}
-        availableBrands={availableStoreBrands.map((b: any) => (typeof b === 'string' ? b : (b.nameEn || b.nameAr || '')))}
+        onBrandsCreated={() => setAvailableStoreBrands(getStoreBrands(activeStore.id))}
+        availableBrands={availableStoreBrands.map((b: any) => (typeof b === 'string' ? b : (b.nameEn || b.nameAr || b.name || '')))}
         visibleSections={visibleEditSections}
         catalogProducts={[...apiRows, ...currentProducts]}
         onOpenProduct={(childId) => {
@@ -1311,19 +1436,10 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
       {/* All-Products subnav toolbar removed — navigation via sidebar + header actions */}
       <ConnectedWorkspaceBanner page="products" />
 
-      {/* ── TOP HEADER — stacks on mobile; never overlaps shell topbar ── */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 min-w-0 max-w-full">
-        <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight leading-tight" style={{ color: 'var(--text)' }}>
-            {t('productsTitle')}
-          </h1>
-          <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--muted)' }}>
-            {t('productsSubtitle')}
-          </p>
-        </div>
-
-        {/* Action Controls — wrap cleanly; primary CTA first on phones */}
-        <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap min-w-0 w-full lg:w-auto">
+      {/* Action Controls — title row on wide screens; wrap below when space is tight */}
+      {(() => {
+        const actions = (
+        <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap min-w-0 w-full justify-end">
           {/* + Add Product — first on mobile so it doesn't collide with chrome */}
           <button
             type="button"
@@ -1347,36 +1463,48 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
             {planInfo.name}: {currentProducts.length} / {planInfo.productLimit === Infinity ? '∞' : planInfo.productLimit}
           </div>
 
-          {/* Search Input matching mockup 06 */}
-          <div className="order-2 sm:order-none relative w-full sm:w-auto min-w-0 sm:min-w-[220px] md:min-w-[280px] grow sm:grow-0 basis-full sm:basis-auto">
+          {/* Search Input — live filter; clear never overlaps text (AR/EN) */}
+          <div className="order-2 sm:order-none relative w-full sm:w-auto min-w-0 sm:min-w-[220px] md:min-w-[280px] grow sm:grow-0 basis-full sm:basis-auto z-[1]">
             <Search
-              className="w-4 h-4 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-[1]"
               style={{ color: 'var(--muted)' }}
             />
             <input
               type="text"
+              inputMode="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder={t('searchProductsPlaceholder')}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              className="w-full ps-10 pe-4 py-2 text-xs rounded-xl border focus:outline-none transition-shadow"
+              className={`w-full ps-10 py-2 text-xs rounded-xl border focus:outline-none transition-shadow ${
+                search ? 'pe-9' : 'pe-4'
+              }`}
               style={{
                 background: 'var(--surface)',
                 borderColor: 'var(--border)',
                 color: 'var(--text)',
               }}
+              aria-label={t('searchProductsPlaceholder')}
             />
-            {search && (
+            {search ? (
               <button
                 type="button"
-                onClick={() => setSearch('')}
-                className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                onClick={() => {
+                  setSearch('');
+                  setPage(1);
+                }}
+                className="absolute end-2.5 top-1/2 -translate-y-1/2 w-5 h-5 inline-flex items-center justify-center rounded-full text-slate-400 hover:text-slate-600 cursor-pointer z-[1]"
+                aria-label={isAr ? 'مسح البحث' : 'Clear search'}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
-            )}
+            ) : null}
           </div>
 
           <button
@@ -1437,6 +1565,18 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                   role="menuitem"
                   onClick={() => {
                     setShowProductsMoreMenu(false);
+                    onNavigateTab?.('ai-product-import');
+                  }}
+                  className="w-full px-3.5 py-2.5 text-xs font-bold flex items-center gap-2.5 hover:bg-[var(--bg)] cursor-pointer text-start"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                  <span>{isAr ? 'استيراد المنتجات بـ AI' : 'AI Import & Manage Products'}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowProductsMoreMenu(false);
                     void refreshRecycleBin();
                     setShowRecycleBin(true);
                   }}
@@ -1457,7 +1597,9 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
             )}
           </div>
         </div>
-      </div>
+        );
+        return headerActionsHost ? createPortal(actions, headerActionsHost) : actions;
+      })()}
 
       {/* ── 4 KPI CARDS — Holst surface (no slate/blue/purple gray washes) ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 min-w-0">
@@ -1681,7 +1823,7 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                       aria-label={isAr ? 'عدد المنتجات في الصف' : 'Items per row'}
                       title={isAr ? 'عدد المنتجات في الصف' : 'Items per row'}
                     >
-                      {([3, 4, 5, 6] as const).map((n) => (
+                      {([3, 4, 5, 6, 8, 10] as const).map((n) => (
                         <button
                           key={n}
                           type="button"
@@ -1791,6 +1933,28 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                 minHeight: 'min(85dvh, calc(100dvh - 10rem))',
               }}
             >
+            {skuLookupHits.length > 0 ? (
+              <div
+                className="mx-4 sm:mx-5 mt-3 mb-1 rounded-xl border px-3 py-2.5 space-y-1.5"
+                style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+              >
+                <p className="text-[11px] font-black" style={{ color: 'var(--text)' }}>
+                  {isAr ? 'رمز المنتج مستخدم في:' : 'SKU used by:'}
+                </p>
+                <ul className="space-y-1">
+                  {skuLookupHits.map((hit) => (
+                    <li key={`${hit.id}-${hit.sku}`} className="text-[11px] font-semibold leading-snug">
+                      <span className="font-mono" style={{ color: 'var(--accent)' }}>{hit.sku}</span>
+                      <span style={{ color: 'var(--muted)' }}>
+                        {isAr ? ' ← ' : ' → '}
+                        {hit.name}
+                        {hit.viaVariant ? (isAr ? ' (خيار)' : ' (variant)') : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {viewMode === 'grid' ? (
               /* ── 1. GRID VIEW (Mockup 06 & Screenshot 2 Exact) ── */
               <div className="p-4 sm:p-5 pb-8 flex-1">
@@ -1843,19 +2007,24 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                       isSideDrawerOpen && editingProduct
                         ? /* Edit open: max 2/row so side editor stays wider on every laptop */
                           'grid-cols-1 sm:grid-cols-2'
-                        : gridCols === 6
-                          ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
-                          : gridCols === 5
-                            ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5'
-                            : gridCols === 4
-                              ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4'
-                              : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
+                        : gridCols === 10
+                          ? 'grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10'
+                          : gridCols === 8
+                            ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8'
+                            : gridCols === 6
+                              ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
+                              : gridCols === 5
+                                ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5'
+                                : gridCols === 4
+                                  ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4'
+                                  : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
                     }`}
                   >
                     {pagedProducts.map((prod) => {
                       const isChecked = selectedProductIds.includes(prod.id);
-                      const isPublished = prod.status === 'published' || (prod as any).status === 'active';
                       const isEditing = editingProductId === prod.id && isSideDrawerOpen;
+                      const cardImgUrl = prod.image || FALLBACK_PRODUCT_IMAGE;
+                      const cardImgContain = true;
 
                       return (
                         <div
@@ -1894,7 +2063,7 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                                 onClick={(e) => {
                                   e.preventDefault();
                                   e.stopPropagation();
-                                  setActiveActionMenuId(activeActionMenuId === prod.id ? null : prod.id);
+                                  toggleProductActionMenu(prod.id, e.currentTarget);
                                 }}
                                 className="h-9 w-9 min-h-9 min-w-9 p-0 rounded-xl border shadow-2xs cursor-pointer transition-colors hover:opacity-90 touch-manipulation inline-flex items-center justify-center overflow-hidden"
                                 style={{ borderColor: 'var(--border)', color: 'var(--muted)', background: 'var(--surface)' }}
@@ -1905,114 +2074,27 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                               >
                                 <MoreVertical className="w-4 h-4" />
                               </button>
-
-                              {activeActionMenuId === prod.id && (
-                                <div
-                                  role="menu"
-                                  className="absolute end-0 top-full mt-1 z-50 w-48 rounded-xl border p-1 shadow-lg text-xs font-semibold animate-in fade-in duration-100"
-                                  style={{
-                                    background: 'var(--surface)',
-                                    borderColor: 'var(--border)',
-                                    color: 'var(--text)',
-                                  }}
-                                >
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      handleOpenEdit(prod);
-                                      setActiveActionMenuId(null);
-                                    }}
-                                    className="w-full text-start px-2.5 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
-                                  >
-                                    <Edit className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
-                                    <span>{t('editProduct')}</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      handleDuplicateProduct(prod);
-                                      setActiveActionMenuId(null);
-                                    }}
-                                    className="w-full text-start px-2.5 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
-                                  >
-                                    <Copy className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--muted)' }} />
-                                    <span>{isAr ? 'نسخ المنتج' : 'Duplicate Product'}</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      handleOpenEdit(prod, true);
-                                      setActiveActionMenuId(null);
-                                    }}
-                                    className="w-full text-start px-2.5 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
-                                  >
-                                    <Eye className="w-3.5 h-3.5 shrink-0 text-blue-500" />
-                                    <span>{t('viewProduct')}</span>
-                                  </button>
-                                  {!isPublished ? (
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      onClick={() => {
-                                        updateProduct(prod.id, { status: 'published', isActive: true }, activeStore.id);
-                                        setActiveActionMenuId(null);
-                                        toast(isAr ? 'تم نشر المنتج' : 'Product published', 'success');
-                                      }}
-                                      className="w-full text-start px-2.5 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
-                                    >
-                                      <Check className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
-                                      <span>{isAr ? 'نشر المنتج' : 'Publish Product'}</span>
-                                    </button>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      onClick={() => {
-                                        updateProduct(prod.id, { status: 'draft', isActive: false }, activeStore.id);
-                                        setActiveActionMenuId(null);
-                                        toast(isAr ? 'تم تحويل المنتج إلى مسودة' : 'Converted to draft', 'success');
-                                      }}
-                                      className="w-full text-start px-2.5 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
-                                    >
-                                      <Bookmark className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                                      <span>{isAr ? 'تحويل إلى مسودة' : 'Convert to Draft'}</span>
-                                    </button>
-                                  )}
-                                  <div className="h-px my-1" style={{ background: 'var(--border)' }} />
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      setActiveActionMenuId(null);
-                                      handleDeleteProduct(prod);
-                                    }}
-                                    className="w-full text-start px-2.5 py-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                                    <span>{t('deleteProduct')}</span>
-                                  </button>
-                                </div>
-                              )}
                             </div>
                           </div>
 
-                          {/* Product Image — fixed square; contain so aspect never clips title below */}
+                          {/* Product Image — full product visible, no half crop */}
                           <div
                             onClick={() => handleOpenEdit(prod)}
-                            className="aspect-square w-full max-h-[220px] sm:max-h-[240px] rounded-xl flex items-center justify-center p-3 cursor-pointer transition-transform overflow-hidden mb-3 shrink-0"
+                            className={`aspect-square w-full max-h-[220px] sm:max-h-[240px] rounded-xl flex items-center justify-center cursor-pointer transition-transform overflow-hidden mb-3 shrink-0 ${cardImgContain ? 'p-3' : 'p-0'}`}
                             style={{
                               background: 'var(--bg)',
                               border: '1px solid var(--border)',
                             }}
                           >
                             <img
-                              src={prod.image || FALLBACK_PRODUCT_IMAGE}
+                              src={cardImgUrl}
                               alt={getProductDisplayName(prod, locale)}
                               onError={(e) => handleImageError(e, FALLBACK_PRODUCT_IMAGE)}
-                              className="max-w-full max-h-full w-auto h-auto object-contain"
+                              className={
+                                cardImgContain
+                                  ? 'max-w-full max-h-full w-auto h-auto object-contain'
+                                  : 'w-full h-full object-cover object-center'
+                              }
                             />
                           </div>
 
@@ -2137,7 +2219,7 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                       {/* Brand */}
                       {visibleColumns.brand && !tableCompact && (
                         <th
-                          className="py-3 ps-2 pe-3 min-w-[120px] text-start font-bold text-[11px] whitespace-nowrap hidden lg:table-cell"
+                          className="py-3 ps-2 pe-4 min-w-[140px] text-start font-bold text-[11px] whitespace-nowrap hidden lg:table-cell"
                           style={{ color: 'var(--muted)', borderBottom: '1px solid var(--border)' }}
                         >
                           {isAr ? 'العلامة التجارية' : 'Brand'}
@@ -2179,16 +2261,14 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                         </th>
                       )}
 
-                      {/* Actions — sticky end; width must match body cells (⋮ only) */}
+                      {/* Actions — sticky end; opaque bg (glass --surface is translucent → Brand bleed) */}
                       {visibleColumns.actions && (
                         <th
-                          className="py-3 px-1.5 text-center font-bold text-[11px] w-14 min-w-[3.5rem] max-w-[3.5rem] whitespace-nowrap sticky end-0 z-30"
+                          className="u-products-actions-sticky py-3 px-1.5 text-center font-bold text-[11px] w-14 min-w-[3.5rem] max-w-[3.5rem] whitespace-nowrap sticky end-0 z-30"
                           style={{
                             color: 'var(--muted)',
                             borderBottom: '1px solid var(--border)',
                             borderInlineStart: '1px solid var(--border)',
-                            background: 'var(--surface)',
-                            boxShadow: 'none',
                           }}
                         >
                           <span className="sr-only">{isAr ? 'إجراءات' : 'Actions'}</span>
@@ -2250,9 +2330,10 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                     ) : (
                       pagedProducts.map((prod) => {
                         const isChecked = selectedProductIds.includes(prod.id);
-                        const isPublished = prod.status === 'published' || (prod as any).status === 'active';
-                        const brandVal = String(prod.brand || (prod as any).brandName || '').trim();
+                        const brandRaw = String(prod.brand || (prod as any).brandName || '').trim();
+                        const brandVal = getBrandDisplayLabel(brandRaw, locale, availableStoreBrands);
                         const productTypeVal = String(prod.productType || prod.type || '').trim();
+                        const productTypeLabel = getProductTypeLabel(productTypeVal, isAr);
                         const googleCategoryVal = resolveGoogleTaxonomyLabel(prod.googleTaxonomy, isAr);
                         const salesChannelVals = Array.isArray(prod.salesChannels)
                           ? prod.salesChannels
@@ -2265,7 +2346,7 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                         return (
                           <tr
                             key={prod.id}
-                            className="border-b hover:bg-slate-50/80 dark:hover:bg-slate-900/50 transition-colors"
+                            className="group/prod-row border-b hover:bg-slate-50/80 dark:hover:bg-slate-900/50 transition-colors"
                             style={{ borderColor: 'var(--border)' }}
                           >
                             {/* Checkbox */}
@@ -2292,7 +2373,9 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                                   src={prod.image || FALLBACK_PRODUCT_IMAGE}
                                   alt={getProductDisplayName(prod, locale)}
                                   onError={(e) => handleImageError(e, FALLBACK_PRODUCT_IMAGE)}
-                                  className="w-8 h-8 rounded-lg object-contain border mx-auto p-0.5"
+                                  width={40}
+                                  height={40}
+                                  className="u-product-list-thumb rounded-lg object-contain border mx-auto p-0.5"
                                   style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}
                                 />
                               </td>
@@ -2489,8 +2572,12 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                                   <select
                                     defaultValue={prod.status}
                                     onChange={(e) => handleInlineFieldChange(prod.id, 'status', e.target.value as any)}
-                                    className="px-2 py-1 text-xs font-bold rounded-lg border bg-white dark:bg-slate-900 focus:outline-none"
-                                    style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                                    className="u-product-status-select px-2 py-1 text-xs font-bold rounded-lg border focus:outline-none"
+                                    style={{
+                                      borderColor: '#cbd5e1',
+                                      color: '#0f172a',
+                                      background: '#ffffff',
+                                    }}
                                   >
                                     <option value="published">{isAr ? 'منشور' : 'Published'}</option>
                                     <option value="draft">{isAr ? 'مسودة' : 'Draft'}</option>
@@ -2501,7 +2588,7 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                               </td>
                             )}
 
-                            {/* Weight (kg) */}
+                            {/* Weight (kg) — empty when API has null (never invent 0.8) */}
                             {visibleColumns.weight && !tableCompact && (
                               <td className="py-2.5 px-2 min-w-[96px] whitespace-nowrap text-xs hidden lg:table-cell align-middle" style={{ borderBottom: '1px solid var(--border)', color: 'var(--text)' }}>
                                 {isInlineEdit ? (
@@ -2509,35 +2596,47 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                                     type="number"
                                     step="0.1"
                                     min="0"
-                                    defaultValue={prod.weightKg ?? 0.8}
-                                    onBlur={(e) => handleInlineFieldChange(prod.id, 'weightKg', Number(e.target.value))}
+                                    defaultValue={prod.weightKg ?? ''}
+                                    onBlur={(e) => {
+                                      const raw = e.target.value.trim();
+                                      handleInlineFieldChange(
+                                        prod.id,
+                                        'weightKg',
+                                        raw === '' ? null : Number(raw),
+                                      );
+                                    }}
                                     className="w-14 px-1.5 py-1 text-xs font-mono rounded-lg border bg-white dark:bg-slate-900 focus:outline-none"
                                     style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                                    placeholder="—"
                                   />
                                 ) : (
                                   <span className="font-mono text-slate-500">
-                                    {prod.weightKg ?? 0.8} {isAr ? 'كجم' : 'kg'}
+                                    {prod.weightKg != null && Number.isFinite(Number(prod.weightKg))
+                                      ? `${prod.weightKg} ${isAr ? 'كجم' : 'kg'}`
+                                      : '—'}
                                   </span>
                                 )}
                               </td>
                             )}
 
-                            {/* Brand */}
+                            {/* Brand — roomy so sticky Actions never sits on the label */}
                             {visibleColumns.brand && !tableCompact && (
                               <td
-                                className="py-2.5 ps-2 pe-3 min-w-[120px] max-w-[140px] whitespace-nowrap text-xs hidden lg:table-cell align-middle"
+                                className="py-2.5 ps-2 pe-4 min-w-[140px] whitespace-nowrap text-xs hidden lg:table-cell align-middle"
                                 style={{ borderBottom: '1px solid var(--border)', color: 'var(--text)' }}
                               >
                                 {isInlineEdit ? (
                                   <input
                                     type="text"
-                                    defaultValue={brandVal}
+                                    defaultValue={brandRaw}
                                     onBlur={(e) => handleInlineFieldChange(prod.id, 'brand', e.target.value)}
-                                    className="w-full max-w-[7rem] px-1.5 py-1 text-xs rounded-lg border bg-white dark:bg-slate-900 focus:outline-none"
+                                    className="w-full min-w-[6.5rem] max-w-[9rem] px-1.5 py-1 text-xs rounded-lg border bg-white dark:bg-slate-900 focus:outline-none"
                                     style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
                                   />
                                 ) : brandVal ? (
-                                  <span className="max-w-[7.5rem] truncate block" title={brandVal}>{brandVal}</span>
+                                  <span className="max-w-[9rem] truncate block pe-1" title={brandVal}>
+                                    {brandVal}
+                                  </span>
                                 ) : (
                                   <span className="text-slate-400">-</span>
                                 )}
@@ -2555,12 +2654,12 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                                     className="w-24 px-1.5 py-1 text-xs rounded-lg border bg-white dark:bg-slate-900 focus:outline-none"
                                     style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
                                   />
-                                ) : productTypeVal ? (
+                                ) : productTypeLabel ? (
                                   <span
                                     className="max-w-[130px] truncate block"
-                                    title={getProductTypeLabel(productTypeVal, isAr)}
+                                    title={productTypeLabel}
                                   >
-                                    {getProductTypeLabel(productTypeVal, isAr)}
+                                    {productTypeLabel}
                                   </span>
                                 ) : (
                                   <span className="text-slate-400">-</span>
@@ -2647,15 +2746,13 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                               </td>
                             )}
 
-                            {/* Actions — single ⋮; width matches header (no Brand overlap) */}
+                            {/* Actions — opaque sticky (no Brand bleed through glass surface) */}
                             {visibleColumns.actions && (
                               <td
-                                className="py-2.5 px-1.5 text-center whitespace-nowrap relative w-14 min-w-[3.5rem] max-w-[3.5rem] align-middle sticky end-0 z-20"
+                                className="u-products-actions-sticky py-2.5 px-1.5 text-center whitespace-nowrap relative w-14 min-w-[3.5rem] max-w-[3.5rem] align-middle sticky end-0 z-20 group-hover/prod-row:bg-slate-50 dark:group-hover/prod-row:bg-slate-900"
                                 style={{
                                   borderBottom: '1px solid var(--border)',
                                   borderInlineStart: '1px solid var(--border)',
-                                  background: 'var(--surface)',
-                                  boxShadow: 'none',
                                 }}
                               >
                                 <div className="inline-flex items-center justify-center w-full relative z-20 pointer-events-auto">
@@ -2665,13 +2762,12 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                                       onClick={(e) => {
                                         e.preventDefault();
                                         e.stopPropagation();
-                                        setActiveActionMenuId(activeActionMenuId === prod.id ? null : prod.id);
+                                        toggleProductActionMenu(prod.id, e.currentTarget);
                                       }}
-                                      className="h-8 w-8 min-h-8 min-w-8 p-0 rounded-xl border hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors touch-manipulation inline-flex items-center justify-center overflow-hidden"
+                                      className="h-8 w-8 min-h-8 min-w-8 p-0 rounded-xl border hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors touch-manipulation inline-flex items-center justify-center overflow-hidden bg-white dark:bg-slate-950"
                                       style={{
                                         borderColor: 'var(--border)',
                                         color: 'var(--muted)',
-                                        background: 'var(--surface)',
                                         boxShadow: 'none',
                                       }}
                                       title={isAr ? 'إجراءات المنتج' : 'Product actions'}
@@ -2681,93 +2777,6 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                                     >
                                       <MoreVertical className="w-4 h-4" />
                                     </button>
-
-                                    {activeActionMenuId === prod.id && (
-                                      <div
-                                        role="menu"
-                                        className="absolute end-0 top-full mt-1 z-50 w-48 rounded-xl border p-1 shadow-lg text-xs font-semibold animate-in fade-in duration-100"
-                                        style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
-                                      >
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          onClick={() => {
-                                            handleOpenEdit(prod);
-                                            setActiveActionMenuId(null);
-                                          }}
-                                          className="w-full text-start px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
-                                        >
-                                          <Edit className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
-                                          <span>{t('editProduct')}</span>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          onClick={() => {
-                                            handleDuplicateProduct(prod);
-                                            setActiveActionMenuId(null);
-                                          }}
-                                          className="w-full text-start px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
-                                        >
-                                          <Copy className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--muted)' }} />
-                                          <span>{isAr ? 'نسخ المنتج' : 'Duplicate Product'}</span>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          onClick={() => {
-                                            handleOpenEdit(prod, true);
-                                            setActiveActionMenuId(null);
-                                          }}
-                                          className="w-full text-start px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
-                                        >
-                                          <Eye className="w-3.5 h-3.5 shrink-0 text-blue-500" />
-                                          <span>{t('viewProduct')}</span>
-                                        </button>
-                                        {!isPublished ? (
-                                          <button
-                                            type="button"
-                                            role="menuitem"
-                                            onClick={() => {
-                                              updateProduct(prod.id, { status: 'published', isActive: true }, activeStore.id);
-                                              setActiveActionMenuId(null);
-                                              toast(isAr ? 'تم نشر المنتج' : 'Product published', 'success');
-                                            }}
-                                            className="w-full text-start px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
-                                          >
-                                            <Check className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
-                                            <span>{isAr ? 'نشر المنتج' : 'Publish Product'}</span>
-                                          </button>
-                                        ) : (
-                                          <button
-                                            type="button"
-                                            role="menuitem"
-                                            onClick={() => {
-                                              updateProduct(prod.id, { status: 'draft', isActive: false }, activeStore.id);
-                                              setActiveActionMenuId(null);
-                                              toast(isAr ? 'تم تحويل المنتج إلى مسودة' : 'Converted to draft', 'success');
-                                            }}
-                                            className="w-full text-start px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
-                                          >
-                                            <Bookmark className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                                            <span>{isAr ? 'تحويل إلى مسودة' : 'Convert to Draft'}</span>
-                                          </button>
-                                        )}
-                                        <div className="h-px my-1" style={{ background: 'var(--border)' }} />
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          onClick={() => {
-                                            setActiveActionMenuId(null);
-                                            handleDeleteProduct(prod);
-                                          }}
-                                          className="w-full text-start px-3 py-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 cursor-pointer"
-                                        >
-                                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                                          <span>{t('deleteProduct')}</span>
-                                        </button>
-                                      </div>
-                                    )}
                                   </div>
                                 </div>
                               </td>
@@ -2843,6 +2852,111 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
           </div>
         )}
       </div>
+
+      {/* Product ⋮ menu — body portal + solid panel (glass --surface stays opaque here) */}
+      {(() => {
+        const prod =
+          (activeActionMenuId &&
+            (pagedProducts.find((p) => p.id === activeActionMenuId) ||
+              apiRows.find((p) => p.id === activeActionMenuId) ||
+              currentProducts.find((p) => p.id === activeActionMenuId))) ||
+          null;
+        const isPublished = !!prod && (prod.status === 'published' || (prod as any).status === 'active');
+        return (
+          <FloatingPopover
+            open={!!activeActionMenuId && !!prod}
+            anchorRef={actionMenuAnchorRef}
+            onClose={closeProductActionMenu}
+            width={192}
+            align="end"
+            estimatedHeight={240}
+            className="u-products-action-menu rounded-xl border shadow-xl p-1 text-xs font-semibold"
+          >
+            {!prod ? null : (
+              <div role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    handleOpenEdit(prod);
+                    closeProductActionMenu();
+                  }}
+                  className="w-full text-start px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+                >
+                  <Edit className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                  <span>{t('editProduct')}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    handleDuplicateProduct(prod);
+                    closeProductActionMenu();
+                  }}
+                  className="w-full text-start px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--muted)' }} />
+                  <span>{isAr ? 'نسخ المنتج' : 'Duplicate Product'}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    handleOpenEdit(prod, true);
+                    closeProductActionMenu();
+                  }}
+                  className="w-full text-start px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5 shrink-0 text-blue-500" />
+                  <span>{t('viewProduct')}</span>
+                </button>
+                {!isPublished ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      updateProduct(prod.id, { status: 'published', isActive: true }, activeStore.id);
+                      closeProductActionMenu();
+                      toast(isAr ? 'تم نشر المنتج' : 'Product published', 'success');
+                    }}
+                    className="w-full text-start px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
+                    <span>{isAr ? 'نشر المنتج' : 'Publish Product'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      updateProduct(prod.id, { status: 'draft', isActive: false }, activeStore.id);
+                      closeProductActionMenu();
+                      toast(isAr ? 'تم تحويل المنتج إلى مسودة' : 'Converted to draft', 'success');
+                    }}
+                    className="w-full text-start px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Bookmark className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                    <span>{isAr ? 'تحويل إلى مسودة' : 'Convert to Draft'}</span>
+                  </button>
+                )}
+                <div className="h-px my-1" style={{ background: '#e2e8f0' }} />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    closeProductActionMenu();
+                    void handleDeleteProduct(prod);
+                  }}
+                  className="w-full text-start px-3 py-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t('deleteProduct')}</span>
+                </button>
+              </div>
+            )}
+          </FloatingPopover>
+        );
+      })()}
 
       {/* Body-portal menus — anchored to trigger (never mid-screen / clipped) */}
       <FloatingPopover
@@ -3155,7 +3269,7 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                               <img
                                 src={item.image}
                                 alt=""
-                                className="w-9 h-9 rounded-xl object-cover border shrink-0"
+                                className="w-9 h-9 rounded-xl object-contain border shrink-0 p-0.5"
                                 style={{ borderColor: 'var(--border)' }}
                                 onError={handleImageError}
                               />
@@ -3217,7 +3331,8 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
         isOpen={showBulkModal}
         onClose={() => setShowBulkModal(false)}
         onImportProducts={handleBulkImport}
-        currentProducts={currentProducts}
+        currentProducts={liveCatalog && apiRows.length > 0 ? apiRows : currentProducts}
+        catalogTotal={liveCatalog ? apiTotal || apiRows.length : currentProducts.length}
         storeName={activeStore.name}
         storeId={activeStore.id}
       />

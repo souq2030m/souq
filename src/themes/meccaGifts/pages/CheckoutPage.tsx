@@ -30,6 +30,12 @@ import { useSaudiCityOptions } from '../../../hooks/useSaudiCityOptions';
 import { SaudiMobileInput } from '../../../components/common/SaudiMobileInput';
 import { isValidSaudiMobile, toSaudi00966 } from '../../../utils/phone';
 import { trackStorefrontEvent } from '../../../utils/storefrontAnalytics';
+import {
+  readStorefrontCheckoutDraft,
+  saveStorefrontCheckoutDraft,
+  clearStorefrontCheckoutDraft,
+} from '../../../utils/storefrontCheckoutDraft';
+import { uploadStorefrontBankTransferProof } from '../../../api/tenantApi';
 export const CheckoutPage: React.FC = () => {
   const {
     language,
@@ -83,8 +89,35 @@ export const CheckoutPage: React.FC = () => {
   const [deliveryTimeSlot, setDeliveryTimeSlot] = useState('');
   const [cardMessage, setCardMessage] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('mada');
+  const [bankProofFile, setBankProofFile] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+
+  React.useEffect(() => {
+    const sid = activeStore?.id;
+    if (!sid) return;
+    const draft = readStorefrontCheckoutDraft(sid);
+    if (!draft) return;
+    if (draft.name) setRecipientName(draft.name);
+    if (draft.phone) setRecipientPhone(draft.phone);
+    if (draft.city) setCity(draft.city);
+    if (draft.district) setDistrict(draft.district);
+    if (draft.street) setStreetAddress(draft.street);
+    if (draft.paymentMethod) setPaymentMethod(draft.paymentMethod as PaymentMethodId);
+  }, [activeStore?.id]);
+
+  React.useEffect(() => {
+    const sid = activeStore?.id;
+    if (!sid) return;
+    saveStorefrontCheckoutDraft(sid, {
+      name: recipientName,
+      phone: recipientPhone,
+      city,
+      district,
+      street: streetAddress,
+      paymentMethod,
+    });
+  }, [activeStore?.id, recipientName, recipientPhone, city, district, streetAddress, paymentMethod]);
   const [resultDialog, setResultDialog] = useState<{
     variant: 'success' | 'error';
     title: string;
@@ -160,19 +193,30 @@ export const CheckoutPage: React.FC = () => {
       });
       return;
     }
+    if (paymentMethod === 'bank_transfer' && !bankProofFile) {
+      setResultDialog({
+        variant: 'error',
+        title: isAr ? 'إثبات التحويل مطلوب' : 'Bank proof required',
+        message: isAr
+          ? 'ارفع صورة التحويل البنكي قبل تأكيد الطلب.'
+          : 'Upload the bank transfer screenshot before confirming.',
+      });
+      return;
+    }
     setConfirmOpen(true);
   };
 
   const executePlaceOrder = () => {
     const normalizedPhone = toSaudi00966(recipientPhone);
     if (!isValidSaudiMobile(normalizedPhone)) return;
+    if (paymentMethod === 'bank_transfer' && !bankProofFile) return;
     setConfirmOpen(false);
     setIsSubmitting(true);
 
     setTimeout(() => {
       try {
         const geoBit = geo ? ` · ${geo.lat.toFixed(5)},${geo.lng.toFixed(5)}` : '';
-        placeOrder({
+        const placed = placeOrder({
           recipientName,
           recipientPhone: normalizedPhone,
           city,
@@ -183,7 +227,18 @@ export const CheckoutPage: React.FC = () => {
           paymentMethod: paymentLabel,
           cardMessage,
           discount: totalDiscount,
-        });
+        }) as { id?: string; orderId?: string } | void;
+        const orderId = placed && typeof placed === 'object'
+          ? String(placed.id || placed.orderId || '')
+          : '';
+        if (paymentMethod === 'bank_transfer' && bankProofFile && orderId && activeStore?.id) {
+          void uploadStorefrontBankTransferProof({
+            store_id: activeStore.id,
+            order_id: orderId,
+            proof: bankProofFile,
+          }).catch(() => {});
+        }
+        if (activeStore?.id) clearStorefrontCheckoutDraft(activeStore.id);
         setResultDialog({
           variant: 'success',
           title: isAr ? 'تم استلام الطلب بنجاح' : 'Order placed successfully',
@@ -413,6 +468,9 @@ export const CheckoutPage: React.FC = () => {
               language={isAr ? 'ar' : 'en'}
               customerName={recipientName}
               customerPhone={recipientPhone}
+              requireBankProof
+              bankProofFileName={bankProofFile?.name || null}
+              onBankProofFileChange={setBankProofFile}
             />
           </div>
 
@@ -585,14 +643,33 @@ export const CheckoutPage: React.FC = () => {
         variant={resultDialog?.variant || 'success'}
         title={resultDialog?.title || ''}
         message={resultDialog?.message || ''}
-        onClose={() => setResultDialog(null)}
+        onClose={() => {
+          const wasSuccess = resultDialog?.variant === 'success';
+          setResultDialog(null);
+          if (wasSuccess) setCurrentPage('thankyou');
+        }}
         primaryLabel={
           resultDialog?.variant === 'success'
             ? isAr
-              ? 'حسناً'
-              : 'OK'
+              ? 'متابعة التسوق'
+              : 'Continue shopping'
             : undefined
         }
+        onPrimary={() => {
+          setResultDialog(null);
+          if (resultDialog?.variant === 'success') setCurrentPage('catalog');
+        }}
+        secondaryLabel={
+          resultDialog?.variant === 'success'
+            ? isAr
+              ? 'الرئيسية'
+              : 'Home'
+            : undefined
+        }
+        onSecondary={() => {
+          setResultDialog(null);
+          if (resultDialog?.variant === 'success') setCurrentPage('home');
+        }}
       />
     </div>
   );

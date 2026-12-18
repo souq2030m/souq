@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { labelForNav, STORE_NAV_KEYS } from '../../i18n/nav';
-import { SaudiSidebarFooter } from '../common/SaudiSidebarFooter';
 import { usePermissions } from '../../hooks/usePermissions';
 import { planAllowsStoreTab } from '../../auth/plans';
 import {
   isStoreCommChannelSoonTab,
+  isCoffeeAiToolsPageHidden,
   isStoreTabComingSoon,
 } from '../../config/storeTabVisibility';
 import { resolveSubscription } from '../../auth/subscriptions';
@@ -24,6 +25,7 @@ import {
   Settings,
   ArrowLeft,
   Palette,
+  ShoppingBag,
   Store,
   Bot,
   ChevronRight,
@@ -45,6 +47,10 @@ import { SouqEMakkahLogo, SouqEMakkahMark } from '../common/SouqEMakkahLogo';
 import { bindStoreChrome, currentChromeRevision, loadStoreChrome, readChromeCache } from '../../i18n/storeChrome';
 import { resolveStoreLogoSrc, withLogoCacheBust } from '../../utils/storeLogo';
 import { readStoreIdentity } from '../../themes/settings/storeIdentity';
+import { WhatsAppBrandIcon } from '../common/BrandIcons';
+import { fetchHelpChatSettings } from '../../api/tenantApi';
+import { openSouqSupportWhatsApp } from '../../utils/souqSupportWhatsApp';
+import { useToast } from '../common/ToastProvider';
 
 /** BAQI A4: sidebar logo from store row → identity (never placeholder tokens). */
 function resolveSidebarStoreLogo(
@@ -102,14 +108,9 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
   mobileOpen = false,
   onMobileClose,
 }) => {
-  const { activeStore, switchToMaster, canAccessMaster, storeActiveTheme } = useTenant();
-  const hideSeliaDashboardBuilder =
-    activeStore?.id === 'store-ahadstore' ||
-    activeStore?.id === 'store-souq-default' ||
-    String(storeActiveTheme?.[activeStore?.id || ''] || '')
-      .toLowerCase()
-      .includes('selia');
+  const { activeStore, switchToMaster, canAccessMaster } = useTenant();
   const { t, locale } = usePrefs();
+  const { toast } = useToast();
   const isAr = locale === 'ar';
   /** Locale-locked nav title — never mix EN into AR chrome (or vice versa). */
   const navTitle = (id: string) => labelForNav(locale, STORE_NAV_KEYS, id);
@@ -230,6 +231,11 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [controlsEpoch, setControlsEpoch] = useState(0);
 
+  // Close Need Help popover when merchant switches tabs (Growth Advisor, etc.).
+  useEffect(() => {
+    setIsHelpOpen(false);
+  }, [currentTab]);
+
   useEffect(() => {
     const handleControlsChanged = () => setControlsEpoch((v) => v + 1);
     window.addEventListener('unityteck-store-controls-changed', handleControlsChanged);
@@ -238,8 +244,8 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
     };
   }, []);
 
-  /** Deep-link into Store Settings (Appearance / Search Console / Payments under Settings). */
-  const openSettingsView = (view: 'appearance' | 'search_console' | 'tag_manager' | 'payments') => {
+  /** Deep-link into Store Settings (Appearance / Payments only — Search/Plans removed). */
+  const openSettingsView = (view: 'appearance' | 'payments') => {
     try {
       sessionStorage.setItem('unityteck-settings-view', view);
     } catch {
@@ -252,7 +258,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
   };
 
   /** Deep-link into StoreShipping internal sub-tabs */
-  const openShippingView = (view: 'shipments' | 'labels' | 'zones' | 'returns' | 'carriers' | 'methods') => {
+  const openShippingView = (view: 'shipments' | 'labels' | 'zones' | 'returns' | 'carriers' | 'methods' | 'drivers') => {
     try {
       sessionStorage.setItem('unityteck-shipping-view', view);
     } catch {
@@ -261,6 +267,19 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
     selectTab('shipping');
     window.setTimeout(() => {
       window.dispatchEvent(new CustomEvent('unityteck-shipping-view', { detail: view }));
+    }, 60);
+  };
+
+  /** Sidebar «الشحن والمدن» lands on the shipping hub cards, not a sub-page. */
+  const openShippingHub = () => {
+    try {
+      sessionStorage.removeItem('unityteck-shipping-view');
+    } catch {
+      /* storage may be unavailable */
+    }
+    selectTab('shipping');
+    window.setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('unityteck-shipping-view', { detail: 'hub' }));
     }, 60);
   };
 
@@ -291,15 +310,23 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
     }, 60);
   };
 
-  const isProductsFamily = ['products', 'categories', 'brands', 'media'].includes(currentTab);
+  const isProductsFamily = ['products', 'categories', 'brands', 'media', 'ai-product-import'].includes(currentTab);
   const isInventoryFamily = currentTab === 'inventory';
   const isOrdersFamily = ['orders', 'invoices', 'appointments'].includes(currentTab);
   const isPaymentsFamily = currentTab === 'payments';
-  /** Themes hub + Theme Store (former App Store) stay under one sidebar family */
-  const isThemesFamily = currentTab === 'themes' || currentTab === 'appstore';
+  const isCanvaFamily =
+    currentTab === 'canva' ||
+    currentTab === 'canva-studio' ||
+    currentTab === 'canva-banner' ||
+    currentTab === 'canva-logo' ||
+    currentTab === 'canva-product-card' ||
+    currentTab === 'design-image-gen' ||
+    currentTab === 'design-video-gen';
+  /** Themes hub + Theme Store stay under one sidebar family. App Market is top-level. */
+  const isThemesFamily = currentTab === 'themes' || currentTab === 'theme-store';
 
   const readThemeSub = (): 'installed' | 'settings' | 'store' => {
-    if (currentTab === 'appstore') return 'store';
+    if (currentTab === 'theme-store') return 'store';
     try {
       const intent = sessionStorage.getItem('unityteck-theme-intent');
       if (intent === 'theme-settings') return 'settings';
@@ -345,7 +372,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
       /* storage may be unavailable */
     }
     setThemeSub('store');
-    selectTab('appstore');
+    selectTab('theme-store');
   };
   const isMarketingFamily = [
     'marketing',
@@ -367,7 +394,11 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
   ].includes(currentTab);
 
   const isCommToolsFamily =
-    currentTab === 'whatsapp' || isStoreCommChannelSoonTab(currentTab);
+    currentTab === 'whatsapp' ||
+    currentTab === 'live-chat' ||
+    isStoreCommChannelSoonTab(currentTab);
+
+  const isPagesFamily = currentTab === 'pages' || currentTab === 'kyc';
 
   const canShowStoreTab = (tabId: string) => {
     if (CORE_STORE_CONTROL_IDS.has(tabId)) return true;
@@ -382,9 +413,16 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
     orders: isOrdersFamily,
     payments: isPaymentsFamily,
     themes: isThemesFamily,
+    canva: isCanvaFamily,
     marketing: isMarketingFamily,
     shipping: currentTab === 'shipping',
-    settings: currentTab === 'settings' || currentTab === 'hosting' || currentTab === 'marketplace',
+    settings:
+      currentTab === 'settings' ||
+      currentTab === 'hosting' ||
+      currentTab === 'marketplace' ||
+      currentTab === 'employees' ||
+      currentTab === 'roles-permissions',
+    pages: currentTab === 'pages' || currentTab === 'kyc',
   });
 
   useEffect(() => {
@@ -403,14 +441,26 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
     if (isThemesFamily) {
       setOpenSubmenus((prev) => ({ ...prev, themes: true }));
     }
+    if (isCanvaFamily) {
+      setOpenSubmenus((prev) => ({ ...prev, canva: true }));
+    }
     if (isMarketingFamily) {
       setOpenSubmenus((prev) => ({ ...prev, marketing: true }));
     }
     if (currentTab === 'shipping') {
       setOpenSubmenus((prev) => ({ ...prev, shipping: true }));
     }
-    if (currentTab === 'settings' || currentTab === 'hosting' || currentTab === 'marketplace') {
+    if (
+      currentTab === 'settings' ||
+      currentTab === 'hosting' ||
+      currentTab === 'marketplace' ||
+      currentTab === 'employees' ||
+      currentTab === 'roles-permissions'
+    ) {
       setOpenSubmenus((prev) => ({ ...prev, settings: true }));
+    }
+    if (currentTab === 'pages' || currentTab === 'kyc') {
+      setOpenSubmenus((prev) => ({ ...prev, pages: true }));
     }
   }, [
     isProductsFamily,
@@ -418,7 +468,9 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
     isOrdersFamily,
     isPaymentsFamily,
     isThemesFamily,
+    isCanvaFamily,
     isMarketingFamily,
+    isPagesFamily,
     currentTab,
   ]);
 
@@ -438,11 +490,11 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
       { id: 'whatsapp', icon: Mail },
       { id: 'social', icon: Share2 },
       { id: 'reports', icon: FileText },
-      { id: 'canva', icon: Paintbrush },
       { id: 'growth-advisor', icon: Bot },
+      { id: 'canva', icon: Paintbrush },
       { id: 'ai-media', icon: Sparkles },
       { id: 'themes', icon: Palette },
-      // App Store / Theme Store lives under Themes & layout submenu (not top-level)
+      { id: 'appstore', icon: ShoppingBag },
       { id: 'mobile-app', icon: Smartphone },
       { id: 'settings', icon: Settings },
     ];
@@ -450,8 +502,9 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
     // Core tabs (dashboard / settings) always stay in the sidebar —
     // never drop them for role ability, plan gate, or Master store-control toggles.
     return all.filter((item) => {
+      if (item.id === 'ai-media' && isCoffeeAiToolsPageHidden(activeStore?.id)) return false;
       if (item.id === 'themes') {
-        return canShowStoreTab('themes') || canShowStoreTab('appstore');
+        return canShowStoreTab('themes') || canShowStoreTab('theme-store');
       }
       return canShowStoreTab(item.id);
     });
@@ -501,7 +554,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
       >
         <div
           className="relative px-3 pt-3 pb-2 flex items-center justify-center min-h-[3.5rem]"
-          title={isAr ? 'منصة سوق' : 'Souq Platform'}
+          title={isAr ? 'سوق بوينت' : 'Souq Point'}
         >
           {collapsed ? (
             <SouqEMakkahMark isAr={isAr} />
@@ -547,7 +600,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
           className={`mx-2.5 mb-3 px-2.5 py-2.5 flex items-center gap-2 store-glass-card ${collapsed ? 'justify-center mx-1.5 px-1.5' : ''}`}
         >
           <div
-            className="w-10 h-10 flex items-center justify-center shrink-0 overflow-hidden p-0.5 rounded-full"
+            className="w-10 h-10 flex items-center justify-center shrink-0 overflow-hidden rounded-full"
             style={{
               background: 'rgba(255,255,255,0.45)',
               border: '1px solid var(--glass-border)',
@@ -558,7 +611,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
               <img
                 src={sidebarLogoSrc}
                 alt={storeLogoAlt}
-                className="w-full h-full object-contain rounded-full"
+                className="w-full h-full object-cover rounded-full"
                 onError={(e) => {
                   const el = e.currentTarget;
                   el.style.display = 'none';
@@ -685,10 +738,12 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
           const isOrders = item.id === 'orders';
           const isPayments = item.id === 'payments';
           const isThemes = item.id === 'themes';
+          const isCanva = item.id === 'canva';
           const isMarketing = item.id === 'marketing';
           const isWhatsApp = item.id === 'whatsapp';
           const isShipping = item.id === 'shipping';
           const isSettings = item.id === 'settings';
+          const isPages = item.id === 'pages';
           const isAiHub = item.id === 'ai-media';
           const comingSoon = isStoreTabComingSoon(item.id);
           // Coming Soon = fixed disabled button (no click, no dropdown).
@@ -699,9 +754,11 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
               isOrders ||
               isPayments ||
               isThemes ||
+              isCanva ||
               isMarketing ||
               isShipping ||
-              isSettings);
+              isSettings ||
+              isPages);
           const isActive = comingSoon
             ? false
             : isProducts
@@ -714,15 +771,23 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                     ? isPaymentsFamily
                     : isThemes
                       ? isThemesFamily
-                      : isMarketing
+                      : isCanva
+                        ? isCanvaFamily
+                        : isMarketing
                         ? isMarketingFamily
                         : isWhatsApp
                           ? isCommToolsFamily
-                          : isSettings
-                            ? currentTab === 'settings' || currentTab === 'hosting' || currentTab === 'marketplace'
-                            : isAiHub
-                              ? currentTab === 'ai-media' || currentTab === 'analytics'
-                              : currentTab === item.id;
+                          : isPages
+                            ? isPagesFamily
+                            : isSettings
+                              ? currentTab === 'settings' ||
+                                currentTab === 'hosting' ||
+                                currentTab === 'marketplace' ||
+                                currentTab === 'employees' ||
+                                currentTab === 'roles-permissions'
+                              : isAiHub
+                                ? currentTab === 'ai-media' || currentTab === 'analytics'
+                                : currentTab === item.id;
           const isSubmenuOpen = !comingSoon && Boolean(openSubmenus[item.id]);
 
           return (
@@ -734,11 +799,13 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                 onMouseEnter={() => {
                   if (item.id === 'canva') {
                     void import('./StoreCanvaStudio');
+                    void import('./StoreDesignAiGenerator');
                     void import('../../services/canvaPptxPackIndex').then((m) =>
                       m.loadPptxPackIndex(false),
                     );
                   } else if (item.id === 'products') {
                     void import('./StoreProducts');
+                    void import('./StoreAiProductImport');
                   } else if (item.id === 'orders') {
                     void import('./StoreOrders');
                   } else if (item.id === 'inventory') {
@@ -747,6 +814,9 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                     void import('./StoreCustomers');
                   } else if (item.id === 'settings') {
                     void import('./StoreSettings');
+                  } else if (item.id === 'pages') {
+                    void import('./StorePages');
+                    void import('./StoreKyc');
                   } else if (item.id === 'shipping') {
                     void import('./StoreShipping');
                   } else if (item.id === 'payments') {
@@ -758,11 +828,13 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                 onTouchStart={() => {
                   if (item.id === 'canva') {
                     void import('./StoreCanvaStudio');
+                    void import('./StoreDesignAiGenerator');
                     void import('../../services/canvaPptxPackIndex').then((m) =>
                       m.loadPptxPackIndex(false),
                     );
                   } else if (item.id === 'products') {
                     void import('./StoreProducts');
+                    void import('./StoreAiProductImport');
                   } else if (item.id === 'orders') {
                     void import('./StoreOrders');
                   } else if (item.id === 'inventory') {
@@ -771,6 +843,9 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                     void import('./StoreCustomers');
                   } else if (item.id === 'settings') {
                     void import('./StoreSettings');
+                  } else if (item.id === 'pages') {
+                    void import('./StorePages');
+                    void import('./StoreKyc');
                   } else if (item.id === 'shipping') {
                     void import('./StoreShipping');
                   } else if (item.id === 'payments') {
@@ -788,6 +863,11 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                       setOpenSubmenus((prev) => ({ ...prev, [item.id]: true }));
                       return;
                     }
+                    if (isCanva) {
+                      selectTab('canva');
+                      setOpenSubmenus((prev) => ({ ...prev, canva: true }));
+                      return;
+                    }
                     if (isPayments) {
                       if (isActive) {
                         setOpenSubmenus((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
@@ -795,6 +875,11 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                         selectTab(item.id);
                         setOpenSubmenus((prev) => ({ ...prev, [item.id]: true }));
                       }
+                      return;
+                    }
+                    if (isShipping) {
+                      openShippingHub();
+                      setOpenSubmenus((prev) => ({ ...prev, shipping: true }));
                       return;
                     }
                     if (isActive) {
@@ -1140,7 +1225,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                 </div>
               )}
 
-              {/* Submenu for Themes — Installed · Settings · Theme Store + builder pages */}
+              {/* Submenu for Themes — Installed · Settings · Theme Store only (Builder Pages removed from sidebar) */}
               {isThemes && !collapsed && isSubmenuOpen && isActive && (
                 <div className="store-subnav ps-7 pe-1 space-y-0.5 py-1">
                   {(
@@ -1166,7 +1251,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                         labelAr: 'متجر القوالب',
                         labelEn: 'Theme Store',
                         color: 'bg-amber-400',
-                        show: canShowStoreTab('appstore') || canShowStoreTab('themes'),
+                        show: canShowStoreTab('theme-store') || canShowStoreTab('themes'),
                         onClick: openThemeStore,
                       },
                     ] as const
@@ -1190,130 +1275,193 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                         </button>
                       );
                     })}
-                  {/* Selia themes (ALL merchants): Customize/Page Builder = storefront StudioBar only */}
-                  {!hideSeliaDashboardBuilder && (
-                  <div className="pt-1 mt-0.5 border-t border-white/10 space-y-0.5">
-                    <p className="px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-slate-400">
-                      {isAr ? 'صفحات المنشئ' : 'Builder Pages'}
-                    </p>
-                    {[
-                      { id: 'home', labelAr: 'الرئيسية', labelEn: 'Home Page', color: 'bg-rose-400' },
-                      { id: 'catalog', labelAr: 'الكتالوج', labelEn: 'Catalog', color: 'bg-amber-400' },
-                      { id: 'product', labelAr: 'تفاصيل المنتج', labelEn: 'Product Details', color: 'bg-orange-400' },
-                      { id: 'cart', labelAr: 'سلة المشتريات', labelEn: 'Cart', color: 'bg-lime-400' },
-                      { id: 'checkout', labelAr: 'الدفع', labelEn: 'Checkout', color: 'bg-emerald-400' },
-                      { id: 'thankyou', labelAr: 'تأكيد الطلب', labelEn: 'Thank You', color: 'bg-teal-400' },
-                      { id: 'crm', labelAr: 'حساب العميل', labelEn: 'Customer Account', color: 'bg-sky-400' },
-                      { id: 'about', labelAr: 'من نحن', labelEn: 'About', color: 'bg-blue-400' },
-                      { id: 'contact', labelAr: 'اتصل بنا', labelEn: 'Contact', color: 'bg-indigo-400' },
-                      { id: 'location', labelAr: 'فروع المتجر', labelEn: 'Store Locator', color: 'bg-violet-400' },
-                      { id: 'track-order', labelAr: 'تتبع الطلب', labelEn: 'Track Order', color: 'bg-fuchsia-400' },
-                      { id: 'privacy', labelAr: 'سياسة الخصوصية', labelEn: 'Privacy Policy', color: 'bg-pink-400' },
-                      { id: 'return', labelAr: 'سياسة الإرجاع', labelEn: 'Return Policy', color: 'bg-slate-400' },
-                    ]
-                      .filter((page) => isStoreControlEnabled(activeStore?.id, page.id))
-                      .map((page) => (
-                      <button
-                        key={page.id}
-                        type="button"
-                        onClick={() => {
-                          try {
-                            sessionStorage.setItem(
-                              'unityteck-theme-intent',
-                              JSON.stringify({ type: 'builder', page: page.id }),
-                            );
-                          } catch {
-                            /* storage may be unavailable */
-                          }
-                          selectTab('themes');
-                          window.setTimeout(() => {
-                            window.dispatchEvent(
-                              new CustomEvent('unityteck-open-visual-builder', {
-                                detail: { page: page.id },
-                              }),
-                            );
-                          }, 60);
-                        }}
-                        className="w-full text-start py-1 px-2 rounded-lg text-[11px] font-semibold text-slate-200 hover:text-white hover:bg-white/15 transition-colors flex items-center gap-2 cursor-pointer"
-                      >
-                        <span className={`w-1.5 h-1.5 rounded-full ${page.color} shrink-0`} />
-                        <span className="truncate">{isAr ? page.labelAr : page.labelEn}</span>
-                      </button>
-                    ))}
-                  </div>
-                  )}
                 </div>
               )}
 
-              {/* Submenu for Settings — identity + fonts/colors + Search Console */}
+              {/* Submenu for Design Studio — editor + AI image/video generators (copy, media library keeps its buttons) */}
+              {isCanva && !collapsed && isSubmenuOpen && isActive && (
+                <div className="store-subnav ps-7 pe-1 space-y-0.5 py-1">
+                  {(
+                    [
+                      {
+                        id: 'canva',
+                        labelAr: 'محرر الصور',
+                        labelEn: 'Image Editor',
+                        color: 'bg-teal-400',
+                      },
+                      {
+                        id: 'design-image-gen',
+                        labelAr: 'مولّد الصور',
+                        labelEn: 'Image Generator',
+                        color: 'bg-cyan-400',
+                      },
+                      {
+                        id: 'design-video-gen',
+                        labelAr: 'مولّد الفيديو',
+                        labelEn: 'Video Generator',
+                        color: 'bg-amber-400',
+                      },
+                    ] as const
+                  ).map((sub) => {
+                    const isSubActive =
+                      sub.id === 'canva'
+                        ? currentTab === 'canva' ||
+                          currentTab === 'canva-studio' ||
+                          currentTab === 'canva-banner' ||
+                          currentTab === 'canva-logo' ||
+                          currentTab === 'canva-product-card'
+                        : currentTab === sub.id;
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => selectTab(sub.id)}
+                        className={`w-full text-start py-1 px-2 rounded-lg text-[11px] transition-colors flex items-center gap-2 cursor-pointer ${
+                          isSubActive
+                            ? 'font-bold text-white bg-white/15 shadow-xs'
+                            : 'font-semibold text-slate-200 hover:text-white hover:bg-white/15'
+                        }`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${sub.color} shrink-0`} />
+                        <span>{isAr ? sub.labelAr : sub.labelEn}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Submenu for Regulations & Policies — pages + merchant KYC */}
+              {isPages && !collapsed && isSubmenuOpen && isActive && (
+                <div className="store-subnav ps-7 pe-1 space-y-0.5 py-1">
+                  {(
+                    [
+                      {
+                        id: 'pages',
+                        labelAr: 'صفحات الأنظمة والسياسات',
+                        labelEn: 'Policy Pages',
+                        color: 'bg-violet-400',
+                        onClick: () => selectTab('pages'),
+                      },
+                      {
+                        id: 'kyc',
+                        labelAr: 'توثيق المتجر',
+                        labelEn: 'Store verification',
+                        color: 'bg-emerald-400',
+                        onClick: () => {
+                          void import('./StoreKyc');
+                          selectTab('kyc');
+                        },
+                      },
+                    ] as const
+                  ).map((sub) => {
+                    const isSubActive = currentTab === sub.id;
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={sub.onClick}
+                        className={`w-full text-start py-1.5 px-2 rounded-lg text-[11px] transition-colors flex items-center gap-2 cursor-pointer ${
+                          isSubActive
+                            ? 'font-bold text-white bg-white/15 shadow-xs'
+                            : 'font-semibold text-slate-200 hover:text-white hover:bg-white/15'
+                        }`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${sub.color} shrink-0`} />
+                        <span className="truncate">{isAr ? sub.labelAr : sub.labelEn}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Submenu for Settings — Employees & Permissions + identity (screenshot order) */}
               {isSettings && !collapsed && isSubmenuOpen && isActive && (
                 <div className="store-subnav ps-7 pe-1 space-y-0.5 py-1">
-                  <button
-                    type="button"
-                    onClick={() => selectTab('settings')}
-                    className="w-full text-start py-1 px-2 rounded-lg text-[11px] font-semibold text-slate-200 hover:text-white hover:bg-white/15 transition-colors flex items-center gap-2 cursor-pointer"
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: 'var(--portal-400)' }} />
-                    <span>{isAr ? 'إعدادات المتجر' : 'Store Settings'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => selectTab('payments')}
-                    className="w-full text-start py-1 px-2 rounded-lg text-[11px] font-semibold text-slate-200 hover:text-white hover:bg-white/15 transition-colors flex items-center gap-2 cursor-pointer"
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: '#AF52DE' }} />
-                    <span>{isAr ? 'المدفوعات' : 'Payments'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openSettingsView('appearance')}
-                    className="w-full text-start py-1 px-2 rounded-lg text-[11px] font-semibold text-slate-200 hover:text-white hover:bg-white/15 transition-colors flex items-center gap-2 cursor-pointer"
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: 'var(--accent)' }} />
-                    <span>{isAr ? 'الألوان والخطوط' : 'Colors & Fonts'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openSettingsView('search_console')}
-                    className="w-full text-start py-1 px-2 rounded-lg text-[11px] font-semibold text-slate-200 hover:text-white hover:bg-white/15 transition-colors flex items-center gap-2 cursor-pointer"
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
-                    <span>{isAr ? 'أدوات مشرفي المواقع والفهرسة' : 'Search Console & Indexing'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openSettingsView('tag_manager')}
-                    className="w-full text-start py-1 px-2 rounded-lg text-[11px] font-semibold text-slate-200 hover:text-white hover:bg-white/15 transition-colors flex items-center gap-2 cursor-pointer"
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
-                    <span>{isAr ? 'مدير العلامات وتحليلات الزوار' : 'Tag Manager & Analytics'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => selectTab('marketplace')}
-                    className={`w-full text-start py-1 px-2 rounded-lg text-[11px] transition-colors flex items-center gap-2 cursor-pointer ${
-                      currentTab === 'marketplace'
-                        ? 'font-bold text-white bg-white/15 shadow-xs'
-                        : 'font-semibold text-slate-200 hover:text-white hover:bg-white/15'
-                    }`}
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
-                    <span>{isAr ? 'الباقات والإضافات' : 'Plans & Add-ons'}</span>
-                  </button>
-                  {canShowStoreTab('hosting') ? (
+                  {(
+                    [
+                      {
+                        id: 'settings',
+                        labelAr: 'إعدادات المتجر',
+                        labelEn: 'Store Settings',
+                        color: 'var(--portal-400)',
+                        onClick: () => selectTab('settings'),
+                        active: currentTab === 'settings',
+                      },
+                      {
+                        id: 'employees',
+                        labelAr: 'الموظفون',
+                        labelEn: 'Employees',
+                        color: 'var(--accent)',
+                        onClick: () => {
+                          void import('./employees/StoreEmployees');
+                          selectTab('employees');
+                        },
+                        active: currentTab === 'employees',
+                      },
+                      {
+                        id: 'roles-permissions',
+                        labelAr: 'الأدوار والصلاحيات',
+                        labelEn: 'Roles & Permissions',
+                        color: '#34d399',
+                        onClick: () => {
+                          void import('./employees/StoreRolesPermissions');
+                          selectTab('roles-permissions');
+                        },
+                        active: currentTab === 'roles-permissions',
+                      },
+                      {
+                        id: 'payments',
+                        labelAr: 'المدفوعات',
+                        labelEn: 'Payments',
+                        color: '#AF52DE',
+                        onClick: () => selectTab('payments'),
+                        active: currentTab === 'payments',
+                      },
+                      {
+                        id: 'appearance',
+                        labelAr: 'الألوان والخطوط',
+                        labelEn: 'Colors & Fonts',
+                        color: 'var(--accent)',
+                        onClick: () => openSettingsView('appearance'),
+                        active: false,
+                      },
+                      {
+                        id: 'marketplace',
+                        labelAr: 'الباقات',
+                        labelEn: 'Plans',
+                        color: '#fbbf24',
+                        onClick: () => selectTab('marketplace'),
+                        active: currentTab === 'marketplace',
+                      },
+                      ...(canShowStoreTab('hosting')
+                        ? [
+                            {
+                              id: 'hosting',
+                              labelAr: 'نطاق المتجر',
+                              labelEn: 'Hosting & Domain',
+                              color: '#94a3b8',
+                              onClick: () => selectTab('hosting'),
+                              active: currentTab === 'hosting',
+                            },
+                          ]
+                        : []),
+                    ] as const
+                  ).map((sub) => (
                     <button
+                      key={sub.id}
                       type="button"
-                      onClick={() => selectTab('hosting')}
+                      onClick={sub.onClick}
                       className={`w-full text-start py-1 px-2 rounded-lg text-[11px] transition-colors flex items-center gap-2 cursor-pointer ${
-                        currentTab === 'hosting'
-                          ? 'font-bold text-white bg-white/15 shadow-xs'
-                          : 'font-semibold text-slate-200 hover:text-white hover:bg-white/15'
+                        sub.active ? 'is-active font-bold' : 'font-semibold'
                       }`}
                     >
-                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0" />
-                      <span>{isAr ? 'الاستضافة والنطاق' : 'Hosting & Domain'}</span>
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ background: sub.color }}
+                      />
+                      <span className="truncate">{isAr ? sub.labelAr : sub.labelEn}</span>
                     </button>
-                  ) : null}
+                  ))}
                 </div>
               )}
 
@@ -1376,6 +1524,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                     { id: 'returns', labelAr: 'المرتجعات والحالات الخاصة', labelEn: 'Returns & Exceptions', color: 'bg-rose-400' },
                     { id: 'carriers', labelAr: 'شركات الشحن المعتمدة', labelEn: 'Courier Integrations', color: 'bg-purple-400' },
                     { id: 'methods', labelAr: 'طرق وخيارات التسليم', labelEn: 'Shipping Methods', color: 'bg-teal-400' },
+                    { id: 'drivers', labelAr: 'توصيل محلي', labelEn: 'Local delivery', color: 'bg-cyan-400' },
                   ]
                     .filter((sub) => isStoreControlEnabled(activeStore?.id, sub.id))
                     .map((sub) => (
@@ -1438,88 +1587,122 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
         </button>
       </div>
 
-      {/* Floating Popover when clicked */}
-      {isHelpOpen && (
-        <>
-          <div
-            className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px]"
-            onClick={() => setIsHelpOpen(false)}
-            aria-hidden="true"
-          />
-          <div
-            className={`fixed z-50 bottom-14 max-lg:bottom-[max(3.5rem,env(safe-area-inset-bottom))] ${
-              collapsed
-                ? isAr
-                  ? 'right-16'
-                  : 'left-16'
-                : isAr
-                  ? 'right-3'
-                  : 'left-3'
-            } w-64 max-w-[calc(100vw-1.5rem)] p-3 rounded-2xl shadow-2xl text-slate-200`}
-            style={{
-              fontFamily: 'var(--font-ui)',
-              background: 'rgba(15, 23, 42, 0.72)',
-              backdropFilter: 'blur(18px) saturate(1.35)',
-              WebkitBackdropFilter: 'blur(18px) saturate(1.35)',
-              border: '1px solid rgba(255,255,255,0.16)',
-              boxShadow: '0 16px 48px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.12)',
-            }}
-          >
-            <div className="flex items-center justify-between pb-2.5 border-b border-slate-800 mb-2.5">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-teal-500/20 text-teal-400 flex items-center justify-center shrink-0">
-                  <Headphones className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="font-bold text-xs text-white truncate">
-                    {isAr ? 'هل تحتاج مساعدة؟' : 'Need Help?'}
+      {/* Help popover — portal to body (avoids sidebar overflow + black bleed) */}
+      {isHelpOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            {/* Transparent click-out — no black page wash (overlap fix). */}
+            <button
+              type="button"
+              className="fixed inset-0 z-[100] bg-transparent max-sm:bg-black/20"
+              onClick={() => setIsHelpOpen(false)}
+              aria-label={isAr ? 'إغلاق' : 'Close'}
+            />
+            <div
+              className={`souq-need-help-popover fixed z-[101] bottom-14 max-lg:bottom-[max(4.25rem,env(safe-area-inset-bottom))] ${
+                isAr ? 'right-3' : 'left-3'
+              } w-64 max-w-[calc(100vw-1.5rem)] p-3 rounded-2xl shadow-2xl text-slate-200`}
+              style={{
+                fontFamily: 'var(--font-ui)',
+                background: '#0f172a',
+                border: '1px solid rgba(255,255,255,0.16)',
+                boxShadow: '0 16px 48px rgba(0,0,0,0.35)',
+                isolation: 'isolate',
+                backdropFilter: 'none',
+                WebkitBackdropFilter: 'none',
+                opacity: 1,
+              }}
+              role="dialog"
+              aria-modal="true"
+              aria-label={isAr ? 'هل تحتاج مساعدة؟' : 'Need Help?'}
+            >
+              <div className="flex items-center justify-between pb-2.5 border-b border-slate-700/80 mb-2.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-7 h-7 rounded-lg bg-teal-500/20 text-teal-400 flex items-center justify-center shrink-0">
+                    <Headphones className="w-4 h-4" />
                   </div>
-                  <div className="text-[10px] text-slate-400 truncate">
-                    {isAr ? 'شاهد الدروس أو تواصل مع الدعم' : 'Watch tutorials or contact support'}
+                  <div className="min-w-0">
+                    <div className="font-bold text-xs text-white leading-tight">
+                      {isAr ? 'هل تحتاج مساعدة؟' : 'Need Help?'}
+                    </div>
+                    <div className="text-[10px] text-slate-400 leading-snug whitespace-normal">
+                      {isAr ? 'مركز المساعدة أو واتساب أو الدعم البشري' : 'Help center, WhatsApp, or human support'}
+                    </div>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setIsHelpOpen(false)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0 ms-1"
+                  aria-label={isAr ? 'إغلاق' : 'Close'}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsHelpOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0 ms-1"
-                aria-label={isAr ? 'إغلاق' : 'Close'}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.dispatchEvent(
+                      new CustomEvent('souq-open-help-center', { detail: { intent: 'ask_ai' } }),
+                    );
+                    setIsHelpOpen(false);
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-500/50 text-[11px] font-semibold text-white text-center transition-colors cursor-pointer shadow-xs inline-flex items-center justify-center gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0 text-teal-300" />
+                  {isAr ? 'فتح مركز المساعدة' : 'Open Help Center'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void (async () => {
+                      const sid = activeStore?.id || '';
+                      if (!sid) {
+                        toast(isAr ? 'واتساب الدعم غير متصل' : 'Support WhatsApp is Not Connected', 'warning');
+                        return;
+                      }
+                      const pre = await fetchHelpChatSettings(sid).catch(() => null);
+                      const storeLabel = activeStore?.name || sid;
+                      const prefill = isAr
+                        ? `السلام عليكم، أحتاج مساعدة منصة سوق — المتجر: ${storeLabel}`
+                        : `Hello, I need Souq platform support — store: ${storeLabel}`;
+                      const ok = openSouqSupportWhatsApp(pre?.support_whatsapp, prefill);
+                      if (!ok) {
+                        toast(
+                          isAr ? 'واتساب الدعم غير متصل' : 'Support WhatsApp is Not Connected',
+                          'warning',
+                        );
+                      }
+                      setIsHelpOpen(false);
+                    })();
+                  }}
+                  className="w-full py-2 px-3 rounded-xl text-[11px] font-semibold text-white text-center transition-colors cursor-pointer shadow-xs inline-flex items-center justify-center gap-1.5"
+                  style={{ background: '#25D366', border: '1px solid #1ebe57' }}
+                >
+                  <WhatsAppBrandIcon className="w-3.5 h-3.5 shrink-0 text-white" title="WhatsApp" />
+                  {isAr ? 'واتساب الدعم' : 'WhatsApp Support'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.dispatchEvent(
+                      new CustomEvent('souq-open-help-center', { detail: { intent: 'contact_human' } }),
+                    );
+                    setIsHelpOpen(false);
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-teal-600/90 hover:bg-teal-500 border border-teal-500/40 text-[11px] font-semibold text-white text-center transition-colors cursor-pointer shadow-xs inline-flex items-center justify-center gap-1.5"
+                >
+                  <Headphones className="w-3.5 h-3.5 shrink-0" />
+                  {isAr ? 'تواصل مع الدعم البشري' : 'Contact Human Support'}
+                </button>
+              </div>
             </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                window.dispatchEvent(
-                  new CustomEvent('souq-open-help-center', { detail: { intent: 'ask_ai' } }),
-                );
-                setIsHelpOpen(false);
-              }}
-              className="w-full py-1.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-[11px] font-semibold text-white text-center transition-colors cursor-pointer mb-2 shadow-xs"
-            >
-              {isAr ? 'فتح مركز المساعدة' : 'Open Help Center'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                window.dispatchEvent(
-                  new CustomEvent('souq-open-help-center', { detail: { intent: 'contact_human' } }),
-                );
-                setIsHelpOpen(false);
-              }}
-              className="w-full py-1.5 px-3 rounded-xl bg-teal-600/90 hover:bg-teal-500 border border-teal-500/40 text-[11px] font-semibold text-white text-center transition-colors cursor-pointer mb-2.5 shadow-xs"
-            >
-              {isAr ? 'تواصل مع إنسان' : 'Contact Human'}
-            </button>
-
-            <SaudiSidebarFooter compact />
-          </div>
-        </>
-      )}
-
-      {!collapsed ? <SaudiSidebarFooter /> : null}
+          </>,
+          document.body,
+        )}
     </aside>
     </>
   );

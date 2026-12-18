@@ -280,6 +280,7 @@ export const SouqProductTabsSection: React.FC<SouqProductTabsSectionProps> = ({
         <div
           ref={scrollRef}
           className="flex gap-4 sm:gap-6 overflow-x-auto pb-3 scrollbar-hide snap-x snap-mandatory"
+          style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y pinch-zoom' }}
         >
           {visibleProducts.map((product, idx) => (
             <div

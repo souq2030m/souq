@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { FloatingPopover } from './FloatingPopover';
+import { usePrefs } from '../../i18n/PrefsContext';
 
 export type PortalSelectOption = {
   value: string;
@@ -38,6 +39,7 @@ export const PortalSelect: React.FC<PortalSelectProps> = ({
   estimatedHeight,
   align = 'start',
 }) => {
+  const { dir } = usePrefs();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
 
@@ -117,13 +119,17 @@ export const PortalSelect: React.FC<PortalSelectProps> = ({
           // Portaled under dark wallpaper — never inherit page chrome white ink
           ['--text' as string]: 'var(--input-fg, #0f172a)',
           ['--muted' as string]: '#64748b',
+          // Body portal loses page dir — force AR/EN so labels + check align correctly
+          direction: dir === 'rtl' ? 'rtl' : 'ltr',
+          textAlign: dir === 'rtl' ? 'right' : 'left',
         }}
       >
-        <ul role="listbox" className="u-dropdown-list">
+        {/* No u-dropdown-list here — FloatingPopover owns the only scrollbar */}
+        <ul role="listbox" className="u-portal-select-options m-0 p-0 list-none" dir={dir}>
           {options.map((o) => {
             const isSelected = o.value === value;
             return (
-              <li key={o.value}>
+              <li key={o.value} className="min-w-0">
                 <button
                   type="button"
                   role="option"
@@ -142,7 +148,7 @@ export const PortalSelect: React.FC<PortalSelectProps> = ({
                       : 'transparent',
                   }}
                 >
-                  <span className="truncate flex items-center gap-2">
+                  <span className="truncate flex items-center gap-2 min-w-0">
                     {o.icon}
                     {o.label}
                   </span>

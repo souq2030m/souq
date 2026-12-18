@@ -35,8 +35,8 @@ final class SouqCommonThemes
                 'tier' => 'full',
                 'price_sar' => 0,
                 'included_in_tiers' => ['starter', 'pro', 'premium', 'custom', 'free', 'paid'],
-                'preview_color' => '#0f766e',
-                'is_default' => false,
+                'preview_color' => '#593342',
+                'is_default' => true,
             ],
             [
                 'id' => 'theme-souq-common-retail',
@@ -47,7 +47,7 @@ final class SouqCommonThemes
                 'price_sar' => 0,
                 'included_in_tiers' => ['starter', 'pro', 'premium', 'custom', 'free', 'paid'],
                 'preview_color' => '#0f766e',
-                'is_default' => true,
+                'is_default' => false,
             ],
             [
                 'id' => 'theme-souq-common-catalog',
@@ -115,13 +115,13 @@ final class SouqCommonThemes
             ThemeCatalog::query()->updateOrCreate(['id' => $def['id']], $attrs);
         }
 
-        // Prefer common retail as platform default for NEW stores (flagships keep own IDs)
+        // Unified platform default: Selia default theme for ALL new & existing stores
         if (Schema::hasColumn('themes_catalog', 'is_default')) {
             ThemeCatalog::query()
-                ->where('id', '!=', 'theme-souq-common-retail')
+                ->where('id', '!=', 'theme-souq-selia-default')
                 ->where('is_default', true)
                 ->update(['is_default' => false]);
-            ThemeCatalog::query()->where('id', 'theme-souq-common-retail')->update(['is_default' => true]);
+            ThemeCatalog::query()->where('id', 'theme-souq-selia-default')->update(['is_default' => true]);
         }
     }
 }

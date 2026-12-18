@@ -60,6 +60,8 @@ export interface StoreAiMediaGeneratorProps {
   /** Return false to abort (e.g. payment gate). */
   onBeforeGenerate?: () => boolean;
   onPaymentRequired?: () => void;
+  /** Media Library deep-link: open on Image or Video generator. */
+  initialKind?: AiMediaKind;
 }
 
 type PromptMode = 'manual' | 'auto';
@@ -91,6 +93,55 @@ const SIZES: { id: AiMediaImageSize; labelEn: string; labelAr: string }[] = [
   { id: '1K', labelEn: '1K', labelAr: '١ك' },
   { id: '2K', labelEn: '2K', labelAr: '٢ك' },
   { id: '4K', labelEn: '4K', labelAr: '٤ك' },
+];
+
+/** One-tap prebuilt image prompts (merchant can edit before Run). */
+const PREBUILT_IMAGE_PROMPTS: { id: string; labelEn: string; labelAr: string; promptEn: string; promptAr: string }[] = [
+  {
+    id: 'product-hero',
+    labelEn: 'Product hero',
+    labelAr: 'صورة منتج بطولية',
+    promptEn:
+      'Premium Saudi e-commerce product hero on clean white seamless background, soft studio lighting, sharp detail, commercial catalog quality, no text, no watermark',
+    promptAr:
+      'صورة بطولية لمنتج تجارة إلكترونية سعودي فاخر على خلفية بيضاء نظيفة، إضاءة استوديو ناعمة، تفاصيل حادة، جودة كتالوج تجاري، بدون نص وبدون علامة مائية',
+  },
+  {
+    id: 'lifestyle',
+    labelEn: 'Lifestyle',
+    labelAr: 'أسلوب حياة',
+    promptEn:
+      'Lifestyle scene of the product in a modern Saudi home interior, warm natural light, realistic photography, shallow depth of field, no text',
+    promptAr:
+      'مشهد أسلوب حياة للمنتج داخل منزل سعودي عصري، ضوء طبيعي دافئ، تصوير واقعي، عمق ميدان ضحل، بدون نص',
+  },
+  {
+    id: 'social-square',
+    labelEn: 'Social square',
+    labelAr: 'مربع سوشيال',
+    promptEn:
+      'Square Instagram-ready product ad creative, bold but clean composition, soft brand colors, high contrast, space for caption, no fake logos',
+    promptAr:
+      'إعلان منتج مربع جاهز لإنستغرام، تكوين نظيف وجريء، ألوان علامة ناعمة، تباين عالٍ، مساحة للنص، بدون شعارات وهمية',
+  },
+  {
+    id: 'story',
+    labelEn: 'Story 9:16',
+    labelAr: 'ستوري ٩:١٦',
+    promptEn:
+      'Vertical 9:16 story frame featuring the product, elegant Saudi retail look, soft gradient backdrop, crisp edges, no text overlay',
+    promptAr:
+      'إطار ستوري عمودي ٩:١٦ يعرض المنتج، مظهر تجزئة سعودي أنيق، خلفية متدرجة ناعمة، حواف واضحة، بدون نص فوق الصورة',
+  },
+  {
+    id: 'flatlay',
+    labelEn: 'Flat lay',
+    labelAr: 'ترتيب مسطح',
+    promptEn:
+      'Top-down flat lay of gift packaging and product on marble surface, soft shadows, premium Saudi gifting aesthetic, no text',
+    promptAr:
+      'ترتيب مسطح من الأعلى لتغليف هدية والمنتج على سطح رخامي، ظلال ناعمة، جمالية هدايا سعودية فاخرة، بدون نص',
+  },
 ];
 
 function aspectBoxClass(id: AiMediaAspect): string {
@@ -191,6 +242,7 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
   onNavigateTab,
   onBeforeGenerate,
   onPaymentRequired,
+  initialKind = 'image',
 }) => {
   const { activeStore } = useTenant();
   const { locale } = usePrefs();
@@ -199,7 +251,7 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
   const productInputRef = useRef<HTMLInputElement>(null);
   const styleInputRef = useRef<HTMLInputElement>(null);
 
-  const [kind, setKind] = useState<AiMediaKind>('image');
+  const [kind, setKind] = useState<AiMediaKind>(initialKind === 'video' ? 'video' : 'image');
   const [promptMode, setPromptMode] = useState<PromptMode>('manual');
   const [prompt, setPrompt] = useState('');
   const [aspect, setAspect] = useState<AiMediaAspect>('1:1');
@@ -673,7 +725,7 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
 
   const selectStyle: React.CSSProperties = {
     borderColor: 'var(--border)',
-    background: 'var(--bg)',
+    background: 'var(--surface)',
     color: 'var(--text)',
     backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")`,
     backgroundRepeat: 'no-repeat',
@@ -713,7 +765,11 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
   );
 
   return (
-    <div className="u-page w-full max-w-[1600px] mx-auto p-3 sm:p-5 space-y-4 min-w-0" dir={isAr ? 'rtl' : 'ltr'}>
+    <div
+      className="u-ai-media-page w-full max-w-[1600px] mx-auto p-0 sm:p-1 space-y-4 min-w-0"
+      dir={isAr ? 'rtl' : 'ltr'}
+      style={{ color: 'var(--text)', fontFamily: 'var(--font-ui)' }}
+    >
       {/* Top bar */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -726,12 +782,18 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
             </span>
             <div>
               <h1 className="text-xl sm:text-2xl font-black tracking-tight" style={{ color: 'var(--text)' }}>
-                {isAr ? 'استوديو الصور بالذكاء الاصطناعي' : 'AI Images Playground'}
+                {kind === 'video'
+                  ? isAr
+                    ? 'مولّد الفيديو بالذكاء الاصطناعي'
+                    : 'AI Video Generator'
+                  : isAr
+                    ? 'مولّد الصور بالذكاء الاصطناعي'
+                    : 'AI Image Generator'}
               </h1>
               <p className="text-[11px] font-semibold mt-0.5" style={{ color: 'var(--muted)' }}>
                 {isAr
-                  ? 'جيميني · واجهة /ai-media/generate · عزل حسب المتجر'
-                  : 'Gemini · /ai-media/generate · per-store isolation'}
+                  ? 'جيميني · رصيد المتجر · عزل حسب المتجر'
+                  : 'Gemini · store credits · per-store isolation'}
               </p>
             </div>
           </div>
@@ -856,8 +918,8 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
         role="tablist"
       >
         {([
-          { id: 'image' as const, Icon: ImageIcon, en: 'Image', ar: 'صورة' },
-          { id: 'video' as const, Icon: Video, en: 'Video', ar: 'فيديو' },
+          { id: 'image' as const, Icon: ImageIcon, en: 'Image', ar: 'صورة', soon: false },
+          { id: 'video' as const, Icon: Video, en: 'Video', ar: 'فيديو', soon: true },
         ]).map((tab) => (
           <button
             key={tab.id}
@@ -877,11 +939,54 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
           >
             <tab.Icon className="w-4 h-4" />
             {isAr ? tab.ar : tab.en}
+            {tab.soon ? (
+              <span
+                className="text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-md"
+                style={{
+                  background: kind === tab.id ? 'rgba(255,255,255,0.22)' : 'color-mix(in srgb, #f59e0b 18%, var(--bg))',
+                  color: kind === tab.id ? '#fff' : '#b45309',
+                }}
+              >
+                {isAr ? 'قريباً' : 'Coming Soon'}
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
 
-      {(kind === 'video' || !providerReady) && (
+      {kind === 'video' ? (
+        <div
+          className="rounded-2xl border px-4 py-5 text-center space-y-2"
+          style={{
+            borderColor: 'color-mix(in srgb, #f59e0b 35%, var(--border))',
+            background: 'color-mix(in srgb, #f59e0b 8%, var(--surface))',
+            color: 'var(--text)',
+          }}
+        >
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border"
+            style={{ borderColor: 'color-mix(in srgb, #f59e0b 40%, var(--border))', color: '#b45309' }}
+          >
+            <Video className="w-3.5 h-3.5" />
+            {isAr ? 'قريباً' : 'Coming Soon'}
+          </div>
+          <h3 className="text-sm font-black">{isAr ? 'توليد الفيديو بالذكاء الاصطناعي' : 'AI Video Generation'}</h3>
+          <p className="text-xs font-semibold max-w-xl mx-auto" style={{ color: 'var(--muted)' }}>
+            {isAr
+              ? 'فيديو المنتجات والإعلانات قيد التجهيز — المزود غير متصل بعد. استخدم تبويب الصورة الآن (١ك / ٢ك / النماذج).'
+              : 'Product & ad video is being prepared — provider not connected yet. Use Image tab now (1K / 2K / models).'}
+          </p>
+          <button
+            type="button"
+            onClick={() => setKind('image')}
+            className="unity-btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black"
+          >
+            <ImageIcon className="w-3.5 h-3.5" />
+            {isAr ? 'الرجوع إلى الصور' : 'Back to Images'}
+          </button>
+        </div>
+      ) : null}
+
+      {!providerReady && kind === 'image' ? (
         <div
           className="rounded-xl border px-4 py-3 text-xs flex gap-2 items-start"
           style={{
@@ -892,23 +997,20 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
         >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
           <div>
-            {kind === 'video'
-              ? isAr
-                ? 'توليد الفيديو غير متصل بعد على المنصة — بانتظار المزود. حالياً يمكن توليد الصور فقط.'
-                : 'Video generation is not connected yet — waiting for provider. Image generation only for now.'
-              : isAr
-                ? 'مزود الصور غير متصل. ضع مفتاح واجهة البرمجة على الخادم ثم أعد المحاولة. لن نعرض صوراً وهمية.'
-                : 'Image provider not connected. Set the API key on the server, then retry. We never show fake images.'}
+            {isAr
+              ? 'مزود الصور غير متصل. ضع مفتاح واجهة البرمجة على الخادم ثم أعد المحاولة. لن نعرض صوراً وهمية.'
+              : 'Image provider not connected. Set the API key on the server, then retry. We never show fake images.'}
           </div>
         </div>
-      )}
+      ) : null}
 
-      {/* Playground: canvas + composer | run settings */}
+      {/* Playground: canvas + composer | run settings (Image only — Video = Coming Soon) */}
+      {kind === 'image' ? (
       <div className="flex flex-col lg:flex-row gap-4 items-stretch min-h-0">
         {/* LEFT / CENTER — result canvas + prompt composer */}
         <div className="flex-1 min-w-0 flex flex-col gap-3">
           <div
-            className="flex-1 rounded-2xl border p-3 sm:p-4 flex flex-col min-h-[320px] sm:min-h-[420px]"
+            className="u-ai-panel flex-1 rounded-2xl border p-3 sm:p-4 flex flex-col min-h-[320px] sm:min-h-[420px]"
             style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
           >
             <div className="flex items-center justify-between gap-2 mb-3">
@@ -1041,13 +1143,35 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
 
           {/* Prompt composer (Google-style bar) */}
           <div
-            className="rounded-2xl border p-3 sm:p-3.5 space-y-2 sticky bottom-2 z-10"
+            className="u-ai-panel rounded-2xl border p-3 sm:p-3.5 space-y-2 lg:sticky lg:bottom-2 z-[5]"
             style={{
               borderColor: 'var(--border)',
               background: 'var(--surface)',
               boxShadow: '0 -8px 28px -18px rgba(0,0,0,0.35)',
             }}
           >
+            <div>
+              <div className="text-[10px] font-black mb-1.5" style={{ color: 'var(--muted)' }}>
+                {isAr ? 'قوالب أوامر جاهزة (قابلة للتعديل)' : 'Prebuilt prompts (editable)'}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {PREBUILT_IMAGE_PROMPTS.map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => setPrompt(isAr ? chip.promptAr : chip.promptEn)}
+                    className="px-2.5 py-1 rounded-lg border text-[10px] font-bold transition-colors hover:opacity-90"
+                    style={{
+                      borderColor: 'var(--border)',
+                      background: 'var(--bg)',
+                      color: 'var(--text)',
+                    }}
+                  >
+                    {isAr ? chip.labelAr : chip.labelEn}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="flex items-end gap-2">
               <button
                 type="button"
@@ -1207,7 +1331,7 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
 
         {/* RIGHT — Run settings */}
         <aside
-          className="w-full lg:w-[340px] xl:w-[360px] shrink-0 rounded-2xl border flex flex-col max-h-[min(92vh,920px)] lg:sticky lg:top-3 overflow-hidden"
+          className="u-ai-panel w-full lg:w-[340px] xl:w-[360px] shrink-0 rounded-2xl border flex flex-col max-h-[min(92vh,920px)] lg:sticky lg:top-3 overflow-hidden"
           style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
         >
           <div
@@ -1671,6 +1795,7 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
           </div>
         </aside>
       </div>
+      ) : null}
 
       {/* Hidden file inputs */}
       <input

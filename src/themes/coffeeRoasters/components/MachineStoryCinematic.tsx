@@ -1,9 +1,13 @@
 import React from 'react';
 import { useCart } from '../context/CartContext';
 import { Sparkles, Gauge, Flame, Layers, Zap, ChevronRight, ShieldCheck } from 'lucide-react';
+import { productHasLearnMoreContent } from '../../../utils/coffeeLearnMoreFields';
 
 export const MachineStoryCinematic: React.FC = () => {
-  const { language, navigateTo } = useCart();
+  const { language, navigateTo, products } = useCart();
+  const storyProductId = 'hb-h10a-dualboiler';
+  const storyProduct = (products || []).find((p) => String(p.id) === storyProductId);
+  const showStoryLearnMore = productHasLearnMoreContent(storyProduct);
   const [isVisible, setIsVisible] = React.useState(false);
   const sectionRef = React.useRef<HTMLElement | null>(null);
 
@@ -156,9 +160,10 @@ export const MachineStoryCinematic: React.FC = () => {
                 <span>{language === 'AR' ? 'شراء' : 'Buy'}</span>
               </button>
 
+              {showStoryLearnMore ? (
               <button
                 type="button"
-                onClick={() => navigateTo('product-detail', 'hb-h10a-dualboiler')}
+                onClick={() => navigateTo('product-detail', storyProductId)}
                 className="group/learn text-xs sm:text-sm font-medium text-neutral-900 hover:text-black transition-colors cursor-pointer flex items-center gap-1.5 active:scale-95 text-center"
               >
                 <span>{language === 'AR' ? 'تعرف على المزيد' : 'Learn More'}</span>
@@ -168,6 +173,7 @@ export const MachineStoryCinematic: React.FC = () => {
                   }`}
                 />
               </button>
+              ) : null}
             </div>
           </div>
         </div>

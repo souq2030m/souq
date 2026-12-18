@@ -60,6 +60,13 @@ import {
   localizePaymentMethod,
   localizeSalesChannel,
 } from '../../utils/domainLabels';
+import {
+  PAYMENT_METHOD_CATALOG,
+  catalogLabel,
+  orderMatchesPaymentMethodFilter,
+  paymentMethodFilterOptions,
+  paymentMethodPersistValue,
+} from '../../utils/orderCatalogOptions';
 import { readAuthSession } from '../../auth/session';
 import { canDeleteEntities } from '../../auth/roles';
 import { handleImageError, FALLBACK_PRODUCT_IMAGE, resolveProductThumbnail } from '../../utils/imageFallback';
@@ -225,8 +232,7 @@ export const MasterOrders: React.FC = () => {
       const matchesStore = selectedStoreId === 'all' || o.storeId === selectedStoreId;
 
       const matchesPayment =
-        selectedPaymentMethod === 'all' ||
-        o.paymentMethod.toLowerCase().includes(selectedPaymentMethod.toLowerCase());
+        orderMatchesPaymentMethodFilter(o.paymentMethod, selectedPaymentMethod);
 
       const matchesSource = selectedSource === 'all' || o.source === selectedSource;
 
@@ -1652,13 +1658,11 @@ export const MasterOrders: React.FC = () => {
                 className="w-full px-3 py-2 text-xs rounded-xl border"
                 style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
               >
-                <option value="all">{t('allPaymentMethods')}</option>
-                <option value="mada">{t('mada') || localizePaymentMethod('mada', locale)}</option>
-                <option value="apple">{t('applePay') || localizePaymentMethod('Apple Pay', locale)}</option>
-                <option value="credit">{t('creditCard') || localizePaymentMethod('Credit Card', locale)}</option>
-                <option value="stc">{t('stcPay') || localizePaymentMethod('stc pay', locale)}</option>
-                <option value="visa">{localizePaymentMethod('Visa', locale)}</option>
-                <option value="cash">{t('cashOnDelivery') || localizePaymentMethod('Cash on Delivery', locale)}</option>
+                {paymentMethodFilterOptions(isAr, t('allPaymentMethods')).map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -2357,12 +2361,11 @@ const CreateOrderModal: React.FC<{
                 className="w-full px-3 py-2 rounded-xl border text-xs"
                 style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
               >
-                <option value="mada">{isAr ? 'مدى' : 'mada'}</option>
-                <option value="Apple Pay">{isAr ? 'أبل باي' : 'Apple Pay'}</option>
-                <option value="Credit Card">{isAr ? 'بطاقة ائتمان' : 'Credit Card'}</option>
-                <option value="stc pay">{isAr ? 'STC باي' : 'stc pay'}</option>
-                <option value="Visa">{isAr ? 'فيزا' : 'Visa'}</option>
-                <option value="Cash on Delivery">{isAr ? 'الدفع عند الاستلام' : 'Cash on Delivery'}</option>
+                {PAYMENT_METHOD_CATALOG.map((opt) => (
+                  <option key={opt.value} value={paymentMethodPersistValue(opt)}>
+                    {catalogLabel(opt, isAr)}
+                  </option>
+                ))}
               </select>
             </div>
             <div>

@@ -286,6 +286,17 @@ export const CONTROL_DEFINITIONS: ControlItemDefinition[] = [
     impactLevel: 'standard',
   },
   {
+    id: 'kyc',
+    category: 'store_admin_pages',
+    nameEn: 'Merchant KYC Verification',
+    nameAr: 'التحقق من التاجر',
+    descriptionEn: 'KSA KYC pack: CR, national ID, IBAN, national address — Master approve/reject.',
+    descriptionAr: 'حزمة التحقق السعودية: السجل والهوية والآيبان والعنوان الوطني — اعتماد/رفض من الماستر.',
+    iconName: 'ShieldCheck',
+    defaultEnabled: true,
+    impactLevel: 'high',
+  },
+  {
     id: 'settings',
     category: 'store_admin_pages',
     nameEn: 'Store General Settings',
@@ -862,7 +873,13 @@ const GLOBAL_STORAGE_KEY = 'unityteck_global_store_controls';
  * "Disable all" and Master toggles cannot hide these (settings was disappearing
  * after bulk-off or stale localStorage).
  */
-export const CORE_STORE_CONTROL_IDS = new Set(['dashboard', 'settings', 'notifications', 'payments']);
+export const CORE_STORE_CONTROL_IDS = new Set([
+  'dashboard',
+  'settings',
+  'notifications',
+  'payments',
+  'kyc',
+]);
 const CORE_FORCE_ON_REV_KEY = 'unityteck_core_controls_force_on_rev';
 const CURRENT_CORE_FORCE_ON_REV = 1;
 /**

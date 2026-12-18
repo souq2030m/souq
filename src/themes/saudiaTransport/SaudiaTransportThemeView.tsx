@@ -54,6 +54,7 @@ import {
   fetchStoreReviewsApi,
   fetchWidgetCategories,
   calculateShippingRates,
+  uploadStorefrontBankTransferProof,
   type StoreReviewRecord,
 } from '../../api/tenantApi';
 import { usePrefs } from '../../i18n/PrefsContext';
@@ -706,6 +707,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
     paymentMethod: 'cod' as PaymentMethodId,
     notes: '',
   });
+  const [bankProofFile, setBankProofFile] = useState<File | null>(null);
   const checkoutOpen = viewMode === 'checkout';
 
   useEffect(() => {
@@ -1325,6 +1327,12 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
       setCheckoutError(isAr ? 'السلة فارغة' : 'Cart is empty');
       return;
     }
+    if (checkoutForm.paymentMethod === 'bank_transfer' && !bankProofFile) {
+      setCheckoutError(
+        isAr ? 'ارفع صورة التحويل البنكي قبل تأكيد الطلب' : 'Upload bank transfer proof before confirming',
+      );
+      return;
+    }
 
     const payable = Math.max(0, cartTotal - couponDiscount) + Math.max(0, shippingFee);
     const payLabel = checkoutForm.paymentMethod === 'cod'
@@ -1456,9 +1464,25 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
             image: it.selectedColor?.image || it.product.image,
           })),
         };
+        if (
+          checkoutForm.paymentMethod === 'bank_transfer' &&
+          bankProofFile &&
+          (persisted as { id?: string }).id
+        ) {
+          try {
+            await uploadStorefrontBankTransferProof({
+              store_id: storeIdResolved,
+              order_id: String((persisted as { id: string }).id),
+              proof: bankProofFile,
+            });
+          } catch {
+            /* order already saved */
+          }
+        }
         writeBlecoLastOrder(storeIdResolved, lastOrder);
         setOrderCompleteData(lastOrder);
         setOrderSuccessPopup(lastOrder);
+        setBankProofFile(null);
         setCart([]);
         setCouponCode('');
         setCouponDiscount(0);
@@ -2513,7 +2537,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
           </div>
 
           {/* Live category tabs from dashboard Categories (store_id isolated, blank names filtered) */}
-          <div className="flex items-center gap-2 overflow-x-auto overscroll-x-contain touch-pan-x pb-1 scrollbar-none" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pinch-zoom' }}>
+          <div className="flex items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 scrollbar-none" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y pinch-zoom' }}>
             <button
               type="button"
               onClick={() => setActiveCategory(null)}
@@ -2611,7 +2635,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
                 )}
               </div>
 
-              <div className="flex items-center gap-2 overflow-x-auto overscroll-x-contain pb-2 scrollbar-none snap-x snap-proximity touch-pan-x -mx-1 px-1" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pinch-zoom', scrollBehavior: 'auto' }}>
+              <div className="flex items-center gap-2 overflow-x-auto overscroll-x-contain pb-2 scrollbar-none snap-x snap-proximity -mx-1 px-1" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y pinch-zoom', scrollBehavior: 'auto' }}>
                 <button
                   onClick={() => { setFormMake('all'); setFormModel('all'); }}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer flex items-center gap-1.5 snap-start ${
@@ -3234,6 +3258,8 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
           cartEmpty={cart.length === 0}
           onBackToCart={() => navigateBleco('cart')}
           onSubmit={handleCheckoutSubmit}
+          bankProofFileName={bankProofFile?.name || null}
+          onBankProofFileChange={setBankProofFile}
         />
       )}
       {viewMode === 'thankyou' && (

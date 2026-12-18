@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback, lazy, Suspense } from 'react';
+import React, { useMemo, useState, useCallback, useEffect, lazy, Suspense } from 'react';
 import { useTenant } from '../../../context/TenantContext';
 import { usePrefs } from '../../../i18n/PrefsContext';
 import { useToast } from '../../common/ToastProvider';
@@ -25,6 +25,9 @@ import {
   ShieldCheck,
   ArrowRight,
   Eye,
+  EyeOff,
+  Lock,
+  KeyRound,
   Coins,
   DollarSign,
   Landmark,
@@ -46,11 +49,35 @@ import {
 } from 'lucide-react';
 import { ModernSegmentedTabs } from '../../common/ModernSegmentedTabs';
 import {
+  TableColumnsCustomize,
+  isTableColumnVisible,
+} from '../../common/TableColumnsCustomize';
+import {
   getCustomerDisplayName,
   getLocalizedCity,
 } from '../../../utils/storeLocalization';
 import { downloadCsv } from '../../../utils/exportSpreadsheet';
 import { resolvePaymentLogoFromMethod, PAYMENT_METHOD_LOGO } from '../../../utils/paymentMethodLogos';
+import {
+  orderMatchesPaymentMethodFilter,
+  paymentMethodFilterOptions,
+} from '../../../utils/orderCatalogOptions';
+import {
+  inPaymentDateRange,
+  paymentDatePresetLabel,
+  paymentDatePresetRange,
+  type PaymentDatePreset,
+} from './paymentDateFilter';
+import {
+  isPaymentViewUnlocked,
+  loadPaymentViewSerial,
+  lockPaymentViewSession,
+  unlockPaymentViewSession,
+  verifyPaymentViewSerial,
+  readCachedPaymentViewSerial,
+  resolvePaymentViewSerial,
+  PAYMENT_SERIAL_UPDATED_EVENT,
+} from './paymentViewSerial';
 
 const RetailInvoiceModal = lazy(() =>
   import('../../common/RetailInvoiceModal').then((m) => ({ default: m.RetailInvoiceModal })),
@@ -114,10 +141,41 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
   const [activeTab, setActiveTab] = useState<'all' | 'paid' | 'pending' | 'failed' | 'refunded'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [methodFilter, setMethodFilter] = useState<string>('all');
-  const [statusDropdownFilter, setStatusDropdownFilter] = useState<string>('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [datePreset, setDatePreset] = useState<PaymentDatePreset>('all');
+  const [showDateMenu, setShowDateMenu] = useState(false);
   const [showFiltersPanel, setShowFiltersPanel] = useState(false);
+  const defaultPayCols: Record<string, boolean> = {
+    order: true,
+    customer: true,
+    city: true,
+    method: true,
+    amount: true,
+    net: true,
+    status: true,
+    proof: true,
+    date: true,
+    actions: true,
+  };
+  const [visibleColumns, setVisibleColumns] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem(
+        `unityteck_table_cols:payments:${activeStore?.id || 'store'}`,
+      );
+      if (!raw) return defaultPayCols;
+      return { ...defaultPayCols, ...(JSON.parse(raw) as Record<string, boolean>) };
+    } catch {
+      return defaultPayCols;
+    }
+  });
+  const colOn = (id: string) => isTableColumnVisible(visibleColumns, id);
+  const storeId = activeStore?.id || '';
+  const [paymentsVisible, setPaymentsVisible] = useState(() => isPaymentViewUnlocked(storeId));
+  const [configuredSerial, setConfiguredSerial] = useState(() => readCachedPaymentViewSerial(storeId));
+  const [showSerialModal, setShowSerialModal] = useState(false);
+  const [serialAttempt, setSerialAttempt] = useState('');
+  const [serialBusy, setSerialBusy] = useState(false);
   const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
   const [selectedRowIds, setSelectedRowIds] = useState<Record<string, boolean>>({});
   const [actionMenuOpenId, setActionMenuOpenId] = useState<string | null>(null);
@@ -167,6 +225,52 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 8;
 
+  const applyDatePreset = useCallback((preset: PaymentDatePreset) => {
+    setDatePreset(preset);
+    setCurrentPage(1);
+    if (preset === 'custom') {
+      setShowFiltersPanel(true);
+      setShowDateMenu(false);
+      return;
+    }
+    const range = paymentDatePresetRange(preset);
+    setDateFrom(range.from);
+    setDateTo(range.to);
+    setShowDateMenu(false);
+    if (preset === 'all') setShowFiltersPanel(false);
+  }, []);
+
+  const payColumnDefs = useMemo(
+    () => [
+      { id: 'order', label: isAr ? 'رقم الطلب / المعاملة' : 'Order # / Tx ID' },
+      { id: 'customer', label: isAr ? 'العميل' : 'Customer' },
+      { id: 'city', label: isAr ? 'المدينة' : 'City' },
+      { id: 'method', label: isAr ? 'طريقة الدفع' : 'Payment Method' },
+      { id: 'amount', label: isAr ? 'المبلغ' : 'Amount' },
+      { id: 'net', label: isAr ? 'الصافي' : 'Net' },
+      { id: 'status', label: isAr ? 'الحالة' : 'Status' },
+      { id: 'proof', label: isAr ? 'إيصال التحويل' : 'Proof Receipt' },
+      { id: 'date', label: isAr ? 'تاريخ العملية' : 'Transaction Date' },
+      { id: 'actions', label: isAr ? 'إجراءات' : 'Actions', hideable: false as const },
+    ],
+    [isAr],
+  );
+  const tableColSpan = useMemo(
+    () => 1 + payColumnDefs.filter((c) => isTableColumnVisible(visibleColumns, c.id)).length,
+    [payColumnDefs, visibleColumns],
+  );
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        `unityteck_table_cols:payments:${activeStore?.id || 'store'}`,
+        JSON.stringify(visibleColumns),
+      );
+    } catch {
+      /* ignore */
+    }
+  }, [visibleColumns, activeStore?.id]);
+
   // Normalize payment transactions with real orders
   const unifiedTransactions: PaymentTransactionItem[] = useMemo(() => {
     const orderMap = new Map((currentOrders || []).map((o) => [o.id, o]));
@@ -204,15 +308,18 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
       const custName = getCustomerDisplayName(tx.payerName || order?.customerName || (order as any)?.customer?.name, locale);
       const custPhone = tx.payerPhone || order?.customerPhone || (order as any)?.customer?.phone || '';
       const custEmail = tx.payerEmail || order?.customerEmail || '';
-      const city =
+      const rawCity =
         tx.city ||
         order?.city ||
-        (typeof order?.shippingAddress === 'string' ? order.shippingAddress : (order as any)?.shippingAddress?.city) ||
-        (isAr ? 'الرياض' : 'Riyadh');
+        (typeof (order as any)?.shippingAddress === 'object'
+          ? (order as any)?.shippingAddress?.city
+          : undefined) ||
+        '';
+      const city = getLocalizedCity(rawCity, locale) || '—';
       const shippingAddress =
         order?.shippingAddress ||
         (typeof order?.deliveryLocation === 'string' ? order.deliveryLocation : undefined) ||
-        city;
+        (city !== '—' ? city : undefined);
 
       const amount = Number(tx.amount || order?.total || (order as any)?.totalAmount || 0);
       const isBankOrCod = tx.gatewayProvider === 'bank_transfer' || tx.gatewayProvider === 'cod' || tx.paymentMethod === 'Bank Transfer' || tx.paymentMethod === 'COD';
@@ -287,15 +394,16 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
       const custName = getCustomerDisplayName(ord.customerName || anyOrd.customer?.name, locale);
       const custPhone = ord.customerPhone || anyOrd.customer?.phone || '';
       const custEmail = ord.customerEmail || anyOrd.customer?.email || '';
-      const city =
+      const rawCity =
         ord.city ||
         anyOrd.city ||
-        (typeof ord.shippingAddress === 'string' ? ord.shippingAddress : anyOrd.shippingAddress?.city) ||
-        (isAr ? 'الرياض' : 'Riyadh');
+        (typeof anyOrd.shippingAddress === 'object' ? anyOrd.shippingAddress?.city : undefined) ||
+        '';
+      const city = getLocalizedCity(rawCity, locale) || '—';
       const shippingAddress =
         ord.shippingAddress ||
         (typeof ord.deliveryLocation === 'string' ? ord.deliveryLocation : undefined) ||
-        city;
+        (city !== '—' ? city : undefined);
 
       const amount = Number(ord.total || anyOrd.totalAmount || 0);
       const isBankOrCod = ord.paymentMethod === 'Bank Transfer' || ord.paymentMethod === 'COD';
@@ -383,22 +491,9 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
       if (activeTab === 'failed' && item.status !== 'failed' && item.status !== 'cancelled') return false;
       if (activeTab === 'refunded' && item.status !== 'refunded') return false;
 
-      // 2. Dropdown Status filter
-      if (statusDropdownFilter !== 'all') {
-        if (statusDropdownFilter === 'pending' && (item.status === 'pending' || item.status === 'under_review')) {
-          // match
-        } else if (statusDropdownFilter === 'failed' && (item.status === 'failed' || item.status === 'cancelled')) {
-          // match
-        } else if (item.status !== statusDropdownFilter) {
-          return false;
-        }
-      }
-
-      // 3. Payment Method filter
-      if (methodFilter !== 'all') {
-        const m = item.paymentMethod.toLowerCase();
-        const f = methodFilter.toLowerCase();
-        if (!m.includes(f) && !f.includes(m)) return false;
+      // 2. Payment Method filter — shared catalog (no duplicate labels)
+      if (methodFilter !== 'all' && !orderMatchesPaymentMethodFilter(item.paymentMethod, methodFilter)) {
+        return false;
       }
 
       // 4. Search query
@@ -412,23 +507,99 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
         if (!matchOrder && !matchTx && !matchCust && !matchMethod && !matchAmount) return false;
       }
 
-      // 5. Date filter
-      if (dateFrom || dateTo) {
-        const ts = Date.parse(item.createdAt);
-        if (!Number.isFinite(ts)) return false;
-        if (dateFrom) {
-          const fromTs = Date.parse(dateFrom);
-          if (Number.isFinite(fromTs) && ts < fromTs) return false;
-        }
-        if (dateTo) {
-          const toTs = Date.parse(dateTo) + 86_400_000 - 1;
-          if (Number.isFinite(toTs) && ts > toTs) return false;
-        }
-      }
+      // 5. Date filter (calendar-day; MySQL "YYYY-MM-DD HH:MM:SS" safe)
+      if (!inPaymentDateRange(item.createdAt, dateFrom, dateTo)) return false;
 
       return true;
     });
-  }, [unifiedTransactions, activeTab, statusDropdownFilter, methodFilter, searchQuery, dateFrom, dateTo]);
+  }, [unifiedTransactions, activeTab, methodFilter, searchQuery, dateFrom, dateTo]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPaymentsVisible(isPaymentViewUnlocked(storeId));
+    setConfiguredSerial(readCachedPaymentViewSerial(storeId));
+    if (!storeId) return;
+    void loadPaymentViewSerial(storeId).then((serial) => {
+      if (cancelled) return;
+      setConfiguredSerial(serial);
+      setPaymentsVisible(isPaymentViewUnlocked(storeId));
+    });
+    const onSerialUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{ storeId?: string; serial?: string }>).detail;
+      if (!detail || detail.storeId !== storeId) return;
+      setConfiguredSerial(String(detail.serial || '').trim());
+    };
+    window.addEventListener(PAYMENT_SERIAL_UPDATED_EVENT, onSerialUpdated);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(PAYMENT_SERIAL_UPDATED_EVENT, onSerialUpdated);
+    };
+  }, [storeId]);
+
+  const maskMoney = useCallback(
+    (value: number) => (paymentsVisible ? money(value) : '••••'),
+    [paymentsVisible, money],
+  );
+
+  const requestShowPayments = async () => {
+    if (serialBusy) return;
+    setSerialBusy(true);
+    try {
+      // Always re-resolve from localStorage/API — stale React state caused false "not set"
+      const serial = await resolvePaymentViewSerial(storeId);
+      setConfiguredSerial(serial);
+      if (!serial) {
+        toast(
+          isAr
+            ? 'احفظ الرقم التسلسلي أولاً من الإعدادات ← الهوية والمتجر (زر حفظ)'
+            : 'Save a payment serial first in Settings → General & Identity (Save button)',
+          'error',
+        );
+        return;
+      }
+      if (isPaymentViewUnlocked(storeId)) {
+        setPaymentsVisible(true);
+        return;
+      }
+      setSerialAttempt('');
+      setShowSerialModal(true);
+    } finally {
+      setSerialBusy(false);
+    }
+  };
+
+  const hidePayments = () => {
+    lockPaymentViewSession(storeId);
+    setPaymentsVisible(false);
+    setDetailModalTx(null);
+    setProofModalTx(null);
+    setStatusModalTx(null);
+    setRefundModalTx(null);
+    setShareLinkTx(null);
+    setInvoiceOrder(null);
+    setActionMenuOpenId(null);
+    toast(isAr ? 'تم إخفاء المدفوعات' : 'Payments hidden', 'info');
+  };
+
+  const submitSerialUnlock = async () => {
+    if (serialBusy) return;
+    setSerialBusy(true);
+    try {
+      const serial = (await resolvePaymentViewSerial(storeId)) || configuredSerial;
+      setConfiguredSerial(serial);
+      if (!verifyPaymentViewSerial(serial, serialAttempt)) {
+        toast(isAr ? 'الرقم التسلسلي غير صحيح' : 'Incorrect serial number', 'error');
+        return;
+      }
+      unlockPaymentViewSession(storeId);
+      setPaymentsVisible(true);
+      setShowSerialModal(false);
+      setSerialAttempt('');
+      toast(isAr ? 'تم فتح المدفوعات لهذه الجلسة' : 'Payments unlocked for this session', 'success');
+    } finally {
+      setSerialBusy(false);
+    }
+  };
 
   // Pagination calculation
   const totalPages = Math.max(1, Math.ceil(filteredTransactions.length / pageSize));
@@ -445,6 +616,13 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
 
   // Export CSV
   const handleExport = () => {
+    if (!paymentsVisible) {
+      toast(
+        isAr ? 'افتح المدفوعات بالرقم التسلسلي قبل التصدير' : 'Unlock payments with serial before export',
+        'error',
+      );
+      return;
+    }
     if (filteredTransactions.length === 0) {
       toast(isAr ? 'لا توجد معاملات لتصديرها' : 'No transactions available to export', 'error');
       return;
@@ -637,17 +815,34 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
     );
   };
 
+  const localizePaymentMethodLabel = (method: string, gateway: string): string => {
+    const m = String(method || '').toLowerCase();
+    const g = String(gateway || '').toLowerCase();
+    if (g === 'bank_transfer' || m.includes('bank')) return isAr ? 'تحويل بنكي' : 'Bank Transfer';
+    if (m.includes('mada') || m === 'مدى') return isAr ? 'مدى' : 'Mada';
+    if (m.includes('apple')) return isAr ? 'أبل باي' : 'Apple Pay';
+    if (m.includes('visa') || m.includes('master')) return isAr ? 'فيزا / ماستركارد' : 'Visa / Mastercard';
+    if (m.includes('stc')) return isAr ? 'إس تي سي باي' : 'stc pay';
+    if (m.includes('tamara') || m.includes('تمارا')) return isAr ? 'تمارا' : 'Tamara';
+    if (m.includes('tabby') || m.includes('تابي')) return isAr ? 'تابي' : 'Tabby';
+    if (m === 'cod' || m.includes('cash') || m.includes('استلام')) {
+      return isAr ? 'الدفع عند الاستلام' : 'Cash on Delivery';
+    }
+    // Merchant/gateway free-text — keep as typed (no invent)
+    return String(method || gateway || (isAr ? 'غير محدد' : 'Unspecified')).trim();
+  };
+
   // Payment Method Logo Tile
   const renderMethodBadge = (method: string, gateway: string, tx?: PaymentTransactionItem) => {
     const logo = resolvePaymentLogoFromMethod(method);
-    const cleanName = method.toUpperCase();
     const isBank = gateway === 'bank_transfer' || method.toLowerCase().includes('bank');
+    const label = localizePaymentMethodLabel(method, gateway);
 
     return (
       <div className="flex items-center gap-2">
         <div className="w-8 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center p-1 shrink-0 overflow-hidden shadow-2xs">
           {logo ? (
-            <img src={logo} alt={method} className="max-w-full max-h-full object-contain" loading="lazy" />
+            <img src={logo} alt={label} className="max-w-full max-h-full object-contain" loading="lazy" />
           ) : isBank ? (
             <Landmark className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           ) : (
@@ -656,11 +851,13 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
         </div>
         <div className="min-w-0">
           <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block truncate">
-            {isBank ? (isAr ? 'تحويل بنكي' : 'Bank Transfer') : cleanName}
+            {label}
           </span>
-          <span className="text-[10px] text-slate-400 dark:text-slate-500 block font-mono leading-none">
-            {tx?.cardBrand || gateway}
-          </span>
+          {tx?.cardLastFour ? (
+            <span className="text-[10px] text-slate-400 dark:text-slate-500 block font-mono leading-none dir-ltr text-start">
+              •••• {tx.cardLastFour}
+            </span>
+          ) : null}
         </div>
       </div>
     );
@@ -681,37 +878,90 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
   };
 
   return (
-    <div className="space-y-5 text-slate-800 dark:text-slate-100">
-      {/* ── 1. Top Header Bar ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-600 dark:bg-blue-500 text-white flex items-center justify-center shadow-sm shrink-0">
-            <CreditCard className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-              {isAr ? 'المدفوعات والمعاملات المالية' : 'Payments & Transactions'}
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {isAr
-                ? 'إدارة جميع معاملات الدفع، ومتابعة حالات التحصيل، وبوابات الدفع، والفواتير لحظياً.'
-                : 'Manage all store payments, track transaction statuses, payouts, and revenue in real time.'}
-            </p>
-          </div>
+    <div className="space-y-3 text-slate-800 dark:text-slate-100">
+      {/* ── 1. Section controls (page title = StoreTabPageHeader only) ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="min-w-0">
+          <h2 className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-white">
+            {isAr ? 'المعاملات والتتبع' : 'Transactions & tracking'}
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            {isAr
+              ? 'متابعة حالات التحصيل والفواتير لحظياً.'
+              : 'Track collection status and invoices in real time.'}
+          </p>
         </div>
 
         {/* Global Controls */}
         <div className="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-300 shadow-xs">
-            <Calendar className="w-4 h-4 text-slate-400" />
-            <span>
-              {dateFrom || dateTo
-                ? `${dateFrom || '…'} — ${dateTo || '…'}`
-                : isAr
-                  ? 'كل التواريخ'
-                  : 'All dates'}
-            </span>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowDateMenu((v) => !v)}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-300 shadow-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+              aria-expanded={showDateMenu}
+              aria-haspopup="listbox"
+              title={isAr ? 'فلاتر التاريخ' : 'Date filters'}
+            >
+              <Calendar className="w-4 h-4 text-slate-400" />
+              <span className="truncate max-w-[180px]">
+                {datePreset === 'custom' && (dateFrom || dateTo)
+                  ? `${dateFrom || '…'} — ${dateTo || '…'}`
+                  : paymentDatePresetLabel(datePreset, isAr)}
+              </span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${showDateMenu ? 'rotate-180' : ''}`}
+              />
+            </button>
+            {showDateMenu && (
+              <div
+                role="listbox"
+                className="absolute z-30 top-full mt-1 end-0 min-w-[180px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg p-1.5 space-y-0.5"
+              >
+                {(['day', 'week', 'month', 'custom', 'all'] as PaymentDatePreset[]).map((key) => {
+                  const selected = datePreset === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => applyDatePreset(key)}
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[11px] font-bold text-start cursor-pointer transition-colors ${
+                        selected
+                          ? 'bg-teal-50 text-teal-700 dark:bg-teal-950/40 dark:text-teal-300'
+                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <span>{paymentDatePresetLabel(key, isAr)}</span>
+                      {selected ? <Check className="w-3.5 h-3.5 shrink-0" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => (paymentsVisible ? hidePayments() : void requestShowPayments())}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer border ${
+              paymentsVisible
+                ? 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                : 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white'
+            }`}
+          >
+            {paymentsVisible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            <span>
+              {paymentsVisible
+                ? isAr
+                  ? 'إخفاء المدفوعات'
+                  : 'Hide payments'
+                : isAr
+                  ? 'إظهار المدفوعات'
+                  : 'Show payments'}
+            </span>
+          </button>
 
           <button
             type="button"
@@ -725,9 +975,9 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
       </div>
 
       {/* ── 2. Five KPI Cards ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
         {/* Card 1: Total Volume */}
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col justify-between">
+        <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               {isAr ? 'إجمالي المدفوعات' : 'Total Payments'}
@@ -738,16 +988,18 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
           </div>
           <div className="mt-3">
             <div className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              {money(stats.totalVolume)}
+              {maskMoney(stats.totalVolume)}
             </div>
             <div className="flex items-center gap-1.5 mt-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
-              <span>{stats.totalCount} {isAr ? 'معاملة مسجلة' : 'transactions'}</span>
+              <span>
+                {paymentsVisible ? stats.totalCount : '••'} {isAr ? 'معاملة مسجلة' : 'transactions'}
+              </span>
             </div>
           </div>
         </div>
 
         {/* Card 2: Paid & Settled */}
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col justify-between">
+        <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               {isAr ? 'مدفوع ومكتمل' : 'Paid & Settled'}
@@ -759,20 +1011,20 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
           <div className="mt-3">
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                {stats.paidCount}
+                {paymentsVisible ? stats.paidCount : '••'}
               </span>
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {stats.paidPct}%
+                {paymentsVisible ? `${stats.paidPct}%` : '••'}
               </span>
             </div>
             <div className="flex items-center gap-1.5 mt-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
-              <span>{money(stats.paidVolume)}</span>
+              <span>{maskMoney(stats.paidVolume)}</span>
             </div>
           </div>
         </div>
 
         {/* Card 3: Pending & Under Review */}
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col justify-between">
+        <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               {isAr ? 'معلق / قيد التدقيق' : 'Pending & Review'}
@@ -784,20 +1036,20 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
           <div className="mt-3">
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                {stats.pendingCount}
+                {paymentsVisible ? stats.pendingCount : '••'}
               </span>
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {stats.pendingPct}%
+                {paymentsVisible ? `${stats.pendingPct}%` : '••'}
               </span>
             </div>
             <div className="flex items-center gap-1.5 mt-1 text-[11px] text-blue-600 dark:text-blue-400 font-semibold">
-              <span>{money(stats.pendingVolume)}</span>
+              <span>{maskMoney(stats.pendingVolume)}</span>
             </div>
           </div>
         </div>
 
         {/* Card 4: Failed / Cancelled */}
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col justify-between">
+        <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               {isAr ? 'فشل أو ملغي' : 'Failed / Cancelled'}
@@ -809,20 +1061,28 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
           <div className="mt-3">
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                {stats.failedCount}
+                {paymentsVisible ? stats.failedCount : '••'}
               </span>
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {stats.failedPct}%
+                {paymentsVisible ? `${stats.failedPct}%` : '••'}
               </span>
             </div>
             <div className="flex items-center gap-1.5 mt-1 text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
-              <span>{stats.failedCount > 0 ? money(stats.failedVolume) : isAr ? 'صفر تعثر' : '0 failed'}</span>
+              <span>
+                {!paymentsVisible
+                  ? '••••'
+                  : stats.failedCount > 0
+                    ? money(stats.failedVolume)
+                    : isAr
+                      ? 'صفر تعثر'
+                      : '0 failed'}
+              </span>
             </div>
           </div>
         </div>
 
         {/* Card 5: Refunded */}
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col justify-between">
+        <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               {isAr ? 'مسترجع' : 'Refunded'}
@@ -834,14 +1094,22 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
           <div className="mt-3">
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                {stats.refundedCount}
+                {paymentsVisible ? stats.refundedCount : '••'}
               </span>
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {stats.refundedPct}%
+                {paymentsVisible ? `${stats.refundedPct}%` : '••'}
               </span>
             </div>
             <div className="flex items-center gap-1.5 mt-1 text-[11px] text-purple-600 dark:text-purple-400 font-semibold">
-              <span>{stats.refundedCount > 0 ? money(stats.refundedVolume) : isAr ? 'صفر مرتجع' : '0 refunded'}</span>
+              <span>
+                {!paymentsVisible
+                  ? '••••'
+                  : stats.refundedCount > 0
+                    ? money(stats.refundedVolume)
+                    : isAr
+                      ? 'صفر مرتجع'
+                      : '0 refunded'}
+              </span>
             </div>
           </div>
         </div>
@@ -886,11 +1154,11 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
       />
 
       {/* ── 4. Search and Filters Toolbar ── */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2.5 flex-wrap">
+      <div className="space-y-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {/* Main search bar */}
-          <div className="relative flex-1 min-w-[240px]">
-            <Search className="w-4 h-4 absolute start-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={searchQuery}
@@ -903,28 +1171,11 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
                   ? 'بحث برقم الطلب، رقم العملية، العميل، المبلغ…'
                   : 'Search by order number, transaction ID, customer, amount…'
               }
-              className="w-full ps-10 pe-4 py-2 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
+              className="w-full ps-9 pe-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs"
             />
           </div>
 
-          {/* Status dropdown */}
-          <select
-            value={statusDropdownFilter}
-            onChange={(e) => {
-              setStatusDropdownFilter(e.target.value);
-              setCurrentPage(1);
-            }}
-            aria-label={isAr ? 'فلترة الحالة' : 'Status filter'}
-            className="px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          >
-            <option value="all">{isAr ? 'كل الحالات' : 'All Status'}</option>
-            <option value="paid">{isAr ? 'مدفوع ومكتمل' : 'Paid & Settled'}</option>
-            <option value="pending">{isAr ? 'قيد المعالجة والتدقيق' : 'Pending & Review'}</option>
-            <option value="failed">{isAr ? 'فشل أو ملغي' : 'Failed / Cancelled'}</option>
-            <option value="refunded">{isAr ? 'مسترجع' : 'Refunded'}</option>
-          </select>
-
-          {/* Payment Method filter */}
+          {/* Payment Method filter — locale-pure labels */}
           <select
             value={methodFilter}
             onChange={(e) => {
@@ -934,15 +1185,11 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
             aria-label={isAr ? 'فلترة طريقة الدفع' : 'Payment method filter'}
             className="px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           >
-            <option value="all">{isAr ? 'كل طرق الدفع' : 'All Methods'}</option>
-            <option value="mada">Mada (مدى)</option>
-            <option value="apple">Apple Pay (أبل باي)</option>
-            <option value="visa">Visa / Mastercard (فيزا)</option>
-            <option value="stc">stc pay</option>
-            <option value="tamara">Tamara (تمارا)</option>
-            <option value="tabby">Tabby (تابي)</option>
-            <option value="bank">{isAr ? 'تحويل بنكي (إيصال)' : 'Bank Transfer'}</option>
-            <option value="cod">{isAr ? 'الدفع عند الاستلام' : 'Cash on Delivery (COD)'}</option>
+            {paymentMethodFilterOptions(isAr, isAr ? 'كل طرق الدفع' : 'All Methods').map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
           </select>
 
           {/* Filters Toggle Button */}
@@ -950,75 +1197,134 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
             type="button"
             onClick={() => setShowFiltersPanel(!showFiltersPanel)}
             className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border shadow-2xs transition-colors cursor-pointer ${
-              showFiltersPanel || dateFrom || dateTo
-                ? 'bg-blue-50 border-blue-200 text-blue-700 dark:bg-blue-950/40 dark:border-blue-800 dark:text-blue-400'
+              showFiltersPanel || datePreset !== 'all' || dateFrom || dateTo
+                ? 'bg-teal-50 border-teal-200 text-teal-700 dark:bg-teal-950/40 dark:border-teal-800 dark:text-teal-300'
                 : 'bg-white border-slate-200 text-slate-700 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300'
             }`}
           >
             <Filter className="w-3.5 h-3.5" />
             <span>{isAr ? 'فلاتر التاريخ' : 'Date Filters'}</span>
           </button>
+
+          <TableColumnsCustomize
+            columns={payColumnDefs}
+            visible={visibleColumns}
+            onChange={setVisibleColumns}
+            onReset={() => setVisibleColumns(defaultPayCols)}
+          />
         </div>
 
         {/* Expandable Advanced Filter Panel */}
         {showFiltersPanel && (
-          <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 backdrop-blur-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 shadow-xs">
-            <div>
-              <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
-                {isAr ? 'من تاريخ' : 'From Date'}
-              </label>
-              <input
-                type="date"
-                value={dateFrom}
-                onChange={(e) => {
-                  setDateFrom(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="w-full px-3 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
-              />
+          <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 backdrop-blur-sm space-y-3 shadow-xs">
+            <div className="flex flex-wrap gap-1.5">
+              {(['day', 'week', 'month', 'custom'] as PaymentDatePreset[]).map((key) => {
+                const selected = datePreset === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => applyDatePreset(key)}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold border cursor-pointer transition-colors ${
+                      selected
+                        ? 'bg-teal-600 border-teal-600 text-white shadow-xs'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {paymentDatePresetLabel(key, isAr)}
+                  </button>
+                );
+              })}
             </div>
 
-            <div>
-              <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
-                {isAr ? 'إلى تاريخ' : 'To Date'}
-              </label>
-              <input
-                type="date"
-                value={dateTo}
-                onChange={(e) => {
-                  setDateTo(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="w-full px-3 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
-              />
-            </div>
+            {(datePreset === 'custom' || dateFrom || dateTo) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div>
+                  <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
+                    {isAr ? 'من تاريخ' : 'From Date'}
+                  </label>
+                  <input
+                    type="date"
+                    value={dateFrom}
+                    onChange={(e) => {
+                      setDatePreset('custom');
+                      setDateFrom(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className="w-full px-3 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                </div>
 
-            <div className="flex items-end">
-              <button
-                type="button"
-                onClick={() => {
-                  setDateFrom('');
-                  setDateTo('');
-                  setMethodFilter('all');
-                  setStatusDropdownFilter('all');
-                  setSearchQuery('');
-                }}
-                className="w-full py-1.5 px-3 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
-              >
-                {isAr ? 'إعادة تعيين الفلاتر' : 'Reset Filters'}
-              </button>
-            </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
+                    {isAr ? 'إلى تاريخ' : 'To Date'}
+                  </label>
+                  <input
+                    type="date"
+                    value={dateTo}
+                    onChange={(e) => {
+                      setDatePreset('custom');
+                      setDateTo(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className="w-full px-3 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                </div>
+
+                <div className="flex items-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      applyDatePreset('all');
+                      setMethodFilter('all');
+                      setSearchQuery('');
+                    }}
+                    className="w-full py-1.5 px-3 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+                  >
+                    {isAr ? 'إعادة تعيين الفلاتر' : 'Reset Filters'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
 
       {/* ── 5. Main Transactions Table ── */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="relative rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs overflow-hidden">
+        {!paymentsVisible && (
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-white/80 dark:bg-slate-950/85 backdrop-blur-sm px-4 text-center">
+            <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+              <Lock className="w-6 h-6 text-slate-500" />
+            </div>
+            <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+              {isAr ? 'المدفوعات مخفية' : 'Payments are hidden'}
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm">
+              {configuredSerial
+                ? isAr
+                  ? 'أدخل الرقم التسلسلي مرة واحدة لفتح هذه الجلسة، ثم يمكنك الإخفاء من زر إظهار/إخفاء أعلى الصفحة.'
+                  : 'Enter your serial once to unlock this session, then use Show/Hide at the top anytime.'
+                : isAr
+                  ? 'من الإعدادات ← الهوية والمتجر اكتب الرقم ثم اضغط حفظ — بدون حفظ لن يعمل الإظهار.'
+                  : 'In Settings → General & Identity type the serial, then press Save — without Save, Show will not work.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => void requestShowPayments()}
+              disabled={serialBusy}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+            >
+              <KeyRound className="w-4 h-4" />
+              {isAr ? 'إظهار بالرقم التسلسلي' : 'Show with serial'}
+            </button>
+          </div>
+        )}
+        <div className={`overflow-x-auto ${paymentsVisible ? '' : 'select-none blur-[6px] pointer-events-none min-h-[280px]'}`}>
           <table className="w-full text-xs text-start border-collapse">
             <thead>
               <tr className="border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-900/90 text-slate-500 dark:text-slate-400 font-semibold">
-                <th className="py-3 px-3.5 w-10 text-center">
+                <th className="py-2 px-2.5 w-10 text-center">
                   <input
                     type="checkbox"
                     checked={allCurrentPageSelected}
@@ -1027,22 +1333,42 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
                     className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                   />
                 </th>
-                <th className="py-3 px-3 text-start">{isAr ? 'رقم الطلب / المعاملة' : 'Order # / Tx ID'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'العميل' : 'Customer'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'المدينة' : 'City'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'طريقة وبوابة الدفع' : 'Payment Method & Gateway'}</th>
-                <th className="py-3 px-3 text-end">{isAr ? 'المبلغ' : 'Amount'}</th>
-                <th className="py-3 px-3 text-end">{isAr ? 'الصافي' : 'Net'}</th>
-                <th className="py-3 px-3 text-center">{isAr ? 'الحالة' : 'Status'}</th>
-                <th className="py-3 px-3 text-center">{isAr ? 'إيصال التحويل' : 'Proof Receipt'}</th>
-                <th className="py-3 px-3 text-start">{isAr ? 'تاريخ العملية' : 'Transaction Date'}</th>
-                <th className="py-3 px-3.5 text-center w-28">{isAr ? 'إجراءات' : 'Actions'}</th>
+                {colOn('order') && (
+                  <th className="py-2 px-2.5 text-start">{isAr ? 'رقم الطلب / المعاملة' : 'Order # / Tx ID'}</th>
+                )}
+                {colOn('customer') && (
+                  <th className="py-2 px-2.5 text-start">{isAr ? 'العميل' : 'Customer'}</th>
+                )}
+                {colOn('city') && (
+                  <th className="py-2 px-2.5 text-start">{isAr ? 'المدينة' : 'City'}</th>
+                )}
+                {colOn('method') && (
+                  <th className="py-2 px-2.5 text-start">{isAr ? 'طريقة الدفع' : 'Payment Method'}</th>
+                )}
+                {colOn('amount') && (
+                  <th className="py-2 px-2.5 text-end">{isAr ? 'المبلغ' : 'Amount'}</th>
+                )}
+                {colOn('net') && (
+                  <th className="py-2 px-2.5 text-end">{isAr ? 'الصافي' : 'Net'}</th>
+                )}
+                {colOn('status') && (
+                  <th className="py-2 px-2.5 text-center">{isAr ? 'الحالة' : 'Status'}</th>
+                )}
+                {colOn('proof') && (
+                  <th className="py-2 px-2.5 text-center">{isAr ? 'إيصال التحويل' : 'Proof Receipt'}</th>
+                )}
+                {colOn('date') && (
+                  <th className="py-2 px-2.5 text-start">{isAr ? 'تاريخ العملية' : 'Transaction Date'}</th>
+                )}
+                {colOn('actions') && (
+                  <th className="py-2 px-2.5 text-center w-28">{isAr ? 'إجراءات' : 'Actions'}</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
               {paginatedTransactions.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-12 text-center text-slate-400 dark:text-slate-500">
+                  <td colSpan={tableColSpan} className="py-10 text-center text-slate-400 dark:text-slate-500">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <CreditCard className="w-8 h-8 stroke-1 text-slate-300 dark:text-slate-600" />
                       <p className="text-xs font-semibold">
@@ -1058,12 +1384,18 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
                   return (
                     <tr
                       key={tx.id}
-                      onClick={() => setDetailModalTx(tx)}
+                      onClick={() => {
+                        if (!paymentsVisible) {
+                          requestShowPayments();
+                          return;
+                        }
+                        setDetailModalTx(tx);
+                      }}
                       className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer ${
                         isSelected ? 'bg-blue-50/40 dark:bg-blue-950/20' : ''
                       }`}
                     >
-                      <td className="py-3 px-3.5 text-center" onClick={(e) => e.stopPropagation()}>
+                      <td className="py-2 px-2.5 text-center" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           checked={isSelected}
@@ -1079,7 +1411,8 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
                       </td>
 
                       {/* Order Number & Tx ID */}
-                      <td className="py-3 px-3">
+                      {colOn('order') && (
+                      <td className="py-2 px-2.5">
                         <div className="font-extrabold text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
                           <span>{tx.orderNumber}</span>
                           <button
@@ -1098,9 +1431,11 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
                           {tx.txId}
                         </span>
                       </td>
+                      )}
 
                       {/* Customer */}
-                      <td className="py-3 px-3">
+                      {colOn('customer') && (
+                      <td className="py-2 px-2.5">
                         <span className="font-bold text-slate-900 dark:text-white block truncate max-w-[160px]">
                           {tx.customerName}
                         </span>
@@ -1110,34 +1445,46 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
                           </span>
                         )}
                       </td>
+                      )}
 
                       {/* City */}
-                      <td className="py-3 px-3 text-slate-600 dark:text-slate-300">
+                      {colOn('city') && (
+                      <td className="py-2 px-2.5 text-slate-600 dark:text-slate-300">
                         <span className="truncate block max-w-[120px] font-medium">{tx.city}</span>
                       </td>
+                      )}
 
                       {/* Payment Method Badge */}
-                      <td className="py-3 px-3">
+                      {colOn('method') && (
+                      <td className="py-2 px-2.5">
                         {renderMethodBadge(tx.paymentMethod, tx.gateway, tx)}
                       </td>
+                      )}
 
                       {/* Amount */}
-                      <td className="py-3 px-3 text-end font-bold text-slate-900 dark:text-white font-mono">
-                        {money(tx.amount)}
+                      {colOn('amount') && (
+                      <td className="py-2 px-2.5 text-end font-bold text-slate-900 dark:text-white font-mono">
+                        {maskMoney(tx.amount)}
                       </td>
+                      )}
 
                       {/* Net */}
-                      <td className="py-3 px-3 text-end font-mono text-emerald-600 dark:text-emerald-400 font-bold">
-                        {money(tx.net)}
+                      {colOn('net') && (
+                      <td className="py-2 px-2.5 text-end font-mono text-emerald-600 dark:text-emerald-400 font-bold">
+                        {maskMoney(tx.net)}
                       </td>
+                      )}
 
                       {/* Status */}
-                      <td className="py-3 px-3 text-center">
+                      {colOn('status') && (
+                      <td className="py-2 px-2.5 text-center">
                         {renderStatusBadge(tx.status, tx)}
                       </td>
+                      )}
 
                       {/* Proof Receipt Viewer Column */}
-                      <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                      {colOn('proof') && (
+                      <td className="py-2 px-2.5 text-center" onClick={(e) => e.stopPropagation()}>
                         {tx.hasProofReceipt ? (
                           <button
                             type="button"
@@ -1152,18 +1499,22 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
                           <span className="text-slate-400 text-[11px]">—</span>
                         )}
                       </td>
+                      )}
 
                       {/* Transaction Date */}
-                      <td className="py-3 px-3 text-slate-600 dark:text-slate-400 text-[11px] whitespace-nowrap">
+                      {colOn('date') && (
+                      <td className="py-2 px-2.5 text-slate-600 dark:text-slate-400 text-[11px] whitespace-nowrap">
                         {tx.createdAt ? new Date(tx.createdAt).toLocaleDateString(isAr ? 'ar-SA' : 'en-GB', {
                           day: 'numeric',
                           month: 'short',
                           year: 'numeric',
                         }) : '—'}
                       </td>
+                      )}
 
                       {/* Actions */}
-                      <td className="py-3 px-3.5 text-center relative" onClick={(e) => e.stopPropagation()}>
+                      {colOn('actions') && (
+                      <td className="py-2 px-2.5 text-center relative" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-center gap-1">
                           {/* Details Eye */}
                           <button
@@ -1301,12 +1652,13 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
                                 className="w-full px-3 py-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 flex items-center gap-2 border-t border-slate-100 dark:border-slate-800 mt-1"
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />
-                                <span>{isAr ? 'استرجاع المبلغ (Refund)' : 'Refund Payment'}</span>
+                                <span>{isAr ? 'استرجاع المبلغ' : 'Refund Payment'}</span>
                               </button>
                             )}
                           </div>
                         )}
                       </td>
+                      )}
                     </tr>
                   );
                 })
@@ -1316,7 +1668,7 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
         </div>
 
         {/* ── 6. Pagination Footer ── */}
-        <div className="py-3 px-4 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+        <div className="py-2.5 px-3 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
           <span>
             {isAr
               ? `عرض ${paginatedTransactions.length} من إجمالي ${filteredTransactions.length} عملية`
@@ -1347,8 +1699,85 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
         </div>
       </div>
 
+      {/* ── Serial unlock modal (payments page only) ── */}
+      {showSerialModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden"
+          >
+            <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    {isAr ? 'فتح المدفوعات' : 'Unlock payments'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {isAr
+                      ? 'أدخل الرقم التسلسلي مرة واحدة لهذه الجلسة'
+                      : 'Enter serial once for this browser session'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSerialModal(false);
+                  setSerialAttempt('');
+                }}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                aria-label={isAr ? 'إغلاق' : 'Close'}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3">
+              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                {isAr ? 'الرقم التسلسلي' : 'Serial number'}
+              </label>
+              <input
+                type="password"
+                autoFocus
+                value={serialAttempt}
+                onChange={(e) => setSerialAttempt(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') submitSerialUnlock();
+                }}
+                placeholder={isAr ? 'أدخل الرقم التسلسلي' : 'Enter serial'}
+                className="w-full px-3 py-2.5 rounded-xl text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                dir="ltr"
+              />
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSerialModal(false);
+                    setSerialAttempt('');
+                  }}
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                >
+                  {isAr ? 'إلغاء' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  disabled={serialBusy || !serialAttempt.trim()}
+                  onClick={submitSerialUnlock}
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
+                >
+                  {isAr ? 'فتح' : 'Unlock'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── MODAL 1: Bank Transfer Screenshot Proof Viewer (`sceen shot prof`) ── */}
-      {proofModalTx && (
+      {proofModalTx && paymentsVisible && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-150">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
             {/* Modal Header */}
@@ -1537,7 +1966,7 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
       )}
 
       {/* ── MODAL 2: Transaction Details & Full Audit Trail ── */}
-      {detailModalTx && (
+      {detailModalTx && paymentsVisible && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-150">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
             <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950">
@@ -1706,7 +2135,7 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
       )}
 
       {/* ── MODAL 3: Interactive Status Change Modal (`action trking satus db`) ── */}
-      {statusModalTx && (
+      {statusModalTx && paymentsVisible && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-150">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
             <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -1805,7 +2234,7 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
       )}
 
       {/* ── MODAL 4: Animated Refund Modal (`refund`) ── */}
-      {refundModalTx && (
+      {refundModalTx && paymentsVisible && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-150">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
             <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-rose-50/50 dark:bg-rose-950/20">
@@ -1923,7 +2352,7 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
       )}
 
       {/* ── MODAL 5: Payment Link / WhatsApp Direct Modal ── */}
-      {shareLinkTx && (
+      {shareLinkTx && paymentsVisible && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-150">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
             <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -2001,7 +2430,7 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
       )}
 
       {/* Retail Invoice Modal */}
-      {invoiceOrder ? (
+      {invoiceOrder && paymentsVisible ? (
         <Suspense fallback={null}>
           <RetailInvoiceModal
             isOpen={Boolean(invoiceOrder)}

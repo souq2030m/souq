@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Product, CartItem, ProductColor, StorageOption, WarrantyOption, BundleOption, CustomCornerOrderSpecs } from '../types';
+import type { CartFulfillmentChoice } from '../cartFulfillment';
 import { PRODUCTS } from '../data/products';
 import { usePrefs } from '../../../i18n/PrefsContext';
 import { useTenant } from '../../../context/TenantContext';
@@ -90,7 +91,11 @@ function mapApiProductToTheme(dp: any): Product {
     productOptions: Array.isArray(dp.productOptions) ? dp.productOptions : [],
     variations: Array.isArray(dp.variations) ? dp.variations : [],
     conditionalRules: Array.isArray(dp.conditionalRules) ? dp.conditionalRules : [],
-    customFields: Array.isArray(dp.customFields) ? dp.customFields : [],
+    customFields: Array.isArray(dp.customFields)
+      ? dp.customFields
+      : Array.isArray(dp.custom_fields)
+        ? dp.custom_fields
+        : [],
     productType: dp.productType || dp.product_type,
     isGrouped: Boolean(
       dp.isGrouped ||
@@ -107,6 +112,24 @@ function mapApiProductToTheme(dp: any): Product {
     groupChildren: kids.length
       ? kids.map((child: any) => mapApiProductToTheme(child))
       : undefined,
+    shippingMode: (() => {
+      const m = String(dp.shippingMode || dp.shipping_mode || '').toLowerCase();
+      if (m === 'own_delivery' || m === 'shipping_company' || m === 'store_default') return m;
+      return null;
+    })(),
+    allowOwnDelivery:
+      dp.allowOwnDelivery === undefined && dp.allow_own_delivery === undefined
+        ? true
+        : Boolean(dp.allowOwnDelivery ?? dp.allow_own_delivery),
+    allowShippingCompany:
+      dp.allowShippingCompany === undefined && dp.allow_shipping_company === undefined
+        ? true
+        : Boolean(dp.allowShippingCompany ?? dp.allow_shipping_company),
+    shippingPaymentOptions: Array.isArray(dp.shippingPaymentOptions)
+      ? dp.shippingPaymentOptions
+      : Array.isArray(dp.shipping_payment_options)
+        ? dp.shipping_payment_options
+        : null,
   } as Product;
 }
 
@@ -116,7 +139,12 @@ function optionRows(opt: any): any[] {
 }
 
 function learnMoreBits(dp: any, image: string) {
-  const fields = (Array.isArray(dp.customFields) ? dp.customFields : []).filter((f: any) => !f?.hidden);
+  const rawFields = Array.isArray(dp.customFields)
+    ? dp.customFields
+    : Array.isArray(dp.custom_fields)
+      ? dp.custom_fields
+      : [];
+  const fields = rawFields.filter((f: any) => !f?.hidden);
   const parts = fields
     .filter((f: any) => isLearnMoreSectionField(f))
     .map((f: any, i: number) => {
@@ -185,7 +213,15 @@ function learnMoreBits(dp: any, image: string) {
 }
 
 function mergeListPricing(dp: any) {
-  const shaped = fromApiPricing(Number(dp.price) || 0, dp.originalPrice ?? dp.original_price ?? null);
+  const discounted = Number(dp.discountedPrice ?? dp.discounted_price ?? 0) || 0;
+  const listed = Number(dp.price) || 0;
+  // Mapped dashboard rows keep compare-at in price and the sale in discountedPrice.
+  const apiSell = discounted > 0 && discounted < listed ? discounted : listed;
+  const compare =
+    dp.originalPrice ??
+    dp.original_price ??
+    (discounted > 0 && discounted < listed ? listed : null);
+  const shaped = fromApiPricing(apiSell, compare);
   const eff = effectiveProductPricing({
     price: shaped.price,
     discountedPrice: shaped.discountedPrice,
@@ -413,14 +449,53 @@ interface CartContextType {
   toastMessage: string | null;
   appliedCoupon: CouponItem | null;
   couponDiscount: number;
-  applyCoupon: (code: string) => Promise<{ success: boolean; message: string }>;
+  applyCoupon: (code: string, orderTotal?: number) => Promise<{ success: boolean; message: string }>;
   removeCoupon: () => void;
+  /** Cart-level Pickup / Shipping / COD — null until customer selects. */
+  fulfillmentChoice: CartFulfillmentChoice | null;
+  setFulfillmentChoice: (choice: CartFulfillmentChoice | null) => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 const coffeeCartKey = (storeId: string) => `unityteck_coffee_cart_${storeId}`;
 const coffeeCustomerKey = (storeId: string) => `unityteck_coffee_customer_${storeId}`;
+const coffeeFulfillmentKey = (storeId: string) => `unityteck_coffee_fulfillment_${storeId}`;
+const coffeeCouponKey = (storeId: string) => `unityteck_coffee_coupon_${storeId}`;
+
+function readFulfillmentChoice(storeId: string): CartFulfillmentChoice | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const raw = localStorage.getItem(coffeeFulfillmentKey(storeId));
+    if (
+      raw === 'pickup' ||
+      raw === 'shipping' ||
+      raw === 'local_delivery' ||
+      raw === 'cod'
+    ) {
+      return raw;
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function cartShippingFlagsFromProduct(product: Product): Pick<
+  CartItem,
+  'shippingMode' | 'allowPickup' | 'allowOwnDelivery' | 'allowShippingCompany' | 'shippingPaymentOptions'
+> {
+  const allowOwn = product.allowOwnDelivery !== false;
+  const allowShip = product.allowShippingCompany !== false;
+  const mode = product.shippingMode ?? null;
+  return {
+    shippingMode: mode,
+    allowOwnDelivery: allowOwn,
+    allowShippingCompany: allowShip,
+    allowPickup: mode === 'shipping_company' ? false : allowOwn !== false,
+    shippingPaymentOptions: product.shippingPaymentOptions ?? null,
+  };
+}
 
 function readScopedJson<T>(storeId: string, scopedKey: string, legacyKey: string, fallback: T): T {
   try {
@@ -443,6 +518,21 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const skipUserPersistRef = useRef(true);
   // Start empty until activeStore.id is known — never share one global coffee cart across tenants.
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [appliedCoupon, setAppliedCoupon] = useState<CouponItem | null>(null);
+  const skipCouponPersistRef = useRef(true);
+  const [fulfillmentChoice, setFulfillmentChoiceState] = useState<CartFulfillmentChoice | null>(null);
+
+  const setFulfillmentChoice = useCallback((choice: CartFulfillmentChoice | null) => {
+    setFulfillmentChoiceState(choice);
+    const storeId = storeIdRef.current;
+    if (!storeId || typeof window === 'undefined') return;
+    try {
+      if (choice) localStorage.setItem(coffeeFulfillmentKey(storeId), choice);
+      else localStorage.removeItem(coffeeFulfillmentKey(storeId));
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   const [isMiniCartOpen, setIsMiniCartOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -604,6 +694,19 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [cart]);
 
   useEffect(() => {
+    if (skipCouponPersistRef.current) {
+      skipCouponPersistRef.current = false;
+      return;
+    }
+    const storeId = storeIdRef.current;
+    if (!storeId || typeof window === 'undefined') return;
+    try {
+      if (appliedCoupon?.code) localStorage.setItem(coffeeCouponKey(storeId), JSON.stringify(appliedCoupon));
+      else localStorage.removeItem(coffeeCouponKey(storeId));
+    } catch {}
+  }, [appliedCoupon]);
+
+  useEffect(() => {
     if (skipUserPersistRef.current) {
       skipUserPersistRef.current = false;
       return;
@@ -744,13 +847,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch {}
     setCurrentRoute((prev) => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       if (prev === targetRoute) return prev;
       setPreviousRoute(prev);
       setRouteHistory((h) => {
         if (h.length > 0 && h[h.length - 1] === targetRoute) return h;
         return [...h, targetRoute];
       });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
       return targetRoute;
     });
   }, [inAdminChromeUrl]);
@@ -934,10 +1037,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
         return next;
       }
+      const shipFlags = cartShippingFlagsFromProduct(product);
       const newItem: CartItem = {
         id: `cart_${Date.now()}_${Math.random()}`,
         productId: product.id,
         productName: product.name,
+        productNameAr: product.nameAr || product.name,
         unitPrice,
         quantity: 1,
         image: extra?.image || selectedColor?.image || product.images?.[0] || '',
@@ -949,6 +1054,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         purchaseNotes: extra?.purchaseNotes,
         variationId,
         selectedOptions,
+        ...shipFlags,
       };
       return [newItem, ...prev];
     });
@@ -1028,6 +1134,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const clearCart = () => {
     setCart([]);
+    setAppliedCoupon(null);
+    setFulfillmentChoice(null);
   };
 
   const loginUser = (name: string, email: string, phone?: string, city?: string, points?: number) => {
@@ -1124,11 +1232,19 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     skipUserPersistRef.current = true;
     if (!storeId) {
       setCart([]);
+      setAppliedCoupon(null);
+      setFulfillmentChoiceState(null);
       setUser(emptyUser);
       setLastOrderState(null);
       return;
     }
     setCart(readScopedJson<CartItem[]>(storeId, coffeeCartKey(storeId), 'unityteck_coffee_cart', []));
+    skipCouponPersistRef.current = true;
+    setAppliedCoupon(readScopedJson<CouponItem | null>(storeId, coffeeCouponKey(storeId), 'unityteck_coffee_coupon', null));
+    queueMicrotask(() => {
+      skipCouponPersistRef.current = false;
+    });
+    setFulfillmentChoiceState(readFulfillmentChoice(storeId));
     setUser(
       readScopedJson<UserState>(storeId, coffeeCustomerKey(storeId), 'unityteck_coffee_customer', emptyUser),
     );
@@ -1159,8 +1275,6 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [tenant?.activeStore?.id, language]);
 
   // ── Unified Coupon Engine (real store coupons from TenantContext) ──
-  const [appliedCoupon, setAppliedCoupon] = useState<CouponItem | null>(null);
-
   const specialOfferLines = useMemo(
     () =>
       cart.map((item) => ({
@@ -1188,16 +1302,17 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return Math.min(cartTotal, couponPart + specialOfferDiscount);
   }, [appliedCoupon, cartTotal, specialOfferDiscount]);
 
-  const applyCoupon = async (rawCode: string): Promise<{ success: boolean; message: string }> => {
+  const applyCoupon = async (rawCode: string, orderTotal?: number): Promise<{ success: boolean; message: string }> => {
     const isAr = language === 'AR';
     const code = (rawCode || '').trim().toUpperCase().replace(/\s+/g, '');
     if (!code) return { success: false, message: isAr ? 'يرجى إدخال كود الخصم' : 'Please enter a coupon code' };
+    const quoteTotal = Number(orderTotal) > 0 ? Number(orderTotal) : cartTotal;
 
     const storeId = tenant?.activeStore?.id || '';
     if (storeId) {
       try {
         const { validateStorefrontCoupon } = await import('../../../api/tenantApi');
-        const apiRes = await validateStorefrontCoupon(storeId, code, cartTotal);
+        const apiRes = await validateStorefrontCoupon(storeId, code, quoteTotal);
         if (apiRes.valid && apiRes.coupon) {
           setAppliedCoupon(apiRes.coupon);
           return {
@@ -1240,7 +1355,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (found.maxUsage && (found.usageCount || 0) >= found.maxUsage) {
       return { success: false, message: isAr ? 'تم بلوغ الحد الأقصى لاستخدام الكود' : 'Coupon usage limit reached' };
     }
-    if (found.minOrderValue && cartTotal < found.minOrderValue) {
+    if (found.minOrderValue && quoteTotal < found.minOrderValue) {
       return {
         success: false,
         message: isAr ? `الحد الأدنى للطلب ${found.minOrderValue} ⃁` : `Minimum order is SAR ${found.minOrderValue}`,
@@ -1395,16 +1510,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           : undefined,
         specComparisonImage: dp.specComparisonImage || packChrome?.specComparisonImage,
         specComparisonImageAr: dp.specComparisonImageAr || packChrome?.specComparisonImageAr,
-        customFields: storyNew.purchaseFields?.length
-          ? storyNew.purchaseFields
-          : (Array.isArray(dp.customFields)
-              ? dp.customFields.filter(
-                  (f: any) =>
-                    isPurchaseCustomField(f) &&
-                    customFieldIsFillable(f?.type) &&
-                    normalizeCustomFieldType(f?.type) !== 'Content',
-                )
-              : []),
+        // Keep full custom_fields (learn-more-* + catalog-spec-* + purchase) so
+        // storefront CTAs can gate Learn More; buy page filters purchase-only itself.
+        customFields: Array.isArray(dp.customFields)
+          ? dp.customFields
+          : Array.isArray(dp.custom_fields)
+            ? dp.custom_fields
+            : storyNew.purchaseFields || [],
         productOptions: commerceNew.options?.length ? commerceNew.options : [],
         variations: commerceNew.variations?.length ? commerceNew.variations : [],
         conditionalRules: Array.isArray(dp.conditionalRules) ? dp.conditionalRules : [],
@@ -1457,7 +1569,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 productOptions: Array.isArray(child.productOptions) ? child.productOptions : [],
                 variations: Array.isArray(child.variations) ? child.variations : [],
                 conditionalRules: Array.isArray(child.conditionalRules) ? child.conditionalRules : [],
-                customFields: Array.isArray(child.customFields) ? child.customFields : [],
+                customFields: Array.isArray(child.customFields)
+                  ? child.customFields
+                  : Array.isArray(child.custom_fields)
+                    ? child.custom_fields
+                    : [],
                 selectorImageUrl: child.selectorImageUrl || null,
                 purchasable: true,
                 isGrouped: false,
@@ -1495,13 +1611,27 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
     let cancelled = false;
+    // Coffee buy deep-link: paint known pack SKU instantly, then upgrade from live API.
+    if (storeId === 'store-coffee') {
+      const pack = PRODUCTS.find(
+        (p) =>
+          String(p.id) === id ||
+          String(p.id || '').toLowerCase() === id.toLowerCase(),
+      );
+      if (pack) {
+        setDeepLinkProduct(pack as Product);
+      }
+    }
     void fetchProduct(storeId, id)
       .then((full) => {
         if (cancelled || !full?.id) return;
         setDeepLinkProduct(mapApiProductToTheme(full));
       })
       .catch(() => {
-        if (!cancelled) setDeepLinkProduct(null);
+        /* keep pack shell if any; otherwise clear only when nothing painted */
+        if (!cancelled) {
+          setDeepLinkProduct((prev) => (prev && String(prev.id) === id ? prev : null));
+        }
       });
     return () => {
       cancelled = true;
@@ -1602,7 +1732,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         appliedCoupon,
         couponDiscount,
         applyCoupon,
-        removeCoupon
+        removeCoupon,
+        fulfillmentChoice,
+        setFulfillmentChoice,
       }}
     >
       {children}
@@ -1653,6 +1785,8 @@ const CART_STUB: CartContextType = {
   couponDiscount: 0,
   applyCoupon: async () => ({ success: false, message: '' }),
   removeCoupon: () => undefined,
+  fulfillmentChoice: null,
+  setFulfillmentChoice: () => undefined,
 };
 
 export const useCart = () => {

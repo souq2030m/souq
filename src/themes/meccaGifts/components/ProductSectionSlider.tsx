@@ -325,7 +325,7 @@ export const ProductSectionSlider: React.FC<ProductSectionSliderProps> = React.m
           ref={mobileScrollRef}
           onScroll={handleMobileScroll}
           className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth souq-no-scrollbar pb-2 px-1 overscroll-x-contain transform-gpu"
-          style={{ WebkitOverflowScrolling: 'touch' }}
+          style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y pinch-zoom' }}
         >
           {items.map((product, idx) => (
             <div

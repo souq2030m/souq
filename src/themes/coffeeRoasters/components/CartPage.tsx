@@ -1,12 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useCart } from '../context/CartContext';
-import { cartChoiceLine } from '../cartLine';
+import { CartChoiceList } from './CartChoiceList';
+import { cartProductTitle } from '../cartLine';
 import { useTenant } from '../../../context/TenantContext';
 import { resolveCoffeeThemeSettings } from '../../settings/coffeeThemeDefaults';
-import { useCartShippingEstimate } from '../hooks/useCartShippingEstimate';
-import { Trash2, ArrowRight, ShoppingBag, ShieldCheck, Tag, Truck, Check, Coffee } from 'lucide-react';
+import { moneySar } from '../cartFulfillment';
+import { Trash2, ArrowRight, Tag, Coffee } from 'lucide-react';
 import { SpecialOfferStorefrontBanner } from '../../meccaGifts/components/SpecialOfferStorefrontBanner';
 
+/** Full cart page — no shipping fees here; Pickup/Shipping/COD only on Checkout. */
 export const CartPage: React.FC = () => {
   const {
     cart,
@@ -20,28 +22,19 @@ export const CartPage: React.FC = () => {
     removeCoupon,
     appliedCoupon: appliedCouponObj,
     couponDiscount,
-    language
+    language,
+    products,
   } = useCart();
 
   const { activeStore } = useTenant();
+  const isAr = language === 'AR';
   const showCoupon = activeStore?.id
     ? resolveCoffeeThemeSettings(activeStore.id, activeStore).checkoutFields?.showCoupon !== false
     : true;
   const [couponCode, setCouponCode] = useState('');
   const discountAmount = couponDiscount;
   const appliedCoupon = appliedCouponObj?.code || null;
-  const productIds = useMemo(
-    () => cart.map((it) => String(it.productId || '')).filter(Boolean),
-    [cart],
-  );
-  const shipping = useCartShippingEstimate({
-    storeId: activeStore?.id,
-    cartTotal: Math.max(0, cartTotal - discountAmount),
-    productIds,
-    language,
-    enabled: cart.length > 0,
-  });
-  const shippingFee = shipping.pending || shipping.loading ? 0 : shipping.fee;
+  const payable = Math.max(0, cartTotal - discountAmount);
 
   const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,8 +43,9 @@ export const CartPage: React.FC = () => {
     if (res.success) setCouponCode('');
   };
 
-  const finalTotal =
-    Math.max(0, cartTotal - discountAmount) + (shipping.isFree || shipping.pending ? 0 : shippingFee);
+  const goCheckout = () => {
+    navigateTo('checkout');
+  };
 
   if (cart.length === 0) {
     return (
@@ -100,7 +94,13 @@ export const CartPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* Items List (8 cols) */}
           <div className="lg:col-span-8 space-y-4">
-            {cart.map((item) => (
+            {cart.map((item) => {
+              const title = cartProductTitle(
+                item,
+                isAr,
+                products.find((p) => String(p.id) === String(item.productId)),
+              );
+              return (
               <div
                 key={item.id}
                 className="p-4 sm:p-6 rounded-3xl bg-[#F8F9FA] flex flex-col sm:flex-row gap-4 sm:gap-5 items-start sm:items-center justify-between"
@@ -108,26 +108,14 @@ export const CartPage: React.FC = () => {
                 <div className="flex gap-3 sm:gap-4 items-start sm:items-center flex-1 min-w-0 w-full">
                   <img
                     src={item.image}
-                    alt={item.productName}
+                    alt={title}
                     className="w-16 h-16 sm:w-24 sm:h-24 object-contain rounded-2xl bg-white p-2 shrink-0"
                   />
                   <div className="space-y-1 min-w-0 flex-1">
                     <h3 className="font-bold text-sm sm:text-base text-neutral-900 truncate sm:whitespace-normal">
-                      {item.productName}
+                      {title}
                     </h3>
-                    <div className="text-xs text-neutral-500">
-                      <span>{cartChoiceLine(item, language === 'AR')}</span>
-                      {item.purchaseNotes && item.purchaseNotes.length > 0 && (
-                        <span className="block mt-0.5">{item.purchaseNotes.join(' · ')}</span>
-                      )}
-                    </div>
-
-                    {item.selectedWarranty && (
-                      <div className="mt-1 text-xs text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-md flex items-center gap-1.5 w-fit font-medium">
-                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>{language === 'AR' && item.selectedWarranty.nameAr ? item.selectedWarranty.nameAr : item.selectedWarranty.name}</span>
-                      </div>
-                    )}
+                    <CartChoiceList item={item} isAr={isAr} />
 
                     {item.customCornerSpecs && (
                       <div className="mt-2.5 p-3 rounded-2xl bg-white border border-neutral-200/80 text-[11px] text-neutral-700 space-y-1.5 shadow-xs">
@@ -215,7 +203,8 @@ export const CartPage: React.FC = () => {
                   </button>
                 </div>
               </div>
-            ))}
+            );
+            })}
           </div>
 
           {/* Order Summary (4 cols) */}
@@ -226,77 +215,46 @@ export const CartPage: React.FC = () => {
               </h2>
 
               <div className="space-y-3 text-xs text-neutral-600">
-                <div className="flex justify-between items-center">
+                <div className="flex justify-between items-center gap-2">
                   <span>{language === 'AR' ? 'المجموع الفرعي' : 'Subtotal'}</span>
-                  <span className="font-sans text-neutral-900 font-semibold">
-                    {language === 'AR' ? `${cartTotal.toLocaleString()}.00 ⃁` : `⃁ ${cartTotal.toLocaleString()}.00`}
-                  </span>
+                  <span className="font-sans text-neutral-900 font-semibold">{moneySar(cartTotal, isAr)}</span>
                 </div>
-                <div className="flex justify-between items-center">
+                <div className="flex justify-between items-center gap-2">
                   <span>{language === 'AR' ? 'ضريبة القيمة المضافة (15% مشمولة)' : 'VAT (15% inclusive)'}</span>
-                  <span className="font-sans text-neutral-900 font-semibold">
-                    {language === 'AR' ? `${cartVat.toLocaleString()}.00 ⃁` : `⃁ ${cartVat.toLocaleString()}.00`}
+                  <span className="font-sans text-neutral-900 font-semibold">{moneySar(cartVat, isAr)}</span>
+                </div>
+                <div className="flex justify-between items-center gap-2 font-medium text-neutral-700">
+                  <span>{language === 'AR' ? 'الشحن / الاستلام' : 'Shipping / Pickup'}</span>
+                  <span className="font-mono shrink-0">
+                    {isAr ? 'عند إتمام الشراء' : 'At checkout'}
                   </span>
                 </div>
-                <div
-                  className={`flex justify-between items-center font-medium ${
-                    shipping.isFree ? 'text-emerald-700' : 'text-neutral-700'
-                  }`}
-                >
-                  <span>
-                    {language === 'AR' ? 'الشحن والتوصيل' : 'Shipping'}
-                    {shipping.methodLabel ? ` · ${shipping.methodLabel}` : ''}
-                  </span>
-                  <span className="font-mono">
-                    {shipping.loading
-                      ? '…'
-                      : shipping.pending
-                        ? language === 'AR'
-                          ? 'عند إتمام الشراء'
-                          : 'At checkout'
-                        : shipping.isFree
-                          ? language === 'AR'
-                            ? 'مجاني'
-                            : 'FREE'
-                          : language === 'AR'
-                            ? `${shippingFee.toLocaleString()} ⃁`
-                            : `⃁ ${shippingFee.toLocaleString()}`}
-                  </span>
-                </div>
-                {shipping.remainingToFree != null && shipping.remainingToFree > 0 ? (
-                  <p className="text-[10px] text-neutral-500">
-                    {language === 'AR'
-                      ? `أضف ${shipping.remainingToFree.toLocaleString()} ⃁ للشحن المجاني`
-                      : `Add ⃁ ${shipping.remainingToFree.toLocaleString()} more for free shipping`}
-                  </p>
-                ) : null}
 
                 {discountAmount > 0 && (
                   <div className="flex justify-between items-center text-emerald-700 font-semibold">
-                    <span className="flex items-center gap-2">
-                      {language === 'AR' ? `خصم القسيمة (${appliedCoupon})` : `Discount (${appliedCoupon})`}
-                      <button type="button" onClick={removeCoupon} className="text-[10px] underline text-neutral-500 cursor-pointer">
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className="truncate">
+                        {language === 'AR' ? `خصم القسيمة (${appliedCoupon})` : `Discount (${appliedCoupon})`}
+                      </span>
+                      <button type="button" onClick={removeCoupon} className="text-[10px] underline text-neutral-500 cursor-pointer shrink-0">
                         {language === 'AR' ? 'إزالة' : 'Remove'}
                       </button>
                     </span>
-                    <span className="font-sans">
-                      {language === 'AR' ? `-${discountAmount.toLocaleString()}.00 ⃁` : `-SAR ${discountAmount.toLocaleString()}.00`}
-                    </span>
+                    <span className="font-sans shrink-0">-{moneySar(discountAmount, isAr)}</span>
                   </div>
                 )}
 
                 <div className="flex justify-between items-center text-sm sm:text-base font-black text-neutral-900 pt-3 border-t border-neutral-200/60">
                   <span>{language === 'AR' ? 'الإجمالي النهائي' : 'Total Amount'}</span>
                   <span className="font-sans text-base sm:text-lg text-neutral-900">
-                    {shipping.pending || shipping.loading
-                      ? language === 'AR'
-                        ? `${Math.max(0, cartTotal - discountAmount).toLocaleString()}.00 ⃁+`
-                        : `⃁ ${Math.max(0, cartTotal - discountAmount).toLocaleString()}.00+`
-                      : language === 'AR'
-                        ? `${finalTotal.toLocaleString()}.00 ⃁`
-                        : `⃁ ${finalTotal.toLocaleString()}.00`}
+                    {moneySar(payable, isAr)}+
                   </span>
                 </div>
+                <p className="text-[10px] text-neutral-500 leading-snug">
+                  {isAr
+                    ? 'اختر الاستلام أو التوصيل المحلي أو الشحن أو الدفع عند الاستلام في صفحة إتمام الشراء.'
+                    : 'Choose Pickup, Local Delivery, Shipping, or COD on the checkout page.'}
+                </p>
               </div>
 
               {showCoupon ? (
@@ -322,9 +280,8 @@ export const CartPage: React.FC = () => {
               </form>
               ) : null}
 
-              {/* Checkout Button */}
               <button
-                onClick={() => navigateTo('checkout')}
+                onClick={goCheckout}
                 className="w-full py-3.5 sm:py-4 bg-black hover:bg-neutral-800 text-white font-extrabold text-xs sm:text-sm rounded-full transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md"
               >
                 <span>{language === 'AR' ? 'متابعة الدفع وإنهاء الطلب' : 'Proceed to Checkout'}</span>

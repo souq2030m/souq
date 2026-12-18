@@ -1,0 +1,21 @@
+# Souq Point Platform Logo · Master Only (LOCKED)
+
+**Owner:** Fahad  
+**Asset:** `public/images/souq-point-logo.png` · `src/brand/souqPointBrand.ts` · `SouqEMakkahLogo.tsx`
+
+## Absolute
+
+1. **Platform Souq Point logo** (Master sidebar + Store admin top chrome mark) = **Master SuperAdmin only**.
+2. Store merchants change **their store logo** only (theme identity / store row) — never the platform Souq Point mark.
+3. Do **not** recolor the PNG (navy / teal / gold). Prefer **transparent** background — no black plate behind the logo (`background: #000` banned on platform logo `<img>`).
+4. After replacing the PNG, bump `SOUQ_POINT_BRAND.logoUrl` `?v=` cache bust.
+
+## Ban
+
+- Hardcoded black / dark plate behind Souq Point wordmark in admin chrome
+- Letting store Customize / Brand panel overwrite `SOUQ_POINT_BRAND.logoUrl` or `SouqEMakkahLogo` source
+- Inventing a second platform logo system
+
+## Status
+
+Touch platform logo → end **Ho gaya** / **Baqi** + confirm Master-only + transparent PNG.

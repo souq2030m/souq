@@ -20,6 +20,7 @@ class Store extends Model
         'status',
         'plan',
         'master_granted_pro',
+        'appearance_customize',
         'canva_templates_per_category',
         'currency',
         'locale',
@@ -56,6 +57,7 @@ class Store extends Model
     {
         return [
             'master_granted_pro' => 'boolean',
+            'appearance_customize' => 'boolean',
             'login_email_active' => 'boolean',
             'canva_templates_per_category' => 'integer',
             'products_count' => 'integer',

@@ -722,8 +722,8 @@ export const RetailInvoiceModal: React.FC<RetailInvoiceModalProps> = ({
                 </p>
                 <p className="text-[9px] text-slate-400 leading-relaxed px-1">
                   {isAr
-                    ? 'تم إصدار هذه الفاتورة إلكترونياً وتعتبر وثيقة رسمية معتمدة وفق اشتراطات هيئة الزكاة والضريبة والجمارك.'
-                    : 'This electronic invoice is generated digitally and compliant with official ZATCA e-invoicing regulations.'}
+                    ? 'هذه فاتورة طلب إلكترونية من المتجر. الفوترة الإلكترونية الرسمية لهيئة الزكاة تنطبق فقط عند اكتمال ربط التاجر الضريبي.'
+                    : 'This is a digital order invoice from the store. Official ZATCA e-invoicing applies only when the merchant’s tax integration is fully enabled.'}
                 </p>
               </div>
             </div>

@@ -137,14 +137,16 @@ export const GoogleConnectModal: React.FC<GoogleConnectModalProps> = ({
   const [selectedGTM, setSelectedGTM] = useState<string>(currentSEOConfig.gtmContainerId || '');
   const [selectedAds, setSelectedAds] = useState<string>('');
 
-  // Initial load: check status
+  // Initial load: check status + seed Google email (editable — not locked to login)
   useEffect(() => {
     if (isOpen) {
       loadStatus();
-      if (!merchantEmailInput && storeGoogleEmail(activeStore)) {
-        setMerchantEmailInput(storeGoogleEmail(activeStore));
-      }
+      const seeded =
+        String(currentSEOConfig.googleAccountEmail || '').trim() ||
+        storeGoogleEmail(activeStore);
+      if (seeded) setMerchantEmailInput(seeded);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, activeStore.id]);
 
   const loadStatus = async () => {
@@ -563,15 +565,15 @@ export const GoogleConnectModal: React.FC<GoogleConnectModalProps> = ({
       aria-label={isAr ? 'ربط خدمات جوجل الرسمية' : 'Connect Google Services'}
     >
       <div className="relative w-[min(48rem,calc(100vw-1.25rem))] bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[min(92vh,92dvh)]">
-        {/* Modal Header — Holst portal CTA (no solid blue/navy) */}
+        {/* Modal Header — Global “Modal header” token (never black slate CTA) */}
         <div
           data-on-dark-panel="true"
-          className="p-4 sm:p-6 text-white flex items-start sm:items-center justify-between gap-2 border-b shrink-0"
+          className="unity-modal-header p-4 sm:p-6 text-white flex items-start sm:items-center justify-between gap-2 border-b shrink-0"
           style={{
-            background: 'var(--portal-cta)',
+            background: 'var(--modal-header, #1d8b94)',
             borderColor: 'color-mix(in srgb, #fff 18%, transparent)',
-            color: '#ffffff',
-            ['--text' as string]: '#ffffff',
+            color: 'var(--modal-header-fg, #ffffff)',
+            ['--text' as string]: 'var(--modal-header-fg, #ffffff)',
             ['--muted' as string]: 'rgba(255,255,255,0.85)',
           }}
         >
@@ -802,7 +804,7 @@ export const GoogleConnectModal: React.FC<GoogleConnectModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Account Email Input Field */}
+                  {/* Google Site Kit email (editable) — store login email stays Master-owned */}
                   <div className="space-y-2 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
                     <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
                       {isAr ? 'البريد الإلكتروني لحساب جوجل للمتجر:' : 'Google Account Email for Store:'}
@@ -810,10 +812,12 @@ export const GoogleConnectModal: React.FC<GoogleConnectModalProps> = ({
                     <div className="flex flex-col sm:flex-row items-center gap-2.5">
                       <input
                         type="email"
-                        value={storeGoogleEmail(activeStore)}
-                        readOnly
-                        className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono font-bold text-slate-800 dark:text-slate-200"
+                        value={merchantEmailInput}
+                        onChange={(e) => setMerchantEmailInput(e.target.value.trim())}
+                        placeholder="name@gmail.com"
+                        className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[color:var(--accent)]"
                         dir="ltr"
+                        autoComplete="email"
                       />
                       <button
                         type="button"
@@ -833,8 +837,8 @@ export const GoogleConnectModal: React.FC<GoogleConnectModalProps> = ({
                     </div>
                     <span className="text-[11px] text-slate-400 block">
                       {isAr
-                        ? 'البريد مقفل على مالك هذا المتجر. متجر آخر لا يُستخدم.'
-                        : 'The email is locked to this store’s owner. Another store is not used.'}
+                        ? 'بريد جوجل لهذا المتجر فقط (Site Kit). بريد تسجيل دخول لوحة التحكم منفصل ويُدار من الماستر.'
+                        : 'Google Site Kit email for this store only. Store login email is separate and Master-owned.'}
                     </span>
                   </div>
 

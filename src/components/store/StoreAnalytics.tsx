@@ -77,8 +77,13 @@ export const StoreAnalytics: React.FC<StoreAnalyticsProps> = ({ onNavigateTab })
       if (status.is_connected) {
         setGaConnected(true);
         setGaEmail(status.integration?.google_account_email || null);
-        const analyticsRes = await fetchGoogleAnalyticsData(activeStore.id);
-        setGaData(normalizeGa4Snapshot(analyticsRes));
+        // Status wins — analytics 404/soft-fail must NOT flip UI to "Not connected"
+        try {
+          const analyticsRes = await fetchGoogleAnalyticsData(activeStore.id);
+          setGaData(normalizeGa4Snapshot(analyticsRes));
+        } catch {
+          setGaData(emptyGa);
+        }
       } else {
         setGaConnected(false);
         setGaEmail(null);
@@ -86,6 +91,7 @@ export const StoreAnalytics: React.FC<StoreAnalyticsProps> = ({ onNavigateTab })
       }
     } catch {
       setGaConnected(false);
+      setGaEmail(null);
       setGaData(emptyGa);
     } finally {
       setIsLoadingGa(false);
@@ -488,8 +494,24 @@ export const StoreAnalytics: React.FC<StoreAnalyticsProps> = ({ onNavigateTab })
             <h2 className="font-extrabold text-sm text-slate-900 dark:text-white">
               {isAr ? 'زوار جدد مقابل عائدون' : 'New vs returning visitors'}
             </h2>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900">
-              {gaConnected ? (isAr ? 'بيانات حقيقية' : 'GA4 live') : (isAr ? 'غير متصل' : 'Not connected')}
+            <span
+              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                gaConnected
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900'
+                  : 'bg-slate-50 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'
+              }`}
+            >
+              {gaConnected
+                ? newUsers > 0 || returningUsers > 0
+                  ? isAr
+                    ? 'متصل · بيانات'
+                    : 'Connected · Live'
+                  : isAr
+                    ? 'متصل · بانتظار البيانات'
+                    : 'Connected · Waiting for data'
+                : isAr
+                  ? 'غير متصل'
+                  : 'Not connected'}
             </span>
           </div>
           <div className="py-2 flex-1 flex items-center justify-center">
@@ -503,9 +525,13 @@ export const StoreAnalytics: React.FC<StoreAnalyticsProps> = ({ onNavigateTab })
               />
             ) : (
               <p className="text-xs text-slate-400 dark:text-slate-500 text-center px-4">
-                {isAr
-                  ? 'اربط تحليلات جوجل لعرض تقسيم الزوار الجدد والعائدين.'
-                  : 'Connect GA4 to show new vs returning visitor split.'}
+                {gaConnected
+                  ? isAr
+                    ? 'تحليلات جوجل متصلة. بانتظار بيانات الزوار من جوجل (مزامنة).'
+                    : 'GA4 connected. Waiting for visitor split from Google sync.'
+                  : isAr
+                    ? 'اربط تحليلات جوجل لعرض تقسيم الزوار الجدد والعائدين.'
+                    : 'Connect GA4 to show new vs returning visitor split.'}
               </p>
             )}
           </div>
@@ -516,8 +542,27 @@ export const StoreAnalytics: React.FC<StoreAnalyticsProps> = ({ onNavigateTab })
             <h2 className="font-extrabold text-sm text-slate-900 dark:text-white">
               {isAr ? 'الأجهزة المستخدمة' : 'Devices used'}
             </h2>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-900">
-              {gaConnected ? (isAr ? 'بيانات حقيقية' : 'GA4 live') : (isAr ? 'غير متصل' : 'Not connected')}
+            <span
+              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                gaConnected
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900'
+                  : 'bg-slate-50 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'
+              }`}
+            >
+              {gaConnected
+                ? gaData.deviceBreakdown.mobile +
+                    gaData.deviceBreakdown.desktop +
+                    gaData.deviceBreakdown.tablet >
+                  0
+                  ? isAr
+                    ? 'متصل · بيانات'
+                    : 'Connected · Live'
+                  : isAr
+                    ? 'متصل · بانتظار البيانات'
+                    : 'Connected · Waiting for data'
+                : isAr
+                  ? 'غير متصل'
+                  : 'Not connected'}
             </span>
           </div>
           <div className="py-2 flex-1 flex items-center justify-center">
@@ -538,9 +583,13 @@ export const StoreAnalytics: React.FC<StoreAnalyticsProps> = ({ onNavigateTab })
                   <Tablet className="w-5 h-5" />
                 </div>
                 <p className="text-xs text-slate-400 dark:text-slate-500">
-                  {isAr
-                    ? 'لا توجد بيانات أجهزة حتى يتم ربط وتحليلات جوجل ومزامنتها.'
-                    : 'No device split until GA4 is connected and synced.'}
+                  {gaConnected
+                    ? isAr
+                      ? 'تحليلات جوجل متصلة. بانتظار تقسيم الأجهزة من المزامنة.'
+                      : 'GA4 connected. Waiting for device split from sync.'
+                    : isAr
+                      ? 'لا توجد بيانات أجهزة حتى يتم ربط وتحليلات جوجل ومزامنتها.'
+                      : 'No device split until GA4 is connected and synced.'}
                 </p>
                 {!gaConnected && (
                   <button
@@ -597,8 +646,24 @@ export const StoreAnalytics: React.FC<StoreAnalyticsProps> = ({ onNavigateTab })
             <h2 className="font-extrabold text-sm text-slate-900 dark:text-white">
               {isAr ? 'أعلى الدول حسب الجلسات' : 'Top countries by sessions'}
             </h2>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900">
-              {gaConnected ? (isAr ? 'تحليلات جوجل' : 'GA4') : (isAr ? 'غير متصل' : 'Not connected')}
+            <span
+              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                gaConnected
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900'
+                  : 'bg-slate-50 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'
+              }`}
+            >
+              {gaConnected
+                ? countryRows.length > 0
+                  ? isAr
+                    ? 'متصل · بيانات'
+                    : 'Connected · Live'
+                  : isAr
+                    ? 'متصل · بانتظار البيانات'
+                    : 'Connected · Waiting for data'
+                : isAr
+                  ? 'غير متصل'
+                  : 'Not connected'}
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -615,7 +680,13 @@ export const StoreAnalytics: React.FC<StoreAnalyticsProps> = ({ onNavigateTab })
                 {countryRows.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="py-8 text-center text-slate-400 dark:text-slate-500">
-                      {isAr ? 'لا توجد بيانات دول' : 'No country data'}
+                      {gaConnected
+                        ? isAr
+                          ? 'تحليلات جوجل متصلة. بانتظار بيانات الدول من المزامنة.'
+                          : 'GA4 connected. Waiting for country data from sync.'
+                        : isAr
+                          ? 'لا توجد بيانات دول'
+                          : 'No country data'}
                     </td>
                   </tr>
                 ) : (

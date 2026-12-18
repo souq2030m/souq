@@ -25,6 +25,9 @@
   --portal-200: #98d8d0;
   --portal-50: #e2f4f0;
   --portal-cta: linear-gradient(90deg, #1d8b94, #4fb8b4);
+  /* Modal popup header — Holst teal (never black / never inherit slate button) */
+  --modal-header: #1d8b94;
+  --modal-header-fg: #ffffff;
   /* Invoice / Holst chrome = single source for ALL admin pages (EN + AR) */
   /* EN: Plus Jakarta; Arabic glyphs → Apple SF Arabic (iPhone) then system fallbacks */
   /* SaudiRiyalSign first — unicode-range U+20C1 only; does not change Latin/Arabic faces */
@@ -216,6 +219,26 @@ html[dir="rtl"] .font-black {
 }
 
 /*
+ * Platform Souq Point mark — never paint a white/black plate behind the PNG.
+ * (EN pill fill is transparent in the asset; chrome must stay transparent too.)
+ */
+.u-souq-point-logo,
+.u-souq-point-logo img {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+/* Light chrome: natural marks (no filter). Dark chrome: lift navy Arabic without white pill */
+[data-theme="light"] .u-souq-point-logo img,
+html:not([data-sidebar-luma="dark"]):not([data-theme="dark"]) .u-souq-point-logo img {
+  filter: none;
+}
+[data-theme="dark"] .u-souq-point-logo img,
+html[data-sidebar-luma="dark"] .u-souq-point-logo img {
+  filter: brightness(1.28) contrast(1.06) saturate(1.05);
+}
+
+/*
  * Brand / payment / shipping logo tiles — ALWAYS white surface.
  * Many official PNGs use black canvas or black marks; dark tiles = invisible (black-on-black).
  */
@@ -269,6 +292,19 @@ samp {
   overscroll-behavior: contain;
 }
 
+/*
+ * PortalSelect / FloatingPopover: outer panel already scrolls via maxHeight.
+ * Nested .u-dropdown-list must NOT also scroll — that caused double scrollbars
+ * on Order Filters (Order Source / Channel) and other long portal menus.
+ */
+[data-floating-popover="true"] .u-dropdown-list,
+[data-floating-popover="true"].u-portal-select-menu .u-dropdown-list,
+.u-portal-select-menu[data-floating-popover="true"] .u-dropdown-list {
+  max-height: none !important;
+  overflow: visible !important;
+  overscroll-behavior: auto;
+}
+
 /* ─── Shared controls: card / table / form / search / filter ─── */
 .u-card,
 .unity-card {
@@ -314,11 +350,14 @@ samp {
  */
 .u-date-calendar-input::-webkit-calendar-picker-indicator {
   opacity: 0 !important;
-  display: block;
+  visibility: hidden !important;
+  display: none !important;
   width: 0 !important;
   height: 0 !important;
   margin: 0 !important;
   padding: 0 !important;
+  color: transparent !important;
+  background: transparent !important;
   position: absolute;
   inset-inline-end: 0;
   pointer-events: none !important;
@@ -330,9 +369,47 @@ samp {
   display: none !important;
   -webkit-appearance: none;
 }
+/* Visible date is the face row (icon + label). Native picker stays an invisible hit target. */
+.u-date-calendar-shell {
+  min-width: 0;
+  max-width: 100%;
+}
+.u-date-calendar-face {
+  display: flex !important;
+  align-items: center !important;
+  gap: 0.5rem !important;
+  min-width: 0;
+  box-sizing: border-box;
+  line-height: 1.25;
+}
+.u-date-calendar-label {
+  min-width: 0;
+  line-height: 1.25;
+}
+.u-date-calendar-input::-webkit-datetime-edit,
+.u-date-calendar-input::-webkit-datetime-edit-fields-wrapper,
+.u-date-calendar-input::-webkit-datetime-edit-text,
+.u-date-calendar-input::-webkit-datetime-edit-month-field,
+.u-date-calendar-input::-webkit-datetime-edit-day-field,
+.u-date-calendar-input::-webkit-datetime-edit-year-field,
+.u-pe-date-input::-webkit-datetime-edit,
+.u-pe-social-dt-input::-webkit-datetime-edit {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+}
 [data-global-modal] .u-date-calendar-input,
-.unity-shell .u-date-calendar-input {
-  color: var(--input-fg, var(--text)) !important;
+.unity-shell .u-date-calendar-input,
+input.u-date-calendar-input,
+input.u-date-calendar-input:focus {
+  opacity: 0 !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  caret-color: transparent !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  width: 100% !important;
 }
 
 .u-icon,
@@ -479,13 +556,15 @@ html, body {
   .u-page > .space-y-5 {
     --tw-space-y-reverse: 0;
   }
-  /* Topbar: no wrap, no overflow */
+  /* Topbar: no wrap, no overflow — keep Y visible for live search panel */
   .unity-shell [data-chrome='store-topbar'],
   .unity-shell [data-chrome='master-topbar'] {
     gap: 0.35rem;
     min-height: 3.5rem;
     height: auto;
     padding-block: 0.4rem;
+    overflow-x: clip;
+    overflow-y: visible;
   }
   /* Dashboard / inner grids stack cleanly */
   .u-page .grid {
@@ -515,12 +594,8 @@ html, body {
   }
 }
 
-/* Below lg: never show Themes CTA (beats .unity-btn-primary { display:inline-flex }) */
+/* Below lg: cut heavy glass blur on mobile chrome */
 @media (max-width: 1023.98px) {
-  .unity-shell [data-chrome='store-topbar'] [data-chrome-action='customize-theme'] {
-    display: none !important;
-  }
-  /* Speed: cut heavy glass blur on mobile chrome */
   .unity-mobile-nav-backdrop {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
@@ -989,8 +1064,7 @@ html[data-sidebar-design='navy'] .unity-aside nav button svg {
 }
 /* Tailwind `hidden` must win over .unity-btn-primary { display:inline-flex } */
 .unity-btn-primary.hidden,
-button.unity-btn-primary.hidden,
-[data-chrome-action='customize-theme'].hidden {
+button.unity-btn-primary.hidden {
   display: none !important;
 }
 .unity-btn-primary:disabled {
@@ -1430,20 +1504,32 @@ button.unity-btn-primary.hidden,
   color: var(--accent) !important;
 }
 
-/* ── GlobalModal chrome — header + primary buttons = SAME BrandingPanel CTA ── */
+/* ── GlobalModal chrome — header = BrandingPanel “Modal header” (--modal-header) ── */
 .unity-modal-header,
 [data-global-modal="panel"] .unity-modal-header,
 [data-global-modal="backdrop"] .unity-modal-header {
-  background: var(--portal-cta) !important;
-  background-color: var(--portal-600) !important; /* solid fallback if gradient var fails */
-  background-image: var(--portal-cta) !important;
-  color: #ffffff !important;
+  background: var(--modal-header, #1d8b94) !important;
+  background-color: var(--modal-header, #1d8b94) !important;
+  background-image: linear-gradient(
+    90deg,
+    var(--modal-header, #1d8b94),
+    color-mix(in srgb, var(--modal-header, #1d8b94) 72%, #ffffff)
+  ) !important;
+  color: var(--modal-header-fg, #ffffff) !important;
 }
 .unity-modal-header .unity-modal-icon,
 [data-global-modal="panel"] .unity-modal-header .unity-modal-icon,
-[data-global-modal="panel"] .unity-modal-header svg {
-  color: #ffffff !important;
-  stroke: #ffffff !important;
+[data-global-modal="panel"] .unity-modal-header svg,
+[data-global-modal="backdrop"] .unity-modal-header svg,
+.unity-modal-header h2,
+.unity-modal-header h3,
+.unity-modal-header h4,
+.unity-modal-header p,
+.unity-modal-header span,
+.unity-modal-header button {
+  color: var(--modal-header-fg, #ffffff) !important;
+  stroke: var(--modal-header-fg, #ffffff) !important;
+  fill: none;
 }
 .unity-btn-secondary {
   background: var(--portal-cta) !important;
@@ -1456,6 +1542,10 @@ button.unity-btn-primary.hidden,
 [data-global-modal="backdrop"] {
   color: var(--text);
   font-family: var(--font-ui) !important;
+}
+/* Merchant Appearance → modal / popup surface (Holst white default) */
+[data-global-modal="panel"] {
+  background-color: var(--modal-surface, var(--surface, #ffffff)) !important;
 }
 [data-global-modal="panel"] *:not(code):not(kbd):not(pre):not(samp):not(.font-mono),
 [data-global-modal="backdrop"] *:not(code):not(kbd):not(pre):not(samp):not(.font-mono) {
@@ -2502,6 +2592,7 @@ input.cl-formFieldInput {
  * Same-to-same as Marketing Tools: icon on top, title, short desc, h-44 card.
  */
 .u-hub-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -2534,6 +2625,27 @@ input.cl-formFieldInput {
   background: color-mix(in srgb, var(--portal-50) 55%, var(--surface));
   border-color: color-mix(in srgb, var(--portal-400) 45%, var(--border));
   box-shadow: var(--card-shadow);
+}
+.u-hub-card.is-soon {
+  cursor: default;
+}
+.u-hub-card.is-soon:hover,
+.u-hub-card.is-soon:active {
+  transform: none;
+}
+.u-hub-card__badge {
+  position: absolute;
+  top: 0.85rem;
+  left: 0.85rem;
+  z-index: 1;
+  padding: 0.2rem 0.45rem;
+  border-radius: 0.45rem;
+  border: 1px solid color-mix(in srgb, #f59e0b 35%, transparent);
+  background: color-mix(in srgb, #f59e0b 16%, transparent);
+  color: #b45309;
+  font-size: 0.65rem;
+  font-weight: 800;
+  line-height: 1;
 }
 .u-hub-card__icon {
   display: flex;
@@ -2989,6 +3101,36 @@ input.cl-formFieldInput {
 }
 .u-social-hub-page .u-social-inner-kpis {
   content-visibility: auto;
+}
+
+/* Social AI Agents — opaque readable panels over wallpaper (does not alter locked platform cards) */
+.u-social-hub-page .u-social-ai-agents {
+  contain: layout paint;
+  color: var(--text);
+}
+.u-social-hub-page .u-social-ai-toggle-card {
+  isolation: isolate;
+}
+.u-social-hub-page .u-social-ai-agent-card {
+  background: var(--surface) !important;
+  color: var(--text);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.u-social-hub-page .u-social-ai-agent-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--text) 8%, transparent);
+}
+.u-social-hub-page .u-social-ai-results,
+.u-social-hub-page .u-social-ai-drafts {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.u-social-hub-page .u-social-ai-switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .u-social-hub-page img,
 .u-social-hub-page video {
@@ -3580,62 +3722,6 @@ button:active:not(:disabled) {
   filter: none !important;
 }
 
-/* Fixed bottom Save bar — pinned to viewport bottom (not sticky mid-overlap) */
-.product-editor-page.u-page > .product-editor-sticky-footer,
-.product-editor-sticky-footer {
-  pointer-events: none;
-  position: fixed !important;
-  inset-inline: 0 !important;
-  bottom: 0 !important;
-  left: 0 !important;
-  right: 0 !important;
-  margin: 0 !important;
-  width: 100% !important;
-  max-width: none !important;
-  z-index: 45;
-  padding-inline: 0.75rem;
-  padding-top: 0.5rem;
-  background: linear-gradient(
-    to top,
-    #ffffff 55%,
-    color-mix(in srgb, #ffffff 88%, transparent) 85%,
-    transparent
-  );
-  box-sizing: border-box;
-}
-[data-theme='dark'] .product-editor-sticky-footer,
-.dark .product-editor-sticky-footer {
-  background: linear-gradient(
-    to top,
-    #0f172a 55%,
-    color-mix(in srgb, #0f172a 88%, transparent) 85%,
-    transparent
-  );
-}
-@media (min-width: 640px) {
-  .product-editor-sticky-footer {
-    padding-inline: 1.5rem;
-  }
-}
-
-.product-editor-sticky-footer .product-editor-sticky-dock {
-  pointer-events: auto;
-  width: 100%;
-  max-width: 1600px;
-  border-radius: 1rem !important;
-  background: #ffffff !important;
-  border: 1px solid var(--border, #cbd5e1) !important;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  box-shadow: none !important;
-}
-.dark .product-editor-sticky-footer .product-editor-sticky-dock,
-[data-theme='dark'] .product-editor-sticky-footer .product-editor-sticky-dock {
-  background: #0f172a !important;
-  box-shadow: none !important;
-  border: 1px solid var(--border, #334155) !important;
-}
-
 .product-editor-page .product-create-section {
   scroll-margin-top: 5.5rem;
   background: var(--surface) !important;
@@ -3681,12 +3767,18 @@ button:active:not(:disabled) {
   display: flex !important;
   align-items: center !important;
   margin-bottom: 0 !important;
-  /* Same label band on all 4 cols → inputs sit on one baseline */
+  /* Same label band on all cols → inputs sit on one baseline */
   min-height: 1.5rem !important;
-  height: 1.5rem !important;
+  height: auto !important;
   max-width: 100%;
-  overflow: hidden;
-  line-height: 1.25;
+  overflow: visible;
+  line-height: 1.3;
+}
+.product-editor-page .u-pe-price-label-text {
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.3;
+  white-space: normal;
 }
 .product-editor-page .u-pe-price-cell .u-pe-price-control,
 .product-editor-page .u-pe-price-cell input.u-pe-price-control {
@@ -3737,6 +3829,256 @@ button:active:not(:disabled) {
     grid-template-columns: 1fr;
   }
 }
+.product-editor-page .u-pe-discounted-price {
+  background: #ecfdf5 !important;
+  border-color: #6ee7b7 !important;
+}
+[data-theme='dark'] .product-editor-page .u-pe-discounted-price,
+.dark .product-editor-page .u-pe-discounted-price {
+  background: #064e3b !important;
+  border-color: #059669 !important;
+}
+.product-editor-page .u-pe-discount-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+.product-editor-page .u-pe-discount-price-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: stretch;
+}
+@media (min-width: 480px) {
+  .product-editor-page .u-pe-discount-price-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 768px) {
+  .product-editor-page .u-pe-discount-price-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1180px) {
+  .product-editor-page .u-pe-discount-price-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+.product-editor-page .u-pe-discount-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: stretch;
+  min-width: 0;
+  max-width: 100%;
+}
+.product-editor-page .u-pe-discount-controls > * {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (min-width: 640px) {
+  .product-editor-page .u-pe-discount-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .product-editor-page .u-pe-discount-controls {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.product-editor-page .u-pe-discount-panel .u-pe-price-cell {
+  overflow: visible;
+}
+.product-editor-page .u-pe-discount-type-cell {
+  z-index: 2;
+}
+.product-editor-page .u-pe-tax-select {
+  padding-inline-start: 0.75rem !important;
+  padding-inline-end: 1.85rem !important;
+  line-height: 1.25 !important;
+}
+.product-editor-page .u-pe-date-input,
+.product-editor-page .u-date-calendar-face.u-pe-date-input {
+  padding-inline: 0.75rem !important;
+  line-height: 1.25 !important;
+  min-height: 2.5rem !important;
+  height: 2.5rem !important;
+}
+.product-editor-page .u-pe-discount-controls .u-pe-price-cell,
+.product-editor-page .u-pe-discount-controls .u-date-calendar-shell {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  min-width: 0;
+  min-height: 0;
+}
+.product-editor-page .u-pe-discount-controls .u-date-calendar-shell {
+  margin-top: auto;
+  width: 100%;
+}
+.product-editor-page .u-pe-discount-rate {
+  justify-content: center;
+}
+.product-editor-page .u-pe-discount-controls .u-pe-price-cell .u-pe-field-label {
+  min-height: 1.5rem !important;
+}
+.product-editor-page .u-pe-date-input::-webkit-calendar-picker-indicator,
+.product-editor-page .u-pe-social-dt-input::-webkit-calendar-picker-indicator,
+.product-editor-page input[type='datetime-local']::-webkit-calendar-picker-indicator,
+.product-editor-page input[type='time']::-webkit-calendar-picker-indicator,
+.product-editor-page .u-date-calendar-input::-webkit-calendar-picker-indicator {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  color: transparent !important;
+  background: transparent !important;
+  pointer-events: none !important;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.product-editor-page .u-pe-social-dt {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  padding-inline: 0.55rem;
+  overflow: hidden;
+}
+.product-editor-page .u-pe-social-dt-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.product-editor-page .u-pe-social-dt-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  line-height: 1.25;
+}
+.product-editor-page .u-pe-suffix-input {
+  padding-inline-end: 2.25rem !important;
+}
+.product-editor-page .u-pe-qty-select {
+  width: 4.25rem !important;
+  min-width: 4.25rem;
+  padding-inline: 0.5rem !important;
+}
+.product-editor-page .u-pe-qty-offer-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.65rem 0.85rem;
+  min-width: 0;
+}
+.product-editor-page .product-create-section label.u-pe-qty-offer-item,
+.product-editor-page .u-pe-qty-offer-item {
+  display: flex !important;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.3rem;
+  min-width: 0;
+  min-height: 0;
+  margin-bottom: 0 !important;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--text);
+}
+.product-editor-page .u-pe-qty-offer-item > span {
+  display: block;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.product-editor-page .u-pe-qty-offer-item select,
+.product-editor-page .u-pe-qty-offer-item input {
+  min-height: 2.5rem;
+  height: 2.5rem;
+}
+.product-editor-page .u-pe-qty-offer-reward select {
+  min-width: 8.5rem;
+}
+.product-editor-page .u-pe-qty-offer-value input {
+  width: 7.5rem;
+  max-width: 100%;
+}
+.product-editor-page .u-pe-discount-rate {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  min-height: calc(1.5rem + 0.35rem + 2.5rem);
+  height: 100%;
+  box-sizing: border-box;
+  align-self: stretch;
+}
+.product-editor-page .u-pe-discount-rate-input {
+  min-height: 0 !important;
+  height: auto !important;
+  border: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+  font-size: clamp(1.35rem, 2.4vw, 1.875rem) !important;
+  line-height: 1.15 !important;
+  max-width: 100%;
+}
+.product-editor-page .u-pe-discount-type-btn {
+  background: #ffffff;
+  border-color: #6ee7b7 !important;
+  color: var(--text);
+  line-height: 1.3;
+}
+.product-editor-page .u-pe-discount-type-menu {
+  border-color: var(--border);
+  z-index: 40;
+}
+.product-editor-page .u-pe-discount-preview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+@media (min-width: 1024px) {
+  .product-editor-page .u-pe-discount-preview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.product-editor-page .u-pe-discount-card {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  min-width: 0;
+  max-width: 100%;
+  align-items: stretch;
+}
+.product-editor-page .u-pe-discount-badge {
+  min-width: 7.5rem;
+  max-width: 100%;
+}
+@media (max-width: 639px) {
+  .product-editor-page .u-pe-discount-badge {
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0.5rem;
+  }
+}
+.product-editor-page .u-pe-discount-card-active {
+  border-color: #10b981;
+  box-shadow: 0 0 0 1px #10b981;
+}
+[data-theme='dark'] .product-editor-page .u-pe-discount-card,
+.dark .product-editor-page .u-pe-discount-card,
+[data-theme='dark'] .product-editor-page .u-pe-discount-type-btn,
+.dark .product-editor-page .u-pe-discount-type-btn {
+  background: #0f172a;
+}
+[data-theme='dark'] .product-editor-page .u-pe-discount-rate,
+.dark .product-editor-page .u-pe-discount-rate {
+  background: #064e3b;
+  border-color: #047857;
+}
 .product-editor-page .product-create-section input:not([type='checkbox']):not([type='radio']):not([type='file']),
 .product-editor-page .product-create-section select {
   border: 1px solid var(--border) !important;
@@ -3750,6 +4092,52 @@ button:active:not(:disabled) {
   box-sizing: border-box;
   line-height: 1.25;
   vertical-align: middle;
+}
+/* Discount panel: keep icon room. :not() on the generic lock raises specificity, so match it. */
+.product-editor-page .product-create-section input.u-date-calendar-input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.product-editor-page .product-create-section .u-pe-discount-panel input.u-date-calendar-input:not([type='checkbox']):not([type='radio']):not([type='file']),
+input.u-date-calendar-input {
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  opacity: 0 !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  caret-color: transparent !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+.product-editor-page .product-create-section input.u-pe-social-dt-input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.product-editor-page .product-create-section input.u-date-calendar-input.u-pe-social-dt-input:not([type='checkbox']):not([type='radio']):not([type='file']) {
+  min-height: 0 !important;
+  height: auto !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding-block: 0 !important;
+  padding-inline: 0 !important;
+}
+.product-editor-page .product-create-section .u-pe-discount-panel input.u-pe-suffix-input {
+  padding-inline-end: 2.25rem !important;
+}
+.product-editor-page .product-create-section .u-pe-discount-panel select.u-pe-tax-select {
+  padding-inline-start: 0.75rem !important;
+  padding-inline-end: 1.85rem !important;
+  border: none !important;
+  background: transparent !important;
+}
+.product-editor-page .product-create-section .u-pe-discount-panel select.u-pe-qty-select {
+  width: 4.25rem !important;
+  padding-inline: 0.5rem !important;
+}
+.product-editor-page .product-create-section .u-pe-discount-panel input.u-pe-discount-rate-input {
+  min-height: 0 !important;
+  height: auto !important;
+  border: none !important;
+  background: transparent !important;
+  padding: 0 !important;
 }
 /* Stock Status — same shell height as qty inputs; room for status dot */
 .product-editor-page .u-pe-stock-status.select,
@@ -4392,6 +4780,36 @@ button:active:not(:disabled) {
     linear-gradient(165deg, color-mix(in srgb, var(--accent) 4%, var(--surface)) 0%, var(--surface) 55%, var(--surface) 100%);
   box-shadow: var(--card-shadow, 0 8px 24px color-mix(in srgb, var(--text) 6%, transparent));
 }
+
+/* Store Appearance — mobile sticky Save; desktop inline card */
+.u-appearance-save-dock {
+  position: fixed;
+  bottom: 0;
+  inset-inline: 0;
+  z-index: 30;
+  padding: 0.75rem;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.u-appearance-save-dock .u-card {
+  box-shadow: 0 -8px 24px color-mix(in srgb, var(--text) 8%, transparent);
+}
+@media (min-width: 640px) {
+  .u-appearance-save-dock {
+    position: static;
+    z-index: auto;
+    padding: 0;
+    border-top: none;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .u-appearance-save-dock .u-card {
+    box-shadow: var(--card-shadow, 0 8px 24px color-mix(in srgb, var(--text) 6%, transparent));
+  }
+}
 .u-settings-luxe--accent {
   box-shadow:
     var(--card-shadow, 0 10px 28px color-mix(in srgb, var(--text) 7%, transparent)),
@@ -4511,15 +4929,10 @@ button:active:not(:disabled) {
   --table-head-bg: rgba(241, 245, 249, 0.88);
   --muted: #475569;
   --text: #0f172a;
-  --radius-ctrl: 14px;
-  /* Platform default CTA = slate/navy (matches paint + PLATFORM_CHROME_DEFAULTS).
-   * Store owner overrides via Settings → Appearance (chromeBrand / paint). */
-  --accent: #1e293b;
-  --active-bg: #0f172a;
-  --active-fg: #ffffff;
-  --portal-cta: #0f172a;
-  --portal-600: #1e293b;
-  --portal-400: #334155;
+  /* Inherit Button / accent / modal-header / CTA from <html> (:root + paint()).
+   * Never redeclare --portal-cta / --modal-header here — GlobalModal copies
+   * data-portal=store onto the backdrop; a local #0f172a override painted headers black
+   * while BrandingPanel Global still showed Holst teal. */
 }
 
 [data-theme="dark"][data-portal="store"] {
@@ -4536,7 +4949,7 @@ button:active:not(:disabled) {
 }
 
 /* ── Shell wallpapers (html[data-shell-wallpaper] from store settings) ── */
-/* Color gradient presets retired — all stores use photo wallpaper (platform default or custom). */
+/* Photo wallpaper (platform/custom) OR solid color when data-shell-wallpaper="none". */
 [data-theme="light"][data-portal="store"].unity-shell,
 [data-theme="light"] .unity-shell[data-portal="store"] {
   background-color: #e2e8f0 !important;
@@ -4544,6 +4957,30 @@ button:active:not(:disabled) {
   background-size: cover !important;
   background-position: center !important;
   background-repeat: no-repeat !important;
+}
+
+/* Solid color mode — no photo ::before layer */
+html[data-shell-wallpaper='none'] [data-theme="light"][data-portal="store"].unity-shell,
+html[data-shell-wallpaper='none'] [data-theme="light"] .unity-shell[data-portal="store"],
+html[data-shell-wallpaper='none'][data-theme="light"] .unity-shell[data-portal="store"] {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--bg, #e2e8f0) !important;
+  background-image: none !important;
+  filter: none;
+}
+
+html[data-shell-wallpaper='none'] [data-theme="light"][data-portal="store"].unity-shell::before,
+html[data-shell-wallpaper='none'] [data-theme="light"] .unity-shell[data-portal="store"]::before,
+html[data-shell-wallpaper='none'][data-theme="light"] .unity-shell[data-portal="store"]::before {
+  content: none !important;
+  display: none !important;
+}
+
+html[data-shell-wallpaper='none'] [data-theme="light"][data-portal="store"].unity-shell > *,
+html[data-shell-wallpaper='none'] [data-theme="light"] .unity-shell[data-portal="store"] > * {
+  position: relative;
+  z-index: 1;
 }
 
 /*
@@ -4904,6 +5341,14 @@ html:not([data-shell-wallpaper]) [data-theme="dark"] .unity-shell[data-portal="s
 [data-portal="store"] .u-product-card [data-product-thumb] {
   transition: transform var(--motion-med, 220ms) var(--motion-ease, cubic-bezier(0.22, 1, 0.36, 1));
 }
+[data-portal="store"] .u-product-card img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: center center;
+}
 [data-portal="store"] .u-product-card:hover img {
   transform: scale(1.05);
 }
@@ -5036,6 +5481,81 @@ html:not([data-shell-wallpaper]) [data-theme="dark"] .unity-shell[data-portal="s
   color: #0f172a !important;
 }
 
+/*
+ * Products list — sticky Actions column.
+ * Glass theme sets --surface to translucent glass-fill; sticky cells then show
+ * Brand/Weight text bleeding through the ⋮ button. Force opaque panel + separator.
+ */
+[data-portal="store"] main .u-products-actions-sticky,
+.unity-shell[data-portal="store"] main .u-products-actions-sticky {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: -6px 0 12px -6px rgba(15, 23, 42, 0.14) !important;
+}
+[dir="rtl"] [data-portal="store"] main .u-products-actions-sticky,
+[dir="rtl"] .unity-shell[data-portal="store"] main .u-products-actions-sticky,
+html[dir="rtl"] [data-portal="store"] main .u-products-actions-sticky {
+  box-shadow: 6px 0 12px -6px rgba(15, 23, 42, 0.14) !important;
+}
+html[data-theme="dark"][data-portal="store"] main .u-products-actions-sticky,
+html[data-theme="dark"] .unity-shell[data-portal="store"] main .u-products-actions-sticky {
+  background: #0f172a !important;
+  background-color: #0f172a !important;
+  box-shadow: -6px 0 12px -6px rgba(0, 0, 0, 0.45) !important;
+}
+html[data-theme="dark"][dir="rtl"] [data-portal="store"] main .u-products-actions-sticky,
+html[dir="rtl"][data-theme="dark"] [data-portal="store"] main .u-products-actions-sticky {
+  box-shadow: 6px 0 12px -6px rgba(0, 0, 0, 0.45) !important;
+}
+
+/*
+ * Product row ⋮ menu — solid opaque panel.
+ * Store glass maps --surface to translucent fill; table text must never show through.
+ */
+html[data-portal="store"] [data-floating-popover="true"].u-products-action-menu {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.2) !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  color: #0f172a !important;
+  z-index: 12000 !important;
+}
+html[data-theme="dark"][data-portal="store"] [data-floating-popover="true"].u-products-action-menu {
+  background: #0f172a !important;
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45) !important;
+}
+html[data-portal="store"] [data-floating-popover="true"].u-products-action-menu > *,
+html[data-portal="store"] [data-floating-popover="true"].u-products-action-menu > * > * {
+  background: transparent !important;
+  background-color: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  pointer-events: auto !important;
+}
+html[data-portal="store"] [data-floating-popover="true"].u-products-action-menu button:hover {
+  background: #f1f5f9 !important;
+  background-color: #f1f5f9 !important;
+}
+html[data-theme="dark"][data-portal="store"] [data-floating-popover="true"].u-products-action-menu button:hover {
+  background: #1e293b !important;
+  background-color: #1e293b !important;
+}
+html[data-portal="store"] [data-floating-popover="true"].u-products-action-menu button.text-rose-600:hover {
+  background: #fff1f2 !important;
+  background-color: #fff1f2 !important;
+}
+
 /* Product / name cells: soft wrap — never collapse to 1-char / 1-word vertical stacks */
 [data-portal="store"] main table td .truncate {
   max-width: 100%;
@@ -5066,6 +5586,13 @@ html:not([data-shell-wallpaper]) [data-theme="dark"] .unity-shell[data-portal="s
   vertical-align: middle !important;
   font-size: 0.75rem !important; /* 12px — same readable size */
   line-height: 1.35 !important;
+}
+/* Transfers table — slightly roomier modern cells + clean numeric/action align */
+[data-portal="store"] main [data-inventory-transfers-table="1"] .u-inv-th,
+[data-portal="store"] main [data-inventory-transfers-table="1"] .u-inv-td {
+  padding: 0.7rem 0.75rem !important;
+  font-size: 0.75rem !important;
+  line-height: 1.4 !important;
 }
 [data-portal="store"] main [data-inventory-movements-table="1"] .u-inv-wrap,
 [data-portal="store"] main [data-inventory-all-table="1"] .u-inv-wrap,
@@ -5166,9 +5693,25 @@ html:not([data-sidebar-luma='dark'])[data-theme="light"] .unity-shell[data-porta
   color: #0f172a !important;
 }
 
+/* Merchant Appearance colors must beat the default white glass sidebar wash */
+html[data-chrome-colors='merchant'][data-theme="light"][data-portal="store"] .unity-aside,
+html[data-chrome-colors='merchant'][data-theme="light"] .unity-shell[data-portal="store"] .unity-aside {
+  background: var(--chrome-sidebar-bg, rgba(255, 255, 255, 0.97)) !important;
+  background-color: transparent !important;
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+}
+
 /* Sidebar custom image = dark wash → light readable nav text (lifetime) */
 html[data-sidebar-luma='dark'][data-theme="light"][data-portal="store"] .unity-aside,
 html[data-sidebar-luma='dark'][data-theme="light"] .unity-shell[data-portal="store"] .unity-aside {
+  /* Must beat light glass white fill so merchant sidebar photo actually shows */
+  background: var(--chrome-sidebar-bg, rgba(4, 16, 28, 0.94)) !important;
+  background-color: transparent !important;
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
   --sidebar-text: #f8fafc;
   --sidebar-idle-icon: #e2e8f0;
   --sidebar-idle-hover-bg: rgba(255, 255, 255, 0.12);
@@ -5296,6 +5839,28 @@ html[data-shell-luma='dark'][data-theme="light"] .unity-shell[data-portal="store
   --text: #f8fafc;
   --muted: #cbd5e1;
   color: #f8fafc !important;
+}
+
+/*
+ * Global StoreTabPageHeader sits OUTSIDE .u-page — same dark-wallpaper chrome
+ * (Design Studio title was dark-on-mountain = looked blank).
+ */
+html[data-shell-luma='dark'][data-theme="light"][data-portal="store"] main > [data-store-tab-header-wrap],
+html[data-shell-luma='dark'][data-theme="light"] .unity-shell[data-portal="store"] main > [data-store-tab-header-wrap] {
+  --text: #f8fafc;
+  --muted: #cbd5e1;
+  color: #f8fafc;
+}
+html[data-shell-luma='dark'][data-theme="light"][data-portal="store"] main > [data-store-tab-header-wrap] h1,
+html[data-shell-luma='dark'][data-theme="light"][data-portal="store"] main > [data-store-tab-header-wrap] [data-store-tab-page-header] h1,
+html[data-shell-luma='dark'][data-theme="light"] .unity-shell[data-portal="store"] main > [data-store-tab-header-wrap] h1 {
+  color: #f8fafc !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+html[data-shell-luma='dark'][data-theme="light"][data-portal="store"] main > [data-store-tab-header-wrap] p,
+html[data-shell-luma='dark'][data-theme="light"] .unity-shell[data-portal="store"] main > [data-store-tab-header-wrap] p {
+  color: #cbd5e1 !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 html[data-shell-luma='dark'][data-theme="light"][data-portal="store"] main > .u-page > .flex > div > h1,
@@ -5674,6 +6239,44 @@ html[data-chrome-fill] .unity-shell[data-portal="store"] [data-chrome="store-top
   color: #047857 !important;
 }
 
+/*
+ * Products Status column — glass [style*="var(--surface)"] remap was washing
+ * Draft/Active chips to near-white ink. Force opaque readable labels.
+ */
+[data-portal="store"] main .u-product-status-chip,
+.unity-shell[data-portal="store"] main .u-product-status-chip {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+[data-portal="store"] main .u-product-status-chip--draft,
+.unity-shell[data-portal="store"] main .u-product-status-chip--draft {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+[data-portal="store"] main .u-product-status-chip--active,
+.unity-shell[data-portal="store"] main .u-product-status-chip--active {
+  background: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
+  color: #047857 !important;
+}
+[data-portal="store"] main .u-product-status-chip--out,
+.unity-shell[data-portal="store"] main .u-product-status-chip--out {
+  background: #fff1f2 !important;
+  border-color: #fecdd3 !important;
+  color: #be123c !important;
+}
+[data-portal="store"] main .u-product-status-select,
+.unity-shell[data-portal="store"] main .u-product-status-select,
+[data-portal="store"] main .u-order-status-select,
+.unity-shell[data-portal="store"] main .u-order-status-select {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+  -webkit-text-fill-color: #0f172a !important;
+}
+
 /* Overview page breathing room on glass canvas */
 [data-portal="store"] main > .u-page {
   padding-inline: clamp(0.75rem, 1.5vw, 1.25rem);
@@ -5775,6 +6378,27 @@ html[data-sidebar-luma='dark'][data-theme="light"][data-portal="store"] .unity-a
 [data-portal="store"] .unity-aside .store-subnav button:hover {
   color: var(--sidebar-idle-hover-text, var(--store-subnav-fg)) !important;
   background: var(--store-subnav-hover-bg) !important;
+}
+
+/* Active sub-item — light gray pill (screenshot) · dark luma = soft white wash */
+[data-portal="store"] .unity-aside .store-subnav button.is-active {
+  font-weight: 700 !important;
+  background: rgba(15, 23, 42, 0.08) !important;
+  color: var(--store-subnav-fg) !important;
+  box-shadow: none !important;
+}
+
+html[data-sidebar-luma='dark'][data-theme="light"][data-portal="store"] .unity-aside .store-subnav button.is-active,
+html[data-sidebar-luma='dark'][data-theme="light"] .unity-shell[data-portal="store"] .unity-aside .store-subnav button.is-active,
+[data-theme="dark"][data-portal="store"] .unity-aside .store-subnav button.is-active {
+  background: rgba(255, 255, 255, 0.15) !important;
+  color: #ffffff !important;
+}
+
+html:not([data-sidebar-luma='dark'])[data-theme="light"][data-portal="store"] .unity-aside .store-subnav button.is-active,
+html:not([data-sidebar-luma='dark'])[data-theme="light"] .unity-shell[data-portal="store"] .unity-aside .store-subnav button.is-active {
+  background: rgba(15, 23, 42, 0.08) !important;
+  color: #0f172a !important;
 }
 
 [data-portal="store"] .unity-aside .store-subnav p {
@@ -6441,9 +7065,18 @@ html:not([data-shell-luma='dark'])[data-theme="light"][data-portal="store"] main
     -webkit-backdrop-filter: blur(6px) saturate(1.1) !important;
   }
 
-  [data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] > * {
-    background: rgba(255, 255, 255, 0.78) !important;
-    background-color: rgba(255, 255, 255, 0.78) !important;
+  [data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] > *,
+  [data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] > * {
+    background: color-mix(
+      in srgb,
+      var(--modal-surface, var(--surface, #ffffff)) 90%,
+      transparent
+    ) !important;
+    background-color: color-mix(
+      in srgb,
+      var(--modal-surface, var(--surface, #ffffff)) 90%,
+      transparent
+    ) !important;
   }
 
   /*
@@ -6565,18 +7198,33 @@ html:not([data-shell-luma='dark'])[data-theme="light"][data-portal="store"] main
   -webkit-backdrop-filter: blur(12px) saturate(1.25) !important;
 }
 
-[data-theme="dark"][data-global-modal="backdrop"][data-portal="store"] {
+[data-theme="dark"][data-global-modal="backdrop"][data-portal="store"],
+[data-theme="dark"][data-global-modal="backdrop"][data-portal="master"] {
   background: rgba(2, 6, 23, 0.55) !important;
 }
 
-/* Dialog shell = same frosted glass as cards (readable + wallpaper show-through) */
-[data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] > * {
+/* Dialog shell — LIGHT: Holst modal-surface / glass (no hard #fff plate) */
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] > *,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] > * {
   --text: #0f172a;
   --muted: #334155;
   --card-fg: #0f172a;
-  --surface: rgba(255, 255, 255, 0.78);
-  background: rgba(255, 255, 255, 0.78) !important;
-  background-color: rgba(255, 255, 255, 0.78) !important;
+  --surface: var(--modal-surface, var(--glass-fill-strong, #ffffff));
+  --input-bg: color-mix(
+    in srgb,
+    var(--modal-surface, var(--glass-fill-strong, #ffffff)) 88%,
+    #f8fafc
+  );
+  background: color-mix(
+    in srgb,
+    var(--modal-surface, var(--glass-fill-strong, #ffffff)) 90%,
+    transparent
+  ) !important;
+  background-color: color-mix(
+    in srgb,
+    var(--modal-surface, var(--glass-fill-strong, #ffffff)) 90%,
+    transparent
+  ) !important;
   background-image: none !important;
   backdrop-filter: blur(22px) saturate(1.4) !important;
   -webkit-backdrop-filter: blur(22px) saturate(1.4) !important;
@@ -6605,17 +7253,44 @@ html:not([data-shell-luma='dark'])[data-theme="light"][data-portal="store"] main
   box-shadow: none !important;
 }
 
-[data-theme="dark"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] > * {
+/* Dark popups — Holst surface (no white plate); store + master */
+[data-theme="dark"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] > *,
+[data-theme="dark"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] > * {
   --text: #f8fafc;
   --muted: #cbd5e1;
   --card-fg: #f8fafc;
-  background: rgba(15, 23, 42, 0.9) !important;
-  background-color: rgba(15, 23, 42, 0.9) !important;
-  border-color: var(--glass-border, rgba(255, 255, 255, 0.14)) !important;
+  --surface: var(--portal-900, #0f172a);
+  --modal-surface: var(--portal-900, #0f172a);
+  --input-bg: color-mix(in srgb, var(--portal-950, #020617) 70%, var(--portal-900, #0f172a));
+  --input-fg: #f2fbf8;
+  background: color-mix(in srgb, var(--portal-900, #0f172a) 92%, #000) !important;
+  background-color: color-mix(in srgb, var(--portal-900, #0f172a) 92%, #000) !important;
+  background-image: none !important;
+  backdrop-filter: blur(22px) saturate(1.25) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.25) !important;
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.14)) !important;
+  border-radius: var(--glass-radius, 1.35rem) !important;
   box-shadow:
     var(--glass-shadow, 0 10px 36px rgba(0, 0, 0, 0.45)),
     0 28px 72px rgba(0, 0, 0, 0.45) !important;
   color: #f8fafc !important;
+  transform: translateZ(0);
+  isolation: isolate;
+}
+
+/* Nested leftover .bg-white / slate fills inside dark GlobalModal → surface */
+[data-theme="dark"][data-global-modal="backdrop"] [data-global-modal="panel"] .bg-white,
+[data-theme="dark"][data-global-modal="backdrop"] [data-global-modal="panel"] [class*="bg-white"],
+[data-theme="dark"][data-global-modal="backdrop"] [data-global-modal="panel"] .bg-slate-50,
+[data-theme="dark"][data-global-modal="backdrop"] [data-global-modal="panel"] .bg-slate-100,
+[data-theme="dark"][data-global-modal="backdrop"] [data-global-modal="panel"] .bg-gray-50,
+[data-theme="dark"][data-global-modal="backdrop"] [data-global-modal="panel"] .dark\:bg-slate-850,
+[data-theme="dark"][data-global-modal="backdrop"] [data-global-modal="panel"] .dark\:bg-slate-800,
+[data-theme="dark"][data-global-modal="backdrop"] [data-global-modal="panel"] .dark\:bg-slate-900 {
+  background: var(--input-bg, var(--surface)) !important;
+  background-color: var(--input-bg, var(--surface)) !important;
+  color: var(--text, #f8fafc) !important;
+  border-color: var(--border, rgba(45, 212, 191, 0.25)) !important;
 }
 
 /* Modal body text / labels / table cells — never wash out on glass.
@@ -6647,9 +7322,9 @@ html:not([data-shell-luma='dark'])[data-theme="light"][data-portal="store"] main
   color: #0f172a !important;
 }
 
-/* Keep white text on navy header / primary CTAs / intentional dark panels */
+/* Readable text on modal header / primary CTAs / intentional dark panels */
 [data-global-modal="backdrop"][data-portal="store"] .unity-modal-header,
-[data-global-modal="backdrop"][data-portal="store"] .unity-modal-header *,
+[data-global-modal="backdrop"][data-portal="store"] .unity-modal-header *:not(.u-create-chooser-close):not(.u-create-chooser-close *),
 [data-global-modal="backdrop"][data-portal="store"] [data-on-dark-panel='true'],
 [data-global-modal="backdrop"][data-portal="store"] [data-on-dark-panel='true'] *,
 [data-global-modal="backdrop"][data-portal="store"] .unity-btn-primary,
@@ -6672,9 +7347,16 @@ html:not([data-shell-luma='dark'])[data-theme="light"][data-portal="store"] main
 [data-global-modal="backdrop"][data-portal="store"] button[style*='portal-cta'] *,
 [data-global-modal="backdrop"][data-portal="store"] button[style*='--active-bg'],
 [data-global-modal="backdrop"][data-portal="store"] button[style*='--active-bg'] * {
-  color: #ffffff !important;
+  color: var(--modal-header-fg, #ffffff) !important;
   fill: currentColor;
   stroke: currentColor;
+}
+/* Primary buttons stay white ink even if modal header fg is dark */
+[data-global-modal="backdrop"][data-portal="store"] .unity-btn-primary,
+[data-global-modal="backdrop"][data-portal="store"] .unity-btn-primary *,
+[data-global-modal="backdrop"][data-portal="store"] .unity-btn-secondary,
+[data-global-modal="backdrop"][data-portal="store"] .unity-btn-secondary * {
+  color: #ffffff !important;
 }
 [data-global-modal="backdrop"][data-portal="store"] [data-on-dark-panel='true'] .text-emerald-300 {
   color: #6ee7b7 !important;
@@ -6701,8 +7383,13 @@ html:not([data-shell-luma='dark'])[data-theme="light"][data-portal="store"] main
   color: #0f172a;
 }
 
-[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .bg-white {
-  background: rgba(255, 255, 255, 0.92) !important;
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .bg-white,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] .bg-white {
+  background: color-mix(
+    in srgb,
+    var(--modal-surface, var(--surface, #ffffff)) 94%,
+    #f8fafc
+  ) !important;
   color: #0f172a !important;
 }
 
@@ -6732,14 +7419,21 @@ html:not([data-shell-luma='dark'])[data-theme="light"][data-portal="store"] main
   color: #0f172a !important;
 }
 
-/* Modal shells stay near-opaque so stacked sections (pipeline / actions / cards) never bleed */
-[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] > * {
-  background: rgba(255, 255, 255, 0.97) !important;
-}
-
-/* Soft night behind modals — keep body text dark on frosted shell; header stays white-on-navy */
-html[data-shell-luma='dark'][data-theme="light"] [data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] > * {
-  background: rgba(255, 255, 255, 0.97) !important;
+/* Modal shells stay readable — token surface (light + dark wallpaper chrome); never hard #fff */
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] > *:not(.unity-modal-header),
+[data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] > *:not(.unity-modal-header),
+html[data-shell-luma='dark'][data-theme="light"] [data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] > *:not(.unity-modal-header),
+html[data-shell-luma='dark'][data-theme="light"] [data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] > *:not(.unity-modal-header) {
+  background: color-mix(
+    in srgb,
+    var(--modal-surface, var(--glass-fill-strong, #ffffff)) 96%,
+    transparent
+  ) !important;
+  background-color: color-mix(
+    in srgb,
+    var(--modal-surface, var(--glass-fill-strong, #ffffff)) 96%,
+    transparent
+  ) !important;
   color: #0f172a !important;
 }
 
@@ -6762,16 +7456,39 @@ html[data-shell-luma='dark'][data-theme="light"] [data-global-modal="backdrop"][
  * Glass UX comes from the outer shell only — one blur layer, no print breakage.
  */
 
-/* Modal header = Holst CTA (global Holst lock — no solid black) */
-[data-global-modal="backdrop"][data-portal="store"] .unity-modal-header {
-  background: var(--portal-cta) !important;
-  background-color: var(--portal-600, #1d8b94) !important;
-  background-image: var(--portal-cta) !important;
-  color: #ffffff !important;
+/* Modal header = BrandingPanel Modal header / Holst teal — never black slate */
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] > .unity-modal-header,
+[data-global-modal="backdrop"][data-portal="store"] .unity-modal-header,
+[data-global-modal="backdrop"][data-portal="master"] .unity-modal-header {
+  background: var(--modal-header, #1d8b94) !important;
+  background-color: var(--modal-header, #1d8b94) !important;
+  background-image: linear-gradient(
+    90deg,
+    var(--modal-header, #1d8b94),
+    color-mix(in srgb, var(--modal-header, #1d8b94) 72%, #ffffff)
+  ) !important;
+  color: var(--modal-header-fg, #ffffff) !important;
   border-color: transparent !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   box-shadow: none !important;
+}
+/* Light-theme modal ink lock paints h2/p dark — restore readable header copy + icons */
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .unity-modal-header h2,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .unity-modal-header h3,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .unity-modal-header h4,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .unity-modal-header p,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .unity-modal-header span,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .unity-modal-header svg {
+  color: var(--modal-header-fg, #ffffff) !important;
+  stroke: var(--modal-header-fg, #ffffff) !important;
+}
+/* Close chip on light header stays dark ink for contrast on white pill */
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .unity-modal-header .u-create-chooser-close,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .unity-modal-header .u-create-chooser-close * {
+  color: #04222b !important;
+  stroke: #04222b !important;
+  fill: none;
 }
 
 /* Inputs stay denser / legible over frost — visible rim (not washed glass border) */
@@ -7079,20 +7796,14 @@ html[data-theme="dark"][data-portal="store"] [data-floating-popover="true"] .dar
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
- * LIFETIME DEFAULT LOCK — store glass + slate/navy CTA (platform default)
- * Matches paint() + PLATFORM_CHROME_DEFAULTS (#0f172a / #1e293b).
- * Hardcoded Holst teal gradient banned here — it overrode black defaults.
- * Merchant may change colors in Settings (vars via paint / chromeBrand).
+ * Store glass shell — CTA / modal-header inherit from :root + paint()
+ * Owner 2026-12-18: Holst teal platform default; navy/black CTA lock retired.
+ * Do not redeclare --portal-cta / --modal-header on [data-portal=store]
+ * (breaks Global settings + paints GlobalModal headers black).
  * Mid-card dual-color blur still banned on mobile.
  * ═══════════════════════════════════════════════════════════════════════════ */
 [data-portal="store"] {
-  --glass-navy: #0f172a;
-  --accent: #1e293b;
-  --active-bg: #0f172a;
-  --active-fg: #ffffff;
-  --portal-cta: #0f172a;
-  --portal-600: #1e293b;
-  --portal-400: #334155;
+  --glass-navy: #0a3d4a;
 }
 
 [data-portal="store"] .unity-nav-active,
@@ -7101,13 +7812,13 @@ html[data-theme="dark"][data-portal="store"] [data-floating-popover="true"] .dar
 .unity-shell[data-portal="store"] .unity-btn-primary,
 .portal-auth-shell[data-portal="store"] .unity-btn-primary,
 .portal-auth-shell[data-portal="store"] .portal-auth-brand-mark {
-  background: var(--portal-cta, #0f172a) !important;
-  background-image: var(--portal-cta, #0f172a) !important;
+  background: var(--portal-cta, #1d8b94) !important;
+  background-image: var(--portal-cta, #1d8b94) !important;
   color: #ffffff !important;
 }
 
 .portal-auth-shell[data-portal="store"] .portal-auth-badge-pill {
-  background: var(--active-bg, #0f172a) !important;
+  background: var(--active-bg, #1d8b94) !important;
   color: #ffffff !important;
 }
 
@@ -7214,17 +7925,466 @@ html[data-theme="dark"][data-portal="store"] [data-floating-popover="true"] .dar
   stroke: #ffffff !important;
 }
 
+/* Design Studio CTA: white icon tile must keep a dark/teal sparkle (not white-on-white). */
+[data-portal='store'] button[style*='portal-cta'] .u-media-studio-mark,
+[data-portal='store'] button[style*='portal-cta'] .u-media-studio-mark svg,
+.unity-shell[data-portal='store'] button[style*='portal-cta'] .u-media-studio-mark,
+.unity-shell[data-portal='store'] button[style*='portal-cta'] .u-media-studio-mark svg {
+  color: var(--accent, #1d8b94) !important;
+  stroke: currentColor !important;
+}
+
 /* ── SEO tool: glass panels + icon contrast (ban light-on-light / dark-on-dark) ── */
 [data-portal='store'] .u-seo-page .u-icon-brand,
 .unity-shell[data-portal='store'] .u-seo-page .u-icon-brand,
-[data-portal='store'] main .u-page .u-icon-brand {
+[data-portal='store'] main .u-page .u-icon-brand,
+[data-portal='store'] main [data-store-tab-page-header] .u-icon-brand {
   background: var(--icon-box-bg) !important;
   color: var(--icon-box-fg) !important;
   border-color: var(--border) !important;
 }
-[data-portal='store'] main .u-page .u-icon-brand svg {
+[data-portal='store'] main .u-page .u-icon-brand svg,
+[data-portal='store'] main [data-store-tab-page-header] .u-icon-brand svg {
   color: inherit !important;
   stroke: currentColor !important;
+}
+
+/* Global tab header on — hide duplicate in-page title blocks (actions stay). */
+[data-portal='store'] main[data-has-tab-header='1'] [data-page-title-block] {
+  display: none !important;
+}
+/* Products title row: actions sit beside the title; wrap below when the row is tight. */
+[data-portal='store'] [data-store-tab-page-header]:has([data-products-header-actions]) {
+  flex-wrap: wrap;
+  align-items: center;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-products-header-actions]) > div:last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  justify-content: flex-end;
+}
+@media (min-width: 640px) {
+  [data-portal='store'] [data-store-tab-page-header]:has([data-products-header-actions]) > div:last-child {
+    flex: 1 1 18rem;
+  }
+}
+[data-portal='store'] [data-products-header-actions] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+}
+/* KYC title row: status + draft/submit sit beside the title; wrap below when tight. */
+[data-portal='store'] [data-store-tab-page-header]:has([data-kyc-header-actions]) {
+  flex-wrap: wrap;
+  align-items: center;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-kyc-header-actions]) > div:last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  justify-content: flex-end;
+}
+@media (min-width: 640px) {
+  [data-portal='store'] [data-store-tab-page-header]:has([data-kyc-header-actions]) > div:last-child {
+    flex: 1 1 16rem;
+  }
+}
+[data-portal='store'] [data-kyc-header-actions] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+}
+/* Brands title row: add button stays beside the title on every width. */
+[data-portal='store'] [data-store-tab-page-header]:has([data-brands-header-actions]) {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-brands-header-actions]) > div:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-brands-header-actions]) h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-brands-header-actions]) > div:last-child {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: none;
+  justify-content: flex-end;
+}
+[data-portal='store'] [data-brands-header-actions] {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+}
+@media (max-width: 639px) {
+  [data-portal='store'] [data-store-tab-page-header]:has([data-brands-header-actions]) p {
+    display: none;
+  }
+}
+/* Orders title row: new-order button stays beside the title, on the left. */
+[data-portal='store'] [data-store-tab-page-header]:has([data-orders-header-actions]) {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-orders-header-actions]) > div:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-orders-header-actions]) > div:last-child {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: none;
+  justify-content: flex-end;
+}
+[data-portal='store'] [data-orders-header-actions] {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+}
+/* Payments title row: the four actions sit beside the title; wrap below when tight. */
+[data-portal='store'] [data-store-tab-page-header]:has([data-payments-header-actions]) {
+  flex-wrap: wrap;
+  align-items: center;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-payments-header-actions]) > div:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-payments-header-actions]) > div:last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  justify-content: flex-end;
+}
+[data-portal='store'] [data-payments-header-actions] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+}
+@media (min-width: 1180px) {
+  [data-portal='store'] [data-store-tab-page-header]:has([data-payments-header-actions]) {
+    flex-wrap: nowrap;
+  }
+  [data-portal='store'] [data-store-tab-page-header]:has([data-payments-header-actions]) > div:last-child {
+    flex: 0 0 auto;
+    width: auto;
+  }
+  [data-portal='store'] [data-payments-header-actions] {
+    width: auto;
+  }
+}
+/* Customers title row: existing actions sit beside the title on the left; wrap below when tight. */
+[data-portal='store'] [data-store-tab-page-header]:has([data-customers-header-actions]) {
+  flex-wrap: wrap;
+  align-items: center;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-customers-header-actions]) > div:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-customers-header-actions]) > div:last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  justify-content: flex-end;
+}
+[data-portal='store'] [data-customers-header-actions] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+}
+@media (min-width: 1280px) {
+  [data-portal='store'] [data-store-tab-page-header]:has([data-customers-header-actions]) {
+    flex-wrap: nowrap;
+  }
+  [data-portal='store'] [data-store-tab-page-header]:has([data-customers-header-actions]) > div:last-child {
+    flex: 0 0 auto;
+    width: auto;
+  }
+  [data-portal='store'] [data-customers-header-actions] {
+    width: auto;
+  }
+}
+/* Blog title row: search + preview + add article sit left of the page title; wrap below when tight. */
+[data-portal='store'] [data-store-tab-page-header]:has([data-blog-header-actions]) {
+  flex-wrap: wrap;
+  align-items: center;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-blog-header-actions]) > div:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-blog-header-actions]) > div:last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  justify-content: flex-end;
+}
+[data-portal='store'] [data-blog-header-actions] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+}
+/* Growth advisor title row: section tabs sit left of the title; wrap below when tight. */
+[data-portal='store'] [data-store-tab-page-header]:has([data-growth-header-actions]) {
+  flex-wrap: wrap;
+  align-items: center;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-growth-header-actions]) > div:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-growth-header-actions]) > div:last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  justify-content: flex-end;
+}
+[data-portal='store'] [data-growth-header-actions],
+[data-portal='store'] [data-growth-header-tabs] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+@media (min-width: 1280px) {
+  [data-portal='store'] [data-store-tab-page-header]:has([data-growth-header-actions]) {
+    flex-wrap: nowrap;
+  }
+  [data-portal='store'] [data-store-tab-page-header]:has([data-growth-header-actions]) > div:last-child {
+    flex: 0 1 auto;
+    width: auto;
+  }
+  [data-portal='store'] [data-growth-header-actions],
+  [data-portal='store'] [data-growth-header-tabs] {
+    width: auto;
+  }
+}
+@media (min-width: 1280px) {
+  [data-portal='store'] [data-store-tab-page-header]:has([data-blog-header-actions]) {
+    flex-wrap: nowrap;
+  }
+  [data-portal='store'] [data-store-tab-page-header]:has([data-blog-header-actions]) > div:last-child {
+    flex: 0 0 auto;
+    width: auto;
+  }
+  [data-portal='store'] [data-blog-header-actions] {
+    width: auto;
+  }
+}
+/* Shipping subpages: back button + section title sit left of the page title; wrap below when tight. */
+[data-portal='store'] [data-store-tab-page-header]:has([data-shipping-header-actions]) {
+  flex-wrap: wrap;
+  align-items: center;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-shipping-header-actions]) > div:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-shipping-header-actions]) > div:last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  justify-content: flex-end;
+}
+[data-portal='store'] [data-shipping-header-actions] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+  display: flex;
+  justify-content: flex-end;
+}
+[data-portal='store'] [data-shipping-header-actions] > div {
+  justify-content: flex-end;
+}
+@media (max-width: 1099px) {
+  [data-portal='store'] [data-shipping-header-actions] > div {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+  }
+}
+@media (min-width: 1100px) {
+  [data-portal='store'] [data-store-tab-page-header]:has([data-shipping-header-actions]:not(:empty)) {
+    flex-wrap: nowrap;
+  }
+  [data-portal='store'] [data-store-tab-page-header]:has([data-shipping-header-actions]:not(:empty)) > div:last-child {
+    flex: 0 0 auto;
+    width: auto;
+  }
+  [data-portal='store'] [data-shipping-header-actions] {
+    width: auto;
+  }
+}
+/* Pages title row: the two actions sit beside the title; wrap below when tight. */
+[data-portal='store'] [data-store-tab-page-header]:has([data-pages-header-actions]) {
+  flex-wrap: wrap;
+  align-items: center;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-pages-header-actions]) > div:last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  justify-content: flex-end;
+}
+@media (min-width: 640px) {
+  [data-portal='store'] [data-store-tab-page-header]:has([data-pages-header-actions]) > div:last-child {
+    flex: 1 1 18rem;
+  }
+}
+[data-portal='store'] [data-pages-header-actions] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+}
+/* Communication tools title row: reply button sits beside the title; wraps below and stays left when tight. */
+[data-portal='store'] [data-store-tab-page-header]:has([data-whatsapp-header-actions]) {
+  flex-wrap: wrap;
+  align-items: center;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-whatsapp-header-actions]) > div:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-whatsapp-header-actions]) > div:last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  justify-content: flex-end;
+}
+[data-portal='store'] [data-whatsapp-header-actions] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+}
+@media (min-width: 1100px) {
+  [data-portal='store'] [data-store-tab-page-header]:has([data-whatsapp-header-actions]) {
+    flex-wrap: nowrap;
+  }
+  [data-portal='store'] [data-store-tab-page-header]:has([data-whatsapp-header-actions]) > div:last-child {
+    flex: 0 0 auto;
+    width: auto;
+  }
+  [data-portal='store'] [data-whatsapp-header-actions] {
+    width: auto;
+  }
+}
+/* Tighten top padding when global header already padded the main. */
+[data-portal='store'] main[data-has-tab-header='1'] [data-page-shell].u-page {
+  padding-top: 0.75rem !important;
+}
+/* Pages list: same side padding as the tab title row, all widths. */
+[data-portal='store'] main .u-page.u-pages-align {
+  padding-inline: 0.75rem !important;
+}
+@media (min-width: 640px) {
+  [data-portal='store'] main .u-page.u-pages-align {
+    padding-inline: 1.25rem !important;
+  }
+}
+@media (min-width: 1024px) {
+  [data-portal='store'] main .u-page.u-pages-align {
+    padding-inline: 1.5rem !important;
+  }
+}
+/* Inventory list: same side padding as the tab title row, all widths. */
+[data-portal='store'] main .u-page.u-inventory-align {
+  padding-inline: 0.75rem !important;
+}
+@media (min-width: 640px) {
+  [data-portal='store'] main .u-page.u-inventory-align {
+    padding-inline: 1.25rem !important;
+  }
+}
+@media (min-width: 1024px) {
+  [data-portal='store'] main .u-page.u-inventory-align {
+    padding-inline: 1.5rem !important;
+  }
+}
+/* Social hub shell: same column and side padding as the tab title row. Card look stays. */
+[data-portal='store'] main .u-page.u-social-hub-page {
+  max-width: none !important;
+  width: 100%;
+  margin-inline: 0;
+  padding-inline: 0.75rem !important;
+  padding-top: 0.75rem !important;
+}
+@media (min-width: 640px) {
+  [data-portal='store'] main .u-page.u-social-hub-page {
+    padding-inline: 1.25rem !important;
+  }
+}
+@media (min-width: 1024px) {
+  [data-portal='store'] main .u-page.u-social-hub-page {
+    padding-inline: 1.5rem !important;
+  }
+}
+/* Growth advisor shell: same column as the tab title row. Inner card look stays. */
+[data-portal='store'] main .u-page[data-growth-advisor='1'] {
+  max-width: none !important;
+  width: 100%;
+  margin-inline: 0;
+}
+/* Inventory title row: view tabs sit left of the title; if they wrap, center them. */
+[data-portal='store'] [data-store-tab-page-header]:has([data-inventory-header-actions]) {
+  flex-wrap: wrap;
+  align-items: center;
+}
+[data-portal='store'] [data-store-tab-page-header]:has([data-inventory-header-actions]) > div:last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+  justify-content: flex-end;
+}
+[data-portal='store'] [data-inventory-header-actions] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+  display: flex;
+  justify-content: flex-end;
+}
+[data-portal='store'] [data-inventory-header-actions] [data-inventory-view-tabs] {
+  margin-inline: 0;
+}
+@media (max-width: 1179px) {
+  [data-portal='store'] [data-store-tab-page-header]:has([data-inventory-header-actions]) > div:last-child {
+    flex: 1 1 100%;
+    margin-inline-start: 0;
+    justify-content: center;
+  }
+  [data-portal='store'] [data-inventory-header-actions] {
+    justify-content: center;
+  }
+  [data-portal='store'] [data-inventory-header-actions] [data-inventory-view-tabs] {
+    margin-inline: auto;
+  }
+}
+/*
+ * Add / Edit Product: editor already has "Edit Product" + crumbs.
+ * Hide the global "Products" tab title so they do not stack (KeepAlive-safe).
+ */
+[data-portal='store']
+  main:has([data-keepalive-tab='products']:not([hidden]) .product-editor-page)
+  > [data-store-tab-header-wrap] {
+  display: none !important;
 }
 /* Nested glass chips: no second backdrop-filter (ultra speed) */
 [data-portal='store'] main .u-card .store-glass-card,
@@ -7329,6 +8489,28 @@ html[data-theme="dark"][data-portal="store"] [data-floating-popover="true"] .dar
   box-shadow: none !important;
 }
 
+/* Product delivery toggles — keep labels readable after glass/surface wash */
+.product-editor-page .product-create-section button.u-pe-delivery-toggle.rounded-xl.border,
+[data-global-modal] button.u-pe-delivery-toggle.rounded-xl.border,
+[data-portal='store'] main .product-editor-page .product-create-section button.u-pe-delivery-toggle.rounded-xl.border,
+.unity-shell[data-portal='store'] main .product-editor-page .product-create-section button.u-pe-delivery-toggle.rounded-xl.border {
+  color: var(--text, #0f172a) !important;
+  background: var(--surface, #ffffff) !important;
+  background-color: var(--surface, #ffffff) !important;
+  background-image: none !important;
+  border-color: var(--input-border, #cbd5e1) !important;
+}
+.product-editor-page .product-create-section button.u-pe-delivery-toggle.is-on.rounded-xl.border,
+[data-global-modal] button.u-pe-delivery-toggle.is-on.rounded-xl.border,
+[data-portal='store'] main .product-editor-page .product-create-section button.u-pe-delivery-toggle.is-on.rounded-xl.border,
+.unity-shell[data-portal='store'] main .product-editor-page .product-create-section button.u-pe-delivery-toggle.is-on.rounded-xl.border {
+  background: var(--portal-cta, #0f766e) !important;
+  background-image: var(--portal-cta, #0f766e) !important;
+  background-color: var(--portal-600, #0f766e) !important;
+  color: #ffffff !important;
+  border-color: var(--portal-600, #0f766e) !important;
+}
+
 /* Dashed empty / upload zones keep dashed style + visible color */
 [data-portal='store'] main .product-editor-page .border-dashed,
 [data-portal='store'] main .product-editor-page [data-learn-more-empty],
@@ -7350,6 +8532,92 @@ html[data-theme="dark"][data-portal="store"] [data-floating-popover="true"] .dar
 [data-portal='store'] main .product-editor-page .u-pe-gallery-thumb.is-active,
 .unity-shell[data-portal='store'] main .product-editor-page .u-pe-gallery-thumb.is-active {
   border: 2px solid var(--accent, #0d9488) !important;
+}
+
+/* Product editor — large main image + smaller thumbs underneath */
+.product-editor-page .u-pe-main-media {
+  height: 420px;
+  min-height: 420px;
+}
+@media (min-width: 640px) {
+  .product-editor-page .u-pe-main-media {
+    height: 500px;
+    min-height: 500px;
+  }
+}
+@media (min-width: 1024px) {
+  .product-editor-page .u-pe-main-media {
+    height: 560px;
+    min-height: 560px;
+  }
+}
+.product-editor-page .u-pe-gallery-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+.product-editor-page .u-pe-gallery-strip .u-pe-gallery-thumb,
+.product-editor-page .u-pe-gallery-strip .u-pe-gallery-action {
+  width: 104px !important;
+  min-width: 104px !important;
+  flex: 0 0 104px;
+}
+.product-editor-page .u-pe-gallery-strip .u-pe-gallery-thumb {
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 4px;
+}
+.product-editor-page .u-pe-gallery-strip .u-pe-gallery-action {
+  height: 132px !important;
+  min-height: 132px !important;
+}
+.product-editor-page .u-pe-gallery-thumb-stage {
+  width: 96px;
+  height: 96px;
+  min-width: 96px;
+  min-height: 96px;
+  padding: 6px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #ffffff;
+}
+.product-editor-page .u-pe-gallery-thumb-actions {
+  min-height: 24px;
+  padding-top: 2px;
+}
+
+/* Product editor media — poori image fit, crop/half nahi */
+[data-portal='store'] main .product-editor-page .u-pe-main-media img,
+[data-portal='store'] main .product-editor-page .u-pe-main-media .u-pe-main-media-img,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-main-media img,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-main-media .u-pe-main-media-img {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  object-fit: contain !important;
+  object-position: center center !important;
+  display: block;
+}
+[data-portal='store'] main .product-editor-page .u-pe-gallery-thumb img,
+[data-portal='store'] main .product-editor-page .u-pe-gallery-thumb .u-pe-gallery-thumb-img,
+[data-portal='store'] main .product-editor-page .u-pe-gallery-thumb-stage img,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-gallery-thumb img,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-gallery-thumb .u-pe-gallery-thumb-img,
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-gallery-thumb-stage img {
+  width: auto !important;
+  height: auto !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  object-fit: contain !important;
+  object-position: center center !important;
+  display: block;
 }
 
 /* Nested shells — outer rim only */
@@ -7379,6 +8647,72 @@ html[data-theme="dark"][data-portal="store"] [data-floating-popover="true"] .dar
 .unity-shell[data-portal='store'] main .product-editor-page > .product-editor-top-bar {
   border: none !important;
   border-bottom: 1px solid var(--input-border, #cbd5e1) !important;
+}
+
+/* Discover row — equal cards; leftover space goes to tags + meta, not a hollow strip */
+.product-editor-page .product-editor-form {
+  padding-bottom: 1.5rem;
+}
+.product-editor-page .u-pe-discover-row {
+  align-items: stretch;
+}
+.product-editor-page .u-pe-discover-row > .product-create-section {
+  height: 100%;
+  min-height: 100%;
+  align-self: stretch;
+}
+.product-editor-page .u-pe-tags-block,
+.product-editor-page .u-pe-seo-desc {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.product-editor-page .u-pe-tags-well {
+  flex: 1 1 auto;
+  min-height: 8.75rem;
+  background: var(--input-bg, #ffffff);
+}
+.product-editor-page .product-create-section textarea.u-pe-seo-desc-input {
+  min-height: 8.75rem !important;
+  height: 100% !important;
+}
+.product-editor-page .u-pe-serp-preview {
+  margin-top: auto;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--input-border, #cbd5e1);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--surface, #ffffff) 92%, #e2e8f0);
+}
+.product-editor-page .u-pe-slug-combo {
+  display: flex;
+  align-items: stretch;
+  min-height: 2.5rem;
+}
+.product-editor-page .u-pe-slug-prefix {
+  min-height: 2.5rem;
+  line-height: 1;
+}
+
+/* Nested composers must beat the later form-control border lock (:not type attrs) */
+[data-portal='store'] main .product-editor-page .u-pe-slug-combo input.u-pe-slug-input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='hidden']),
+[data-portal='store'] main .product-editor-page .u-pe-tags-well input.u-pe-tag-input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='hidden']),
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-slug-combo input.u-pe-slug-input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='hidden']),
+.unity-shell[data-portal='store'] main .product-editor-page .u-pe-tags-well input.u-pe-tag-input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='hidden']) {
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  min-height: 2.25rem !important;
+  height: 2.25rem !important;
+  padding-inline: 0.35rem !important;
+}
+
+@media (max-width: 1023px) {
+  .product-editor-page .product-editor-form {
+    padding-bottom: 4.5rem;
+  }
+  .product-editor-page .u-pe-discover-row > .product-create-section {
+    min-height: 0;
+  }
 }
 
 /* Kill store glass transparent on this page's rounded-2xl forever */
@@ -7603,5 +8937,524 @@ html[data-theme="dark"][data-portal="store"] [data-floating-popover="true"] .dar
 .u-cod-ledger-modal .unity-btn-primary,
 .u-cod-ledger-modal .unity-btn-primary * {
   color: #ffffff !important;
+}
+
+/*
+ * Store + Master dashboards — laptop small → large desktop (Owner ask)
+ * Look preserved; only spacing / wrap / overflow for mid widths (≈1024–1536).
+ */
+@media (min-width: 1024px) and (max-width: 1365.98px) {
+  .unity-shell main > .u-page,
+  .unity-shell main > [data-home-dashboard='1'],
+  .unity-shell main .u-page {
+    padding-inline: 0.85rem !important;
+  }
+  .unity-shell main .u-page .gap-5,
+  .unity-shell main [data-home-dashboard='1'] .gap-5 {
+    gap: 0.85rem !important;
+  }
+  .unity-shell main .u-page .p-6,
+  .unity-shell main .u-page .p-8 {
+    padding: 1rem !important;
+  }
+  .unity-shell main .u-page h1 {
+    font-size: clamp(1.2rem, 1.6vw, 1.55rem) !important;
+  }
+  /* KPI / filter toolbars wrap instead of colliding on small laptops */
+  .unity-shell main .u-page > .flex.items-center,
+  .unity-shell main .u-page > .flex.justify-between {
+    flex-wrap: wrap;
+    gap: 0.65rem;
+  }
+}
+
+@media (min-width: 1366px) and (max-width: 1535.98px) {
+  .unity-shell main > .u-page,
+  .unity-shell main > [data-home-dashboard='1'] {
+    padding-inline: 1.1rem !important;
+  }
+}
+
+@media (min-width: 1536px) {
+  .unity-shell main > .u-page,
+  .unity-shell main > [data-home-dashboard='1'] {
+    max-width: min(100%, 1600px);
+    margin-inline: auto;
+  }
+}
+
+@media (min-width: 1920px) {
+  .unity-shell main > .u-page,
+  .unity-shell main > [data-home-dashboard='1'] {
+    max-width: min(100%, 1760px);
+  }
+}
+
+/* Design Studio / Growth Advisor: never force page X-scroll on mid laptops */
+.unity-shell main .canva-studio-shell,
+.unity-shell main .u-page[class*='growth'],
+.unity-shell main [class*='StoreGrowth'] {
+  min-width: 0;
+  max-width: 100%;
+}
+.cs-canva-home-card,
+.cs-home-thumb-frame {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Media library list + products list thumbs — keep row images compact */
+.u-media-list-thumb {
+  width: 48px !important;
+  height: 48px !important;
+  min-width: 48px !important;
+  min-height: 48px !important;
+  max-width: 48px !important;
+  max-height: 48px !important;
+  flex: 0 0 48px !important;
+  overflow: hidden !important;
+}
+.u-media-list-thumb-img,
+[data-portal="store"] main table td img.u-media-list-thumb-img {
+  width: 48px !important;
+  height: 48px !important;
+  max-width: 48px !important;
+  max-height: 48px !important;
+  object-fit: contain !important;
+  object-position: center center !important;
+  display: block !important;
+}
+[data-portal="store"] main table td img.u-product-list-thumb,
+.unity-shell[data-portal="store"] main table td img.u-product-list-thumb {
+  width: 40px !important;
+  height: 40px !important;
+  max-width: 40px !important;
+  max-height: 40px !important;
+  object-fit: contain !important;
+  object-position: center center !important;
+  display: block !important;
+}
+
+/*
+ * Help & Support / Need Help — overlap lock (Owner)
+ * Body portal + solid panel + no black page wash / glass bleed over dashboard.
+ */
+.souq-help-chat,
+.souq-need-help-popover {
+  isolation: isolate !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  opacity: 1 !important;
+  pointer-events: auto;
+}
+.souq-help-chat {
+  background: var(--surface, #ffffff) !important;
+}
+.souq-help-chat header {
+  background: var(--accent, #1d8b94) !important;
+  background-image: none !important;
+  color: #ffffff !important;
+}
+.souq-help-chat header button {
+  color: #ffffff !important;
+}
+.souq-help-chat header button svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
+.souq-help-chat-backdrop {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/*
+ * Settings → Appearance · Button & Icon Corner Radius
+ * Soft 12px / Rounded 16px / Sharp 6px via --radius-ctrl + --icon-radius.
+ * Pills (rounded-full), avatars, and search stay circular.
+ * BrandingPanel chips keep inline preview radii (no !important here).
+ */
+html[data-portal="master"] .unity-shell button:not(.rounded-full):not([class*="rounded-full"]),
+html[data-portal="store"] .unity-shell button:not(.rounded-full):not([class*="rounded-full"]),
+html[data-portal="master"] [data-global-modal] button:not(.rounded-full):not([class*="rounded-full"]),
+html[data-portal="store"] [data-global-modal] button:not(.rounded-full):not([class*="rounded-full"]),
+.portal-auth-shell .unity-btn-primary {
+  border-radius: var(--radius-ctrl, 16px);
+}
+html[data-portal="master"] .u-icon,
+html[data-portal="store"] .u-icon,
+html[data-portal="master"] .unity-icon-soft,
+html[data-portal="store"] .unity-icon-soft,
+html[data-portal="master"] .u-icon-cta,
+html[data-portal="store"] .u-icon-cta,
+html[data-portal="master"] .unity-icon-box,
+html[data-portal="store"] .unity-icon-box,
+html[data-portal="master"] .u-icon-brand,
+html[data-portal="store"] .u-icon-brand,
+html[data-portal="store"] .store-ios-icon,
+html[data-portal="master"] .store-ios-icon {
+  border-radius: var(--icon-radius, var(--radius-ctrl, 16px));
+}
+
+/* Settings → Appearance · Font size (13–20px). rem + admin shell follow --font-ui-size. */
+html {
+  font-size: var(--font-ui-size, 16px);
+}
+.unity-shell,
+[data-global-modal] {
+  font-size: var(--font-ui-size, 16px);
+}
+
+/*
+ * Media Library AI inner pages — opaque readable panels on mountain wallpaper.
+ * Selected Holst tabs + selects + generate CTA stay high-contrast.
+ */
+.u-ai-studio-page,
+.u-ai-media-page {
+  color: var(--text);
+  min-width: 0;
+}
+.u-ai-studio-page .u-ai-panel,
+.u-ai-media-page .u-ai-panel,
+.unity-shell main .u-ai-studio-page .u-ai-panel,
+.unity-shell main .u-ai-media-page .rounded-2xl.border,
+.unity-shell main .u-ai-media-page .rounded-xl.border {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  --text: #0f172a;
+  --muted: #475569;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.u-ai-studio-page select,
+.u-ai-media-page select,
+.u-ai-studio-page textarea,
+.u-ai-media-page textarea,
+.u-ai-studio-page input,
+.u-ai-media-page input {
+  color: #0f172a !important;
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+}
+.u-ai-studio-page .unity-btn-primary,
+.u-ai-media-page .unity-btn-primary,
+.u-ai-studio-page .unity-btn-primary *,
+.u-ai-media-page .unity-btn-primary * {
+  color: #ffffff !important;
+}
+[data-theme="dark"] .u-ai-studio-page .u-ai-panel,
+[data-theme="dark"] .u-ai-media-page .u-ai-panel,
+[data-theme="dark"] .unity-shell main .u-ai-media-page .rounded-2xl.border {
+  background: #0f172a !important;
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  --text: #f8fafc;
+  --muted: #cbd5e1;
+}
+[data-theme="dark"] .u-ai-studio-page select,
+[data-theme="dark"] .u-ai-media-page select,
+[data-theme="dark"] .u-ai-studio-page textarea,
+[data-theme="dark"] .u-ai-media-page textarea {
+  color: #f8fafc !important;
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+}
+
+/* ── Employees & Permissions — design layout (Holst tokens) ── */
+.u-emp-page {
+  gap: 1.15rem;
+}
+.u-emp-kpi-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.85rem;
+}
+.u-emp-kpi-grid {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+@media (min-width: 1024px) {
+  .u-emp-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.u-emp-kpi {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  padding: 1rem 1.05rem;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-width: 0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.u-emp-kpi__icon {
+  width: 2.65rem;
+  height: 2.65rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.u-emp-kpi__label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1.2;
+}
+.u-emp-kpi__value {
+  font-size: 1.7rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: var(--text);
+}
+.u-emp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+.u-emp-search {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 0.95rem;
+  padding: 0.72rem 1rem;
+}
+.u-emp-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text);
+}
+.u-emp-table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1.05rem;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.u-emp-table-card table thead th {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0.9rem 1rem;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 90%, var(--muted));
+}
+.u-emp-table-card table tbody td {
+  padding: 1rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.u-emp-table-card table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.u-emp-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border: 0;
+  border-radius: 0.85rem;
+  padding: 0.7rem 1.15rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  /* Holst teal — Roles & Permissions design language */
+  background: var(--accent) !important;
+  color: #fff !important;
+  white-space: nowrap;
+  align-self: center;
+}
+.u-emp-cta--lg {
+  padding: 0.85rem 1.35rem;
+  font-size: 0.875rem;
+  border-radius: 0.9rem;
+  min-height: 3.1rem;
+}
+.u-emp-cta:hover {
+  filter: brightness(1.06);
+}
+.u-emp-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+  padding: 0.55rem 0.95rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  background: var(--surface);
+  color: var(--text);
+}
+/* Inline Add/Edit Employee form (no modal popup) */
+.u-emp-form-card {
+  width: 100%;
+  max-width: 520px;
+  margin-inline: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1.05rem;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.u-emp-form-card__head {
+  background: var(--portal-cta, var(--accent));
+  padding: 1rem 1.25rem;
+}
+.u-emp-form-card__body {
+  padding: 1.35rem 1.4rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.05rem;
+}
+.u-emp-field {
+  display: block;
+  width: 100%;
+}
+.u-emp-field__label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  margin-bottom: 0.4rem;
+  color: var(--text);
+}
+.u-emp-req {
+  color: #ef4444;
+  font-weight: 700;
+}
+.u-emp-form-card__body input[type='text'],
+.u-emp-form-card__body input[type='email'] {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+  padding: 0.72rem 0.95rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  outline: none;
+  background: var(--surface);
+  color: var(--text);
+  transition: border-color 0.15s ease;
+}
+.u-emp-form-card__body input[type='text']:focus,
+.u-emp-form-card__body input[type='email']:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.u-emp-form-card__body .u-portal-select-trigger {
+  border-radius: 0.85rem !important;
+  padding-top: 0.72rem !important;
+  padding-bottom: 0.72rem !important;
+}
+.u-emp-form-card__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  padding-top: 0.35rem;
+}
+.u-roles-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .u-roles-layout {
+    grid-template-columns: minmax(280px, 0.95fr) minmax(0, 1.7fr);
+  }
+}
+.u-roles-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.u-roles-item {
+  width: 100%;
+  text-align: start;
+  border-radius: 0.85rem;
+  padding: 0.75rem 0.85rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  cursor: pointer;
+  border: 1px solid transparent;
+  background: transparent;
+  transition: background 0.15s ease;
+}
+.u-roles-item:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.u-roles-item.is-active {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+[dir='rtl'] .u-roles-item.is-active {
+  box-shadow: inset -3px 0 0 var(--accent);
+}
+.u-roles-tab {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.4rem 0.95rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
+}
+.u-roles-tab.is-active {
+  background: var(--accent);
+  color: #fff;
+}
+/* Add/Edit employee inside Roles → Users (inline, no modal) */
+.u-roles-user-form {
+  border-top: 1px solid var(--border);
+}
+.u-roles-user-form__head {
+  background: var(--portal-cta, var(--accent));
+  padding: 0.9rem 1.15rem;
+}
+.u-roles-user-form .u-emp-form-card__body input[type='text'],
+.u-roles-user-form .u-emp-form-card__body input[type='email'] {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+  padding: 0.72rem 0.95rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  outline: none;
+  background: var(--surface);
+  color: var(--text);
+}
+.u-roles-user-form .u-emp-form-card__body input[type='text']:focus,
+.u-roles-user-form .u-emp-form-card__body input[type='email']:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.u-roles-user-form .u-emp-form-card__body .u-portal-select-trigger {
+  border-radius: 0.85rem !important;
+  padding-top: 0.72rem !important;
+  padding-bottom: 0.72rem !important;
 }
 

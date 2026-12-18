@@ -8,6 +8,7 @@ import {
   resolveShowcaseCardChrome,
   resolveShowcaseShopTarget,
 } from './coffeeCategoryShowcaseLogic';
+import { productHasLearnMoreContent } from '../../../utils/coffeeLearnMoreFields';
 
 /** C-FCP / C-FP equipment rail — same JSX on live home + page builder canvas. */
 export const CoffeeEquipmentRailSection: React.FC<{
@@ -129,6 +130,11 @@ export const CoffeeEquipmentRailSection: React.FC<{
   const buyLabel = language === 'AR' ? showcaseChrome.buyLabelAr : showcaseChrome.buyLabelEn;
   const learnMoreLabel = language === 'AR' ? showcaseChrome.learnMoreLabelAr : showcaseChrome.learnMoreLabelEn;
   const moreProductsLabel = language === 'AR' ? showcaseChrome.moreProductsAr : showcaseChrome.moreProductsEn;
+  const showLearnMoreFor = (productId?: string | null) => {
+    if (!productId) return false;
+    const row = (products || []).find((p) => String(p.id) === String(productId));
+    return productHasLearnMoreContent(row);
+  };
 
   useEffect(() => {
     if (!homeCategoryTabs.some((t) => t.id === activeCategoryTab) && homeCategoryTabs[0]) {
@@ -407,7 +413,7 @@ export const CoffeeEquipmentRailSection: React.FC<{
                 </div>
                 ) : null}
 
-                {/* Buttons (Honor style: solid black pill Buy + Learn More text link) */}
+                {/* Buttons (Honor style: solid black pill Buy + Learn More when product has Learn More content) */}
                 <div className="flex items-center justify-center gap-6 pt-3">
                   <button
                     type="button"
@@ -417,15 +423,17 @@ export const CoffeeEquipmentRailSection: React.FC<{
                   >
                     {buyLabel}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => navigateTo('product-detail', currentShowcase.featured.productId)}
-                    className="font-normal hover:opacity-80 flex items-center gap-0.5 cursor-pointer hover:underline underline-offset-2"
-                    style={{ fontSize: showcaseChrome.ctaFontSizePx, color: showcaseChrome.learnMoreColor }}
-                  >
-                    <span>{learnMoreLabel}</span>
-                    <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${language === 'AR' ? 'rotate-180' : ''}`} />
-                  </button>
+                  {showLearnMoreFor(currentShowcase.featured.productId) ? (
+                    <button
+                      type="button"
+                      onClick={() => navigateTo('product-detail', currentShowcase.featured.productId)}
+                      className="font-normal hover:opacity-80 flex items-center gap-0.5 cursor-pointer hover:underline underline-offset-2"
+                      style={{ fontSize: showcaseChrome.ctaFontSizePx, color: showcaseChrome.learnMoreColor }}
+                    >
+                      <span>{learnMoreLabel}</span>
+                      <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${language === 'AR' ? 'rotate-180' : ''}`} />
+                    </button>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -484,7 +492,7 @@ export const CoffeeEquipmentRailSection: React.FC<{
                     ) : null}
                   </div>
 
-                  {/* Clean Links: Exactly Honor Reference - Buy >    Learn More > */}
+                  {/* Clean Links: Buy always · Learn More only when product has Learn More content */}
                   <div className={`flex items-center justify-center gap-6 pt-3 shrink-0 ${showcaseChrome.equalCardHeights ? 'mt-auto' : ''}`}>
                     <button
                       type="button"
@@ -495,15 +503,17 @@ export const CoffeeEquipmentRailSection: React.FC<{
                       <span>{buyLabel}</span>
                       <ChevronRight className={`w-3 h-3 ${language === 'AR' ? 'rotate-180' : ''}`} />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => navigateTo('product-detail', prod.id)}
-                      className="font-normal hover:opacity-80 flex items-center gap-0.5 cursor-pointer hover:underline underline-offset-2"
-                      style={{ fontSize: showcaseChrome.ctaFontSizePx, color: showcaseChrome.learnMoreColor }}
-                    >
-                      <span>{learnMoreLabel}</span>
-                      <ChevronRight className={`w-3 h-3 ${language === 'AR' ? 'rotate-180' : ''}`} />
-                    </button>
+                    {showLearnMoreFor(prod.id) ? (
+                      <button
+                        type="button"
+                        onClick={() => navigateTo('product-detail', prod.id)}
+                        className="font-normal hover:opacity-80 flex items-center gap-0.5 cursor-pointer hover:underline underline-offset-2"
+                        style={{ fontSize: showcaseChrome.ctaFontSizePx, color: showcaseChrome.learnMoreColor }}
+                      >
+                        <span>{learnMoreLabel}</span>
+                        <ChevronRight className={`w-3 h-3 ${language === 'AR' ? 'rotate-180' : ''}`} />
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               ))}
@@ -557,10 +567,10 @@ export const CoffeeEquipmentRailSection: React.FC<{
             {/* Carousel Swipeable Track with Smooth Hardware-Accelerated CSS Snap */}
             <div
               ref={mobileCarouselRef}
-              className="flex items-stretch gap-3.5 sm:gap-4 overflow-x-auto snap-x snap-proximity no-scrollbar py-2 px-1 -mx-1 select-none touch-pan-x overscroll-x-contain"
+              className="flex items-stretch gap-3.5 sm:gap-4 overflow-x-auto snap-x snap-proximity no-scrollbar py-2 px-1 -mx-1 select-none overscroll-x-contain"
               style={{
                 WebkitOverflowScrolling: 'touch',
-                touchAction: 'pan-x pinch-zoom',
+                touchAction: 'pan-x pan-y pinch-zoom',
                 scrollBehavior: 'auto',
                 scrollSnapType: 'x proximity',
               }}
@@ -629,15 +639,17 @@ export const CoffeeEquipmentRailSection: React.FC<{
                     >
                       {buyLabel}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => navigateTo('product-detail', currentShowcase.featured.productId)}
-                      className="font-normal hover:opacity-80 flex items-center gap-0.5 cursor-pointer hover:underline underline-offset-2"
-                      style={{ fontSize: showcaseChrome.ctaFontSizePx, color: showcaseChrome.learnMoreColor }}
-                    >
-                      <span>{learnMoreLabel}</span>
-                      <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${language === 'AR' ? 'rotate-180' : ''}`} />
-                    </button>
+                    {showLearnMoreFor(currentShowcase.featured.productId) ? (
+                      <button
+                        type="button"
+                        onClick={() => navigateTo('product-detail', currentShowcase.featured.productId)}
+                        className="font-normal hover:opacity-80 flex items-center gap-0.5 cursor-pointer hover:underline underline-offset-2"
+                        style={{ fontSize: showcaseChrome.ctaFontSizePx, color: showcaseChrome.learnMoreColor }}
+                      >
+                        <span>{learnMoreLabel}</span>
+                        <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${language === 'AR' ? 'rotate-180' : ''}`} />
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -701,7 +713,7 @@ export const CoffeeEquipmentRailSection: React.FC<{
                     ) : null}
                   </div>
 
-                  {/* Clean Links */}
+                  {/* Clean Links — Learn More only when product has Learn More content */}
                   <div className="flex items-center justify-center gap-5 pt-4 border-0 mt-auto shrink-0">
                     <button
                       type="button"
@@ -711,15 +723,17 @@ export const CoffeeEquipmentRailSection: React.FC<{
                     >
                       {buyLabel}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => navigateTo('product-detail', prod.id)}
-                      className="font-normal hover:opacity-80 flex items-center gap-0.5 cursor-pointer hover:underline underline-offset-2"
-                      style={{ fontSize: showcaseChrome.ctaFontSizePx, color: showcaseChrome.learnMoreColor }}
-                    >
-                      <span>{learnMoreLabel}</span>
-                      <ChevronRight className={`w-3 h-3 ${language === 'AR' ? 'rotate-180' : ''}`} />
-                    </button>
+                    {showLearnMoreFor(prod.id) ? (
+                      <button
+                        type="button"
+                        onClick={() => navigateTo('product-detail', prod.id)}
+                        className="font-normal hover:opacity-80 flex items-center gap-0.5 cursor-pointer hover:underline underline-offset-2"
+                        style={{ fontSize: showcaseChrome.ctaFontSizePx, color: showcaseChrome.learnMoreColor }}
+                      >
+                        <span>{learnMoreLabel}</span>
+                        <ChevronRight className={`w-3 h-3 ${language === 'AR' ? 'rotate-180' : ''}`} />
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               ))}

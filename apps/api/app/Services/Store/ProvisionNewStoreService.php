@@ -54,7 +54,7 @@ final class ProvisionNewStoreService
      *
      * @return array<string, mixed>
      */
-    public function bootstrap(Store $store, bool $seedStarterCatalog = true): array
+    public function bootstrap(Store $store, bool $seedStarterCatalog = false): array
     {
         if (in_array($store->id, self::FLAGSHIP_IDS, true)) {
             return [

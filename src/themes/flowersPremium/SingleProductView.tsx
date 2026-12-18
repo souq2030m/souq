@@ -39,6 +39,7 @@ import {
   resolveSelectionPrice,
 } from '../../utils/storefrontPurchase';
 import { pickLocaleText } from '../../utils/localeLabel';
+import { useMergedProductCustomFields } from '../../hooks/useMergedProductCustomFields';
 
 export type FlowersVariationPick = {
   variationId?: string | null;
@@ -85,6 +86,7 @@ export const SingleProductView: React.FC<Props> = ({
   videoUrl,
 }) => {
   const isAr = lang === 'ar';
+  const { fields: purchaseFields } = useMergedProductCustomFields(product.storeId, product);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -169,7 +171,7 @@ export const SingleProductView: React.FC<Props> = ({
         ? Number(selection.variant.price)
         : selection.selling;
   const fieldsExtra = customFieldsExtra(
-    product.customFields || [],
+    purchaseFields,
     fieldValues,
     product.conditionalRules,
     optionPick,
@@ -277,7 +279,7 @@ export const SingleProductView: React.FC<Props> = ({
   const canBuy =
     inStock &&
     !missingRequiredField(
-      product.customFields || [],
+      purchaseFields,
       fieldValues,
       product.conditionalRules,
       optionPick,
@@ -680,7 +682,7 @@ export const SingleProductView: React.FC<Props> = ({
           <ProductDynamicPurchase
             options={product.productOptions || []}
             variations={product.variations}
-            fields={product.customFields}
+            fields={purchaseFields}
             rules={product.conditionalRules}
             selected={optionPick}
             onSelect={setOptionPick}

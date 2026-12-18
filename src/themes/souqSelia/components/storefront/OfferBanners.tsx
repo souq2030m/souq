@@ -221,18 +221,37 @@ export const OfferBanners: React.FC<OfferBannersProps> = memo(function OfferBann
         {activeTemplate === 'offers_diagonal_panels' && primaryOffer && (
           <div
             className={`relative w-full overflow-hidden rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg)] shadow-[0_24px_60px_-34px_rgba(36,22,26,0.38)] ${
-              isMobilePreview ? 'h-[340px]' : 'h-[370px] sm:h-[440px] lg:h-[500px]'
+              isMobilePreview ? 'h-[320px]' : 'h-[320px] sm:h-[440px] lg:h-[500px]'
             }`}
           >
-            {/* 6 Edge-to-Edge Slanted Diagonal Photo Slices Separated by Crisp Global-BG Lines */}
+            {/* Mobile (< sm): Full-bleed crisp campaign photo instead of squished thin vertical slivers */}
+            <div className={isMobilePreview ? 'absolute inset-0 block' : 'absolute inset-0 block sm:hidden'}>
+              <button
+                type="button"
+                onClick={() => onSelectOffer(primaryOffer)}
+                aria-label={primaryOffer.title[locale]}
+                className="relative h-full w-full overflow-hidden cursor-pointer focus:outline-none"
+              >
+                <ShimmerImage
+                  src={getOfferImg(primaryOffer)}
+                  alt={primaryOffer.title[locale]}
+                  wrapperClassName="h-full w-full"
+                  className="h-full w-full object-cover object-center"
+                />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/35 to-black/20" />
+              </button>
+            </div>
+
+            {/* Tablet/Desktop (>= sm): 6 Edge-to-Edge Slanted Diagonal Photo Slices */}
             <div
               dir="ltr"
-              className="absolute inset-y-0 -inset-x-[14%] flex gap-[3px] sm:gap-[4px] bg-[var(--theme-bg)]"
+              className={
+                isMobilePreview
+                  ? 'hidden'
+                  : 'hidden sm:flex absolute inset-y-0 -inset-x-[14%] gap-[4px] bg-[var(--theme-bg)]'
+              }
             >
-              {(isMobilePreview
-                ? fivePanels.slice(0, 3)
-                : [...fivePanels, { ...fivePanels[0], id: `${fivePanels[0].id}_edge6` }]
-              ).map((panel) => (
+              {[...fivePanels, { ...fivePanels[0], id: `${fivePanels[0].id}_edge6` }].map((panel) => (
                 <button
                   key={panel.id}
                   type="button"
@@ -253,30 +272,51 @@ export const OfferBanners: React.FC<OfferBannersProps> = memo(function OfferBann
               ))}
             </div>
 
-            {/* Dead-Center Minimal Translucent Hook Box (Title + 2-Word Kicker + Crisp CTA Only) */}
-            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4">
+            {/* Dead-Center Minimal Translucent Hook Box — mobile keeps compact title + CTA with zero promo overlap */}
+            <div
+              className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center ${
+                isMobilePreview ? 'p-3.5 pb-12' : 'p-3.5 pb-12 sm:p-4 sm:pb-4'
+              }`}
+            >
               <motion.div
                 initial={motionEnabled ? { opacity: 0, scale: 0.97 } : false}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.35, ease: LUXURY_EASE }}
-                className="pointer-events-auto w-full max-w-[300px] sm:max-w-[390px] border border-white/15 bg-[#120E10]/62 backdrop-blur-md px-6 py-6 sm:px-9 sm:py-8 text-center text-white shadow-2xl"
+                style={{ backgroundColor: 'rgba(18, 14, 16, 0.72)' }}
+                className={`pointer-events-auto w-full border border-white/15 backdrop-blur-md text-center text-white shadow-2xl ${
+                  isMobilePreview
+                    ? 'max-w-[268px] rounded-xl px-4 py-4'
+                    : 'max-w-[268px] sm:max-w-[390px] rounded-xl sm:rounded-none px-4 py-4 sm:px-9 sm:py-8'
+                }`}
               >
                 <h3
-                  className="font-theme-display text-2xl sm:text-[36px] font-semibold uppercase tracking-[0.1em] leading-[1.08] text-white"
+                  className={`font-theme-display font-semibold uppercase text-white ${
+                    isMobilePreview
+                      ? 'text-[18px] tracking-[0.06em] leading-[1.16]'
+                      : 'text-[18px] sm:text-[34px] tracking-[0.06em] sm:tracking-[0.1em] leading-[1.16] sm:leading-[1.1]'
+                  }`}
                   style={{ textWrap: 'balance' }}
                 >
                   {primaryOffer.title[locale]}
                 </h3>
 
-                <p className="mt-2 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-[0.24em] text-white/85">
+                <p
+                  className={`${
+                    isMobilePreview ? 'mt-1.5 text-[9.5px] tracking-[0.16em]' : 'mt-1.5 sm:mt-2 text-[9.5px] sm:text-[11px] tracking-[0.16em] sm:tracking-[0.24em]'
+                  } font-semibold uppercase text-white/85`}
+                >
                   {formatNumerals(primaryOffer.kicker[locale], general.useArabicNumerals)}
                 </p>
 
-                <div className="mt-5 flex items-center justify-center">
+                <div className={isMobilePreview ? 'mt-3.5 flex items-center justify-center' : 'mt-3.5 sm:mt-5 flex items-center justify-center'}>
                   <button
                     type="button"
                     onClick={() => onSelectOffer(primaryOffer)}
-                    className="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-xs bg-white px-6 text-[11px] font-bold uppercase tracking-[0.16em] text-[#171214] shadow-md transition-all hover:bg-[var(--theme-primary)] hover:text-white cursor-pointer"
+                    className={`inline-flex items-center justify-center gap-1.5 bg-white font-bold uppercase text-[#171214] shadow-md transition-all hover:bg-[var(--theme-primary)] hover:text-white cursor-pointer ${
+                      isMobilePreview
+                        ? 'min-h-[34px] rounded-full px-4 text-[10.5px] tracking-[0.12em]'
+                        : 'min-h-[34px] sm:min-h-[38px] rounded-full sm:rounded-xs px-4 sm:px-6 text-[10.5px] sm:text-[11px] tracking-[0.12em] sm:tracking-[0.14em]'
+                    }`}
                   >
                     <span>{primaryOffer.ctaText[locale]}</span>
                     <CtaArrow className="h-3.5 w-3.5" aria-hidden="true" />
@@ -285,12 +325,16 @@ export const OfferBanners: React.FC<OfferBannersProps> = memo(function OfferBann
               </motion.div>
             </div>
 
-            {/* Subtle Bottom-Start Global Promo Hook Chip (Matches Reference 3 Bottom-Left Tag) */}
+            {/* Subtle Bottom Global Promo Hook Chip — centered on mobile for clean alignment */}
             {primaryOffer.promoCode && (
               <button
                 type="button"
                 onClick={(e) => handleCopyCode(e, primaryOffer.promoCode!)}
-                className="absolute bottom-3.5 start-3.5 z-20 inline-flex items-center gap-1.5 rounded-md bg-[var(--theme-primary)] px-3 py-1.5 text-[11px] font-bold tracking-wider uppercase text-white shadow-lg hover:brightness-110 transition-all cursor-pointer"
+                className={`absolute z-20 inline-flex items-center gap-1.5 bg-[var(--theme-primary)] font-bold tracking-wider uppercase text-white shadow-lg hover:brightness-110 transition-all cursor-pointer whitespace-nowrap ${
+                  isMobilePreview
+                    ? 'bottom-3 left-1/2 -translate-x-1/2 rounded-full px-3 py-1 text-[10px]'
+                    : 'bottom-3 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:bottom-3.5 sm:start-3.5 rounded-full sm:rounded-md px-3 sm:px-3.5 py-1 sm:py-1.5 text-[10px] sm:text-[11px]'
+                }`}
               >
                 <Tag className="h-3 w-3" aria-hidden="true" />
                 <span>{formatNumerals(primaryOffer.badge[locale], general.useArabicNumerals)}</span>
@@ -313,8 +357,14 @@ export const OfferBanners: React.FC<OfferBannersProps> = memo(function OfferBann
         {activeTemplate === 'offers_capsule_arches' && primaryOffer && (
           <div className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-header-bg)] px-5 py-9 sm:px-10 sm:py-12 shadow-[0_18px_50px_-34px_rgba(36,22,26,0.22)]">
             {/* Minimalist Centered Uppercase Editorial Header (Matches Reference 4) */}
-            <div className="mx-auto max-w-2xl text-center mb-8 sm:mb-11">
-              <h3 className="font-theme-display text-3xl sm:text-5xl font-semibold uppercase tracking-[0.18em] text-[var(--theme-text)] leading-tight">
+            <div className="mx-auto max-w-2xl text-center mb-6 sm:mb-11">
+              <h3
+                className={`font-theme-display font-semibold uppercase text-[var(--theme-text)] leading-tight ${
+                  isMobilePreview
+                    ? 'text-[20px] tracking-[0.1em]'
+                    : 'text-[20px] sm:text-4xl lg:text-5xl tracking-[0.1em] sm:tracking-[0.18em]'
+                }`}
+              >
                 {primaryOffer.title[locale]}
               </h3>
               <div className="mx-auto my-3 h-px w-24 bg-[var(--theme-border)]" />
@@ -333,6 +383,11 @@ export const OfferBanners: React.FC<OfferBannersProps> = memo(function OfferBann
                 isMobilePreview
                   ? 'flex gap-3.5 overflow-x-auto pb-2 snap-x snap-mandatory no-scrollbar'
                   : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-6 items-end'
+              }
+              style={
+                isMobilePreview
+                  ? { WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y pinch-zoom' }
+                  : undefined
               }
             >
               {fivePanels.map((panel, idx) => {
@@ -432,7 +487,11 @@ export const OfferBanners: React.FC<OfferBannersProps> = memo(function OfferBann
                 </p>
 
                 <h3
-                  className="font-theme-display text-3xl sm:text-4xl lg:text-[44px] font-semibold leading-[1.06] mb-3"
+                  className={`font-theme-display font-semibold mb-3 ${
+                    isMobilePreview
+                      ? 'text-[21px] leading-[1.14]'
+                      : 'text-[21px] sm:text-4xl lg:text-[44px] leading-[1.14] sm:leading-[1.06]'
+                  }`}
                   style={{ textWrap: 'balance' }}
                 >
                   {primaryOffer.title[locale]}

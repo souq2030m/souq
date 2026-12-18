@@ -59,7 +59,7 @@ echo json_encode([
     'slug' => $store->slug,
     'plan' => $store->plan,
     'effective_plan' => Plans::effectiveCode($store),
-    'price_sar' => Plans::catalog()['premium']['price_sar'] ?? 500,
+    'price_sar' => Plans::catalog()['premium']['price_sar'] ?? 600,
     'theme_id' => $themeId,
     'entitlements' => $ents,
     'products' => $products,

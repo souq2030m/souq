@@ -45,7 +45,10 @@ export type ShellWallpaperPreset = 'city-warm' | 'peach-lavender' | 'soft-night'
  */
 export const DEFAULT_SHELL_WALLPAPER_URL = '/images/shell-wallpaper-default.webp';
 
-/** Resolve paint/upload URL: merchant custom wins, else platform default image. */
+/**
+ * Resolve wallpaper URL for paint/upload.
+ * Empty string = solid global color mode (no photo) — do not force mountain default.
+ */
 export function resolveShellWallpaperUrl(
   urlOrChrome?: string | { shellWallpaper?: string | null } | null,
 ): string {
@@ -55,18 +58,25 @@ export function resolveShellWallpaperUrl(
       : typeof urlOrChrome?.shellWallpaper === 'string'
         ? urlOrChrome.shellWallpaper
         : '';
-  const trimmed = raw.trim();
-  return trimmed || DEFAULT_SHELL_WALLPAPER_URL;
+  return raw.trim();
 }
 
-/** True when URL is empty or the shared platform default (not a merchant upload). */
+/** True when a photo wallpaper URL is set (platform default or merchant upload). */
+export function hasShellWallpaperImage(url: unknown): boolean {
+  return typeof url === 'string' && Boolean(url.trim());
+}
+
+/** True when URL is the shared platform mountain wallpaper (not solid-color mode). */
 export function isDefaultShellWallpaper(url: unknown): boolean {
-  if (typeof url !== 'string') return true;
+  if (typeof url !== 'string') return false;
   const t = url.trim();
-  if (!t) return true;
+  if (!t) return false;
   if (t === DEFAULT_SHELL_WALLPAPER_URL) return true;
   return /(^|\/)images\/shell-wallpaper-default\.webp(\?|#|$)/i.test(t);
 }
+
+/** Solid shell canvas when wallpaper removed (merchant may override via pageBgColor). */
+export const PLATFORM_SOLID_SHELL_BG = '#e2e8f0';
 
 /** Full dashboard look packs (sidebar + wallpaper + colors) — exactly 2. */
 export type DashboardLookId = 'glass' | 'night';
@@ -99,6 +109,16 @@ export type StoreChromeBrand = {
    * Store-owner global page / title text color. Empty = follow shell luma / theme.
    */
   pageTextColor?: string;
+  /** Modal / popup surface. Empty = white Holst surface. */
+  pageModalColor?: string;
+  /** Modal / popup header bar. Empty = Holst teal (#1d8b94) — never black. */
+  pageModalHeaderColor?: string;
+  /** Sidebar panel solid tint (when no sidebar image). Empty = platform glass. */
+  pageSidebarColor?: string;
+  /** Sidebar / nav hover text. Empty = white on teal hover. */
+  pageHoverTextColor?: string;
+  /** Dedicated scrollbar thumb. Empty = follow brand accent. */
+  pageScrollbarColor?: string;
   /** How page titles pick ink over wallpaper (auto / light / dark / custom hex). */
   shellTextMode?: ShellTextMode;
   /** Active full-dashboard look pack (glass | night). */
@@ -111,6 +131,8 @@ export type StoreChromeBrand = {
   customFontFamilyAr?: string | null;
   /** Optional Google Fonts / CSS URL for custom Arabic face. */
   customFontUrlAr?: string | null;
+  /** Per-store dashboard text size in px (13–20). Default 16. */
+  fontSizePx?: number;
   /** Last local/API write — newer cache must not be wiped by stale remote load. */
   updatedAt?: number;
 };
@@ -323,20 +345,30 @@ export type DashboardLookPack = {
   >;
 };
 
+/** Pre-Holst navy CTA — migrate to Holst teal so local/live never stick on blue. */
+export const LEGACY_PLATFORM_ACCENT = '#1e293b';
+
 /**
  * Platform chrome defaults (login → store admin, local + live, every store):
- * customColor #1e293b · shell wallpaper image · blur 10px · opacity 92%.
+ * customColor Holst teal #1d8b94 · shell wallpaper image · blur 10px · opacity 92%.
  * Merchant may override per store_id; Reset wallpaper returns here.
  * After leaving defaults, font changes should use serif (Amiri) — see BrandingPanel.
+ * Owner 2026-12-18: navy/slate blue accent retired — Holst teal only.
  */
 export const PLATFORM_CHROME_DEFAULTS = {
-  customColor: '#1e293b',
+  customColor: '#1d8b94',
   shellWallpaperBlur: 10,
   shellWallpaperOpacity: 0.92,
   shellWallpaper: DEFAULT_SHELL_WALLPAPER_URL,
   fill: 'custom' as ChromeFill,
   palette: 'holst' as BrandPaletteId,
 } as const;
+
+function normalizePlatformAccent(hex: string): string {
+  const h = (hex || '').trim().toLowerCase();
+  if (!h || h === LEGACY_PLATFORM_ACCENT) return PLATFORM_CHROME_DEFAULTS.customColor;
+  return safeHex(hex, PLATFORM_CHROME_DEFAULTS.customColor);
+}
 
 /** Exactly two full-dashboard looks — sidebar + colors (wallpaper = fixed platform image). */
 export const DASHBOARD_LOOK_PACKS: DashboardLookPack[] = [
@@ -392,25 +424,38 @@ export function resolveDashboardLookId(chrome: StoreChromeBrand): DashboardLookI
 }
 
 /**
- * Platform lock: one glass dashboard for every store (desktop = mobile).
- * Keeps merchant wallpaper / sidebar photo / fonts; strips Night Luxe gradients.
+ * Platform lock: glass shell for every store (desktop = mobile).
+ * Empty wallpaper = solid color mode. Keeps merchant wallpaper / sidebar photo /
+ * page BG + text colors / fonts. Night Luxe look-toggle stays retired.
  */
 export function ensurePlatformGlassShell(chrome: StoreChromeBrand): StoreChromeBrand {
-  const keepShell =
-    Boolean((chrome.shellWallpaper || '').trim()) && !isDefaultShellWallpaper(chrome.shellWallpaper);
+  const trimmed = (chrome.shellWallpaper || '').trim();
+  const solidOnly = !trimmed;
+  const keepShell = Boolean(trimmed) && !isDefaultShellWallpaper(trimmed);
   const keepBg = Boolean((chrome.bgImage || '').trim());
-  const keepCustomText =
-    chrome.shellTextMode === 'custom' && Boolean(optionalHex(chrome.pageTextColor));
+  const fill: ChromeFill = keepBg ? 'image' : PLATFORM_CHROME_DEFAULTS.fill;
+  const pageBgColor = optionalHex(chrome.pageBgColor) || '';
+  const pageTextColor = optionalHex(chrome.pageTextColor) || '';
+  const pageModalColor = optionalHex(chrome.pageModalColor) || '';
+  const pageModalHeaderColor = optionalHex(chrome.pageModalHeaderColor) || '';
+  const pageSidebarColor = optionalHex(chrome.pageSidebarColor) || '';
+  const pageHoverTextColor = optionalHex(chrome.pageHoverTextColor) || '';
+  const pageScrollbarColor = optionalHex(chrome.pageScrollbarColor) || '';
+  const shellTextMode: ShellTextMode = isShellTextMode(chrome.shellTextMode)
+    ? chrome.shellTextMode
+    : pageTextColor
+      ? 'custom'
+      : 'light';
   return {
     ...chrome,
     palette: PLATFORM_CHROME_DEFAULTS.palette,
-    fill: keepBg ? 'image' : PLATFORM_CHROME_DEFAULTS.fill,
-    customColor: PLATFORM_CHROME_DEFAULTS.customColor,
-    gradientFrom: '#0A3D4A',
-    gradientTo: '#1D8B94',
+    fill,
+    customColor: normalizePlatformAccent(chrome.customColor || ''),
+    gradientFrom: chrome.gradientFrom || '#0A3D4A',
+    gradientTo: chrome.gradientTo || '#1D8B94',
     sidebarDesign: 'classic',
     shellWallpaperPreset: 'custom',
-    shellWallpaper: keepShell ? chrome.shellWallpaper : DEFAULT_SHELL_WALLPAPER_URL,
+    shellWallpaper: solidOnly ? '' : keepShell ? trimmed : DEFAULT_SHELL_WALLPAPER_URL,
     shellWallpaperBlur: keepShell
       ? clampBlur(chrome.shellWallpaperBlur)
       : PLATFORM_CHROME_DEFAULTS.shellWallpaperBlur,
@@ -418,9 +463,33 @@ export function ensurePlatformGlassShell(chrome: StoreChromeBrand): StoreChromeB
       ? clampOpacity(chrome.shellWallpaperOpacity)
       : PLATFORM_CHROME_DEFAULTS.shellWallpaperOpacity,
     bgImage: keepBg ? chrome.bgImage : '',
-    shellTextMode: keepCustomText ? 'custom' : 'light',
+    pageBgColor,
+    pageTextColor,
+    pageModalColor,
+    pageModalHeaderColor,
+    pageSidebarColor,
+    pageHoverTextColor,
+    pageScrollbarColor,
+    shellTextMode,
     dashboardLookId: 'glass',
   };
+}
+
+/** Merchant picked a non-default Appearance color / sidebar design. */
+export function chromeColorsAreMerchant(chrome: StoreChromeBrand): boolean {
+  if ((chrome.sidebarDesign || 'classic') !== 'classic') return true;
+  if (chrome.fill === 'gradient' || chrome.fill === 'palette' || chrome.fill === 'image') return true;
+  const hex = (chrome.customColor || '').trim().toLowerCase();
+  if (!hex) return false;
+  if (hex === PLATFORM_CHROME_DEFAULTS.customColor.toLowerCase()) return false;
+  if (hex === LEGACY_PLATFORM_ACCENT) return false; // retired navy = still platform default
+  return true;
+}
+
+export function clampFontSizePx(value: unknown): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n)) return 16;
+  return Math.min(20, Math.max(13, Math.round(n)));
 }
 
 /**
@@ -470,6 +539,11 @@ export function defaultStoreChrome(): StoreChromeBrand {
     shellWallpaperOpacity: PLATFORM_CHROME_DEFAULTS.shellWallpaperOpacity,
     pageBgColor: '',
     pageTextColor: '',
+    pageModalColor: '',
+    pageModalHeaderColor: '',
+    pageSidebarColor: '',
+    pageHoverTextColor: '',
+    pageScrollbarColor: '',
     /** Platform default = Dark text over wallpaper (UI label). Merchant may change per store. */
     shellTextMode: 'light',
     dashboardLookId: 'glass',
@@ -604,9 +678,11 @@ export function parseStoreChrome(raw: unknown): StoreChromeBrand {
   const row = raw as Partial<StoreChromeBrand>;
   const fill: ChromeFill =
     row.fill === 'gradient' || row.fill === 'custom' || row.fill === 'image' ? row.fill : 'palette';
-  // Empty / legacy color presets → platform default image (all stores)
+  // Missing key → platform mountain; explicit '' → solid color mode
   const shellWallpaper =
-    safeImage(row.shellWallpaper, { allowEphemeral: true }) || DEFAULT_SHELL_WALLPAPER_URL;
+    !('shellWallpaper' in row) || row.shellWallpaper === undefined
+      ? DEFAULT_SHELL_WALLPAPER_URL
+      : safeImage(row.shellWallpaper, { allowEphemeral: true });
   const shellWallpaperPreset: ShellWallpaperPreset = 'custom';
   const updatedAtRaw = (row as { updatedAt?: unknown }).updatedAt;
   const updatedAt =
@@ -618,6 +694,11 @@ export function parseStoreChrome(raw: unknown): StoreChromeBrand {
     : undefined;
   const pageBgColor = optionalHex(row.pageBgColor);
   const pageTextColor = optionalHex(row.pageTextColor);
+  const pageModalColor = optionalHex(row.pageModalColor);
+  const pageModalHeaderColor = optionalHex(row.pageModalHeaderColor);
+  const pageSidebarColor = optionalHex(row.pageSidebarColor);
+  const pageHoverTextColor = optionalHex(row.pageHoverTextColor);
+  const pageScrollbarColor = optionalHex(row.pageScrollbarColor);
   const shellTextMode: ShellTextMode = isShellTextMode(row.shellTextMode)
     ? row.shellTextMode
     : pageTextColor
@@ -647,10 +728,14 @@ export function parseStoreChrome(raw: unknown): StoreChromeBrand {
       : row.customFontUrlAr === null
         ? null
         : undefined;
+  const fontSizePx =
+    row.fontSizePx === undefined || row.fontSizePx === null
+      ? undefined
+      : clampFontSizePx(row.fontSizePx);
   return {
     palette: isBrandPaletteId(row.palette) ? row.palette : base.palette,
     fill,
-    customColor: safeHex(row.customColor, base.customColor),
+    customColor: normalizePlatformAccent(safeHex(row.customColor, base.customColor)),
     gradientFrom: safeHex(row.gradientFrom, base.gradientFrom),
     gradientTo: safeHex(row.gradientTo, base.gradientTo),
     bgImage: safeImage(row.bgImage, { allowEphemeral: true }),
@@ -665,12 +750,18 @@ export function parseStoreChrome(raw: unknown): StoreChromeBrand {
     ),
     pageBgColor,
     pageTextColor,
+    pageModalColor,
+    pageModalHeaderColor,
+    pageSidebarColor,
+    pageHoverTextColor,
+    pageScrollbarColor,
     shellTextMode,
     ...(dashboardLookId ? { dashboardLookId } : {}),
     ...(fontAr ? { fontAr } : {}),
     ...(fontWeight ? { fontWeight } : {}),
     ...(customFontFamilyAr !== undefined ? { customFontFamilyAr } : {}),
     ...(customFontUrlAr !== undefined ? { customFontUrlAr } : {}),
+    ...(fontSizePx !== undefined ? { fontSizePx } : {}),
     ...(updatedAt ? { updatedAt } : {}),
   };
 }
@@ -704,8 +795,9 @@ function mergeChromePreferNewest(
     Boolean(storeId && isChromeImageCleared(storeId, 'bgImage')) ||
     (!newer.bgImage && (newer.updatedAt || 0) > (older.updatedAt || 0));
   if (shellCleared) {
-    shellWallpaper = DEFAULT_SHELL_WALLPAPER_URL;
-  } else if (isDefaultShellWallpaper(shellWallpaper) && !isDefaultShellWallpaper(older.shellWallpaper)) {
+    // Cleared → keep newer intent ('' solid, or platform default URL) — never resurrect custom
+    shellWallpaper = resolveShellWallpaperUrl(newer.shellWallpaper);
+  } else if (isDefaultShellWallpaper(shellWallpaper) && hasShellWallpaperImage(older.shellWallpaper) && !isDefaultShellWallpaper(older.shellWallpaper)) {
     shellWallpaper = older.shellWallpaper;
   } else if (!shellWallpaper && older.shellWallpaper) {
     shellWallpaper = older.shellWallpaper;
@@ -810,10 +902,10 @@ async function syncChromeImagesToApi(
   return next;
 }
 
-/** Strip blob/data before localStorage. Keep chrome-idb:// + remote URLs. */
+/** Strip blob/data before localStorage. Keep chrome-idb:// + remote URLs. Empty wallpaper = solid. */
 function persistableStoreChrome(chrome: StoreChromeBrand): StoreChromeBrand {
-  const shellWallpaper =
-    safeImage(chrome.shellWallpaper, { allowIdb: true }) || DEFAULT_SHELL_WALLPAPER_URL;
+  const shellRaw = typeof chrome.shellWallpaper === 'string' ? chrome.shellWallpaper.trim() : '';
+  const shellWallpaper = shellRaw ? safeImage(chrome.shellWallpaper, { allowIdb: true }) : '';
   const bgImage = safeImage(chrome.bgImage, { allowIdb: true });
   return {
     ...chrome,
@@ -844,14 +936,16 @@ function apiPersistableStoreChrome(
   if (!bgImage && bgPendingLocal) {
     bgImage = apiSafeImage(previousRemote?.bgImage) || '';
   }
-  // Intentional clear → platform default image (never empty color presets).
-  if ((!chrome.shellWallpaper || isDefaultShellWallpaper(chrome.shellWallpaper)) && !shellPendingLocal) {
+  // Intentional clear → empty (solid color). Platform default URL stays when set.
+  if (!chrome.shellWallpaper && !shellPendingLocal) {
+    shellWallpaper = '';
+  } else if (isDefaultShellWallpaper(chrome.shellWallpaper) && !shellPendingLocal) {
     shellWallpaper = DEFAULT_SHELL_WALLPAPER_URL;
   }
   if (!chrome.bgImage && !bgPendingLocal) bgImage = '';
   return {
     ...chrome,
-    shellWallpaper: shellWallpaper || DEFAULT_SHELL_WALLPAPER_URL,
+    shellWallpaper,
     shellWallpaperPreset: 'custom',
     bgImage,
     fill: bgImage ? 'image' : chrome.fill === 'image' ? 'palette' : chrome.fill,
@@ -884,18 +978,19 @@ export function cacheStoreChromeNow(storeId: string, chrome: StoreChromeBrand): 
   const prev = readChromeCache(storeId);
   const base = persistableStoreChrome(live);
   // Blob preview in flight → keep prior durable URL; intentional '' clear must stay empty
-  const shellWallpaper =
-    base.shellWallpaper ||
-    (isEphemeralImageUrl(live.shellWallpaper) ? prev.shellWallpaper : '');
+  const liveShell = resolveShellWallpaperUrl(live.shellWallpaper);
+  const shellWallpaper = liveShell
+    ? base.shellWallpaper || (isEphemeralImageUrl(live.shellWallpaper) ? prev.shellWallpaper : liveShell)
+    : '';
   const bgImage =
-    base.bgImage || (isEphemeralImageUrl(live.bgImage) ? prev.bgImage : '');
+    live.bgImage || base.bgImage
+      ? base.bgImage || (isEphemeralImageUrl(live.bgImage) ? prev.bgImage : live.bgImage)
+      : '';
   writeChromeCache(storeId, {
     ...base,
     shellWallpaper,
     bgImage,
-    shellWallpaperPreset: shellWallpaper
-      ? 'custom'
-      : live.shellWallpaperPreset || base.shellWallpaperPreset,
+    shellWallpaperPreset: 'custom',
     fill: bgImage ? 'image' : base.fill === 'image' ? 'palette' : base.fill,
     updatedAt: live.updatedAt,
   });
@@ -1033,11 +1128,16 @@ function paint(root: HTMLElement): void {
     root.removeAttribute('data-shell-luma');
     root.removeAttribute('data-shell-text-mode');
     root.removeAttribute('data-sidebar-luma');
+    root.removeAttribute('data-chrome-colors');
     clearShellInlineWallpaper();
     return;
   }
   const chrome = boundChrome;
   const shades = shadesFor(chrome);
+  const merchantColors = chromeColorsAreMerchant(chrome);
+  const fontPx = clampFontSizePx(chrome.fontSizePx ?? 16);
+  root.style.setProperty('--font-ui-size', `${fontPx}px`);
+  root.style.fontSize = `${fontPx}px`;
   root.style.setProperty('--portal-950', shades.p950);
   root.style.setProperty('--portal-900', shades.p900);
   root.style.setProperty('--portal-800', shades.p800);
@@ -1055,6 +1155,40 @@ function paint(root: HTMLElement): void {
     optionalHex(chrome.pageTextColor) || root.getAttribute('data-custom-text') || '';
   const ownerBg =
     optionalHex(chrome.pageBgColor) || root.getAttribute('data-custom-bg') || '';
+  const ownerModal = optionalHex(chrome.pageModalColor) || '';
+  const ownerModalHeader = optionalHex(chrome.pageModalHeaderColor) || '';
+  const ownerSidebar = optionalHex(chrome.pageSidebarColor) || '';
+  const ownerHoverText = optionalHex(chrome.pageHoverTextColor) || '';
+  const ownerScrollbar = optionalHex(chrome.pageScrollbarColor) || '';
+  if (ownerModal) {
+    root.style.setProperty('--surface', ownerModal);
+    root.style.setProperty('--modal-surface', ownerModal);
+  } else {
+    root.style.removeProperty('--modal-surface');
+  }
+  // Modal header: merchant override OR Holst teal — never inherit black button/customColor
+  const modalHeaderHex = ownerModalHeader || '#1d8b94';
+  root.style.setProperty('--modal-header', modalHeaderHex);
+  root.style.setProperty('--modal-header-fg', isDarkHexColor(modalHeaderHex) ? '#ffffff' : '#04222b');
+  if (ownerModalHeader) {
+    root.setAttribute('data-custom-modal-header', ownerModalHeader);
+  } else {
+    root.removeAttribute('data-custom-modal-header');
+  }
+  if (ownerSidebar) {
+    root.style.setProperty('--chrome-sidebar-bg', ownerSidebar);
+    root.setAttribute('data-sidebar-luma', isDarkHexColor(ownerSidebar) ? 'dark' : 'light');
+  }
+  if (ownerHoverText) {
+    root.style.setProperty('--sidebar-idle-hover-text', ownerHoverText);
+    root.style.setProperty('--hover-fg', ownerHoverText);
+  }
+  if (ownerScrollbar) {
+    root.style.setProperty('--sb-color', ownerScrollbar);
+    root.style.setProperty('--sb-color-deep', ownerScrollbar);
+    root.style.setProperty('--sb-thumb', ownerScrollbar);
+    root.setAttribute('data-custom-scrollbar', ownerScrollbar);
+  }
   if (root.getAttribute('data-theme') !== 'dark') {
     const ink = ownerText || '#0f172a';
     root.style.setProperty('--text', ink);
@@ -1098,9 +1232,14 @@ function paint(root: HTMLElement): void {
     );
   }
 
-  // Glass shell wallpaper — always a photo (platform default or merchant custom). Color presets retired.
+  // Glass shell: photo wallpaper OR solid global color when wallpaper cleared.
   const wallpaperUrl = resolveShellWallpaperUrl(chrome);
-  root.setAttribute('data-shell-wallpaper', 'custom');
+  const solidShellOnly = !hasShellWallpaperImage(wallpaperUrl);
+  if (solidShellOnly) {
+    root.setAttribute('data-shell-wallpaper', 'none');
+  } else {
+    root.setAttribute('data-shell-wallpaper', 'custom');
+  }
   /*
    * Page title ink:
    * - shellTextMode light/dark/custom → store owner force
@@ -1112,6 +1251,8 @@ function paint(root: HTMLElement): void {
     : ownerText
       ? 'custom'
       : 'light';
+  const solidCanvas =
+    ownerBg || (solidShellOnly ? PLATFORM_SOLID_SHELL_BG : '');
   let shellLuma: ShellLuma =
     textMode === 'light'
       ? 'light'
@@ -1121,11 +1262,27 @@ function paint(root: HTMLElement): void {
           ? isDarkHexColor(ownerText)
             ? 'light'
             : 'dark'
-          : isDefaultShellWallpaper(wallpaperUrl)
-            ? 'light'
-            : 'dark';
+          : solidShellOnly
+            ? isDarkHexColor(solidCanvas || PLATFORM_SOLID_SHELL_BG)
+              ? 'dark'
+              : 'light'
+            : isDefaultShellWallpaper(wallpaperUrl)
+              ? 'light'
+              : 'dark';
   root.setAttribute('data-shell-text-mode', textMode);
-  {
+  if (solidShellOnly) {
+    clearShellInlineWallpaper();
+    root.setAttribute('data-shell-luma', shellLuma);
+    const fillHex = solidCanvas || PLATFORM_SOLID_SHELL_BG;
+    document.querySelectorAll<HTMLElement>('.unity-shell[data-portal="store"]').forEach((el) => {
+      el.style.setProperty('background-color', fillHex, 'important');
+      el.style.setProperty('background-image', 'none', 'important');
+      el.style.removeProperty('background-size');
+      el.style.removeProperty('background-position');
+      el.style.removeProperty('background-repeat');
+      el.style.removeProperty('background-attachment');
+    });
+  } else {
     const paintUrl = absolutePaintUrl(wallpaperUrl, boundStoreId);
     // Platform default mountain stays Dark text — never let async/cached luma flip titles white.
     const allowAutoLuma = textMode === 'auto' && !isDefaultShellWallpaper(wallpaperUrl);
@@ -1195,21 +1352,41 @@ function paint(root: HTMLElement): void {
     }
   }
 
-  // ONE global page canvas — owner pageBgColor wins when set
+  // ONE global page canvas — owner pageBgColor wins; solid mode uses platform solid default
   const isDarkChrome = root.getAttribute('data-theme') === 'dark';
   if (!isDarkChrome) {
-    root.style.setProperty('--bg', ownerBg || shades.p50);
-    // Design glass lock: navy CTA / active (screenshot pixel match)
-    root.style.setProperty('--glass-navy', '#0f172a');
-    root.style.setProperty('--accent', '#1e293b');
-    root.style.setProperty('--active-bg', '#0f172a');
-    root.style.setProperty('--active-fg', '#ffffff');
-    root.style.setProperty('--active-ring', '#334155');
-    root.style.setProperty('--portal-cta', '#0f172a');
-    root.style.setProperty('--portal-600', '#1e293b');
-    root.style.setProperty('--portal-400', '#334155');
+    root.style.setProperty(
+      '--bg',
+      ownerBg || (solidShellOnly ? PLATFORM_SOLID_SHELL_BG : shades.p50),
+    );
+    if (merchantColors) {
+      // Appearance pick: sidebar design / gradient / custom / palette must paint now
+      root.style.setProperty('--glass-navy', shades.p950);
+      root.style.setProperty('--accent', shades.p600);
+      root.style.setProperty('--active-bg', shades.p600);
+      root.style.setProperty('--active-fg', '#ffffff');
+      root.style.setProperty('--active-ring', shades.p400);
+      root.style.setProperty('--portal-cta', `linear-gradient(90deg, ${shades.p600}, ${shades.p400})`);
+      root.style.setProperty('--portal-600', shades.p600);
+      root.style.setProperty('--portal-400', shades.p400);
+      root.setAttribute('data-chrome-colors', 'merchant');
+    } else {
+      // Platform default glass: Holst teal CTA / active (never navy/slate blue)
+      const holst = BRAND_PALETTES.holst;
+      root.style.setProperty('--glass-navy', holst.p950);
+      root.style.setProperty('--accent', holst.p600);
+      root.style.setProperty('--active-bg', holst.p600);
+      root.style.setProperty('--active-fg', '#ffffff');
+      root.style.setProperty('--active-ring', holst.p400);
+      root.style.setProperty('--portal-cta', `linear-gradient(90deg, ${holst.p600}, ${holst.p400})`);
+      root.style.setProperty('--portal-600', holst.p600);
+      root.style.setProperty('--portal-400', holst.p400);
+      root.removeAttribute('data-chrome-colors');
+    }
   } else {
     root.style.setProperty('--bg', ownerBg || shades.p950);
+    if (merchantColors) root.setAttribute('data-chrome-colors', 'merchant');
+    else root.removeAttribute('data-chrome-colors');
   }
 
   if (chrome.fill === 'gradient') {
@@ -1240,18 +1417,26 @@ function paint(root: HTMLElement): void {
         paint(document.documentElement);
       });
     }
-    let image = cssUrl(resolvedBg);
-    if (image && !isChromeIdbUrl(image) && chrome.updatedAt) {
+    // Prefer live object URL for chrome-idb:// (sync map) — never paint the idb scheme itself
+    const liveBg = resolveChromeImageUrlSync(chrome.bgImage) || resolvedBg;
+    let image = cssUrl(liveBg);
+    // Never cache-bust blob:/data: — ?v= breaks object URLs and sidebar image vanishes
+    const canStamp =
+      Boolean(image) &&
+      !isChromeIdbUrl(image) &&
+      !isEphemeralImageUrl(image) &&
+      Boolean(chrome.updatedAt);
+    if (canStamp) {
       const stamp = encodeURIComponent(String(chrome.updatedAt));
       image = /[?&]v=/.test(image)
         ? image.replace(/([?&]v=)[^&]*/i, `$1${stamp}`)
         : `${image}${image.includes('?') ? '&' : '?'}v=${stamp}`;
     }
     if (image && !isChromeIdbUrl(image)) {
-      // Cover + center applied in CSS — shorthand alone was resetting background-size
+      // Cover + center applied in CSS — light wash so merchant photo stays visible
       root.style.setProperty(
         '--chrome-sidebar-bg',
-        `linear-gradient(180deg, rgba(4,16,28,0.82), rgba(4,16,28,0.92)), url("${image}")`,
+        `linear-gradient(180deg, rgba(4,16,28,0.55), rgba(4,16,28,0.72)), url("${image}")`,
       );
       root.setAttribute('data-sidebar-luma', 'dark');
     } else if (!isChromeIdbUrl(chrome.bgImage)) {
@@ -1263,8 +1448,18 @@ function paint(root: HTMLElement): void {
       root.setAttribute('data-sidebar-luma', 'dark');
     }
     root.style.removeProperty('--chrome-header-bg');
+  } else if (merchantColors && chrome.fill === 'custom') {
+    const bar = `linear-gradient(180deg, ${chrome.customColor}, ${mix(chrome.customColor, '#000000', 0.22)})`;
+    root.style.setProperty('--chrome-sidebar-bg', bar);
+    root.setAttribute('data-sidebar-luma', isDarkHexColor(chrome.customColor) ? 'dark' : 'light');
+    root.style.removeProperty('--chrome-header-bg');
+  } else if (merchantColors && chrome.fill === 'palette') {
+    const bar = `linear-gradient(180deg, ${shades.p950}, ${shades.p600})`;
+    root.style.setProperty('--chrome-sidebar-bg', bar);
+    root.setAttribute('data-sidebar-luma', isDarkHexColor(shades.p950) ? 'dark' : 'light');
+    root.style.removeProperty('--chrome-header-bg');
   } else {
-    // Platform glass (custom #1e293b CTA): frosted sidebar + dark nav text — never Night wash.
+    // Platform glass (Holst teal CTA): frosted sidebar + dark nav text — never Night wash.
     root.removeAttribute('data-sidebar-luma');
     root.style.removeProperty('--chrome-sidebar-bg');
     root.style.removeProperty('--chrome-header-bg');
@@ -1278,7 +1473,7 @@ function paint(root: HTMLElement): void {
   root.style.setProperty('--portal-900', designPalette.p900);
   root.style.setProperty('--portal-800', designPalette.p800);
   root.style.setProperty('--portal-200', preset.idle);
-  // Light glass store keeps design navy for CTA/active; dark uses preset accents
+  // Light glass store keeps Holst CTA; dark uses preset accents
   if (isDarkChrome) {
     root.style.setProperty('--portal-400', preset.accent);
     root.style.setProperty('--portal-600', preset.accent);
@@ -1304,7 +1499,10 @@ function paint(root: HTMLElement): void {
   }
   if (!root.hasAttribute('data-custom-scrollbar')) {
     root.style.setProperty('--sb-color', isDarkChrome ? preset.accent : '#64748b');
-    root.style.setProperty('--sb-color-deep', isDarkChrome ? designPalette.p600 : '#1e293b');
+    root.style.setProperty(
+      '--sb-color-deep',
+      isDarkChrome ? designPalette.p600 : BRAND_PALETTES.holst.p600,
+    );
   }
 }
 
@@ -1313,9 +1511,86 @@ setChromePainter(paint);
 export function bindStoreChrome(storeId: string, chrome: StoreChromeBrand): void {
   chromeRevision += 1;
   boundStoreId = storeId;
-  // Always paint platform glass (dark text + wallpaper) — Night Luxe / look packs retired.
+  // Glass wallpaper lock stays; merchant Appearance colors / fonts still paint.
   boundChrome = ensurePlatformGlassShell(chrome);
   paint(document.documentElement);
+}
+
+/** Coalesce rapid Appearance preview paints to one frame (sliders / typing). */
+let bindChromeRaf = 0;
+let pendingBindChrome: { storeId: string; chrome: StoreChromeBrand } | null = null;
+
+export function scheduleBindStoreChrome(storeId: string, chrome: StoreChromeBrand): void {
+  if (!storeId) return;
+  pendingBindChrome = { storeId, chrome };
+  if (typeof requestAnimationFrame === 'undefined') {
+    bindStoreChrome(storeId, chrome);
+    pendingBindChrome = null;
+    return;
+  }
+  if (bindChromeRaf) return;
+  bindChromeRaf = requestAnimationFrame(() => {
+    bindChromeRaf = 0;
+    const job = pendingBindChrome;
+    pendingBindChrome = null;
+    if (job) bindStoreChrome(job.storeId, job.chrome);
+  });
+}
+
+export function flushBindStoreChrome(): void {
+  if (bindChromeRaf && typeof cancelAnimationFrame !== 'undefined') {
+    cancelAnimationFrame(bindChromeRaf);
+    bindChromeRaf = 0;
+  }
+  const job = pendingBindChrome;
+  pendingBindChrome = null;
+  if (job) bindStoreChrome(job.storeId, job.chrome);
+}
+
+/** Blur / opacity only — skip full shell paint (slider smooth path). */
+export function patchShellWallpaperFx(blurPx: number, opacity: number): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.style.setProperty('--store-shell-wallpaper-blur', `${clampBlur(blurPx)}px`);
+  root.style.setProperty('--store-shell-wallpaper-opacity', String(clampOpacity(opacity)));
+  if (boundChrome) {
+    boundChrome = {
+      ...boundChrome,
+      shellWallpaperBlur: clampBlur(blurPx),
+      shellWallpaperOpacity: clampOpacity(opacity),
+    };
+  }
+}
+
+let cacheChromeTimer = 0;
+let pendingCacheChrome: { storeId: string; chrome: StoreChromeBrand } | null = null;
+
+/** Debounce localStorage chrome writes while dragging sliders. */
+export function scheduleCacheStoreChrome(storeId: string, chrome: StoreChromeBrand): void {
+  if (!storeId) return;
+  pendingCacheChrome = { storeId, chrome };
+  if (typeof window === 'undefined') {
+    cacheStoreChromeNow(storeId, chrome);
+    pendingCacheChrome = null;
+    return;
+  }
+  if (cacheChromeTimer) window.clearTimeout(cacheChromeTimer);
+  cacheChromeTimer = window.setTimeout(() => {
+    cacheChromeTimer = 0;
+    const job = pendingCacheChrome;
+    pendingCacheChrome = null;
+    if (job) cacheStoreChromeNow(job.storeId, job.chrome);
+  }, 220);
+}
+
+export function flushCacheStoreChrome(): void {
+  if (cacheChromeTimer && typeof window !== 'undefined') {
+    window.clearTimeout(cacheChromeTimer);
+    cacheChromeTimer = 0;
+  }
+  const job = pendingCacheChrome;
+  pendingCacheChrome = null;
+  if (job) cacheStoreChromeNow(job.storeId, job.chrome);
 }
 
 export function clearStoreChrome(): void {
@@ -1346,6 +1621,11 @@ function mergePendingChrome(storeId: string, base: StoreChromeBrand): StoreChrom
     sidebarDesign: pending.sidebarDesign || base.sidebarDesign,
     pageBgColor: pending.pageBgColor ?? '',
     pageTextColor: pending.pageTextColor ?? '',
+    pageModalColor: pending.pageModalColor ?? '',
+    pageModalHeaderColor: pending.pageModalHeaderColor ?? '',
+    pageSidebarColor: pending.pageSidebarColor ?? '',
+    pageHoverTextColor: pending.pageHoverTextColor ?? '',
+    pageScrollbarColor: pending.pageScrollbarColor ?? '',
     shellTextMode: isShellTextMode(pending.shellTextMode) ? pending.shellTextMode : 'light',
     fontAr: pending.fontAr ?? base.fontAr,
     fontWeight: pending.fontWeight ?? base.fontWeight,
@@ -1355,6 +1635,7 @@ function mergePendingChrome(storeId: string, base: StoreChromeBrand): StoreChrom
         : base.customFontFamilyAr,
     customFontUrlAr:
       pending.customFontUrlAr !== undefined ? pending.customFontUrlAr : base.customFontUrlAr,
+    fontSizePx: pending.fontSizePx ?? base.fontSizePx,
   };
 }
 
@@ -1371,9 +1652,10 @@ async function withHydratedImages(
       restoreMissingBg: Boolean(opts?.restoreEmptyBgFromIdb),
     },
   );
-  const shellWallpaper = resolveShellWallpaperUrl(
-    hydrated.shellWallpaper || chrome.shellWallpaper,
-  );
+  const preferShell = hasShellWallpaperImage(chrome.shellWallpaper)
+    ? chrome.shellWallpaper
+    : hydrated.shellWallpaper || chrome.shellWallpaper;
+  const shellWallpaper = resolveShellWallpaperUrl(preferShell);
   const bgImage = hydrated.bgImage || chrome.bgImage;
   return {
     ...chrome,
@@ -1447,11 +1729,20 @@ export async function loadStoreChrome(storeId: string): Promise<StoreChromeBrand
       }
     }
 
-    // Honor intentional remove — restore platform default image (never color presets / IDB resurrect)
+    // Honor intentional remove — local/pending intent wins ('' = solid; default URL = mountain)
+    const resolveClearedShell = (): string => {
+      const pendingShell = pendingChromeByStore.get(storeId)?.shellWallpaper;
+      const intent = resolveShellWallpaperUrl(
+        typeof pendingShell === 'string' ? pendingShell : cached.shellWallpaper ?? merged.shellWallpaper,
+      );
+      if (!hasShellWallpaperImage(intent)) return '';
+      if (isDefaultShellWallpaper(intent)) return DEFAULT_SHELL_WALLPAPER_URL;
+      return ''; // cleared flag blocks custom IDB resurrect
+    };
     if (shellCleared) {
       merged = {
         ...merged,
-        shellWallpaper: DEFAULT_SHELL_WALLPAPER_URL,
+        shellWallpaper: resolveClearedShell(),
         shellWallpaperPreset: 'custom',
       };
     }
@@ -1471,7 +1762,7 @@ export async function loadStoreChrome(storeId: string): Promise<StoreChromeBrand
     if (shellCleared) {
       merged = {
         ...merged,
-        shellWallpaper: DEFAULT_SHELL_WALLPAPER_URL,
+        shellWallpaper: resolveClearedShell(),
         shellWallpaperPreset: 'custom',
       };
     }
@@ -1545,8 +1836,8 @@ export async function saveStoreChrome(storeId: string, chrome: StoreChromeBrand)
     fill: live.bgImage ? 'image' : live.fill === 'image' ? 'palette' : live.fill,
     updatedAt: live.updatedAt || Date.now(),
   };
-  // Default platform image = cleared merchant upload (block IDB resurrect)
-  if (isDefaultShellWallpaper(painted.shellWallpaper)) {
+  // Empty solid OR platform default → block IDB custom resurrect
+  if (!hasShellWallpaperImage(painted.shellWallpaper) || isDefaultShellWallpaper(painted.shellWallpaper)) {
     markChromeImageCleared(storeId, 'shellWallpaper', true);
   } else {
     markChromeImageCleared(storeId, 'shellWallpaper', false);

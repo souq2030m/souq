@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
   X,
   UploadCloud,
@@ -23,16 +23,268 @@ import { ModernSegmentedTabs } from '../common/ModernSegmentedTabs';
 import type { Product } from '../../types';
 import { isCoffeeStore } from '../../themes/settings/coffeeThemeDefaults';
 import { isFlowerStore } from '../../themes/settings/themeSettingsStore';
-import { downloadCsv } from '../../utils/exportSpreadsheet';
+import { downloadSpreadsheetBundle } from '../../utils/exportSpreadsheet';
+import { parseImportFile } from '../../services/productImportEngine';
+import { fetchProductsPage } from '../../api/tenantApi';
+import { isApiEnabled } from '../../api/client';
+
+/** Money / qty columns in PRODUCT_CSV_HEADERS (0-based) — Excel number format, no overlap junk. */
+const PRODUCT_NUMBER_COLS = [11, 12, 13, 14, 15, 16, 18]; // Price…WeightKg
+const PRODUCT_TEXT_COLS = [5]; // SKU always text
 
 interface BulkProductUploadModalProps {
   isOpen: boolean;
   onClose: () => void;
   onImportProducts: (products: Omit<Product, 'id' | 'storeId' | 'publishedAt' | 'isStale'>[]) => void;
   currentProducts: Product[];
+  /** Live API total when available — export UI count (not just local seed). */
+  catalogTotal?: number;
   storeName: string;
   storeId: string;
 }
+
+/** Full product CSV columns — matches editor tabs (basic/pricing/inventory/SEO/channels). */
+const PRODUCT_CSV_HEADERS = [
+  'Name',
+  'NameAr',
+  'NameEn',
+  'Category',
+  'Categories',
+  'SKU',
+  'Brand',
+  'ProductType',
+  'Subtitle',
+  'Description',
+  'DescriptionAr',
+  'Price',
+  'DiscountPrice',
+  'CostPrice',
+  'TaxRate',
+  'Stock',
+  'LowStockAlert',
+  'Status',
+  'WeightKg',
+  'Tags',
+  'SalesChannels',
+  'GoogleTaxonomy',
+  'SeoTitle',
+  'SeoDescription',
+  'SeoKeywords',
+  'CustomUrl',
+  'ImageURL',
+  'GalleryURLs',
+  'VideoURL',
+  'Badge',
+  'IsFeatured',
+  'OffersAllowed',
+  'CountryOfOrigin',
+  'DiscountStartAt',
+  'DiscountEndAt',
+  'RequiresShipping',
+  'TrackInventory',
+  'Dimensions',
+] as const;
+
+type ProductCsvHeader = (typeof PRODUCT_CSV_HEADERS)[number];
+
+function csvEscapeCell(value: unknown): string {
+  return String(value ?? '');
+}
+
+function joinPipe(values: unknown): string {
+  if (!Array.isArray(values)) return '';
+  return values.map((v) => String(v ?? '').trim()).filter(Boolean).join('|');
+}
+
+function splitPipe(raw: string): string[] {
+  return String(raw || '')
+    .split('|')
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
+
+function productToCsvRow(p: Product): string[] {
+  const offersAllowed = !p.tags?.includes('no_offers');
+  const dims =
+    p.dimensions && typeof p.dimensions === 'object'
+      ? [p.dimensions.length, p.dimensions.width, p.dimensions.height]
+          .map((n) => (n == null ? '' : String(n)))
+          .join('|')
+      : typeof p.dimensions === 'string'
+        ? p.dimensions
+        : '';
+  const gallery = Array.isArray(p.galleryUrls)
+    ? p.galleryUrls
+    : Array.isArray(p.images)
+      ? p.images
+      : Array.isArray(p.additionalImages)
+        ? p.additionalImages
+        : [];
+  return [
+    csvEscapeCell(p.name),
+    csvEscapeCell(p.nameAr || ''),
+    csvEscapeCell(p.nameEn || ''),
+    csvEscapeCell(p.category || ''),
+    csvEscapeCell(joinPipe(p.categories?.length ? p.categories : p.category ? [p.category] : [])),
+    csvEscapeCell(p.sku),
+    csvEscapeCell(p.brand || ''),
+    csvEscapeCell(p.productType || p.type || 'Physical'),
+    csvEscapeCell(p.subtitle || ''),
+    csvEscapeCell(p.description || ''),
+    csvEscapeCell(p.descriptionAr || ''),
+    csvEscapeCell(p.price ?? ''),
+    csvEscapeCell(p.discountedPrice ?? ''),
+    csvEscapeCell(p.costPrice ?? ''),
+    csvEscapeCell(p.taxRate ?? ''),
+    csvEscapeCell(p.stock ?? ''),
+    csvEscapeCell(p.lowStockAlert ?? ''),
+    csvEscapeCell(p.status ?? ''),
+    csvEscapeCell(p.weightKg ?? p.weight ?? ''),
+    csvEscapeCell(joinPipe(p.tags || [])),
+    csvEscapeCell(joinPipe(p.salesChannels || [])),
+    csvEscapeCell(p.googleTaxonomy || ''),
+    csvEscapeCell(p.seoTitle || ''),
+    csvEscapeCell(p.seoDescription || ''),
+    csvEscapeCell(p.seoKeywords || ''),
+    csvEscapeCell(p.customUrl || ''),
+    csvEscapeCell(p.image || ''),
+    csvEscapeCell(joinPipe(gallery)),
+    csvEscapeCell(p.videoUrl || ''),
+    csvEscapeCell(p.badge || ''),
+    csvEscapeCell(p.isFeatured ? 'Yes' : 'No'),
+    csvEscapeCell(offersAllowed ? 'Yes' : 'No'),
+    csvEscapeCell(p.countryOfOrigin || ''),
+    csvEscapeCell(p.discountStartAt || ''),
+    csvEscapeCell(p.discountEndAt || ''),
+    csvEscapeCell(p.requiresShipping === false ? 'No' : 'Yes'),
+    csvEscapeCell(p.trackInventory === false ? 'No' : 'Yes'),
+    csvEscapeCell(dims),
+  ];
+}
+
+function demoRowToCsvRow(row: ParsedProductRow): string[] {
+  const name = row.name || '';
+  const desc = row.description || '';
+  const nameAr = row.nameAr || '';
+  const sku = row.sku || '';
+  return [
+    csvEscapeCell(name),
+    csvEscapeCell(nameAr),
+    csvEscapeCell(name),
+    csvEscapeCell(row.category),
+    csvEscapeCell(row.category),
+    csvEscapeCell(sku),
+    csvEscapeCell(row.brand || ''),
+    csvEscapeCell(row.productType || 'Physical'),
+    csvEscapeCell(row.subtitle || ''),
+    csvEscapeCell(desc),
+    csvEscapeCell(row.descriptionAr || nameAr || desc),
+    csvEscapeCell(row.price ?? ''),
+    csvEscapeCell(row.discountedPrice ?? ''),
+    csvEscapeCell(row.costPrice ?? ''),
+    csvEscapeCell(row.taxRate ?? 15),
+    csvEscapeCell(row.stock ?? ''),
+    csvEscapeCell(row.lowStockAlert ?? 5),
+    csvEscapeCell(row.status || 'published'),
+    csvEscapeCell(row.weightKg ?? ''),
+    csvEscapeCell(
+      joinPipe(
+        row.tags?.length
+          ? row.tags
+          : row.offersAllowed
+            ? ['offers_allowed', 'bulk_imported']
+            : ['bulk_imported', 'no_offers'],
+      ),
+    ),
+    csvEscapeCell(joinPipe(row.salesChannels?.length ? row.salesChannels : ['Online Store'])),
+    csvEscapeCell(row.googleTaxonomy || ''),
+    csvEscapeCell(row.seoTitle || name.slice(0, 60)),
+    csvEscapeCell(row.seoDescription || desc.slice(0, 155)),
+    csvEscapeCell(row.seoKeywords || ''),
+    csvEscapeCell(row.customUrl || sku.toLowerCase().replace(/[^a-z0-9]+/g, '-')),
+    csvEscapeCell(row.image || ''),
+    csvEscapeCell(joinPipe(row.galleryUrls || [])),
+    csvEscapeCell(row.videoUrl || ''),
+    csvEscapeCell(row.badge || ''),
+    csvEscapeCell(row.isFeatured ? 'Yes' : 'No'),
+    csvEscapeCell(row.offersAllowed ? 'Yes' : 'No'),
+    csvEscapeCell(row.countryOfOrigin || 'SA'),
+    csvEscapeCell(row.discountStartAt || ''),
+    csvEscapeCell(row.discountEndAt || ''),
+    csvEscapeCell(row.requiresShipping === false ? 'No' : 'Yes'),
+    csvEscapeCell(row.trackInventory === false ? 'No' : 'Yes'),
+    csvEscapeCell(
+      row.dimensions
+        ? [row.dimensions.length, row.dimensions.width, row.dimensions.height]
+            .map((n) => (n == null ? '' : String(n)))
+            .join('|')
+        : '',
+    ),
+  ];
+}
+
+function normalizeCsvHeader(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_\-]+/g, '');
+}
+
+const HEADER_ALIASES: Record<string, ProductCsvHeader> = {
+  name: 'Name',
+  title: 'Name',
+  productname: 'Name',
+  namear: 'NameAr',
+  titlear: 'NameAr',
+  nameen: 'NameEn',
+  titleen: 'NameEn',
+  category: 'Category',
+  categories: 'Categories',
+  sku: 'SKU',
+  brand: 'Brand',
+  producttype: 'ProductType',
+  type: 'ProductType',
+  subtitle: 'Subtitle',
+  description: 'Description',
+  descriptionar: 'DescriptionAr',
+  price: 'Price',
+  discount: 'DiscountPrice',
+  discountprice: 'DiscountPrice',
+  saleprice: 'DiscountPrice',
+  costprice: 'CostPrice',
+  taxrate: 'TaxRate',
+  stock: 'Stock',
+  lowstockalert: 'LowStockAlert',
+  status: 'Status',
+  weightkg: 'WeightKg',
+  weight: 'WeightKg',
+  tags: 'Tags',
+  saleschannels: 'SalesChannels',
+  channels: 'SalesChannels',
+  googletaxonomy: 'GoogleTaxonomy',
+  seotitle: 'SeoTitle',
+  seodescription: 'SeoDescription',
+  seokeywords: 'SeoKeywords',
+  customurl: 'CustomUrl',
+  slug: 'CustomUrl',
+  imageurl: 'ImageURL',
+  image: 'ImageURL',
+  galleryurls: 'GalleryURLs',
+  gallery: 'GalleryURLs',
+  videourl: 'VideoURL',
+  video: 'VideoURL',
+  badge: 'Badge',
+  isfeatured: 'IsFeatured',
+  featured: 'IsFeatured',
+  offersallowed: 'OffersAllowed',
+  offers: 'OffersAllowed',
+  countryoforigin: 'CountryOfOrigin',
+  discountstartat: 'DiscountStartAt',
+  discountendat: 'DiscountEndAt',
+  requiresshipping: 'RequiresShipping',
+  trackinventory: 'TrackInventory',
+  dimensions: 'Dimensions',
+};
 
 type DemoVertical = 'coffee' | 'flowers' | 'cars' | 'general';
 
@@ -58,15 +310,42 @@ function resolveDemoVertical(store: { id?: string; name?: string }): DemoVertica
 interface ParsedProductRow {
   name: string;
   nameAr?: string;
+  nameEn?: string;
   category: string;
+  categories?: string[];
   sku: string;
+  brand?: string;
   price: number;
   discountedPrice?: number;
+  costPrice?: number;
+  taxRate?: number;
   stock: number;
+  lowStockAlert?: number;
+  status?: string;
+  weightKg?: number;
+  tags?: string[];
+  salesChannels?: string[];
+  googleTaxonomy?: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  seoKeywords?: string;
+  customUrl?: string;
   offersAllowed: boolean;
   productType: string;
+  subtitle?: string;
   description: string;
+  descriptionAr?: string;
   image: string;
+  galleryUrls?: string[];
+  videoUrl?: string;
+  badge?: string;
+  isFeatured?: boolean;
+  countryOfOrigin?: string;
+  discountStartAt?: string;
+  discountEndAt?: string;
+  requiresShipping?: boolean;
+  trackInventory?: boolean;
+  dimensions?: { length?: number; width?: number; height?: number };
 }
 
 const SAMPLE_50_FLOWER_ITEMS: ParsedProductRow[] = [
@@ -718,7 +997,8 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
   onImportProducts,
   currentProducts,
   storeName,
-  storeId
+  storeId,
+  catalogTotal,
 }) => {
   const { t, locale, dir, money } = usePrefs();
   const { toast } = useToast();
@@ -728,78 +1008,61 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
   const [parsedRows, setParsedRows] = useState<ParsedProductRow[]>([]);
   const [uploadFileName, setUploadFileName] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const [exportCount, setExportCount] = useState<number>(
+    typeof catalogTotal === 'number' && catalogTotal > 0 ? catalogTotal : currentProducts.length,
+  );
+  const [exportBusy, setExportBusy] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setExportCount(
+      typeof catalogTotal === 'number' && catalogTotal > 0 ? catalogTotal : currentProducts.length,
+    );
+  }, [isOpen, catalogTotal, currentProducts.length]);
 
   if (!isOpen) return null;
 
   const vertical = resolveDemoVertical({ id: storeId, name: storeName });
   const demoCatalog = demoCatalogForVertical(vertical);
   const copy = demoCopy(vertical, locale);
+  const csvHeaders = [...PRODUCT_CSV_HEADERS];
 
-  // 1. Download Demo Template CSV (Excel & Google Sheets compatible)
+  const productSheetOpts = {
+    rtl: locale === 'ar',
+    numberColumnIndexes: PRODUCT_NUMBER_COLS,
+    textColumnIndexes: PRODUCT_TEXT_COLS,
+    headerHeight: 36,
+  };
+
+  // 1. Download Demo Template — Excel (styled) + CSV (same full columns)
   const handleDownloadDemoTemplate = () => {
-    const headers = [
-      'Name',
-      'Category',
-      'SKU',
-      'Price',
-      'DiscountPrice',
-      'Stock',
-      'OffersAllowed',
-      'ProductType',
-      'Description',
-      'ImageURL'
-    ];
-
-    const demoRows = demoCatalog.slice(0, 10).map((row) => [
-      String(row.name ?? ''),
-      String(row.category ?? ''),
-      String(row.sku ?? ''),
-      String(row.price ?? ''),
-      String(row.discountedPrice || ''),
-      String(row.stock ?? ''),
-      row.offersAllowed ? 'Yes' : 'No',
-      String(row.productType ?? ''),
-      String(row.description ?? ''),
-      String(row.image ?? ''),
-    ]);
-    downloadCsv(copy.templateFile, [headers, ...demoRows]);
+    const demoRows = demoCatalog.slice(0, 10).map((row) => demoRowToCsvRow(row));
+    const table = [csvHeaders, ...demoRows];
+    downloadSpreadsheetBundle(
+      String(copy.templateFile || 'product_template').replace(/\.csv$/i, ''),
+      locale === 'ar' ? 'منتجات' : 'Products',
+      table,
+      productSheetOpts,
+    );
 
     toast(
       locale === 'ar'
-        ? 'تم تحميل نموذج ملف جداول جوجل أو إكسل التجريبي بنجاح'
-        : 'Demo CSV template downloaded! You can open it in Google Sheets or Excel.',
-      'success'
+        ? 'تم تحميل إكسل + جداول البيانات بجميع الحقول — أعمدة منفصلة بدون تداخل'
+        : 'Excel + CSV downloaded with all fields — split columns, no overlap.',
+      'success',
     );
   };
 
   // 2. Download Full 50-Item Catalog Demo File (store-vertical isolated)
   const handleDownload50CatalogCsv = () => {
-    const headers = [
-      'Name',
-      'Category',
-      'SKU',
-      'Price',
-      'DiscountPrice',
-      'Stock',
-      'OffersAllowed',
-      'ProductType',
-      'Description',
-      'ImageURL'
-    ];
-
-    const fullRows = demoCatalog.map((row) => [
-      String(row.name ?? ''),
-      String(row.category ?? ''),
-      String(row.sku ?? ''),
-      String(row.price ?? ''),
-      String(row.discountedPrice || ''),
-      String(row.stock ?? ''),
-      row.offersAllowed ? 'Yes' : 'No',
-      String(row.productType ?? ''),
-      String(row.description ?? ''),
-      String(row.image ?? ''),
-    ]);
-    downloadCsv(`${copy.filePrefix}_ready.csv`, [headers, ...fullRows]);
+    const fullRows = demoCatalog.map((row) => demoRowToCsvRow(row));
+    const table = [csvHeaders, ...fullRows];
+    downloadSpreadsheetBundle(
+      `${copy.filePrefix}_ready`,
+      locale === 'ar' ? 'منتجات' : 'Products',
+      table,
+      productSheetOpts,
+    );
 
     toast(copy.downloadToast, 'success');
   };
@@ -821,71 +1084,111 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
   const parseCsvFile = (file: File) => {
     setUploadFileName(file.name);
     setIsProcessing(true);
-    const reader = new FileReader();
-
-    reader.onload = (evt) => {
+    void (async () => {
       try {
-        const text = (evt.target?.result as string) || '';
-        const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-        if (lines.length < 2) {
+        const sheet = await parseImportFile(file);
+        if (!sheet.headers.length || sheet.rows.length < 1) {
           toast(locale === 'ar' ? 'الملف لا يحتوي على بيانات كافية' : 'CSV contains no rows', 'error');
           setIsProcessing(false);
           return;
         }
 
-        // Basic CSV parsing handling quotes
-        const parseRow = (line: string): string[] => {
-          const cells: string[] = [];
-          let insideQuote = false;
-          let entry = '';
-          for (let i = 0; i < line.length; i++) {
-            const char = line[i];
-            if (char === '"') {
-              insideQuote = !insideQuote;
-            } else if (char === ',' && !insideQuote) {
-              cells.push(entry.trim());
-              entry = '';
-            } else {
-              entry += char;
-            }
-          }
-          cells.push(entry.trim());
-          return cells.map((c) => c.replace(/^"|"$/g, '').replace(/""/g, '"'));
+        const headerCells = sheet.headers.map((h) => normalizeCsvHeader(h));
+        const colIndex: Partial<Record<ProductCsvHeader, number>> = {};
+        headerCells.forEach((h, idx) => {
+          const mapped = HEADER_ALIASES[h];
+          if (mapped && colIndex[mapped] === undefined) colIndex[mapped] = idx;
+        });
+        const hasNamedHeaders = Object.keys(colIndex).length >= 3;
+        const cell = (cols: string[], key: ProductCsvHeader, legacyIdx?: number) => {
+          if (hasNamedHeaders && colIndex[key] != null) return String(cols[colIndex[key]!] ?? '').trim();
+          if (legacyIdx != null) return String(cols[legacyIdx] ?? '').trim();
+          return '';
+        };
+        const yes = (raw: string, fallback = true) => {
+          const v = raw.toLowerCase();
+          if (!v) return fallback;
+          return v !== 'no' && v !== '0' && v !== 'false' && v !== 'لا';
         };
 
         const rows: ParsedProductRow[] = [];
         let skipped = 0;
-        for (let i = 1; i < lines.length; i++) {
-          const cols = parseRow(lines[i]);
-          if (!cols[0]) continue;
-          const name = cols[0];
-          const category = (cols[1] || '').trim();
-          const sku = (cols[2] || '').trim();
-          const price = parseFloat(cols[3]);
+        for (const cols of sheet.rows) {
+          const name = cell(cols, 'Name', 0);
+          if (!name) continue;
+          const sku = cell(cols, 'SKU', 2);
+          const price = parseFloat(cell(cols, 'Price', 3));
           // Zero-mock: never invent price / stock / Unsplash demo images for missing cells.
           if (!Number.isFinite(price) || price < 0 || !sku) {
             skipped += 1;
             continue;
           }
-          const discountedPrice = cols[4] ? parseFloat(cols[4]) : undefined;
-          const stockRaw = cols[5] !== undefined && cols[5] !== '' ? parseInt(cols[5], 10) : 0;
-          const stock = Number.isFinite(stockRaw) ? stockRaw : 0;
-          const offersAllowed = (cols[6] || '').toLowerCase() !== 'no';
-          const productType = cols[7] || 'Physical';
-          const description = cols[8] || '';
-          const image = cols[9] && cols[9].startsWith('http') ? cols[9] : '';
+          const discountedRaw = cell(cols, 'DiscountPrice', 4);
+          const discountedPrice = discountedRaw ? parseFloat(discountedRaw) : undefined;
+          const stockRaw = cell(cols, 'Stock', 5);
+          const stockParsed = stockRaw !== '' ? parseInt(stockRaw, 10) : 0;
+          const stock = Number.isFinite(stockParsed) ? stockParsed : 0;
+          const offersAllowed = yes(cell(cols, 'OffersAllowed', 6), true);
+          const productType = cell(cols, 'ProductType', 7) || 'Physical';
+          const description = cell(cols, 'Description', 8);
+          const imageRaw = cell(cols, 'ImageURL', 9);
+          const image = imageRaw && (/^https?:\/\//i.test(imageRaw) || imageRaw.startsWith('/')) ? imageRaw : '';
+          const category = cell(cols, 'Category', 1);
+          const categories = splitPipe(cell(cols, 'Categories'));
+          const dimsRaw = cell(cols, 'Dimensions');
+          const dimParts = dimsRaw.split('|').map((n) => parseFloat(n));
+          const dimensions =
+            dimParts.some((n) => Number.isFinite(n) && n > 0)
+              ? {
+                  length: Number.isFinite(dimParts[0]) ? dimParts[0] : undefined,
+                  width: Number.isFinite(dimParts[1]) ? dimParts[1] : undefined,
+                  height: Number.isFinite(dimParts[2]) ? dimParts[2] : undefined,
+                }
+              : undefined;
+          const costRaw = cell(cols, 'CostPrice');
+          const taxRaw = cell(cols, 'TaxRate');
+          const weightRaw = cell(cols, 'WeightKg');
+          const lowRaw = cell(cols, 'LowStockAlert');
 
           rows.push({
             name,
-            category: category || (locale === 'ar' ? 'غير مصنف' : 'Uncategorized'),
+            nameAr: cell(cols, 'NameAr') || undefined,
+            nameEn: cell(cols, 'NameEn') || undefined,
+            category: category || categories[0] || (locale === 'ar' ? 'غير مصنف' : 'Uncategorized'),
+            categories: categories.length ? categories : category ? [category] : [],
             sku,
+            brand: cell(cols, 'Brand') || undefined,
             price,
             discountedPrice: Number.isFinite(discountedPrice as number) ? discountedPrice : undefined,
+            costPrice: costRaw && Number.isFinite(parseFloat(costRaw)) ? parseFloat(costRaw) : undefined,
+            taxRate: taxRaw && Number.isFinite(parseFloat(taxRaw)) ? parseFloat(taxRaw) : undefined,
             stock,
+            lowStockAlert: lowRaw && Number.isFinite(parseInt(lowRaw, 10)) ? parseInt(lowRaw, 10) : undefined,
+            status: cell(cols, 'Status') || undefined,
+            weightKg: weightRaw && Number.isFinite(parseFloat(weightRaw)) ? parseFloat(weightRaw) : undefined,
+            tags: splitPipe(cell(cols, 'Tags')),
+            salesChannels: splitPipe(cell(cols, 'SalesChannels')),
+            googleTaxonomy: cell(cols, 'GoogleTaxonomy') || undefined,
+            seoTitle: cell(cols, 'SeoTitle') || undefined,
+            seoDescription: cell(cols, 'SeoDescription') || undefined,
+            seoKeywords: cell(cols, 'SeoKeywords') || undefined,
+            customUrl: cell(cols, 'CustomUrl') || undefined,
             offersAllowed,
             productType,
+            subtitle: cell(cols, 'Subtitle') || undefined,
             description,
-            image
+            descriptionAr: cell(cols, 'DescriptionAr') || undefined,
+            image,
+            galleryUrls: splitPipe(cell(cols, 'GalleryURLs')),
+            videoUrl: cell(cols, 'VideoURL') || undefined,
+            badge: cell(cols, 'Badge') || undefined,
+            isFeatured: yes(cell(cols, 'IsFeatured'), false),
+            countryOfOrigin: cell(cols, 'CountryOfOrigin') || undefined,
+            discountStartAt: cell(cols, 'DiscountStartAt') || undefined,
+            discountEndAt: cell(cols, 'DiscountEndAt') || undefined,
+            requiresShipping: yes(cell(cols, 'RequiresShipping'), true),
+            trackInventory: yes(cell(cols, 'TrackInventory'), true),
+            dimensions,
           });
         }
         if (skipped > 0) {
@@ -909,9 +1212,7 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
       } finally {
         setIsProcessing(false);
       }
-    };
-
-    reader.readAsText(file, 'utf-8');
+    })();
   };
 
   // 5. Commit Import to Tenant Context
@@ -921,24 +1222,55 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
       return;
     }
 
-    const newProducts: Omit<Product, 'id' | 'storeId' | 'publishedAt' | 'isStale'>[] = parsedRows.map((r) => ({
-      name: r.name,
-      nameAr: r.nameAr || r.name,
-      sku: r.sku,
-      category: r.category,
-      price: r.price,
-      discountedPrice: r.discountedPrice || null,
-      stock: r.stock,
-      status: 'published',
-      isActive: true,
-      image: r.image,
-      tags: r.offersAllowed ? ['offers_allowed', 'bulk_imported'] : ['bulk_imported', 'no_offers'],
-      productType: r.productType,
-      description: r.description,
-      descriptionAr: r.description,
-      requiresShipping: true,
-      trackInventory: true
-    }));
+    const newProducts: Omit<Product, 'id' | 'storeId' | 'publishedAt' | 'isStale'>[] = parsedRows.map((r) => {
+      const tagSet = new Set<string>(r.tags || []);
+      tagSet.add('bulk_imported');
+      if (r.offersAllowed) tagSet.add('offers_allowed');
+      else tagSet.add('no_offers');
+      const statusRaw = String(r.status || 'published').toLowerCase();
+      const status: Product['status'] =
+        statusRaw === 'draft' || statusRaw === 'archived' ? statusRaw : 'published';
+      return {
+        name: r.name,
+        nameAr: r.nameAr || r.name,
+        nameEn: r.nameEn || undefined,
+        sku: r.sku,
+        brand: r.brand || undefined,
+        category: r.category,
+        categories: r.categories?.length ? r.categories : r.category ? [r.category] : [],
+        price: r.price,
+        discountedPrice: r.discountedPrice || null,
+        costPrice: r.costPrice ?? null,
+        taxRate: r.taxRate ?? 15,
+        stock: r.stock,
+        lowStockAlert: r.lowStockAlert,
+        status,
+        isActive: status === 'published',
+        image: r.image,
+        galleryUrls: r.galleryUrls?.length ? r.galleryUrls : undefined,
+        videoUrl: r.videoUrl || null,
+        tags: Array.from(tagSet),
+        productType: r.productType,
+        subtitle: r.subtitle || null,
+        description: r.description,
+        descriptionAr: r.descriptionAr || r.description,
+        salesChannels: r.salesChannels?.length ? r.salesChannels : ['Online Store'],
+        googleTaxonomy: r.googleTaxonomy || null,
+        seoTitle: r.seoTitle || null,
+        seoDescription: r.seoDescription || null,
+        seoKeywords: r.seoKeywords || null,
+        customUrl: r.customUrl || undefined,
+        badge: r.badge || undefined,
+        isFeatured: Boolean(r.isFeatured),
+        countryOfOrigin: r.countryOfOrigin || undefined,
+        discountStartAt: r.discountStartAt || null,
+        discountEndAt: r.discountEndAt || null,
+        weightKg: r.weightKg ?? null,
+        dimensions: r.dimensions,
+        requiresShipping: r.requiresShipping !== false,
+        trackInventory: r.trackInventory !== false,
+      };
+    });
 
     onImportProducts(newProducts);
     toast(
@@ -950,52 +1282,67 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
     onClose();
   };
 
-  // 6. Export Current Products to CSV
-  const handleExportExistingProducts = () => {
-    if (currentProducts.length === 0) {
-      toast(locale === 'ar' ? 'لا توجد منتجات للتصدير' : 'No existing products to export', 'error');
-      return;
+  // 6. Export ALL store products to CSV (full API catalog when live)
+  const handleExportExistingProducts = async () => {
+    setExportBusy(true);
+    try {
+      let products: Product[] = [...currentProducts];
+      if (isApiEnabled() && storeId) {
+        // API `all=1` still caps at 100/page — walk pages so export = full catalog.
+        const all: Product[] = [];
+        let page = 1;
+        let lastPage = 1;
+        do {
+          const res = await fetchProductsPage(storeId, { page, per_page: 100 });
+          const chunk = Array.isArray(res.data) ? res.data : [];
+          all.push(...chunk);
+          const metaTotal = Number(res.meta?.total || 0);
+          lastPage = Math.max(
+            1,
+            Number(res.meta?.last_page || Math.ceil((metaTotal || chunk.length) / 100) || 1),
+          );
+          if (chunk.length === 0) break;
+          page += 1;
+        } while (page <= lastPage && page <= 80);
+        if (all.length > 0) products = all;
+      }
+
+      // De-dupe by id/sku
+      const seen = new Set<string>();
+      products = products.filter((p) => {
+        const key = String(p.id || p.sku || '');
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+
+      if (products.length === 0) {
+        toast(locale === 'ar' ? 'لا توجد منتجات للتصدير' : 'No existing products to export', 'error');
+        return;
+      }
+
+      setExportCount(products.length);
+      const rows = products.map((p) => productToCsvRow(p));
+      const table = [csvHeaders, ...rows];
+      const baseName = `${storeName.replace(/\s+/g, '_')}_products_export_${Date.now()}`;
+      downloadSpreadsheetBundle(baseName, locale === 'ar' ? 'منتجات' : 'Products', table, productSheetOpts);
+
+      toast(
+        locale === 'ar'
+          ? `تم تصدير ${products.length} منتج بجميع الحقول (إكسل + جداول بيانات)`
+          : `Exported ${products.length} products with all fields (Excel + CSV)!`,
+        'success',
+      );
+    } catch (err) {
+      const msg = err instanceof Error && err.message ? err.message : '';
+      toast(
+        msg ||
+          (locale === 'ar' ? 'تعذر تصدير المنتجات' : 'Could not export products'),
+        'error',
+      );
+    } finally {
+      setExportBusy(false);
     }
-
-    const headers = [
-      'Name',
-      'Category',
-      'SKU',
-      'Price',
-      'DiscountPrice',
-      'Stock',
-      'Status',
-      'OffersAllowed',
-      'ProductType',
-      'Description',
-      'ImageURL'
-    ];
-
-    const rows = currentProducts.map((p) => {
-      const offersAllowed = !p.tags?.includes('no_offers');
-      return [
-        String(p.name ?? ''),
-        String(p.category || 'General'),
-        String(p.sku ?? ''),
-        String(p.price ?? ''),
-        String(p.discountedPrice || ''),
-        String(p.stock ?? ''),
-        String(p.status ?? ''),
-        offersAllowed ? 'Yes' : 'No',
-        String(p.productType || 'Physical'),
-        String(p.description || ''),
-        String(p.image || ''),
-      ];
-    });
-
-    downloadCsv(`${storeName.replace(/\s+/g, '_')}_products_export_${Date.now()}.csv`, [headers, ...rows]);
-
-    toast(
-      locale === 'ar'
-        ? `تم تصدير ${currentProducts.length} منتج بنجاح إلى ملف جداول البيانات`
-        : `Exported ${currentProducts.length} products to CSV file!`,
-      'success'
-    );
   };
 
   return (
@@ -1042,7 +1389,7 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
               <p className="text-xs" style={{ color: 'var(--muted)' }}>
                 {locale === 'ar'
                   ? 'استيراد ملف مفصول بفواصل متوافق مع جداول جوجل أو إكسل بضغطة واحدة وتحديد الأسعار والخصومات والأكواد'
-                  : 'Import / Export 50+ products via Google Sheet or Excel CSV with custom categories, SKU, stock & discount codes'}
+                  : 'Import / Export full catalog CSV — name, AR/EN, category, SKU, brand, price, stock, weight, channels, SEO, images & more'}
               </p>
             </div>
           </div>
@@ -1070,7 +1417,7 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
               },
               {
                 id: 'export',
-                label: locale === 'ar' ? 'تصدير الكتالوج إلى ملف مفصول بفواصل' : 'Export Catalog to CSV',
+                label: locale === 'ar' ? 'تصدير الكتالوج (إكسل + جداول)' : 'Export Catalog (Excel + CSV)',
                 icon: Download,
               },
             ]}
@@ -1094,8 +1441,8 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
                     </h4>
                     <p className="text-[11px] text-slate-500 leading-relaxed">
                       {locale === 'ar'
-                        ? 'نموذج ملف مفصول بفواصل جاهز لتعديله في جداول جوجل أو إكسل ثم تصديره'
-                        : 'Clean template with header columns: Title, Category, SKU, Price, Discount, Stock, Offers.'}
+                        ? 'نموذج كامل: الاسم، العربي، التصنيف، الرمز، العلامة، السعر، المخزون، الوزن، القنوات، تحسين الظهور، الصور…'
+                        : 'Full template: Name, NameAr, Category, SKU, Brand, Price, Stock, Weight, Channels, SEO, Images…'}
                     </p>
                   </div>
                   <button
@@ -1103,7 +1450,7 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
                     className="w-full py-2 px-3 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>{locale === 'ar' ? 'تحميل الملف التجريبي المفصول بفواصل' : 'Download Sample CSV'}</span>
+                    <span>{locale === 'ar' ? 'تحميل إكسل + جداول البيانات' : 'Download Excel + CSV'}</span>
                   </button>
                 </div>
 
@@ -1125,7 +1472,7 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
                     className="w-full py-2 px-3 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5 text-blue-500" />
-                    <span>{locale === 'ar' ? 'تحميل ٥٠ منتجاً (ملف مفصول بفواصل)' : 'Download 50 Products CSV'}</span>
+                    <span>{locale === 'ar' ? 'تحميل ٥٠ منتجاً (إكسل + جداول)' : 'Download 50 Products (Excel + CSV)'}</span>
                   </button>
                 </div>
 
@@ -1160,7 +1507,7 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".csv,text/csv"
+                  accept=".csv,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                   className="hidden"
                   onChange={handleFileUpload}
                 />
@@ -1286,8 +1633,8 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
                 </h3>
                 <p className="text-xs text-slate-500 leading-relaxed">
                   {locale === 'ar'
-                    ? `سيتم تصدير جميع منتجات متجر${storeName}البالغ عددها${currentProducts.length}منتج إلى ملف جداول البيانات يحتوي على الأسعار، الخصومات، كود العرض، روابط الصور، والمخزون.`
-                    : `Export all ${currentProducts.length} products currently active in ${storeName} to a CSV file ready for Google Sheets or Excel.`}
+                    ? `تصدير كل منتجات ${storeName} (~${exportCount}) بجميع الحقول إلى إكسل منسق + جداول بيانات — أعمدة منفصلة بدون تداخل`
+                    : `Export all ~${exportCount} products in ${storeName} — styled Excel + CSV, full fields, split columns, no overlap`}
                 </p>
               </div>
 
@@ -1296,7 +1643,7 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
                   <span className="block font-bold text-slate-700 dark:text-slate-200">
                     {locale === 'ar' ? 'إجمالي المنتجات' : 'Total Products'}
                   </span>
-                  <span className="text-xl font-extrabold text-emerald-600">{currentProducts.length}</span>
+                  <span className="text-xl font-extrabold text-emerald-600">{exportCount}</span>
                 </div>
                 <div className="h-8 w-px bg-slate-200 dark:bg-slate-800" />
                 <div className="text-left rtl:text-right">
@@ -1309,14 +1656,20 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
 
               <div>
                 <button
-                  onClick={handleExportExistingProducts}
-                  className="py-3 px-6 rounded-2xl unity-btn-primary text-white font-extrabold text-xs inline-flex items-center gap-2 shadow-lg hover:shadow-xl transition-all cursor-pointer"
+                  type="button"
+                  onClick={() => void handleExportExistingProducts()}
+                  disabled={exportBusy}
+                  className="py-3 px-6 rounded-2xl unity-btn-primary text-white font-extrabold text-xs inline-flex items-center gap-2 shadow-lg hover:shadow-xl transition-all cursor-pointer disabled:opacity-60"
                 >
-                  <Download className="w-4 h-4" />
+                  <Download className={`w-4 h-4 ${exportBusy ? 'animate-pulse' : ''}`} />
                   <span>
-                    {locale === 'ar'
-                      ? `تحميل ملف جداول البيانات (${currentProducts.length}منتج)`
-                      : `Download CSV Catalog (${currentProducts.length} Items)`}
+                    {exportBusy
+                      ? locale === 'ar'
+                        ? 'جاري التصدير…'
+                        : 'Exporting…'
+                      : locale === 'ar'
+                        ? `تحميل إكسل + جداول (${exportCount} منتج)`
+                        : `Download Excel + CSV (${exportCount} Items)`}
                   </span>
                 </button>
               </div>

@@ -1127,9 +1127,9 @@ const ProductEditorView: React.FC<ProductEditorViewProps> = ({
                   className="w-full px-2.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer"
                   style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
                 >
-                  <option value="Physical Product">Physical Product</option>
-                  <option value="Digital Product">Digital Product</option>
-                  <option value="Service">Service</option>
+                  <option value="Physical Product">{isAr ? 'منتج مادي' : 'Physical Product'}</option>
+                  <option value="Digital Product">{isAr ? 'منتج رقمي' : 'Digital Product'}</option>
+                  <option value="Service">{isAr ? 'خدمة' : 'Service'}</option>
                 </select>
               </div>
 

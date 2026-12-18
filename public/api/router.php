@@ -848,7 +848,16 @@ if ($uri === '' || $uri === '/') {
 if ($uri === '/opcache-bust' || $uri === '/opcache-bust.php') {
     $out = ['ok' => true, 'opcache' => function_exists('opcache_invalidate')];
     if (function_exists('opcache_invalidate')) {
-        foreach ([__DIR__ . '/index.php', __DIR__ . '/live_extensions.php', __DIR__ . '/commerce.php'] as $f) {
+        foreach ([
+            __DIR__ . '/index.php',
+            __DIR__ . '/router.php',
+            __DIR__ . '/live_extensions.php',
+            __DIR__ . '/live_extensions_r2.php',
+            __DIR__ . '/help_chatbot.php',
+            __DIR__ . '/commerce.php',
+            __DIR__ . '/gemini_management.php',
+            __DIR__ . '/store_ai_agent_ops.php',
+        ] as $f) {
             if (is_file($f)) {
                 $out['invalidated'][basename($f)] = opcache_invalidate($f, true);
             }
@@ -1071,6 +1080,37 @@ function formatProduct(array $row, bool $lite = false, bool $attachGroupChildren
         $costPrice = round((float) $costRaw, 2);
     }
 
+    $weightRaw = $row['weight_kg'] ?? $full['weight_kg'] ?? $full['weightKg'] ?? null;
+    $weightKg = null;
+    if ($weightRaw !== null && $weightRaw !== '' && is_numeric($weightRaw)) {
+        $weightKg = round((float) $weightRaw, 3);
+    }
+
+    $brand = trim((string)($row['brand'] ?? $full['brand'] ?? ''));
+    $brand = $brand !== '' ? $brand : null;
+
+    $tags = [];
+    $tagsRaw = $row['tags'] ?? $full['tags'] ?? null;
+    if (is_string($tagsRaw) && $tagsRaw !== '') {
+        $decTags = json_decode($tagsRaw, true);
+        if (is_array($decTags)) {
+            $tags = array_values(array_filter(array_map('strval', $decTags)));
+        }
+    } elseif (is_array($tagsRaw)) {
+        $tags = array_values(array_filter(array_map('strval', $tagsRaw)));
+    }
+
+    $categoryList = [];
+    $catListRaw = $row['category_list'] ?? $full['category_list'] ?? $full['categoryList'] ?? null;
+    if (is_string($catListRaw) && $catListRaw !== '') {
+        $decList = json_decode($catListRaw, true);
+        if (is_array($decList)) {
+            $categoryList = array_values(array_filter(array_map('strval', $decList)));
+        }
+    } elseif (is_array($catListRaw)) {
+        $categoryList = array_values(array_filter(array_map('strval', $catListRaw)));
+    }
+
     $formatted = array_merge($full, [
         'id' => (string)$row['id'],
         'storeId' => (string)$row['store_id'],
@@ -1096,6 +1136,12 @@ function formatProduct(array $row, bool $lite = false, bool $attachGroupChildren
         'category' => (string)($row['category'] ?? ''),
         'categoryAr' => (string)($row['category_ar'] ?? $row['category'] ?? ''),
         'category_ar' => (string)($row['category_ar'] ?? $row['category'] ?? ''),
+        'category_list' => $categoryList,
+        'categoryList' => $categoryList,
+        'brand' => $brand,
+        'weight_kg' => $weightKg,
+        'weightKg' => $weightKg,
+        'tags' => $tags,
         'image' => $rawImg,
         'image_url' => $rawImg,
         'imageUrl' => $rawImg,
@@ -1117,6 +1163,10 @@ function formatProduct(array $row, bool $lite = false, bool $attachGroupChildren
         'descriptionAr' => (string)souq_product_text_field($row, $full, ['description_ar', 'descriptionAr']),
         'description_en' => (string)souq_product_text_field($row, $full, ['description_en', 'descriptionEn']),
         'descriptionEn' => (string)souq_product_text_field($row, $full, ['description_en', 'descriptionEn']),
+        // Excel "وصف صورة" / editor Subtitle — keep empty when missing (zero fake).
+        'subtitle' => (string)souq_product_text_field($row, $full, ['subtitle']),
+        'subtitle_ar' => (string)souq_product_text_field($row, $full, ['subtitle_ar', 'subtitleAr']),
+        'subtitleAr' => (string)souq_product_text_field($row, $full, ['subtitle_ar', 'subtitleAr']),
         'product_type' => $productType !== '' ? $productType : null,
         'productType' => $productType !== '' ? $productType : null,
         'is_grouped' => $isGrouped,
@@ -1383,13 +1433,21 @@ function listStoreProducts(PDO $pdo, string $storeId, array $query, bool $public
     }
     $q = trim((string)($query['q'] ?? ''));
     if ($q !== '') {
-        $where[] = '(name LIKE :q OR name_ar LIKE :q OR sku LIKE :q OR category LIKE :q OR category_ar LIKE :q)';
-        $params[':q'] = '%' . $q . '%';
+        // PDO MySQL: never reuse the same named placeholder — causes empty 500 on live search
+        $like = '%' . $q . '%';
+        $where[] = '(name LIKE :q1 OR name_ar LIKE :q2 OR sku LIKE :q3 OR category LIKE :q4 OR category_ar LIKE :q5 OR EXISTS (SELECT 1 FROM product_variations pv WHERE pv.product_id = products.id AND pv.store_id = products.store_id AND pv.sku LIKE :q6))';
+        $params[':q1'] = $like;
+        $params[':q2'] = $like;
+        $params[':q3'] = $like;
+        $params[':q4'] = $like;
+        $params[':q5'] = $like;
+        $params[':q6'] = $like;
     }
     $category = trim((string)($query['category'] ?? ''));
     if ($category !== '' && strtolower($category) !== 'all') {
-        $where[] = '(category = :cat OR category_ar = :cat)';
-        $params[':cat'] = $category;
+        $where[] = '(category = :cat1 OR category_ar = :cat2)';
+        $params[':cat1'] = $category;
+        $params[':cat2'] = $category;
     }
     $stock = (string)($query['stock'] ?? '');
     if ($stock === '0' || $stock === 'out') {
@@ -1404,7 +1462,7 @@ function listStoreProducts(PDO $pdo, string $storeId, array $query, bool $public
     $offset = ($page - 1) * $perPage;
     // Lean columns for list/catalog — skip heavy description blobs when present as separate cols.
     // Keep `data` for gallery fallback but avoid SELECT * wildcard expansion cost on wide tables.
-    $listCols = 'id, store_id, name, name_ar, sku, price, original_price, cost_price, stock, category, category_ar, image_url, gallery_urls, status, is_active, data, updated_at, sale_starts_at, sale_ends_at, product_type, brand';
+    $listCols = 'id, store_id, name, name_ar, sku, price, original_price, cost_price, stock, category, category_ar, category_list, image_url, gallery_urls, status, is_active, data, updated_at, sale_starts_at, sale_ends_at, product_type, brand, weight_kg, tags, description, description_ar';
     try {
         $stmt = $pdo->prepare("SELECT $listCols FROM products WHERE $sqlWhere ORDER BY updated_at DESC, id ASC LIMIT $perPage OFFSET $offset");
         $stmt->execute($params);
@@ -1508,6 +1566,19 @@ if ($uri === '/health') {
     }
     echo json_encode($health);
     exit;
+}
+
+// Hot path: shipping calculate — skip live_extensions module chain (~20s on Hostinger).
+if (
+    $method === 'POST'
+    && in_array($uri, ['/shipping/calculate', '/storefront/shipping/calculate'], true)
+) {
+    if (!function_exists('souq_commerce_dispatch')) {
+        require_once __DIR__ . '/commerce.php';
+    }
+    if (souq_commerce_dispatch($pdo, $uri, $method, (string) $storeId, is_array($inputData) ? $inputData : [])) {
+        exit;
+    }
 }
 
 // 2. Auth / Me Mock Endpoint
@@ -1742,6 +1813,22 @@ if (preg_match('#^/categories/([^/]+)$#', $uri, $matches) && $method === 'DELETE
     exit;
 }
 
+// Category custom field definitions (product-parity) — Hostinger dual path
+$souqCfieldFile = __DIR__ . DIRECTORY_SEPARATOR . 'category_field_definitions.php';
+if (is_file($souqCfieldFile)) {
+    require_once $souqCfieldFile;
+}
+if (function_exists('souq_category_field_definitions_dispatch')
+    && souq_category_field_definitions_dispatch(
+        $pdo,
+        $uri,
+        $method,
+        (string) $storeId,
+        is_array($inputData) ? $inputData : []
+    )) {
+    exit;
+}
+
 // HiBrew grouped products: /products/{id}/group-members
 if (function_exists('souq_product_groups_dispatch')
     && souq_product_groups_dispatch($pdo, $uri, $method, (string)$storeId, is_array($inputData) ? $inputData : [])) {
@@ -1754,6 +1841,17 @@ if ($uri === '/products' && $method === 'GET') {
         http_response_code(422);
         echo json_encode(['message' => 'store_id is required.', 'data' => []]);
         exit;
+    }
+    // Restore empty flower-catalog images (store-1) from known real paths — never invent stock.
+    if ((string) $storeId === 'store-1') {
+        try {
+            require_once __DIR__ . '/souq_repair_empty_product_images.php';
+            if (function_exists('souq_repair_empty_product_images')) {
+                souq_repair_empty_product_images($pdo, 'store-1');
+            }
+        } catch (Throwable) {
+            /* non-blocking */
+        }
     }
     echo json_encode(listStoreProducts($pdo, (string)$storeId, $_GET, false));
     exit;
@@ -1846,6 +1944,8 @@ if ($uri === '/products' && $method === 'POST') {
             'product_type' => ['product_type', 'productType'],
             'brand' => ['brand'],
             'cost_price' => ['cost_price', 'costPrice'],
+            'subtitle' => ['subtitle'],
+            'subtitle_ar' => ['subtitle_ar', 'subtitleAr'],
         ] as $col => $keys) {
             if (!function_exists('souq_table_has_column') || !souq_table_has_column($pdo, 'products', $col)) {
                 continue;
@@ -1877,6 +1977,14 @@ if ($uri === '/products' && $method === 'POST') {
                     continue;
                 }
                 $v = round((float) $v, 2);
+            }
+            if ($col === 'subtitle' || $col === 'subtitle_ar') {
+                $v = trim((string) $v);
+                if ($v === '' || preg_match('/^[,.\s]+$/u', $v) === 1) {
+                    $v = null;
+                } else {
+                    $v = mb_substr($v, 0, 200);
+                }
             }
             $cols[] = $col;
             $vals[] = $v;
@@ -2110,7 +2218,18 @@ if (preg_match('#^/products/([^/]+)$#', $uri, $matches) && in_array($method, ['P
         foreach ([
             'seo_title' => ['seo_title', 'seoTitle'],
             'seo_description' => ['seo_description', 'seoDescription'],
+            'seo_keywords' => ['seo_keywords', 'seoKeywords'],
             'cost_price' => ['cost_price', 'costPrice'],
+            'subtitle' => ['subtitle'],
+            'subtitle_ar' => ['subtitle_ar', 'subtitleAr'],
+            'brand' => ['brand'],
+            'product_type' => ['product_type', 'productType'],
+            'google_taxonomy' => ['google_taxonomy', 'googleTaxonomy'],
+            'weight_kg' => ['weight_kg', 'weightKg'],
+            'tags' => ['tags'],
+            'category_list' => ['category_list', 'categoryList', 'categories'],
+            'badge' => ['badge'],
+            'badge_en' => ['badge_en', 'badgeEn'],
         ] as $col => $keys) {
             if (!function_exists('souq_table_has_column') || !souq_table_has_column($pdo, 'products', $col)) {
                 continue;
@@ -2124,6 +2243,45 @@ if (preg_match('#^/products/([^/]+)$#', $uri, $matches) && in_array($method, ['P
                         } elseif (is_numeric($val)) {
                             $sets[] = '`cost_price` = ?';
                             $params[] = round((float) $val, 2);
+                        }
+                    } elseif ($col === 'weight_kg') {
+                        if ($val === null || $val === '') {
+                            $sets[] = '`weight_kg` = NULL';
+                        } elseif (is_numeric($val)) {
+                            $sets[] = '`weight_kg` = ?';
+                            $params[] = round((float) $val, 3);
+                        }
+                    } elseif ($col === 'subtitle' || $col === 'subtitle_ar') {
+                        $clean = trim((string) ($val ?? ''));
+                        if ($clean === '' || preg_match('/^[,.\s]+$/u', $clean) === 1) {
+                            $sets[] = "`{$col}` = NULL";
+                        } else {
+                            $sets[] = "`{$col}` = ?";
+                            $params[] = mb_substr($clean, 0, 200);
+                        }
+                    } elseif ($col === 'brand' || $col === 'google_taxonomy' || $col === 'seo_keywords' || $col === 'badge' || $col === 'badge_en' || $col === 'product_type') {
+                        $clean = trim((string) ($val ?? ''));
+                        if ($clean === '') {
+                            $sets[] = "`{$col}` = NULL";
+                        } else {
+                            $sets[] = "`{$col}` = ?";
+                            $params[] = $clean;
+                        }
+                    } elseif ($col === 'tags' || $col === 'category_list') {
+                        if ($val === null || $val === '') {
+                            $sets[] = "`{$col}` = NULL";
+                        } elseif (is_array($val)) {
+                            $cleanList = array_values(array_filter(array_map(static fn ($x) => trim((string) $x), $val)));
+                            $sets[] = "`{$col}` = ?";
+                            $params[] = json_encode($cleanList, JSON_UNESCAPED_UNICODE);
+                            $mergedData[$col] = $cleanList;
+                            if ($col === 'category_list') {
+                                $mergedData['categoryList'] = $cleanList;
+                                $mergedData['categories'] = $cleanList;
+                            }
+                        } else {
+                            $sets[] = "`{$col}` = ?";
+                            $params[] = (string) $val;
                         }
                     } else {
                         $sets[] = "`{$col}` = ?";
@@ -3923,6 +4081,14 @@ if (souq_meta_oauth_dispatch($pdo, (string)$uri, (string)$method, is_string($sto
     exit;
 }
 
+// Social AI Agents (toggle + live research + approve → schedule/post)
+if (str_starts_with((string) $uri, '/social/ai-agents')) {
+    require_once __DIR__ . '/social_ai_agents.php';
+    if (souq_social_ai_agents_dispatch($pdo, (string) $uri, (string) $method, is_string($storeId) ? $storeId : null, is_array($inputData) ? $inputData : [])) {
+        exit;
+    }
+}
+
 if (preg_match('#^/social/accounts(?:/([^/]+)/(test|disconnect))?$#', $uri, $mSocAcc)) {
     souq_ensure_social_tables($pdo);
     souq_tiktok_ensure_columns($pdo);
@@ -4145,12 +4311,28 @@ if (str_starts_with((string) $uri, '/master/gemini')) {
     }
 }
 
+// Master Multi-Provider AI Hub (Gemini · OpenAI · Grok/Cursor stubs)
+if (str_starts_with((string) $uri, '/master/ai-providers')) {
+    if (!function_exists('souq_ai_providers_dispatch')) {
+        require_once __DIR__ . '/gemini_management.php';
+    }
+    if (function_exists('souq_ai_providers_dispatch')
+        && souq_ai_providers_dispatch($pdo, (string) $uri, (string) $method, (string) $storeId, is_array($inputData) ? $inputData : [])) {
+        exit;
+    }
+}
+
 if (souq_live_extensions_dispatch($pdo, $uri, $method, (string)$storeId, is_array($inputData) ? $inputData : [])) {
     exit;
 }
 
 require_once __DIR__ . '/inventory_ops.php';
 if (souq_inventory_ops_dispatch($pdo, $uri, $method, (string)$storeId, is_array($inputData) ? $inputData : [])) {
+    exit;
+}
+
+require_once __DIR__ . '/store_team_ops.php';
+if (souq_store_team_dispatch($pdo, $uri, $method, (string)$storeId, is_array($inputData) ? $inputData : [])) {
     exit;
 }
 

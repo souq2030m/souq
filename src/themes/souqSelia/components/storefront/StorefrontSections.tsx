@@ -259,7 +259,7 @@ export const StorefrontFooterShell: React.FC<FooterShellProps> = React.memo(func
           : 'bg-[var(--theme-bg-secondary)] text-[var(--theme-text)]'
       }`}
     >
-      <div className="mx-auto max-w-[1380px] px-5 sm:px-6 lg:px-8 pt-14 pb-10">
+      <div className="mx-auto max-w-[1380px] px-5 sm:px-6 lg:px-8 pt-12 sm:pt-14 pb-24 sm:pb-10">
         {/* Top Architectural Brand + VIP Concierge Newsletter Strip */}
         <div
           className={`grid grid-cols-1 ${
@@ -269,15 +269,38 @@ export const StorefrontFooterShell: React.FC<FooterShellProps> = React.memo(func
           {/* Brand Column */}
           <div className={isMobilePreview ? '' : 'lg:col-span-4 space-y-4'}>
             {identity.logoType === 'image' && activeFooterLogo ? (
-              <img
-                src={activeFooterLogo}
-                alt={identity.storeName[locale]}
-                referrerPolicy="no-referrer"
-                loading="lazy"
-                decoding="async"
-                style={{ height: `${Math.min(44, Math.max(24, identity.logoHeightPx))}px` }}
-                className="w-auto max-w-[180px] object-contain"
-              />
+              !darkFooter && identity.altWhiteLogoUrl && identity.logoUrl && identity.altWhiteLogoUrl !== identity.logoUrl ? (
+                <>
+                  <img
+                    src={identity.logoUrl}
+                    alt={identity.storeName[locale]}
+                    referrerPolicy="no-referrer"
+                    loading="lazy"
+                    decoding="async"
+                    style={{ height: `${Math.min(44, Math.max(24, identity.logoHeightPx))}px` }}
+                    className="selia-logo-img bg-transparent w-auto max-w-[180px] object-contain dark:hidden"
+                  />
+                  <img
+                    src={identity.altWhiteLogoUrl}
+                    alt={identity.storeName[locale]}
+                    referrerPolicy="no-referrer"
+                    loading="lazy"
+                    decoding="async"
+                    style={{ height: `${Math.min(44, Math.max(24, identity.logoHeightPx))}px` }}
+                    className="selia-logo-img bg-transparent w-auto max-w-[180px] object-contain hidden dark:block"
+                  />
+                </>
+              ) : (
+                <img
+                  src={activeFooterLogo}
+                  alt={identity.storeName[locale]}
+                  referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
+                  style={{ height: `${Math.min(44, Math.max(24, identity.logoHeightPx))}px` }}
+                  className="selia-logo-img bg-transparent w-auto max-w-[180px] object-contain"
+                />
+              )
             ) : (
               <p className="font-theme-display text-2xl sm:text-[28px] font-semibold tracking-[0.14em] leading-none">
                 {identity.storeName[locale]}
@@ -294,13 +317,13 @@ export const StorefrontFooterShell: React.FC<FooterShellProps> = React.memo(func
             {/* Private Atelier Dispatch Form */}
             <form onSubmit={handleJoinVip} className="pt-2 max-w-sm">
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--theme-primary)] mb-2">
-                {locale === 'ar' ? 'انضمي لقائمة الإصدارات الخاصة' : 'Private Atelier List'}
+                {locale === 'ar' ? 'اشترك في النشرة البريدية' : 'Store Newsletter'}
               </p>
               {vipJoined ? (
                 <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
                   {locale === 'ar'
-                    ? 'تم تسجيلك بنجاح — ستصلك أحدث المجموعات والعروض الحصرية.'
-                    : 'Welcome to the Maison list — private previews will arrive in your inbox.'}
+                    ? 'تم تسجيلك بنجاح — ستصلك أحدث المنتجات والعروض الحصرية.'
+                    : 'Subscribed — new arrivals and exclusive store offers will arrive in your inbox.'}
                 </p>
               ) : (
                 <div className="flex items-center gap-2">
@@ -330,7 +353,7 @@ export const StorefrontFooterShell: React.FC<FooterShellProps> = React.memo(func
             <>
               <div className={isMobilePreview ? '' : 'lg:col-span-3'}>
                 <h3 className="text-[11px] font-semibold tracking-[0.16em] uppercase opacity-65 mb-4">
-                  {locale === 'ar' ? 'التسوق والخدمات' : 'Maison & Care'}
+                  {locale === 'ar' ? 'التسوق والخدمات' : 'Shop & Care'}
                 </h3>
                 <ul className="space-y-2.5 text-sm">
                   {(
@@ -381,23 +404,27 @@ export const StorefrontFooterShell: React.FC<FooterShellProps> = React.memo(func
             </>
           )}
 
-          {/* Direct Atelier Concierge Contact */}
+          {/* Store Contact */}
           <div className={isMobilePreview ? '' : 'lg:col-span-3'}>
             <h3 className="text-[11px] font-semibold tracking-[0.16em] uppercase opacity-65 mb-4">
-              {locale === 'ar' ? 'كونسيرج الدار' : 'Atelier Concierge'}
+              {locale === 'ar' ? 'تواصل معنا' : 'Contact & Support'}
             </h3>
             <div className="space-y-2.5 text-sm opacity-85">
-              <p className="break-all">{identity.email}</p>
-              <p className="font-theme-mono text-xs tabular-nums">
-                {formatNumerals(identity.phone, general.useArabicNumerals)}
-              </p>
-              <p className="font-theme-mono text-xs opacity-70 tabular-nums">
-                {formatNumerals(identity.crNumber, general.useArabicNumerals)}
-              </p>
+              {identity.email ? <p className="break-all">{identity.email}</p> : null}
+              {identity.phone ? (
+                <p className="font-theme-mono text-xs tabular-nums">
+                  {formatNumerals(identity.phone, general.useArabicNumerals)}
+                </p>
+              ) : null}
+              {identity.crNumber ? (
+                <p className="font-theme-mono text-xs opacity-70 tabular-nums">
+                  {formatNumerals(identity.crNumber, general.useArabicNumerals)}
+                </p>
+              ) : null}
               <p className="text-xs opacity-65 pt-1">
                 {locale === 'ar'
-                  ? 'الرياض · جدة · الخبر · العلا — شحن سريع لكافة دول الخليج'
-                  : 'Riyadh · Jeddah · Al Khobar · Al-Ula — Express GCC Courier'}
+                  ? 'شحن سريع وتوصيل موثوق لكافة المناطق'
+                  : 'Fast & reliable delivery across all regions'}
               </p>
             </div>
           </div>
@@ -434,12 +461,6 @@ export const StorefrontFooterShell: React.FC<FooterShellProps> = React.memo(func
                 >
                   <option value="SAR" className="text-neutral-900">
                     SAR
-                  </option>
-                  <option value="AED" className="text-neutral-900">
-                    AED
-                  </option>
-                  <option value="USD" className="text-neutral-900">
-                    USD
                   </option>
                 </select>
               </div>
@@ -505,8 +526,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
               locale === 'ar'
-                ? 'ابحث عن عبايات، حقائب، ساعات، عود، أو رمز المنتج...'
-                : 'Search silk abayas, leather bags, chronographs, oud, SKU...'
+                ? 'ابحث عن المنتجات أو التصنيفات أو رمز المنتج...'
+                : 'Search products, categories, or SKU...'
             }
             className="w-full bg-transparent text-sm focus:outline-none"
           />
@@ -794,7 +815,7 @@ export const WhatsAppConcierge: React.FC<
   if (!whatsapp.enabled && !inquiryProduct) return null;
 
   const isOpen = manualOpen || Boolean(inquiryProduct);
-  const posClass = whatsapp.position === 'start' ? 'start-5' : 'end-5';
+  const posClass = whatsapp.position === 'start' ? 'start-3 sm:start-5' : 'end-3 sm:end-5';
   const isCustomLinkMode = whatsapp.linkMode === 'custom_url' && !inquiryProduct;
   const safeCustomHref = sanitizeSafeHref(whatsapp.customUrl);
 
@@ -822,7 +843,7 @@ export const WhatsAppConcierge: React.FC<
   };
 
   return (
-    <div className={`fixed bottom-5 ${posClass} z-40`}>
+    <div className={`fixed bottom-4 sm:bottom-5 ${posClass} z-40 flex flex-col items-end`}>
       {isOpen && (
         <div className="mb-3 w-80 max-w-[calc(100vw-2.5rem)] rounded-lg border border-[var(--theme-border)] bg-[var(--theme-header-bg)] text-[var(--theme-text)] shadow-xl overflow-hidden">
           <div className="flex items-center justify-between bg-[#0F5132] px-4 py-3 text-white">
@@ -931,7 +952,7 @@ export const WhatsAppConcierge: React.FC<
           }}
           aria-label={buttonTitle}
           title={buttonTitle}
-          className="inline-flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-[#16A34A] text-white shadow-lg transition-transform duration-150 hover:scale-105 cursor-pointer"
+          className="inline-flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center overflow-hidden rounded-full bg-[#16A34A] text-white shadow-lg transition-transform duration-150 hover:scale-105 cursor-pointer"
         >
           {(() => {
             const style = whatsapp.iconStyle || (isCustomLinkMode ? 'link' : 'whatsapp');

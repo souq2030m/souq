@@ -195,8 +195,8 @@ export const CreateStoreModal: React.FC<CreateStoreModalProps> = ({ isOpen, onCl
               >
                 <option value="premium">
                   {isAr
-                    ? `المميزة (${money(500)}/شهرياً) — كل القوالب المشتركة + احترافي`
-                    : `Premium (${money(500)} / month) — all common themes + Pro`}
+                    ? `المميزة (${money(600)}/شهرياً) — كل القوالب المشتركة + احترافي`
+                    : `Premium (${money(600)} / month) — all common themes + Pro`}
                 </option>
                 <option value="pro">
                   {isAr ? `الاحترافية (${money(300)}/شهرياً)` : `Pro (${money(300)} / month)`}

@@ -10,6 +10,7 @@ import type { StoreReviewRow } from '../../api/tenantApi';
 import { Star, ChevronDown, ShieldCheck } from 'lucide-react';
 import { pickLocaleText } from '../../utils/localeLabel';
 import { Skeleton } from '../common/skeleton';
+import { useMergedProductCustomFields } from '../../hooks/useMergedProductCustomFields';
 
 export interface StorefrontProductDetailCoreProps {
   product: Product;
@@ -72,9 +73,11 @@ export const StorefrontProductDetailCore: React.FC<StorefrontProductDetailCorePr
 
   const inStock = product.stock > 0 || (product.variations || []).some((v) => v.isActive !== false && (v.unlimitedStock || (v.stock ?? 0) > 0));
 
+  const { fields: purchaseFields } = useMergedProductCustomFields(storeId, product);
+
   const hasMore =
     Boolean(product.description?.trim()) ||
-    (product.customFields?.length ?? 0) > 0 ||
+    purchaseFields.length > 0 ||
     Boolean(product.seoDescription?.trim()) ||
     Boolean(product.videoUrl) ||
     (gallery.length > 1);
@@ -157,7 +160,7 @@ export const StorefrontProductDetailCore: React.FC<StorefrontProductDetailCorePr
       <ProductDynamicPurchase
         options={product.productOptions || []}
         variations={product.variations}
-        fields={product.customFields}
+        fields={purchaseFields}
         rules={product.conditionalRules}
         selected={selected}
         onSelect={setSelected}

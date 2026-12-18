@@ -289,6 +289,45 @@ class OrderController extends Controller
             ], 401);
         }
 
+        $items = $request->input('items');
+        if (is_array($items) && $items !== []) {
+            $itemsTotal = 0.0;
+            foreach ($items as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $qty = max(1, (int) ($item['quantity'] ?? 1));
+                $price = (float) ($item['price'] ?? $item['unit_price'] ?? 0);
+                $itemsTotal += $qty * $price;
+            }
+            $shipFee = (float) ($request->input('shipping_cost', $request->input('shipping_fee', 0)) ?? 0);
+            $couponCode = strtoupper(trim((string) $request->input('coupon_code', '')));
+            $discount = 0.0;
+            if ($couponCode !== '' && $itemsTotal > 0) {
+                $coupon = \App\Models\Coupon::query()
+                    ->withoutGlobalScope('store')
+                    ->where('store_id', $storeId)
+                    ->whereRaw('UPPER(code) = ?', [$couponCode])
+                    ->first();
+                $couponActive = $coupon && (
+                    (bool) ($coupon->is_active ?? false)
+                    || strtolower((string) ($coupon->status ?? '')) === 'active'
+                );
+                if ($couponActive) {
+                    $type = strtolower((string) ($coupon->discount_type ?? 'percentage'));
+                    $value = (float) ($coupon->discount_value ?? 0);
+                    $discount = $type === 'fixed'
+                        ? min($itemsTotal, $value)
+                        : round($itemsTotal * ($value / 100), 2);
+                }
+            }
+            if ($itemsTotal > 0) {
+                $request->merge([
+                    'total_amount' => max(0, $itemsTotal - $discount) + max(0, $shipFee),
+                ]);
+            }
+        }
+
         return $this->processCreateOrder($request, $storeId);
     }
 

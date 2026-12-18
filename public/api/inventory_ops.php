@@ -698,6 +698,29 @@ function souq_inventory_ops_dispatch(PDO $pdo, string $uri, string $method, stri
                 $sets[] = 'status = ?';
                 $params[] = $newStatus;
             }
+            $curStatus = strtolower((string)($existing['status'] ?? 'draft'));
+            $editableMeta = in_array($curStatus, ['draft', 'pending_approval'], true);
+            if ($editableMeta) {
+                $srcId = array_key_exists('source_warehouse_id', $input)
+                    ? trim((string)$input['source_warehouse_id'])
+                    : '';
+                $dstId = array_key_exists('dest_warehouse_id', $input)
+                    ? trim((string)$input['dest_warehouse_id'])
+                    : '';
+                if ($srcId !== '' && $dstId !== '' && $srcId === $dstId) {
+                    http_response_code(422);
+                    echo json_encode(['message' => 'Source and destination warehouses must differ.', 'store_id' => $storeId]);
+                    return true;
+                }
+                if ($srcId !== '') {
+                    $sets[] = 'source_warehouse_id = ?';
+                    $params[] = $srcId;
+                }
+                if ($dstId !== '') {
+                    $sets[] = 'dest_warehouse_id = ?';
+                    $params[] = $dstId;
+                }
+            }
             foreach (['notes', 'expected_arrival', 'requested_by', 'source_warehouse_name', 'dest_warehouse_name'] as $field) {
                 if (!array_key_exists($field, $input)) {
                     continue;

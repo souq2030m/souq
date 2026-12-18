@@ -53,6 +53,44 @@ final class ThemeEntitlementService
         ];
     }
 
+    /**
+     * Flagship native skins — free forever on their own store_id only
+     * (coffee ↔ Selia switch must never 403 after leaving artisan).
+     */
+    public function isNativeOwnedTheme(Store $store, string $themeId): bool
+    {
+        $sid = strtolower(trim((string) $store->id));
+        $tid = strtolower(trim($themeId));
+        if ($sid === '' || $tid === '') {
+            return false;
+        }
+
+        // HiBrew coffee: official artisan pack stays free on store-coffee only.
+        if ($sid === 'store-coffee' || str_contains($sid, 'coffee')) {
+            return $tid === 'theme-coffee-artisan'
+                || $tid === 'theme-coffee'
+                || $tid === 'theme-hibrew-3d-showcase';
+        }
+
+        return false;
+    }
+
+    /**
+     * Merchant Installed Themes copies use `{base}-copy-{n}` — entitlement follows the base pack.
+     */
+    public static function resolveBaseThemeId(string $themeId): string
+    {
+        $themeId = trim($themeId);
+        if ($themeId === '') {
+            return '';
+        }
+        if (preg_match('/^(.*)-copy-\d+$/', $themeId, $m) === 1) {
+            return (string) $m[1];
+        }
+
+        return $themeId;
+    }
+
     public function isUnlocked(Store $store, string $themeId): bool
     {
         $themeId = trim($themeId);
@@ -60,11 +98,21 @@ final class ThemeEntitlementService
             return false;
         }
 
+        $baseThemeId = self::resolveBaseThemeId($themeId);
+
         // Lifetime: default free themes unlock for coffee / car / flowers / all new stores.
-        if (in_array($themeId, self::platformFreeDefaultThemeIds(), true)) {
+        if (in_array($themeId, self::platformFreeDefaultThemeIds(), true)
+            || in_array($baseThemeId, self::platformFreeDefaultThemeIds(), true)) {
             return true;
         }
-        if (str_contains(strtolower($themeId), 'selia')) {
+        if (str_contains(strtolower($themeId), 'selia')
+            || str_contains(strtolower($baseThemeId), 'selia')) {
+            return true;
+        }
+
+        // Coffee flagship stays unlocked on coffee even when Selia is currently active.
+        if ($this->isNativeOwnedTheme($store, $themeId)
+            || $this->isNativeOwnedTheme($store, $baseThemeId)) {
             return true;
         }
 
@@ -81,11 +129,13 @@ final class ThemeEntitlementService
             return true;
         }
 
-        if (in_array($themeId, $this->entitledThemeIds($store), true)) {
+        $entitled = $this->entitledThemeIds($store);
+        if (in_array($themeId, $entitled, true) || in_array($baseThemeId, $entitled, true)) {
             return true;
         }
 
-        $theme = ThemeCatalog::query()->find($themeId);
+        $theme = ThemeCatalog::query()->find($themeId)
+            ?: ($baseThemeId !== $themeId ? ThemeCatalog::query()->find($baseThemeId) : null);
         if (! $theme) {
             // Unknown catalog id: allow only platform free aliases (already handled above)
             return false;
@@ -142,10 +192,22 @@ final class ThemeEntitlementService
             $viaEntitlement = isset($entitled[$id]);
             $viaPlan = $this->includedForPlan($theme, $plan);
             $viaActive = $activeId !== '' && $activeId === $id;
-            $unlocked = $plan === 'custom' || $viaEntitlement || $viaPlan || $viaActive;
+            $viaPlatformFree = in_array($id, self::platformFreeDefaultThemeIds(), true)
+                || str_contains(strtolower($id), 'selia');
+            $viaNative = $this->isNativeOwnedTheme($store, $id);
+            $unlocked = $plan === 'custom'
+                || $viaEntitlement
+                || $viaPlan
+                || $viaActive
+                || $viaPlatformFree
+                || $viaNative;
 
             $source = null;
-            if ($viaActive && ! $viaPlan && ! $viaEntitlement) {
+            if ($viaNative) {
+                $source = 'native';
+            } elseif ($viaPlatformFree) {
+                $source = self::SOURCE_SUBSCRIPTION;
+            } elseif ($viaActive && ! $viaPlan && ! $viaEntitlement) {
                 $source = 'active';
             } elseif ($viaEntitlement) {
                 $source = self::SOURCE_PURCHASE; // refined below if needed
@@ -163,6 +225,9 @@ final class ThemeEntitlementService
             $price = Schema::hasColumn('themes_catalog', 'price_sar')
                 ? ($theme->price_sar !== null ? (int) $theme->price_sar : null)
                 : null;
+            if ($viaNative || $viaPlatformFree) {
+                $price = 0;
+            }
 
             $row['unlocked'] = $unlocked;
             $row['lock_reason'] = $unlocked

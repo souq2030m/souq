@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" role="img" aria-label="Subscription banner">
+  <defs>
+    <linearGradient id="subBg" x1="0" y1="0" x2="960" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0C2238"/>
+      <stop offset="55%" stop-color="#132E4B"/>
+      <stop offset="100%" stop-color="#1B4468"/>
+    </linearGradient>
+    <linearGradient id="subScreen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F4FBFC"/>
+      <stop offset="100%" stop-color="#87C8CC"/>
+    </linearGradient>
+    <radialGradient id="subGlow" cx="78%" cy="28%" r="42%">
+      <stop offset="0%" stop-color="#C6A872" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#C6A872" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="420" fill="url(#subBg)"/>
+  <rect width="960" height="420" fill="url(#subGlow)"/>
+  <circle cx="820" cy="70" r="90" fill="#87C8CC" fill-opacity="0.18"/>
+  <circle cx="120" cy="360" r="120" fill="#0C2238" fill-opacity="0.4"/>
+  <g transform="translate(36 78)">
+    <rect x="18" y="28" width="250" height="168" rx="18" fill="#0C2238"/>
+    <rect x="30" y="42" width="226" height="128" rx="10" fill="url(#subScreen)"/>
+    <rect x="48" y="60" width="86" height="12" rx="6" fill="#132E4B"/>
+    <rect x="48" y="84" width="150" height="8" rx="4" fill="#87C8CC"/>
+    <rect x="48" y="102" width="118" height="8" rx="4" fill="#B7DEE1"/>
+    <rect x="48" y="128" width="64" height="22" rx="11" fill="#132E4B"/>
+    <rect x="96" y="204" width="94" height="14" rx="7" fill="#1B4468"/>
+    <circle cx="292" cy="54" r="28" fill="#C6A872"/>
+    <path d="M292 40l4.2 8.6 9.4 1.4-6.8 6.6 1.6 9.4-8.4-4.4-8.4 4.4 1.6-9.4-6.8-6.6 9.4-1.4z" fill="#F7F1E4"/>
+  </g>
+  <g fill="#87C8CC" fill-opacity="0.9">
+    <circle cx="86" cy="78" r="5"/>
+    <circle cx="118" cy="58" r="3"/>
+    <circle cx="150" cy="92" r="4"/>
+  </g>
+</svg>

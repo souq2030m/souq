@@ -38,6 +38,10 @@ import {
   BLECO_BUNDLE_ADDON,
   BLECO_STORE_INFO 
 } from '../../../data/blecoStoreData';
+import {
+  ThemeProductPurchaseFields,
+  useThemeProductPurchaseFields,
+} from '../../../components/storefront/ThemeProductPurchaseFields';
 
 export interface SeatCoverCustomSpecs {
   color: SeatColorOption;
@@ -151,6 +155,19 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
   const [selectedPattern, setSelectedPattern] = useState<'triangles' | 'diamond' | 'laser' | 'luxury'>('triangles');
   const [includeBundle, setIncludeBundle] = useState<boolean>(false);
   const [quantity, setQuantity] = useState<number>(1);
+  const [purchaseFieldError, setPurchaseFieldError] = useState('');
+  const storeIdForFields = String(product?.storeId || 'store-bleco').trim();
+  const {
+    purchaseFields,
+    optionPick,
+    setOptionPick,
+    fieldValues,
+    setFieldValues,
+    fieldExtra,
+    notesFor,
+    validateRequired,
+    hasFields: hasPurchaseFields,
+  } = useThemeProductPurchaseFields(storeIdForFields, product);
   const [selectedBrand, setSelectedBrand] = useState<string>(defaultMake || 'toyota');
   const [selectedModel, setSelectedModel] = useState<string>(defaultModel || 'كامري');
   const [selectedYear, setSelectedYear] = useState<string>(defaultYear || '2025');
@@ -233,7 +250,8 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
     return Math.round(base);
   }, [product, selectedSeats, selectedMaterial, includeBundle]);
 
-  const totalPrice = unitPrice * quantity;
+  const unitPriceWithFields = unitPrice + fieldExtra;
+  const totalPrice = unitPriceWithFields * quantity;
   const originalPrice = Math.round(unitPrice * 1.25);
   const tabbyInstallment = (totalPrice / 4).toFixed(2);
 
@@ -251,6 +269,14 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
 
   // Handle Add to Cart
   const handleAddToCart = () => {
+    const reqErr = validateRequired(isAr);
+    if (reqErr) {
+      setPurchaseFieldError(reqErr);
+      return;
+    }
+    setPurchaseFieldError('');
+    const fieldNotes = notesFor(isAr).join(' · ');
+    const noteMerged = [customerNote.trim(), fieldNotes].filter(Boolean).join(' · ') || undefined;
     const customSpecs: SeatCoverCustomSpecs = {
       color: selectedColor,
       material: selectedMaterial,
@@ -267,8 +293,8 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
       brandNameAr: brandObj ? (isAr ? brandObj.nameAr : brandObj.nameEn) : selectedBrand.toUpperCase(),
       model: selectedModel,
       year: selectedYear,
-      customerNote: customerNote.trim() || undefined,
-      unitPrice,
+      customerNote: noteMerged,
+      unitPrice: unitPriceWithFields,
       totalPrice
     };
 
@@ -278,7 +304,7 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
       selectedColor,
       materialLabelAr,
       seatsLabelAr,
-      unitPrice,
+      unitPriceWithFields,
       customSpecs
     );
 
@@ -292,6 +318,14 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
 
   // Handle Direct Buy
   const handleDirectBuy = () => {
+    const reqErr = validateRequired(isAr);
+    if (reqErr) {
+      setPurchaseFieldError(reqErr);
+      return;
+    }
+    setPurchaseFieldError('');
+    const fieldNotes = notesFor(isAr).join(' · ');
+    const noteMerged = [customerNote.trim(), fieldNotes].filter(Boolean).join(' · ') || undefined;
     const customSpecs: SeatCoverCustomSpecs = {
       color: selectedColor,
       material: selectedMaterial,
@@ -308,8 +342,8 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
       brandNameAr: brandObj ? (isAr ? brandObj.nameAr : brandObj.nameEn) : selectedBrand.toUpperCase(),
       model: selectedModel,
       year: selectedYear,
-      customerNote: customerNote.trim() || undefined,
-      unitPrice,
+      customerNote: noteMerged,
+      unitPrice: unitPriceWithFields,
       totalPrice
     };
 
@@ -319,7 +353,7 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
       selectedColor,
       materialLabelAr,
       seatsLabelAr,
-      unitPrice,
+      unitPriceWithFields,
       customSpecs
     );
     onClose();
@@ -850,6 +884,30 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
                 </button>
               </div>
             </div>
+
+            {hasPurchaseFields ? (
+              <div className="space-y-2">
+                <ThemeProductPurchaseFields
+                  storeId={storeIdForFields}
+                  product={product}
+                  isAr={isAr}
+                  basePrice={unitPrice}
+                  tone="mecca"
+                  optionPick={optionPick}
+                  onOptionPick={setOptionPick}
+                  fieldValues={fieldValues}
+                  onFieldValues={(next) => {
+                    setPurchaseFieldError('');
+                    setFieldValues(next);
+                  }}
+                  purchaseFields={purchaseFields}
+                  className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3"
+                />
+                {purchaseFieldError ? (
+                  <p className="text-xs font-bold text-rose-600 px-1">{purchaseFieldError}</p>
+                ) : null}
+              </div>
+            ) : null}
 
             {/* 6. الكمية والملاحظات (QUANTITY & NOTES) */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">

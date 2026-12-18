@@ -81,6 +81,6 @@ export interface ThemeManifest {
   systemPages: ThemePageDefinition[];
   /** Root storefront view component (direct or React.lazy code-split) */
   ViewComponent:
-    | ComponentType<{ initialPage?: string; isAdmin?: boolean }>
-    | React.LazyExoticComponent<ComponentType<{ initialPage?: string; isAdmin?: boolean }>>;
+    | ComponentType<{ storeId?: string; initialPage?: string; isAdmin?: boolean }>
+    | React.LazyExoticComponent<ComponentType<{ storeId?: string; initialPage?: string; isAdmin?: boolean }>>;
 }

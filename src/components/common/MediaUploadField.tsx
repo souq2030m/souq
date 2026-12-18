@@ -38,6 +38,8 @@ export interface MediaUploadFieldProps {
    * so local blob previews are not lost after revoke / reload.
    */
   chromeImageField?: ChromeImageField;
+  /** Hide the red X when clearing is a no-op (e.g. platform default wallpaper). */
+  allowClear?: boolean;
 }
 
 export const MediaUploadField: React.FC<MediaUploadFieldProps> = ({
@@ -55,6 +57,7 @@ export const MediaUploadField: React.FC<MediaUploadFieldProps> = ({
   className = '',
   showUrlInput = false,
   chromeImageField,
+  allowClear = true,
 }) => {
   const { locale } = usePrefs();
   const { activeStore } = useTenant();
@@ -307,7 +310,7 @@ export const MediaUploadField: React.FC<MediaUploadFieldProps> = ({
                 key={previewSrc || value}
                 src={previewSrc || value}
                 alt={altText || 'Selected preview'}
-                className="w-full h-full object-cover transition-all"
+                className="max-w-full max-h-full w-full h-full object-contain object-center transition-all"
                 onLoad={(e) => {
                   (e.target as HTMLImageElement).style.display = '';
                 }}
@@ -392,10 +395,9 @@ export const MediaUploadField: React.FC<MediaUploadFieldProps> = ({
               </a>
             )}
 
-            {value && (
+            {value && allowClear && !disabled ? (
               <button
                 type="button"
-                disabled={disabled}
                 onClick={() => {
                   if (chromeImageField && activeStore?.id) {
                     const sid = activeStore.id;
@@ -412,10 +414,11 @@ export const MediaUploadField: React.FC<MediaUploadFieldProps> = ({
                 className="p-2 rounded-xl border text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer shrink-0"
                 style={{ borderColor: 'var(--border)' }}
                 title={isAr ? 'حذف الصورة' : 'Remove image'}
+                aria-label={isAr ? 'حذف الصورة' : 'Remove image'}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
-            )}
+            ) : null}
           </div>
         </div>
       </div>

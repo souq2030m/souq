@@ -12,6 +12,7 @@ export function isAdminChromePath(pathname?: string): boolean {
     p.includes('/master') ||
     p.includes('/store/login') ||
     p.includes('/master/login') ||
+    p.includes('/auth/handoff') ||
     p.includes('/login')
   );
 }
@@ -50,6 +51,8 @@ export function isStorefrontPath(pathname?: string): boolean {
     p.startsWith('/shop/') ||
     p === '/cart' ||
     p === '/checkout' ||
+    p === '/blog' ||
+    p.startsWith('/blog/') ||
     p === '/status'
   );
 }

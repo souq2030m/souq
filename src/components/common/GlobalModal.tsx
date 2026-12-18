@@ -87,11 +87,31 @@ export function GlobalModal({
     document.body.getAttribute('data-theme') ||
     'light';
 
+  const darkClass = themeAttr === 'dark' ? 'dark' : '';
+
+  // Pin header/CTA tokens from <html> (paint / BrandingPanel Global) onto the portal node.
+  // Prevents any [data-portal=…] CSS redeclaration from painting modal headers black/slate.
+  const rootStyles = getComputedStyle(document.documentElement);
+  const modalHeader = rootStyles.getPropertyValue('--modal-header').trim() || '#1d8b94';
+  const modalHeaderFg = rootStyles.getPropertyValue('--modal-header-fg').trim() || '#ffffff';
+  const portalCta = rootStyles.getPropertyValue('--portal-cta').trim() || 'linear-gradient(90deg, #1d8b94, #4fb8b4)';
+  const accent = rootStyles.getPropertyValue('--accent').trim() || '#1d8b94';
+
   return createPortal(
     <div
       dir={dir}
-      className={`fixed inset-0 ${zIndexClassName} flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain bg-slate-950/70 backdrop-blur-md unity-modal-backdrop ${backdropClassName}`}
-      style={{ fontFamily: 'var(--font-ui, inherit)', color: 'var(--text)' }}
+      className={`fixed inset-0 ${zIndexClassName} flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain bg-slate-950/70 backdrop-blur-md unity-modal-backdrop ${darkClass} ${backdropClassName}`.trim()}
+      style={
+        {
+          fontFamily: 'var(--font-ui, inherit)',
+          color: 'var(--text)',
+          ['--modal-header' as string]: modalHeader,
+          ['--modal-header-fg' as string]: modalHeaderFg,
+          ['--portal-cta' as string]: portalCta,
+          ['--accent' as string]: accent,
+          ['--active-bg' as string]: accent,
+        } as React.CSSProperties
+      }
       onClick={handleBackdropClick}
       role="presentation"
       data-global-modal="backdrop"

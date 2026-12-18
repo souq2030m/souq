@@ -131,6 +131,7 @@ export const MasterMarketplace: React.FC = () => {
           themes={masterMarketThemes}
           store={selectedStore}
           activeThemeId={storeActiveTheme[selectedStore.id] || getDefaultStoreTheme(selectedStore.id)}
+          showThemeJsonTools
           onInstall={(themeId, style) => {
             applyInstantThemeInstall({
               storeId: selectedStore.id,

@@ -60,7 +60,12 @@ export const StoreIdentityForm: React.FC = () => {
         storeNameAr: arName,
         storeName: enName || arName || form.storeName,
         logoUrl: bustMediaUrl(form.logoUrl) || form.logoUrl || '',
-        faviconUrl: bustMediaUrl(form.faviconUrl) || form.faviconUrl || '',
+        faviconUrl:
+          bustMediaUrl(form.faviconUrl) ||
+          form.faviconUrl ||
+          bustMediaUrl(form.logoUrl) ||
+          form.logoUrl ||
+          '',
       };
       const { readAllThemeSettings } = await import('../../../themes/settings/themeSettingsStore');
       const full = readAllThemeSettings(activeStore.id, activeStore);
@@ -86,7 +91,7 @@ export const StoreIdentityForm: React.FC = () => {
             nameEn: enName,
             nameAr: arName,
             logo: saved.logoUrl,
-            favicon: saved.faviconUrl || '',
+            favicon: saved.faviconUrl || saved.logoUrl || '',
           },
         }),
       );

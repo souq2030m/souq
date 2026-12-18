@@ -21,10 +21,9 @@ import {
   type DashboardHomeAnalytics,
 } from '../../api/tenantApi';
 import type { DayVisitPoint } from './dashboard/VisitsByDayChart';
-import { DASHBOARD_CHART_COLORS } from './dashboard/chartPalette';
+import { trafficSourceChartColor } from './dashboard/chartPalette';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { SkeletonChart, SkeletonCard, SkeletonTable } from '../common/skeleton';
-
 const CreateStoreOrderModal = lazyWithRetry(() =>
   import('./CreateStoreOrderModal').then((m) => ({ default: m.CreateStoreOrderModal })),
 );
@@ -71,6 +70,9 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
   const [storefrontActivities, setStorefrontActivities] = useState<CustomerActivityRow[]>([]);
   // Below-fold widgets mount after first paint — keeps Sales chart interactive immediately.
   const [showBelowFold, setShowBelowFold] = useState(false);
+  // Sales + Estimated Profit privacy eyes — default closed (masked)
+  const [salesMoneyVisible, setSalesMoneyVisible] = useState(false);
+  const [profitMoneyVisible, setProfitMoneyVisible] = useState(false);
 
   useEffect(() => {
     const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
@@ -328,16 +330,29 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
     const mapped = rows
       .filter((r) => (Number(r.visits) || 0) > 0)
       .map((r, i) => {
-        const icon = String(r.icon_type || 'other').toLowerCase();
-        const apiColor = typeof r.color === 'string' ? r.color.trim() : '';
+        const name = r.name || 'Direct';
+        const nameKey = name.toLowerCase();
+        let icon = String(r.icon_type || 'other').toLowerCase();
+        // Live Hostinger may still send icon_type=other + grey — infer from name
+        if (!allowed.has(icon) || icon === 'other') {
+          if (nameKey.includes('google')) icon = 'google';
+          else if (nameKey.includes('whatsapp')) icon = 'whatsapp';
+          else if (nameKey.includes('instagram')) icon = 'instagram';
+          else if (nameKey.includes('tiktok')) icon = 'tiktok';
+          else if (nameKey.includes('snap')) icon = 'snapchat';
+          else if (nameKey.includes('facebook')) icon = 'facebook';
+          else if (nameKey.includes('direct') || nameKey === '') icon = 'direct';
+          else if (nameKey.includes('youtube')) icon = 'youtube';
+          else if (nameKey.includes('email') || nameKey.includes('mail')) icon = 'email';
+        }
         return {
           id: r.id || `src_${r.name}`,
-          name: r.name || 'Direct',
+          name,
           nameAr: r.name_ar || r.name || 'مباشر',
           visits: Math.max(0, Number(r.visits) || 0),
           percentage: Math.max(0, Number(r.percentage) || 0),
-          // Prefer API channel color (rainbow pack); index fallback only
-          color: apiColor || DASHBOARD_CHART_COLORS[i % DASHBOARD_CHART_COLORS.length],
+          // Same Visits-by-Day rainbow (reject stale API grey/teal)
+          color: trafficSourceChartColor(name, i, typeof r.color === 'string' ? r.color : null),
           iconType: (allowed.has(icon) ? icon : 'other') as import('./dashboard/TrafficSourcesCard').TrafficChannel['iconType'],
         };
       });
@@ -460,15 +475,19 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
       />
 
       {/* ── Main grid — equal-height stretch (no Notifications card on Home) ── */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 xl:gap-5 items-stretch min-w-0">
-        {/* ════ LEFT MAIN SECTION (8 COLS on xl) ════ */}
-        <div className="xl:col-span-8 space-y-4 xl:space-y-5 min-w-0 h-full flex flex-col">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 lg:gap-5 items-stretch min-w-0">
+        {/* ════ LEFT MAIN SECTION (8 COLS from laptop lg+) ════ */}
+        <div className="lg:col-span-8 space-y-3 sm:space-y-4 lg:space-y-5 min-w-0 h-full flex flex-col">
           {/* Row 1: Sales vs Estimated Profit + Monthly Summary */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 xl:gap-5 items-stretch min-w-0 flex-1">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 lg:gap-5 items-stretch min-w-0 flex-1">
             <div className="min-w-0 h-full flex">
               <SalesVsProfitChart
                 data={salesProfitPoints}
                 liveOrdersTotal={liveRevenue}
+                salesVisible={salesMoneyVisible}
+                onSalesVisibleChange={setSalesMoneyVisible}
+                profitVisible={profitMoneyVisible}
+                onProfitVisibleChange={setProfitMoneyVisible}
               />
             </div>
             <div className="min-w-0 h-full flex">
@@ -483,6 +502,10 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
                 profitGrowth={estimatedProfit > 0 ? salesGrowth : null}
                 ordersGrowth={ordersGrowth}
                 onViewReports={() => goTab('reports')}
+                salesVisible={salesMoneyVisible}
+                onSalesVisibleChange={setSalesMoneyVisible}
+                profitVisible={profitMoneyVisible}
+                onProfitVisibleChange={setProfitMoneyVisible}
               />
             </div>
           </div>
@@ -499,7 +522,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
         </div>
 
         {/* ════ RIGHT RAIL — Recent Activity (live store activity only; not notifications) ════ */}
-        <div className="xl:col-span-4 min-w-0 h-full flex flex-col">
+        <div className="lg:col-span-4 min-w-0 h-full flex flex-col">
           <RecentActivityCard
             orders={activityOrders}
             customers={currentCustomers}
@@ -524,7 +547,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
 
       {/* Row: Top Products + Traffic — equal height pair */}
       {showBelowFold && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 xl:gap-5 items-stretch min-w-0">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 lg:gap-5 items-stretch min-w-0">
           <div className="min-w-0 h-full flex">
             <Suspense fallback={<SkeletonCard hasHeader={true} lines={4} />}>
               <TopProductsCard

@@ -314,6 +314,14 @@
   scrollbar-width: none;
 }
 
+/*
+ * Mobile product / category rails: never lock vertical page scroll.
+ * `touch-action: pan-x` alone makes swipe-up hang on product cards.
+ */
+.hibrew-theme-root .touch-pan-x {
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
 /* Luxury Gold Gradients */
 .gold-gradient-text {
   background: linear-gradient(135deg, #fbf7ee 0%, #d4af37 50%, #c5a059 100%);

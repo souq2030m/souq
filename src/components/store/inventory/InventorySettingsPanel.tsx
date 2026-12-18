@@ -6,6 +6,7 @@ import {
   getInventorySettingsApi,
   listWarehousesApi,
   saveInventorySettingsApi,
+  warehouseDisplayName,
   type InventorySettings,
   type WarehouseRow,
 } from '../../../services/inventoryWarehousesApi';
@@ -172,7 +173,7 @@ export const InventorySettingsPanel: React.FC<{ storeId: string }> = ({ storeId 
               >
                 <option value="">{isAr ? 'غير محدد' : 'Not set'}</option>
                 {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>{isAr && w.name_ar ? w.name_ar : w.name}</option>
+                  <option key={w.id} value={w.id}>{warehouseDisplayName(w, isAr)}</option>
                 ))}
               </select>
             </label>
@@ -241,7 +242,7 @@ export const InventorySettingsPanel: React.FC<{ storeId: string }> = ({ storeId 
               >
                 <option value="">{isAr ? 'غير محدد' : 'Not set'}</option>
                 {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>{isAr && w.name_ar ? w.name_ar : w.name}</option>
+                  <option key={w.id} value={w.id}>{warehouseDisplayName(w, isAr)}</option>
                 ))}
               </select>
             </label>

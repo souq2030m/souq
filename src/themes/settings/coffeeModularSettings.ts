@@ -2327,6 +2327,9 @@ export function productCardFlags(settings?: Partial<CoffeeFeaturedProductsSettin
     showRating: settings?.showRating !== false,
     showStock: settings?.showStock !== false,
     showAddToCart: settings?.showAddToCart !== false,
+    showBuyNow: (settings as { showBuyNow?: boolean } | null | undefined)?.showBuyNow !== false,
+    /** Master switch only — storefront also requires per-product Learn More content. */
+    showLearnMore: (settings as { showLearnMore?: boolean } | null | undefined)?.showLearnMore !== false,
   };
 }
 

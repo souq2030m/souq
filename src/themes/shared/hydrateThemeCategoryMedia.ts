@@ -8,6 +8,7 @@ import { fetchWidgetCategories } from '../../api/tenantApi';
 export type HydratedCategoryMediaItem = {
   id: string;
   slug?: string;
+  parentId?: string | null;
   nameEn: string;
   nameAr: string;
   imageUrl: string;
@@ -33,12 +34,14 @@ export async function fetchStoreCategoryMedia(
         const id = String(c.id || '').trim();
         if (!id) return null;
         const slug = String(c.slug || id).trim();
+        const parentRaw = c.parent_id == null || c.parent_id === '' ? null : String(c.parent_id);
         const nameEn = String(c.name || '').trim();
         const nameAr = String(c.name_ar || c.name || '').trim();
         const imageUrl = String(c.image_url || '').trim();
         return {
           id,
           slug,
+          parentId: parentRaw,
           nameEn,
           nameAr,
           imageUrl,
@@ -61,6 +64,7 @@ export function mergeSeliaFeaturedCategoriesWithCatalog<T extends Record<string,
   const toSeliaItem = (c: HydratedCategoryMediaItem) => ({
     id: c.id,
     slug: c.slug,
+    parentId: c.parentId ?? null,
     title: { en: c.nameEn || c.nameAr || c.slug || c.id, ar: c.nameAr || c.nameEn || c.slug || c.id },
     subtitle: { en: '', ar: '' },
     itemCount: 0,
@@ -70,6 +74,11 @@ export function mergeSeliaFeaturedCategoriesWithCatalog<T extends Record<string,
     enabled: true,
     ctaText: { en: 'Explore', ar: 'استكشف' },
   });
+
+  const byId = new Map(catalog.map((c) => [String(c.id), c]));
+  const bySlug = new Map(
+    catalog.map((c) => [String(c.slug || '').toLowerCase(), c]).filter(([k]) => !!k),
+  );
 
   if (items.length === 0) {
     return {
@@ -98,8 +107,11 @@ export function mergeSeliaFeaturedCategoriesWithCatalog<T extends Record<string,
 
   // Pack defaults (cat_abayas / souq-selia art) → always sync this store's MySQL categories
   const next = items.map((item: any, i: number) => {
-    const cat = catalog[i];
-    if (!cat) {
+    const matched =
+      byId.get(String(item?.id || '')) ||
+      bySlug.get(String(item?.slug || '').toLowerCase()) ||
+      catalog[i];
+    if (!matched) {
       return normalizeSeliaCategoryItem(item);
     }
     const img = String(item?.image || item?.imageUrl || '').trim();
@@ -109,37 +121,43 @@ export function mergeSeliaFeaturedCategoriesWithCatalog<T extends Record<string,
       /\/images\/souq-selia\//i.test(img) ||
       /^(abayas|dresses|bags|shoes|accessories)$/i.test(String(item?.slug || ''));
     const patch: Record<string, unknown> = { ...item };
-    if ((!usableImage(img) || packSlot) && usableImage(cat.imageUrl)) {
-      patch.image = cat.imageUrl;
-      patch.imageUrl = cat.imageUrl;
+    patch.parentId = matched.parentId ?? item?.parentId ?? null;
+    if ((!usableImage(img) || packSlot) && usableImage(matched.imageUrl)) {
+      patch.image = matched.imageUrl;
+      patch.imageUrl = matched.imageUrl;
     }
     if (packSlot) {
-      patch.id = cat.id;
-      patch.slug = cat.slug;
+      patch.id = matched.id;
+      patch.slug = matched.slug;
+      patch.parentId = matched.parentId ?? null;
       patch.title = {
-        en: cat.nameEn,
-        ar: cat.nameAr || cat.nameEn,
+        en: matched.nameEn,
+        ar: matched.nameAr || matched.nameEn,
       };
-      patch.nameEn = cat.nameEn;
-      patch.nameAr = cat.nameAr || cat.nameEn;
+      patch.nameEn = matched.nameEn;
+      patch.nameAr = matched.nameAr || matched.nameEn;
     } else {
       const titleEn = String(item?.title?.en || item?.nameEn || '').trim();
-      if (!titleEn && cat.nameEn) {
-        patch.title = { en: cat.nameEn, ar: cat.nameAr || cat.nameEn };
+      if (!titleEn && matched.nameEn) {
+        patch.title = { en: matched.nameEn, ar: matched.nameAr || matched.nameEn };
       }
     }
     return normalizeSeliaCategoryItem(patch);
   });
 
-  // Extra live categories beyond theme slots (Flowers 40–50) — append, never drop
-  if (catalog.length > next.length) {
+  // Always append any live catalog category missing from theme items (all 3 levels)
+  {
     const seen = new Set(
-      next.map((it: any) => String(it?.slug || it?.id || '').toLowerCase()).filter(Boolean),
+      next
+        .flatMap((it: any) => [String(it?.slug || '').toLowerCase(), String(it?.id || '').toLowerCase()])
+        .filter(Boolean),
     );
     for (const c of catalog) {
-      const key = String(c.slug || c.id || '').toLowerCase();
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
+      const slugKey = String(c.slug || '').toLowerCase();
+      const idKey = String(c.id || '').toLowerCase();
+      if ((slugKey && seen.has(slugKey)) || (idKey && seen.has(idKey))) continue;
+      if (slugKey) seen.add(slugKey);
+      if (idKey) seen.add(idKey);
       next.push(toSeliaItem(c));
     }
   }
@@ -158,8 +176,12 @@ function normalizeSeliaCategoryItem(item: any): Record<string, unknown> {
   const ctaAr = String(item?.ctaText?.ar || 'استكشف').trim() || 'استكشف';
   const countRaw = Number(item?.itemCount);
   const priceRaw = Number(item?.startingPriceSar);
+  const parentRaw = item.parentId ?? item.parent_id;
+  const parentId =
+    parentRaw == null || parentRaw === '' ? null : String(parentRaw);
   return {
     ...item,
+    parentId,
     title: { en: titleEn, ar: titleAr || titleEn },
     subtitle: { en: subEn, ar: subAr },
     ctaText: { en: ctaEn, ar: ctaAr },

@@ -211,8 +211,7 @@ class ShippingController extends Controller
         // Find best matching zone for this store
         $zones = ShippingZone::query()->forStore($storeId)->where('is_active', true)->get();
 
-        // Match city only — never fall back to an unrelated first zone (parity with commerce.php / SPC).
-        $matchedZone = $zones->first(fn ($z) => $this->cityMatchesZone($city, $z));
+        $matchedZone = $zones->first(fn ($z) => $this->cityMatchesZone($city, $z)) ?? $zones->first();
 
         // Calculate rate based on zone configuration
         $rate = 0.0;
@@ -339,36 +338,28 @@ class ShippingController extends Controller
         $methods = ShippingMethod::query()->forStore($storeId)->where('is_active', true)->get();
         $hasFulfillmentMode = Schema::hasColumn('shipping_methods', 'fulfillment_mode');
 
-        $inferredFulfillment = $fulfillmentMode
-            ?? ($fulfillmentHint === 'own_delivery' ? 'own_delivery' : null);
-
+        // Always expose every active method (pickup + couriers + own delivery).
+        // Do not hide options by product fulfillment — customer chooses at checkout.
         $methodsPool = $methods;
-        if ($inferredFulfillment && $hasFulfillmentMode) {
-            $filtered = $methods->filter(function ($m) use ($inferredFulfillment) {
-                $mode = $m->fulfillment_mode ?: 'courier';
 
-                return $mode === $inferredFulfillment
-                    || ($inferredFulfillment === 'own_delivery' && $mode === 'own_delivery')
-                    || ($inferredFulfillment === 'courier' && $mode === 'courier');
-            })->values();
-            if ($filtered->isNotEmpty()) {
-                $methodsPool = $filtered;
-            }
-        }
-
-        $availableMethods = $methodsPool->map(function ($m) use ($orderTotal, $weightKg, $distanceKm, $hasFulfillmentMode, $storeId) {
+        $availableMethods = $methodsPool->map(function ($m) use ($orderTotal, $weightKg, $distanceKm, $hasFulfillmentMode) {
                 $fee = (float) $m->base_rate;
                 $isMethodFree = false;
+                $type = (string) ($m->type ?? '');
+                $perKg = (float) ($m->per_kg_rate ?? 0);
+                $perKm = (float) ($m->per_km_rate ?? 0);
 
-                if ($m->type === 'free' || ($m->free_shipping_threshold && $orderTotal >= (float) $m->free_shipping_threshold)) {
+                if ($type === 'local_pickup') {
+                    $fee = 0.0;
+                } elseif ($type === 'free' || ($m->free_shipping_threshold && $orderTotal >= (float) $m->free_shipping_threshold)) {
                     $fee = 0.0;
                     $isMethodFree = true;
-                } elseif ($m->type === 'weight_based' && (float) $m->per_kg_rate > 0) {
-                    $fee = (float) $m->base_rate + ($weightKg * (float) $m->per_kg_rate);
-                } elseif ((float) ($m->per_km_rate ?? 0) > 0) {
+                } elseif ($perKg > 0) {
+                    $fee = (float) $m->base_rate + ($weightKg * $perKg);
+                } elseif ($perKm > 0) {
                     // Distance band: merchant base_rate + per_km (soft-capped +10 SAR above base).
                     $base = (float) $m->base_rate;
-                    $fee = $base + (max(0.0, $distanceKm) * (float) $m->per_km_rate);
+                    $fee = $base + (max(0.0, $distanceKm) * $perKm);
                     $fee = min($base + 10.0, max($base, $fee));
                 }
                 // else: keep merchant base_rate already set on $fee — no hardcoded store overrides

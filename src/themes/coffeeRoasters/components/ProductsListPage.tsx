@@ -16,6 +16,7 @@ import {
   shopCardFlags,
   sortCatalogProducts,
 } from './coffeeProductCatalogLogic';
+import { productHasLearnMoreContent } from '../../../utils/coffeeLearnMoreFields';
 import {
   Star,
   Search,
@@ -886,8 +887,8 @@ export const ProductsListPage: React.FC = () => {
             {/* Mobile Carousel Track */}
             <div
               ref={carouselRef}
-              className="flex items-stretch gap-4 overflow-x-auto snap-x snap-proximity no-scrollbar touch-pan-x overscroll-x-contain py-2 px-1 -mx-1"
-              style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pinch-zoom', scrollBehavior: 'auto', scrollSnapType: 'x proximity' }}
+              className="flex items-stretch gap-4 overflow-x-auto snap-x snap-proximity no-scrollbar overscroll-x-contain py-2 px-1 -mx-1"
+              style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y pinch-zoom', scrollBehavior: 'auto', scrollSnapType: 'x proximity' }}
             >
               {visibleProducts.map((product, pIdx) => {
                 const topImg = (product as any).image || product.colors?.[0]?.image || product.images?.[0] || '/images/coffee_hero_flagship_machine_1791218907782.jpg';
@@ -978,7 +979,7 @@ export const ProductsListPage: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* Bottom Quick Action: Add to Cart */}
+                    {/* Bottom Quick Action: Add to Cart (+ Learn More only if product has Learn More content) */}
                     <div className="w-full pt-2 border-t border-neutral-100 flex items-center justify-between gap-2 text-xs">
                       <button
                         type="button"
@@ -1002,14 +1003,16 @@ export const ProductsListPage: React.FC = () => {
                         )}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => navigateTo('product-detail', String(product.id))}
-                        className="text-[11px] font-semibold text-neutral-500 hover:text-black transition-colors px-2 shrink-0 flex items-center gap-1"
-                      >
-                        <span>{isAr ? 'اعرف المزيد' : 'Learn More'}</span>
-                        <span className="rtl:rotate-180">→</span>
-                      </button>
+                      {cardFlags.showLearnMore && productHasLearnMoreContent(product) ? (
+                        <button
+                          type="button"
+                          onClick={() => navigateTo('product-detail', String(product.id))}
+                          className="text-[11px] font-semibold text-neutral-500 hover:text-black transition-colors px-2 shrink-0 flex items-center gap-1"
+                        >
+                          <span>{isAr ? 'اعرف المزيد' : 'Learn More'}</span>
+                          <span className="rtl:rotate-180">→</span>
+                        </button>
+                      ) : null}
                     </div>
                   </div>
                 );

@@ -436,16 +436,6 @@ class DomainController extends Controller
             }
         }
 
-        if ($store->id === 'store-coffee') {
-            return 'coffee-roasters';
-        }
-        if ($store->id === 'store-bleco') {
-            return 'saudia-transport';
-        }
-        if ($store->id === 'store-1') {
-            return 'theme-flora-luxe';
-        }
-
-        return 'theme-souq-common-retail';
+        return \App\Support\DefaultTheme::CATALOG_ID;
     }
 }

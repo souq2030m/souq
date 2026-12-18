@@ -9,9 +9,11 @@ import {
   discountRatePercent,
   displayDiscountPercent,
   isProductDiscountType,
+  isProductQuantityReward,
   percentFromAmount,
   roundMoney,
   type ProductDiscountType,
+  type ProductQuantityReward,
 } from '../../utils/productDiscountTypes';
 
 export type ProductDiscountDraft = {
@@ -26,6 +28,7 @@ export type ProductDiscountDraft = {
   fixedPrice: number;
   buyQty: number;
   getQty: number;
+  getReward: ProductQuantityReward;
   discountStartAt: string;
   discountEndAt: string;
 };
@@ -35,6 +38,8 @@ type Props = {
   value: ProductDiscountDraft;
   onChange: (next: ProductDiscountDraft) => void;
 };
+
+const QTY_CHOICES = [1, 2, 3, 4, 5, 6, 8, 10];
 
 function dateInput(v: string): string {
   return v ? String(v).slice(0, 10) : '';
@@ -49,6 +54,8 @@ export const ProductDiscountPricingPanel: React.FC<Props> = ({ isAr, value, onCh
   const typeRef = useRef<HTMLDivElement>(null);
   const fromPrice = discountFromPrice(value.basePrice, value.salePrice);
   const rate = discountRatePercent(fromPrice, value.discountedPrice || fromPrice);
+  const isFixedAmount = value.discountType === 'fixed_amount';
+  const isQuantity = value.discountType === 'quantity_offer';
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
@@ -82,48 +89,51 @@ export const ProductDiscountPricingPanel: React.FC<Props> = ({ isAr, value, onCh
     if (type === 'fixed_amount' && value.discountAmount <= 0 && value.discountPercent > 0) {
       next.discountAmount = amountFromPercent(from, value.discountPercent);
     }
-    if (type === 'fixed_price' && value.fixedPrice <= 0) {
-      next.fixedPrice = value.discountedPrice > 0 ? value.discountedPrice : from;
+    if (type === 'quantity_offer') {
+      next.getReward = value.getReward || 'free';
+      next.buyQty = value.buyQty || 2;
+      next.getQty = value.getQty || 1;
     }
     patch(next, true);
     setTypeOpen(false);
   };
 
-  const onRateChange = (raw: number) => {
+  const onPercentChange = (raw: number) => {
     const pct = Math.min(100, Math.max(0, raw));
+    patch({ discountType: 'percentage', discountPercent: pct }, true);
+  };
+
+  const onAmountChange = (raw: number) => {
     const from = discountFromPrice(value.basePrice, value.salePrice);
-    if (!value.discountType || value.discountType === 'percentage') {
-      patch({ discountType: 'percentage', discountPercent: pct }, true);
-      return;
-    }
-    if (value.discountType === 'fixed_amount') {
-      patch({ discountPercent: pct, discountAmount: amountFromPercent(from, pct) }, true);
-      return;
-    }
-    if (value.discountType === 'fixed_price') {
-      patch({ discountPercent: pct, fixedPrice: roundMoney(from * (1 - pct / 100)) }, true);
-    }
+    const amount = Math.max(0, raw);
+    patch(
+      {
+        discountType: 'fixed_amount',
+        discountAmount: amount,
+        discountPercent: percentFromAmount(from, amount),
+      },
+      true,
+    );
   };
 
   const typeLabel = useMemo(() => {
-    if (value.discountType === 'percentage') return isAr ? 'نسبة مئوية (٪)' : 'Percentage (%)';
-    if (value.discountType === 'fixed_amount') return isAr ? 'مبلغ ثابت' : 'Fixed Amount (SAR)';
-    if (value.discountType === 'fixed_price') return isAr ? 'سعر ثابت' : 'Fixed Price';
+    if (value.discountType === 'percentage') return isAr ? 'نسبة مئوية' : 'Percentage';
+    if (value.discountType === 'fixed_amount') return isAr ? 'مبلغ ثابت' : 'Fixed Amount';
     if (value.discountType === 'quantity_offer') return isAr ? 'عرض الكمية' : 'Quantity Offer';
     return isAr ? 'اختر نوع الخصم' : 'Select Discount Type';
   }, [isAr, value.discountType]);
 
-  const previewPay = (type: ProductDiscountType) =>
-    computeDiscountedPrice({
-      type,
-      basePrice: value.basePrice,
-      salePrice: value.salePrice,
-      percent: value.discountPercent,
-      amount: value.discountAmount,
-      fixedPrice: value.fixedPrice,
-    });
-
-  const money = (n: number) => roundMoney(n).toFixed(n % 1 === 0 ? 0 : 2);
+  const rateTitle = isQuantity
+    ? isAr
+      ? 'عرض الكمية'
+      : 'Quantity Offer'
+    : isFixedAmount
+      ? isAr
+        ? 'مبلغ الخصم'
+        : 'Discount Amount'
+      : isAr
+        ? 'نسبة الخصم'
+        : 'Discount Rate';
 
   return (
     <div className="u-pe-discount-panel space-y-4 min-w-0">
@@ -183,7 +193,6 @@ export const ProductDiscountPricingPanel: React.FC<Props> = ({ isAr, value, onCh
               const next: Partial<ProductDiscountDraft> = { discountedPrice: pay };
               if (value.discountType === 'percentage') next.discountPercent = discountRatePercent(from, pay);
               if (value.discountType === 'fixed_amount') next.discountAmount = roundMoney(Math.max(0, from - pay));
-              if (value.discountType === 'fixed_price') next.fixedPrice = pay;
               if (!value.discountType && pay > 0) {
                 next.discountType = 'percentage';
                 next.discountPercent = discountRatePercent(from, pay);
@@ -237,24 +246,42 @@ export const ProductDiscountPricingPanel: React.FC<Props> = ({ isAr, value, onCh
         <div className="u-pe-discount-rate rounded-2xl px-3 py-2.5 flex flex-col justify-center min-w-0">
           <div className="flex items-center justify-between gap-2 min-h-[1.25rem]">
             <span className="text-xs font-bold leading-snug" style={{ color: 'var(--text)' }}>
-              {isAr ? 'نسبة الخصم' : 'Discount Rate'}
+              {rateTitle}
             </span>
-            <span className="w-6 h-6 rounded-full bg-emerald-500 text-white text-[11px] font-black flex items-center justify-center shrink-0">%</span>
+            <span className="w-6 h-6 rounded-full bg-emerald-500 text-white text-[11px] font-black flex items-center justify-center shrink-0">
+              {isQuantity ? <Gift className="w-3.5 h-3.5" /> : isFixedAmount ? <MoneyPrefix isAr={isAr} /> : '%'}
+            </span>
           </div>
-          <input
-            type="number"
-            min="0"
-            max="100"
-            step="0.01"
-            value={
-              value.discountType === 'percentage'
-                ? displayDiscountPercent(value.discountPercent)
-                : displayDiscountPercent(rate)
-            }
-            onChange={(e) => onRateChange(Number(e.target.value) || 0)}
-            disabled={value.discountType === 'quantity_offer'}
-            className="u-pe-discount-rate-input bg-transparent border-0 p-0 font-black text-emerald-600 focus:outline-none w-full disabled:opacity-60"
-          />
+          {isQuantity ? (
+            <div className="font-black text-emerald-600 text-sm leading-snug mt-1">
+              {isAr
+                ? `اشتر ${value.buyQty || 2} واحصل ${value.getQty || 1}`
+                : `Buy ${value.buyQty || 2} Get ${value.getQty || 1}`}
+            </div>
+          ) : isFixedAmount ? (
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={value.discountAmount || ''}
+              onChange={(e) => onAmountChange(Number(e.target.value) || 0)}
+              className="u-pe-discount-rate-input bg-transparent border-0 p-0 font-black text-emerald-600 focus:outline-none w-full"
+            />
+          ) : (
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              value={
+                value.discountType === 'percentage'
+                  ? displayDiscountPercent(value.discountPercent)
+                  : displayDiscountPercent(rate)
+              }
+              onChange={(e) => onPercentChange(Number(e.target.value) || 0)}
+              className="u-pe-discount-rate-input bg-transparent border-0 p-0 font-black text-emerald-600 focus:outline-none w-full"
+            />
+          )}
         </div>
 
         <div className="u-pe-price-cell u-pe-discount-type-cell min-w-0 relative" ref={typeRef}>
@@ -276,9 +303,8 @@ export const ProductDiscountPricingPanel: React.FC<Props> = ({ isAr, value, onCh
             <div className="u-pe-discount-type-menu absolute z-40 mt-1 w-full rounded-xl border bg-white dark:bg-slate-900 shadow-lg py-1">
               {(
                 [
-                  ['percentage', isAr ? 'نسبة مئوية (٪)' : 'Percentage (%)', Percent],
-                  ['fixed_amount', isAr ? 'مبلغ ثابت' : 'Fixed Amount (SAR)', Tag],
-                  ['fixed_price', isAr ? 'سعر ثابت' : 'Fixed Price', Tag],
+                  ['percentage', isAr ? 'نسبة مئوية' : 'Percentage', Percent],
+                  ['fixed_amount', isAr ? 'مبلغ ثابت' : 'Fixed Amount', Tag],
                   ['quantity_offer', isAr ? 'عرض الكمية' : 'Quantity Offer', Gift],
                 ] as const
               ).map(([id, label, Icon]) => (
@@ -326,236 +352,96 @@ export const ProductDiscountPricingPanel: React.FC<Props> = ({ isAr, value, onCh
         </div>
       </div>
 
-      <div className="u-pe-discount-preview-head flex items-center gap-2 sm:gap-3 min-w-0">
-        <span className="h-px flex-1 min-w-[0.75rem] bg-emerald-200 dark:bg-emerald-900" />
-        <span className="px-3 sm:px-4 py-1 rounded-full bg-emerald-700 text-white text-[11px] sm:text-xs font-bold leading-snug text-center">
-          {isAr ? 'معاينة أنواع الخصم' : 'Discount Types Preview'}
-        </span>
-        <span className="h-px flex-1 min-w-[0.75rem] bg-emerald-200 dark:bg-emerald-900" />
-      </div>
-
-      <div className="u-pe-discount-preview-grid">
-        <PreviewCard
-          active={value.discountType === 'fixed_amount'}
-          title={isAr ? 'مبلغ ثابت' : 'Fixed Amount (SAR)'}
-          desc={isAr ? 'خصم مبلغ محدد من سعر البيع.' : 'Reduce by a specific amount from the sale price.'}
-          icon={<Tag className="w-5 h-5 text-emerald-600" />}
-          from={fromPrice}
-          pay={previewPay('fixed_amount')}
-          badge={
-            isAr
-              ? `خصم ${money(value.discountAmount || 0)}`
-              : `${money(value.discountAmount || 0)} Off`
-          }
-          isAr={isAr}
-          onSelect={() => applyType('fixed_amount')}
-        >
-          <label className="text-[11px] font-bold block mb-1">{isAr ? 'مبلغ الخصم' : 'Discount Amount'}</label>
-          <div className="relative">
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={value.discountAmount || ''}
-              onChange={(e) => {
-                const amount = Number(e.target.value) || 0;
-                patch(
-                  {
-                    discountType: 'fixed_amount',
-                    discountAmount: amount,
-                    discountPercent: percentFromAmount(fromPrice, amount),
-                  },
-                  true,
-                );
-              }}
-              className="u-pe-price-control u-pe-suffix-input w-full rounded-xl border text-xs font-bold font-mono"
-            />
-            <span className="absolute end-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
-              <MoneyPrefix isAr={isAr} />
-            </span>
+      {isQuantity ? (
+        <div className="u-pe-qty-offer-row rounded-2xl border px-3 py-3" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
+          <div className="text-xs font-black mb-2" style={{ color: 'var(--text)' }}>
+            {isAr ? 'عرض الكمية · خصم على قطعة هذا المنتج' : 'Quantity offer · discount on this product unit'}
           </div>
-        </PreviewCard>
-
-        <PreviewCard
-          active={value.discountType === 'percentage'}
-          title={isAr ? 'نسبة مئوية (٪)' : 'Percentage (%)'}
-          desc={isAr ? 'خصم بنسبة من سعر البيع.' : 'Reduce by a percentage from the sale price.'}
-          icon={<Percent className="w-5 h-5 text-emerald-600" />}
-          from={fromPrice}
-          pay={previewPay('percentage')}
-          badge={
-            isAr
-              ? `خصم ${money(roundMoney(value.discountPercent || 0))}٪`
-              : `${money(roundMoney(value.discountPercent || 0))}% Off`
-          }
-          isAr={isAr}
-          onSelect={() => applyType('percentage')}
-        >
-          <label className="text-[11px] font-bold block mb-1">{isAr ? 'نسبة الخصم' : 'Discount Percentage'}</label>
-          <div className="relative">
-            <input
-              type="number"
-              min="0"
-              max="100"
-              step="0.01"
-              value={displayDiscountPercent(value.discountPercent)}
-              onChange={(e) =>
-                patch({ discountType: 'percentage', discountPercent: Number(e.target.value) || 0 }, true)
-              }
-              className="u-pe-price-control u-pe-suffix-input w-full rounded-xl border text-xs font-bold font-mono"
-            />
-            <span className="absolute end-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">%</span>
+          <div className="u-pe-qty-offer-fields">
+            <label className="u-pe-qty-offer-item">
+              <span>{isAr ? 'اشتري' : 'Buy'}</span>
+              <select
+                value={value.buyQty || 2}
+                onChange={(e) => patch({ discountType: 'quantity_offer', buyQty: Number(e.target.value) || 2 }, true)}
+                className="u-pe-price-control u-pe-qty-select rounded-xl border text-xs font-bold"
+              >
+                {QTY_CHOICES.map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <label className="u-pe-qty-offer-item">
+              <span>{isAr ? 'واحصل' : 'Get'}</span>
+              <select
+                value={value.getQty || 1}
+                onChange={(e) => patch({ discountType: 'quantity_offer', getQty: Number(e.target.value) || 1 }, true)}
+                className="u-pe-price-control u-pe-qty-select rounded-xl border text-xs font-bold"
+              >
+                {QTY_CHOICES.map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <label className="u-pe-qty-offer-item u-pe-qty-offer-reward">
+              <span>{isAr ? 'المكافأة' : 'Reward'}</span>
+              <select
+                value={value.getReward || 'free'}
+                onChange={(e) =>
+                  patch({
+                    discountType: 'quantity_offer',
+                    getReward: isProductQuantityReward(e.target.value) ? e.target.value : 'free',
+                  })
+                }
+                className="u-pe-price-control rounded-xl border text-xs font-bold"
+              >
+                <option value="free">{isAr ? 'مجاناً' : 'Free'}</option>
+                <option value="amount">{isAr ? 'خصم مبلغ' : 'Amount off'}</option>
+                <option value="percent">{isAr ? 'خصم نسبة' : 'Percent off'}</option>
+              </select>
+            </label>
+            {value.getReward === 'amount' ? (
+              <label className="u-pe-qty-offer-item u-pe-qty-offer-value">
+                <span>{isAr ? 'مبلغ الخصم' : 'Discount amount'}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={value.discountAmount || ''}
+                  onChange={(e) =>
+                    patch({
+                      discountType: 'quantity_offer',
+                      discountAmount: Number(e.target.value) || 0,
+                    })
+                  }
+                  className="u-pe-price-control rounded-xl border text-xs font-bold font-mono"
+                />
+              </label>
+            ) : null}
+            {value.getReward === 'percent' ? (
+              <label className="u-pe-qty-offer-item u-pe-qty-offer-value">
+                <span>{isAr ? 'نسبة الخصم' : 'Discount percent'}</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  value={displayDiscountPercent(value.discountPercent)}
+                  onChange={(e) =>
+                    patch({
+                      discountType: 'quantity_offer',
+                      discountPercent: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
+                    })
+                  }
+                  className="u-pe-price-control rounded-xl border text-xs font-bold font-mono"
+                />
+              </label>
+            ) : null}
           </div>
-        </PreviewCard>
-
-        <PreviewCard
-          active={value.discountType === 'fixed_price'}
-          title={isAr ? 'سعر ثابت' : 'Fixed Price'}
-          desc={isAr ? 'تعيين سعر ثابت جديد للمنتج.' : 'Set a new fixed price for the product.'}
-          icon={<Tag className="w-5 h-5 text-emerald-600" />}
-          from={fromPrice}
-          pay={previewPay('fixed_price')}
-          badge={isAr ? 'سعر ثابت' : 'Fixed Price'}
-          isAr={isAr}
-          onSelect={() => applyType('fixed_price')}
-        >
-          <label className="text-[11px] font-bold block mb-1">{isAr ? 'السعر الجديد' : 'New Price'}</label>
-          <div className="relative">
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={value.fixedPrice || ''}
-              onChange={(e) =>
-                patch({ discountType: 'fixed_price', fixedPrice: Number(e.target.value) || 0 }, true)
-              }
-              className="u-pe-price-control u-pe-suffix-input w-full rounded-xl border text-xs font-bold font-mono"
-            />
-            <span className="absolute end-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
-              <MoneyPrefix isAr={isAr} />
-            </span>
-          </div>
-        </PreviewCard>
-
-        <PreviewCard
-          active={value.discountType === 'quantity_offer'}
-          title={isAr ? 'عرض الكمية' : 'Quantity Offer'}
-          desc={isAr ? 'عرض خاص عند شراء كمية محددة.' : 'A special offer when buying a specific quantity.'}
-          icon={<Gift className="w-5 h-5 text-emerald-600" />}
-          from={fromPrice}
-          pay={previewPay('quantity_offer')}
-          badge={
-            isAr
-              ? `اشتر ${value.buyQty || 2} واحصل على ${value.getQty || 1} مجاناً`
-              : `Buy ${value.buyQty || 2} Get ${value.getQty || 1} Free`
-          }
-          isAr={isAr}
-          quantity
-          onSelect={() => applyType('quantity_offer')}
-        >
-          <label className="text-[11px] font-bold block mb-1">{isAr ? 'تفاصيل العرض' : 'Offer Details'}</label>
-          <div className="u-pe-qty-offer flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-bold leading-snug">{isAr ? 'اشتر' : 'Buy'}</span>
-            <select
-              value={value.buyQty || 2}
-              onChange={(e) => patch({ discountType: 'quantity_offer', buyQty: Number(e.target.value) || 2 }, true)}
-              className="u-pe-price-control u-pe-qty-select rounded-xl border text-xs font-bold"
-            >
-              {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
-                <option key={n} value={n}>{n}</option>
-              ))}
-            </select>
-            <span className="text-xs font-bold leading-snug">{isAr ? 'واحصل' : 'Get'}</span>
-            <select
-              value={value.getQty || 1}
-              onChange={(e) => patch({ discountType: 'quantity_offer', getQty: Number(e.target.value) || 1 }, true)}
-              className="u-pe-price-control u-pe-qty-select rounded-xl border text-xs font-bold"
-            >
-              {[1, 2, 3, 4, 5].map((n) => (
-                <option key={n} value={n}>{n}</option>
-              ))}
-            </select>
-            <span className="text-xs font-bold leading-snug">{isAr ? 'مجاناً' : 'Free'}</span>
-          </div>
-        </PreviewCard>
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 };
-
-function PreviewCard({
-  active,
-  title,
-  desc,
-  icon,
-  from,
-  pay,
-  badge,
-  isAr,
-  quantity,
-  onSelect,
-  children,
-}: {
-  active: boolean;
-  title: string;
-  desc: string;
-  icon: React.ReactNode;
-  from: number;
-  pay: number;
-  badge: string;
-  isAr: boolean;
-  quantity?: boolean;
-  onSelect: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onSelect}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onSelect();
-        }
-      }}
-      className={`u-pe-discount-card text-start rounded-2xl border p-3 sm:p-3.5 flex flex-col sm:flex-row gap-3 cursor-pointer min-w-0 ${
-        active ? 'u-pe-discount-card-active' : ''
-      }`}
-    >
-      <div className="u-pe-discount-badge rounded-xl px-3 py-2 flex flex-col items-center justify-center gap-1 shrink-0">
-        {quantity ? (
-          <div className="rounded-xl bg-rose-600 text-white px-3 py-2 text-center">
-            <Gift className="w-4 h-4 mx-auto mb-1" />
-            <div className="text-[11px] font-black leading-tight">{badge}</div>
-          </div>
-        ) : (
-          <>
-            <div className="text-[11px] text-slate-400 line-through inline-flex items-center gap-1">
-              <MoneyPrefix isAr={isAr} />
-              {from || 0}
-            </div>
-            <div className="rounded-md bg-rose-600 text-white text-sm font-black px-2 py-0.5 inline-flex items-center gap-1">
-              <MoneyPrefix isAr={isAr} />
-              {pay || 0}
-            </div>
-            <div className="text-[10px] font-bold text-rose-600 bg-rose-50 rounded-full px-2 py-0.5">{badge}</div>
-          </>
-        )}
-      </div>
-      <div className="min-w-0 flex-1" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="text-sm font-black leading-snug" style={{ color: 'var(--text)' }}>{title}</div>
-            <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">{desc}</p>
-          </div>
-          <span className="shrink-0 mt-0.5">{icon}</span>
-        </div>
-        <div className="mt-2">{children}</div>
-      </div>
-    </div>
-  );
-}
 
 export function draftFromProduct(product: {
   taxRate?: number;
@@ -570,6 +456,7 @@ export function draftFromProduct(product: {
   discountFixedPrice?: number | null;
   discountBuyQty?: number | null;
   discountGetQty?: number | null;
+  discountGetReward?: string | null;
   discountStartAt?: string | null;
   discountEndAt?: string | null;
 }): ProductDiscountDraft {
@@ -587,7 +474,7 @@ export function draftFromProduct(product: {
     product.salePrice && product.salePrice > 0
       ? Number(product.salePrice)
       : base;
-  const type = isProductDiscountType(product.discountType) ? product.discountType : '';
+  const rawType = isProductDiscountType(product.discountType) ? product.discountType : '';
   const from = discountFromPrice(base, sale);
   const inferredPct = discountRatePercent(from, pay);
   const storedPct = Number(product.discountPercent ?? 0) || 0;
@@ -595,18 +482,28 @@ export function draftFromProduct(product: {
     pay > 0 &&
     inferredPct > 0 &&
     (storedPct <= 0 || Math.abs(roundMoney(storedPct) - roundMoney(inferredPct)) < 0.001);
+  const storedAmount = Number(product.discountAmount ?? (pay > 0 ? roundMoney(Math.max(0, from - pay)) : 0)) || 0;
+  const type: ProductDiscountType | '' =
+    rawType === 'fixed_price'
+      ? 'fixed_amount'
+      : rawType || (pay > 0 && pay < base ? 'percentage' : '');
+  const amount =
+    rawType === 'fixed_price'
+      ? roundMoney(Math.max(0, from - (Number(product.discountFixedPrice ?? pay) || 0)))
+      : storedAmount;
   return {
     taxRate: product.taxRate ?? 15,
     costPrice: Number(product.costPrice ?? 0) || 0,
     basePrice: base,
     salePrice: sale,
     discountedPrice: pay,
-    discountType: type || (pay > 0 && pay < base ? 'percentage' : ''),
+    discountType: type,
     discountPercent: useInferredPct ? inferredPct : storedPct || inferredPct,
-    discountAmount: Number(product.discountAmount ?? (pay > 0 ? roundMoney(Math.max(0, from - pay)) : 0)) || 0,
+    discountAmount: amount,
     fixedPrice: Number(product.discountFixedPrice ?? (pay || 0)) || 0,
     buyQty: Number(product.discountBuyQty ?? 2) || 2,
     getQty: Number(product.discountGetQty ?? 1) || 1,
+    getReward: isProductQuantityReward(product.discountGetReward) ? product.discountGetReward : 'free',
     discountStartAt: product.discountStartAt ? String(product.discountStartAt).slice(0, 10) : '',
     discountEndAt: product.discountEndAt ? String(product.discountEndAt).slice(0, 10) : '',
   };

@@ -58,7 +58,7 @@ export const CustomerLoyaltyProfileSection: React.FC<CustomerLoyaltyProfileSecti
 
   const effectiveStoreId = propStoreId || activeStore?.id || '';
   const storeCusts = (allStoreCustomers && effectiveStoreId && allStoreCustomers[effectiveStoreId]) || [];
-  // Only use a real customer from props or this store's customer list — never invent identity
+  // Only use a real customer from props or this store's customer list — never invent / never borrow storeCusts[0]
   const primaryCust =
     (propCustomerId && storeCusts.find((c) => c.id === propCustomerId)) ||
     (customerEmail && storeCusts.find((c) => (c.email || '').toLowerCase() === customerEmail.toLowerCase())) ||
@@ -71,8 +71,7 @@ export const CustomerLoyaltyProfileSection: React.FC<CustomerLoyaltyProfileSecti
           email: customerEmail || '',
           city: '',
         }
-      : storeCusts[0]) ||
-    null;
+      : null);
 
   const effectiveCustomerId = propCustomerId || primaryCust?.id || '';
   const hasCustomer = Boolean(effectiveStoreId && effectiveCustomerId);
@@ -388,47 +387,55 @@ export const CustomerLoyaltyProfileSection: React.FC<CustomerLoyaltyProfileSecti
               : 'Saved payment cards for express checkout & bonus coin rewards:'}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {profile.savedCards.map((c) => (
-              <div
-                key={c.id}
-                className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-3 text-xs"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                    <CreditCard className="w-4 h-4" />
-                  </div>
-                  <div className="truncate">
-                    <div className="font-black text-slate-900 dark:text-white">
-                      {c.brand} •••• {c.last4}
-                    </div>
-                    <div className="text-[10px] text-slate-500 truncate">{c.holderName}</div>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const updated = saveCustomerGamifiedProfile(effectiveStoreId, {
-                      ...profile,
-                      coinsBalance: profile.coinsBalance + c.bonusCoinsPerUse,
-                      totalCoinsEarned: profile.totalCoinsEarned + c.bonusCoinsPerUse,
-                    });
-                    setProfile(updated);
-                    toast(
-                      isAr
-                        ? `تم تفعيل مكافأة البطاقة وإضافة +${c.bonusCoinsPerUse}عملة بنجاح!`
-                        : `Saved card bonus activated: +${c.bonusCoinsPerUse} Bonus Coins!`,
-                      'success',
-                    );
-                  }}
-                  className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black cursor-pointer shrink-0 transition-colors"
+          {profile.savedCards.length === 0 ? (
+            <p className="text-xs text-slate-500 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 px-3 py-4">
+              {isAr
+                ? 'لا توجد بطاقات محفوظة لهذا الحساب بعد.'
+                : 'No saved payment cards for this account yet.'}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {profile.savedCards.map((c) => (
+                <div
+                  key={c.id}
+                  className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-3 text-xs"
                 >
-                  +{c.bonusCoinsPerUse} {isAr ? 'عملة' : 'Coins'}
-                </button>
-              </div>
-            ))}
-          </div>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                      <CreditCard className="w-4 h-4" />
+                    </div>
+                    <div className="truncate">
+                      <div className="font-black text-slate-900 dark:text-white">
+                        {c.brand} •••• {c.last4}
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate">{c.holderName}</div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const updated = saveCustomerGamifiedProfile(effectiveStoreId, {
+                        ...profile,
+                        coinsBalance: profile.coinsBalance + c.bonusCoinsPerUse,
+                        totalCoinsEarned: profile.totalCoinsEarned + c.bonusCoinsPerUse,
+                      });
+                      setProfile(updated);
+                      toast(
+                        isAr
+                          ? `تم تفعيل مكافأة البطاقة وإضافة +${c.bonusCoinsPerUse}عملة بنجاح!`
+                          : `Saved card bonus activated: +${c.bonusCoinsPerUse} Bonus Coins!`,
+                        'success',
+                      );
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black cursor-pointer shrink-0 transition-colors"
+                  >
+                    +{c.bonusCoinsPerUse} {isAr ? 'عملة' : 'Coins'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

@@ -566,7 +566,7 @@ export const StoreMarketingHub: React.FC<StoreMarketingHubProps> = ({
       ───────────────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
         <div className="flex items-center gap-3">
-          {subView !== 'hub' && (
+          {subView !== 'hub' && initialView !== 'campaigns' && (
             <button
               type="button"
               onClick={() => requestCloseMarketingInner()}
@@ -576,6 +576,7 @@ export const StoreMarketingHub: React.FC<StoreMarketingHubProps> = ({
               <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
             </button>
           )}
+          {subView !== 'hub' && (
           <div>
             <div className="flex items-center gap-2">
               <span className="p-1.5 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-xl">
@@ -615,9 +616,11 @@ export const StoreMarketingHub: React.FC<StoreMarketingHubProps> = ({
                   : 'Live channel traffic, orders, conversion rates, and revenue')}
             </p>
           </div>
+          )}
         </div>
 
         {/* Quick Nav Pills */}
+        {initialView !== 'campaigns' ? (
         <div className="flex items-center gap-1.5 overflow-x-auto p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl text-xs font-bold shrink-0">
           <button
             type="button"
@@ -687,6 +690,7 @@ export const StoreMarketingHub: React.FC<StoreMarketingHubProps> = ({
             <span>{isAr ? 'دليل الاستخدام' : 'Docs & Guide'}</span>
           </button>
         </div>
+        ) : null}
       </div>
 
       {/* ─────────────────────────────────────────────────────────────

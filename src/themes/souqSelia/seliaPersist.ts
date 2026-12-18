@@ -74,8 +74,9 @@ export async function saveSeliaDraftToApi(
     publishedVersion: Number(prevSelia.publishedVersion) || publishedVersion || 1,
     hasUnpublishedChanges: true,
   };
+  // Never send theme_id here — Edit/Save must not steal Active from Coffee/other.
+  // Merchant clicks Active on Themes to switch public storefront.
   await updateThemeSettingsApi(storeId, {
-    theme_id: SELIA_THEME_ID,
     settings: { ...prev, selia: nextSelia },
   });
   return {
@@ -101,8 +102,8 @@ export async function publishSeliaToApi(
     publishedVersion: nextVersion,
     hasUnpublishedChanges: false,
   };
+  // Publish Selia bag only — do not change store Active theme_id (Activate button owns that).
   await updateThemeSettingsApi(storeId, {
-    theme_id: SELIA_THEME_ID,
     publish: true,
     settings: { ...prev, selia: nextSelia },
   });

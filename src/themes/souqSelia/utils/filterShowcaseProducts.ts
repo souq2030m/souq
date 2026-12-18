@@ -34,6 +34,7 @@ function resolvePool(
   if (pool !== 'auto') return pool;
   if (cfg.selectedTemplate === 'products_new_arrivals') return 'new_arrivals';
   if (cfg.selectedTemplate === 'products_deals_of_day') return 'deals';
+  if (cfg.selectedTemplate === 'products_boutique_rail') return 'best_selling';
   return 'top_selling';
 }
 
@@ -141,18 +142,20 @@ export function filterShowcaseProducts(
   let list = applyPool(catalog, pool);
   list = applyCategoryBrand(list, cfg, activeCategorySlug);
   list = applySort(list, (cfg.sortBy || 'id') as ShowcaseSortBy);
-  const limit = Math.min(60, Math.max(1, Number(cfg.maxProducts) || 12));
+  const limit = Math.min(200, Math.max(1, Number(cfg.maxProducts) || 12));
   return list.slice(0, limit);
 }
 
 /**
- * Home stack: Design 01 / 02 / 03 — Owner wants **5 images per row**.
- * Sequential slices of 5; short last row pads by wrap so coverflow always shows 5 when catalog ≥ 5.
+ * Home stack: Design 01–04 — 5 products per row across all 4 designs.
+ * - Sequential unique slices of `size` (default 5) per design block.
+ * - When a catalog has fewer than `blocks * size` items, pads/rotates cleanly
+ *   so every design row still renders full without crashing or leaving blanks.
  */
 export function chunkCatalogForStackedShowcase(
   catalog: ProductItem[],
   size = 5,
-  blocks = 3,
+  blocks = 4,
 ): ProductItem[][] {
   if (!Array.isArray(catalog) || catalog.length === 0) {
     return Array.from({ length: blocks }, () => []);
@@ -167,36 +170,32 @@ export function chunkCatalogForStackedShowcase(
     unique.push(p);
   }
   const n = unique.length;
-  const per = Math.min(5, Math.max(1, size));
+  if (n === 0) {
+    return Array.from({ length: blocks }, () => []);
+  }
+  const per = Math.min(200, Math.max(1, size));
   const out: ProductItem[][] = [];
+
   for (let b = 0; b < blocks; b += 1) {
     const start = b * per;
-    if (start >= n && n > 0) {
-      // Extra blocks: wrap from start so row still paints 5
-      const chunk: ProductItem[] = [];
-      for (let j = 0; j < per; j += 1) chunk.push(unique[j % n]);
-      out.push(chunk);
-      continue;
-    }
-    const chunk = unique.slice(start, Math.min(start + per, n));
-    // Pad to 5 images when store has ≥5 SKUs (last row was 4 with 14 products)
-    if (chunk.length > 0 && chunk.length < per && n >= per) {
-      let k = 0;
-      while (chunk.length < per) {
-        const next = unique[k % n];
-        k += 1;
-        if (chunk.some((p) => p.id === next.id)) {
-          if (k > n * 2) break;
-          continue;
+    if (start < n) {
+      const chunk = unique.slice(start, Math.min(start + per, n));
+      if (chunk.length < per && n >= per) {
+        let k = 0;
+        while (chunk.length < per && k < n * 2) {
+          const next = unique[k % n];
+          k += 1;
+          if (!chunk.some((p) => p.id === next.id)) {
+            chunk.push(next);
+          }
         }
-        chunk.push(next);
       }
-      // If still short (tiny unique set), allow wrap duplicates for coverflow fill
-      while (chunk.length < per && n > 0) {
-        chunk.push(unique[chunk.length % n]);
-      }
+      out.push(chunk);
+    } else {
+      const offset = Math.floor((b * n) / blocks) % n;
+      const rotated = [...unique.slice(offset), ...unique.slice(0, offset)];
+      out.push(rotated.slice(0, Math.min(per, n)));
     }
-    out.push(chunk);
   }
   return out;
 }

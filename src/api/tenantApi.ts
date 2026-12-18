@@ -21,6 +21,7 @@ import {
   type ApiDomainRow,
 } from './mappers';
 import type { MediaFolderRecord } from '../types/media';
+import { absolutizeMediaUrl } from '../utils/mediaUrl';
 import type {
   CouponItem,
   Customer,
@@ -432,14 +433,21 @@ export type HelpChatSettings = {
   primary_color?: string | null;
 };
 
+/** Master Platform WhatsApp Support — empty when disabled / not set. */
+export type HelpSupportWhatsApp = {
+  enabled?: boolean;
+  digits?: string;
+};
+
 export type HelpChatEntitlement = {
   plan_code?: string;
   ai_enabled?: boolean;
   human_enabled?: boolean;
   limit?: number;
   used?: number;
-  remaining?: number;
+  remaining?: number | null;
   period_key?: string;
+  unlimited?: boolean;
 };
 
 export type HelpKbArticle = {
@@ -460,6 +468,7 @@ export type HelpChatIntent = 'ask_ai' | 'fix_problem' | 'contact_human';
 export async function fetchHelpChatSettings(storeId: string): Promise<{
   data: HelpChatSettings;
   entitlement?: HelpChatEntitlement;
+  support_whatsapp?: HelpSupportWhatsApp;
 }> {
   return apiFetch('/help-chat/settings', { storeId, portal: 'store' });
 }
@@ -479,6 +488,7 @@ export async function openHelpChatSession(
     messages: HelpChatMessage[];
     settings?: HelpChatSettings;
     entitlement?: HelpChatEntitlement;
+    support_whatsapp?: HelpSupportWhatsApp;
     faq?: HelpKbArticle[];
   };
 }> {
@@ -542,6 +552,66 @@ export async function feedbackHelpChatSession(
 ): Promise<{ data: { session: HelpChatSession } }> {
   return apiFetch(`/help-chat/session/${encodeURIComponent(sessionId)}/feedback`, {
     method: 'POST',
+    storeId,
+    portal: 'store',
+    body: payload,
+  });
+}
+
+/** Storefront customer → merchant Live Chat inbox (per store_id). */
+export async function fetchStoreCustomerChatInbox(
+  storeId: string,
+  params?: { status?: string; q?: string; page?: number; per_page?: number },
+): Promise<{
+  data: HelpChatSession[];
+  meta?: {
+    total?: number;
+    waiting?: number;
+    page?: number;
+    per_page?: number;
+    page_count?: number;
+    source?: string;
+  };
+}> {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set('status', params.status);
+  if (params?.q) qs.set('q', params.q);
+  if (params?.page) qs.set('page', String(params.page));
+  if (params?.per_page) qs.set('per_page', String(params.per_page));
+  const q = qs.toString();
+  return apiFetch(`/help-chat/customer-inbox${q ? `?${q}` : ''}`, { storeId, portal: 'store' });
+}
+
+export async function fetchStoreCustomerChatSession(
+  storeId: string,
+  sessionId: string,
+): Promise<{ data: { session: HelpChatSession; messages: HelpChatMessage[] } }> {
+  return apiFetch(`/help-chat/customer-inbox/${encodeURIComponent(sessionId)}`, {
+    storeId,
+    portal: 'store',
+  });
+}
+
+export async function replyStoreCustomerChat(
+  storeId: string,
+  sessionId: string,
+  payload: { body: string; attachment_url?: string; attachment_type?: string },
+): Promise<{ data: { message: HelpChatMessage; session: HelpChatSession } }> {
+  return apiFetch(`/help-chat/customer-inbox/${encodeURIComponent(sessionId)}/reply`, {
+    method: 'POST',
+    storeId,
+    portal: 'store',
+    body: payload,
+  });
+}
+
+export async function patchStoreCustomerChatSession(
+  storeId: string,
+  sessionId: string,
+  payload: { status?: string },
+): Promise<{ data: HelpChatSession }> {
+  return apiFetch(`/help-chat/customer-inbox/${encodeURIComponent(sessionId)}`, {
+    method: 'PATCH',
     storeId,
     portal: 'store',
     body: payload,
@@ -766,6 +836,78 @@ export async function putMasterRolePermissions(
     method: 'PUT',
     portal: 'master',
     body: { permissions },
+  });
+}
+
+/** KSA merchant KYC — store scoped. */
+export type StoreKycPayload = Record<string, unknown>;
+
+export async function fetchStoreKyc(
+  storeId: string,
+): Promise<{ data: Record<string, unknown> | null; meta?: Record<string, unknown> }> {
+  // Live route may 404 until API hotfiles deploy — treat as empty draft (no throw).
+  const res = await apiFetch<{ data: Record<string, unknown> | null; meta?: Record<string, unknown> } | null>(
+    '/store/kyc',
+    { storeId, portal: 'store', allowNotFound: true },
+  );
+  if (!res) {
+    return { data: null, meta: { status: 'not_started', source: 'allow_not_found' } };
+  }
+  return res;
+}
+
+export async function saveStoreKyc(
+  storeId: string,
+  payload: StoreKycPayload,
+): Promise<{ ok?: boolean; data?: Record<string, unknown> }> {
+  return apiFetch('/store/kyc', {
+    method: 'POST',
+    storeId,
+    portal: 'store',
+    body: { ...payload, action: 'save' },
+  });
+}
+
+export async function submitStoreKyc(
+  storeId: string,
+  payload: StoreKycPayload,
+): Promise<{ ok?: boolean; data?: Record<string, unknown> }> {
+  return apiFetch('/store/kyc', {
+    method: 'POST',
+    storeId,
+    portal: 'store',
+    body: { ...payload, action: 'submit' },
+  });
+}
+
+export async function fetchMasterKycQueue(params?: {
+  status?: string;
+  store_id?: string;
+}): Promise<{
+  data: Array<Record<string, unknown>>;
+  meta?: { total?: number; pending?: number; source?: string };
+}> {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set('status', params.status);
+  if (params?.store_id) qs.set('store_id', params.store_id);
+  const q = qs.toString();
+  return apiFetch(`/master/kyc${q ? `?${q}` : ''}`, { portal: 'master' });
+}
+
+export async function fetchMasterKycDetail(
+  idOrStore: string,
+): Promise<{ data: Record<string, unknown> }> {
+  return apiFetch(`/master/kyc/${encodeURIComponent(idOrStore)}`, { portal: 'master' });
+}
+
+export async function patchMasterKyc(
+  idOrStore: string,
+  payload: { status: string; reason?: string },
+): Promise<{ ok?: boolean; data?: Record<string, unknown> }> {
+  return apiFetch(`/master/kyc/${encodeURIComponent(idOrStore)}`, {
+    method: 'PATCH',
+    portal: 'master',
+    body: payload,
   });
 }
 
@@ -1273,6 +1415,7 @@ export type CreateProductPayload = {
   discount_fixed_price?: number | null;
   discount_buy_qty?: number | null;
   discount_get_qty?: number | null;
+  discount_get_reward?: 'free' | 'amount' | 'percent' | null;
   tax_rate?: number | null;
   shipping_mode?: 'store_default' | 'own_delivery' | 'shipping_company' | null;
   shipping_method_id?: string | null;
@@ -1462,7 +1605,7 @@ export type ProductCopySuggestion = {
   brand?: string;
   categories?: string[];
   price_sar?: number | null;
-  price_source?: 'image' | 'known_model' | null;
+  price_source?: 'image' | 'known_model' | 'catalog_match' | null;
   google_taxonomy?: string;
   barcode?: string;
   weight_kg?: number | null;
@@ -1480,10 +1623,21 @@ export async function suggestProductCopy(
     brand?: string;
     product_type?: string;
     seed?: string;
+    store_name?: string;
     locale?: 'ar' | 'en';
     image_url?: string;
     available_categories?: string[];
     available_brands?: string[];
+    /** Prior catalog rows for this store — AI uses as real reference (not invent). */
+    catalog_samples?: Array<{
+      name?: string;
+      name_ar?: string;
+      brand?: string;
+      category?: string;
+      price?: number | null;
+      sku?: string;
+      tags?: string[];
+    }>;
   },
 ): Promise<ProductCopySuggestion> {
   const res = await apiFetch<{ data: ProductCopySuggestion }>(
@@ -2037,6 +2191,30 @@ export async function fetchStorefrontCustomerNotifications(
   return Array.isArray(res?.data?.items) ? res.data.items : [];
 }
 
+export type StorefrontCustomerGiftCardRow = {
+  id: string;
+  code: string;
+  balance: number;
+  currency: string;
+  status: string;
+};
+
+/** Public: gift cards linked to customer email for this store_id only. */
+export async function fetchStorefrontCustomerGiftCards(
+  storeId: string,
+  email: string,
+): Promise<StorefrontCustomerGiftCardRow[]> {
+  const res = await apiFetch<{ data?: StorefrontCustomerGiftCardRow[] }>(
+    '/storefront/gift-cards/mine',
+    {
+      method: 'POST',
+      storeId,
+      body: { store_id: storeId, email: email.trim().toLowerCase() },
+    },
+  );
+  return Array.isArray(res?.data) ? res.data : [];
+}
+
 export async function processOrderReturn(
   storeId: string,
   id: string,
@@ -2492,15 +2670,13 @@ export async function updateSeo(
   return mapSeo(res.data, storeId);
 }
 
-export async function fetchMedia(
-  storeId: string,
-  params?: Record<string, string>,
-): Promise<MediaAsset[]> {
-  const query = params ? '?' + new URLSearchParams(params).toString() : '';
-  const res = await apiFetch<ListResponse<any>>(`/media${query}`, { storeId });
-  return (res.data ?? []).map((row: any) => ({
+function mapMediaRow(row: any, storeId: string): MediaAsset {
+  const sid = row.store_id || storeId;
+  const rawUrl = String(row.url || '');
+  const abs = (u?: string | null) => absolutizeMediaUrl(String(u || rawUrl || ''), sid);
+  return {
     id: row.id,
-    storeId: row.store_id || storeId,
+    storeId: sid,
     fileName: row.file_name || 'media-asset',
     title: row.title || row.file_name || 'Media Asset',
     fileType: row.file_type || 'image',
@@ -2508,12 +2684,12 @@ export async function fetchMedia(
     fileSize: row.size_bytes || 0,
     width: row.width,
     height: row.height,
-    originalUrl: row.url,
-    optimizedUrl: row.optimized_url || row.url,
-    webpUrl: row.webp_url || row.url,
-    avifUrl: row.avif_url,
-    thumbnailUrl: row.thumbnail_url || row.url,
-    posterUrl: row.poster_url,
+    originalUrl: abs(row.url),
+    optimizedUrl: abs(row.optimized_url || row.url),
+    webpUrl: abs(row.webp_url || row.url),
+    avifUrl: row.avif_url ? abs(row.avif_url) : undefined,
+    thumbnailUrl: abs(row.thumbnail_url || row.url),
+    posterUrl: row.poster_url ? abs(row.poster_url) : undefined,
     altText: row.alt,
     caption: row.caption,
     folder: row.folder || 'general',
@@ -2525,7 +2701,36 @@ export async function fetchMedia(
     optimizationStatus: row.optimization_status || 'optimized',
     source: (row.metadata?.gdriveFileId ? 'gdrive' : 'upload') as any,
     metadata: row.metadata,
-  }));
+  };
+}
+
+export async function fetchMedia(
+  storeId: string,
+  params?: Record<string, string>,
+): Promise<MediaAsset[]> {
+  const seen = new Set<string>();
+  const out: MediaAsset[] = [];
+  const pageSize = Math.min(200, Math.max(1, Number(params?.per_page || 100) || 100));
+  let page = Math.max(1, Number(params?.page || 1) || 1);
+  let lastPage = page;
+  do {
+    const query = new URLSearchParams({
+      ...(params || {}),
+      page: String(page),
+      per_page: String(pageSize),
+    });
+    const res = await apiFetch<ListResponse<any> & { meta?: { last_page?: number } }>(`/media?${query.toString()}`, { storeId });
+    for (const row of res.data ?? []) {
+      const asset = mapMediaRow(row, storeId);
+      const id = String(asset.id || '');
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push(asset);
+    }
+    lastPage = Math.max(1, Number(res.meta?.last_page || 1) || 1);
+    page += 1;
+  } while (page <= lastPage && page <= 40);
+  return out;
 }
 
 export async function createMedia(
@@ -2557,31 +2762,7 @@ export async function createMedia(
     },
   });
   const row = res.data;
-  return {
-    id: row.id,
-    storeId: row.store_id || storeId,
-    fileName: row.file_name,
-    title: row.file_name,
-    fileType: row.file_type,
-    mimeType: row.mime,
-    fileSize: row.size_bytes,
-    width: row.width,
-    height: row.height,
-    originalUrl: row.url,
-    optimizedUrl: row.optimized_url || row.url,
-    webpUrl: row.webp_url || row.url,
-    thumbnailUrl: row.thumbnail_url || row.url,
-    posterUrl: row.poster_url,
-    altText: row.alt,
-    caption: row.caption,
-    folder: row.folder,
-    uploadDate: row.created_at,
-    updatedAt: row.updated_at,
-    version: row.version || 1,
-    processingStatus: row.processing_status || 'ready',
-    optimizationStatus: row.optimization_status || 'optimized',
-    source: 'upload',
-  };
+  return mapMediaRow(row, storeId);
 }
 
 export async function uploadMediaFile(
@@ -2604,31 +2785,18 @@ export async function uploadMediaFile(
     timeoutMs: meta?.timeoutMs ?? 120_000,
   });
   const row = res.data;
-  const asset: MediaAsset = {
-    id: row.id,
-    storeId: row.store_id || storeId,
-    fileName: row.file_name,
-    title: row.file_name,
-    fileType: row.file_type || 'image',
-    mimeType: row.mime || file.type || 'image/jpeg',
-    fileSize: row.size_bytes || file.size,
-    width: row.width,
-    height: row.height,
-    originalUrl: row.url,
-    optimizedUrl: row.optimized_url || row.url,
-    webpUrl: row.webp_url || row.url,
-    thumbnailUrl: row.thumbnail_url || row.url,
-    posterUrl: row.poster_url,
-    altText: row.alt,
-    caption: row.caption,
-    folder: row.folder || 'general',
-    uploadDate: row.created_at || new Date().toISOString(),
-    updatedAt: row.updated_at || new Date().toISOString(),
-    version: row.version || 1,
-    processingStatus: row.processing_status || 'ready',
-    optimizationStatus: row.optimization_status || 'optimized',
-    source: 'upload',
-  };
+  const asset = mapMediaRow(
+    {
+      ...row,
+      mime: row.mime || file.type || 'image/jpeg',
+      size_bytes: row.size_bytes || file.size,
+      folder: row.folder || 'general',
+      created_at: row.created_at || new Date().toISOString(),
+      updated_at: row.updated_at || new Date().toISOString(),
+      file_type: row.file_type || 'image',
+    },
+    storeId,
+  );
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('unityteck-media-changed', {
       detail: { id: asset.id, url: asset.originalUrl },
@@ -2822,14 +2990,74 @@ export async function deleteMediaFolder(
   });
 }
 
+function mapCategoryFieldOption(
+  raw: unknown,
+): string | import('../types').ProductCustomFieldOptionItem | null {
+  if (typeof raw === 'string') {
+    const label = raw.trim();
+    return label || null;
+  }
+  if (!raw || typeof raw !== 'object') return null;
+  const row = raw as Record<string, unknown>;
+  const label = String(row.label ?? row.value ?? row.name ?? '').trim();
+  if (!label) return null;
+  const imageUrl = String(row.imageUrl ?? row.image_url ?? '').trim();
+  const labelArRaw = row.labelAr ?? row.label_ar;
+  const labelAr =
+    labelArRaw == null || String(labelArRaw).trim() === ''
+      ? undefined
+      : String(labelArRaw).trim();
+  const priceRaw = row.price ?? row.extraPrice ?? row.extra_price;
+  const compareRaw = row.compareAtPrice ?? row.compare_at_price ?? row.originalPrice;
+  const price =
+    priceRaw == null || priceRaw === '' ? undefined : Number(priceRaw);
+  const compareAtPrice =
+    compareRaw == null || compareRaw === '' ? undefined : Number(compareRaw);
+  if (!imageUrl && price == null && compareAtPrice == null && !labelAr) return label;
+  return {
+    label,
+    ...(labelAr ? { labelAr } : {}),
+    ...(imageUrl ? { imageUrl } : {}),
+    ...(price != null && Number.isFinite(price) ? { price } : {}),
+    ...(compareAtPrice != null && Number.isFinite(compareAtPrice)
+      ? { compareAtPrice }
+      : {}),
+  };
+}
+
 function mapCategoryField(row: Record<string, unknown>): CategoryFieldDefinition {
   const opts = row.options;
-  let options: string[] | null = null;
+  let options: CategoryFieldDefinition['options'] = null;
   if (Array.isArray(opts)) {
-    options = opts.map((x) => String(x));
+    options = opts
+      .map(mapCategoryFieldOption)
+      .filter((x): x is NonNullable<typeof x> => x != null);
   } else if (typeof opts === 'object' && opts && 'choices' in opts) {
     const choices = (opts as { choices?: unknown }).choices;
-    if (Array.isArray(choices)) options = choices.map((x) => String(x));
+    if (Array.isArray(choices)) {
+      options = choices
+        .map(mapCategoryFieldOption)
+        .filter((x): x is NonNullable<typeof x> => x != null);
+    }
+  }
+
+  const conditionsRaw = row.conditions;
+  let conditions: CategoryFieldDefinition['conditions'] = null;
+  if (Array.isArray(conditionsRaw)) {
+    conditions = conditionsRaw
+      .map((c) => {
+        if (!c || typeof c !== 'object') return null;
+        const rule = c as Record<string, unknown>;
+        const fieldId = String(rule.fieldId ?? rule.field_id ?? '').trim();
+        const operator = String(rule.operator ?? '').trim();
+        if (!fieldId || !operator) return null;
+        return {
+          fieldId,
+          operator,
+          value: rule.value == null ? undefined : String(rule.value),
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x != null);
   }
 
   return {
@@ -2838,8 +3066,28 @@ function mapCategoryField(row: Record<string, unknown>): CategoryFieldDefinition
     categoryId: row.category_id ? String(row.category_id) : null,
     nameEn: String(row.name_en ?? ''),
     nameAr: row.name_ar ? String(row.name_ar) : null,
-    fieldType: (String(row.field_type || 'Short Text') as CategoryFieldDefinition['fieldType']),
+    fieldType: String(row.field_type || 'Short Text') as CategoryFieldDefinition['fieldType'],
     options,
+    description:
+      row.description == null || String(row.description).trim() === ''
+        ? null
+        : String(row.description),
+    required: row.required === undefined ? false : Boolean(row.required),
+    extraPrice: Number(row.extra_price ?? row.extraPrice ?? 0) || 0,
+    contentEn:
+      row.content_en == null || String(row.content_en).trim() === ''
+        ? null
+        : String(row.content_en),
+    contentAr:
+      row.content_ar == null || String(row.content_ar).trim() === ''
+        ? null
+        : String(row.content_ar),
+    conditions,
+    conditionJoin: row.condition_join === 'OR' || row.conditionJoin === 'OR' ? 'OR' : 'AND',
+    conditionalRule:
+      row.conditional_rule == null && row.conditionalRule == null
+        ? null
+        : String(row.conditional_rule ?? row.conditionalRule ?? ''),
     sort: Number(row.sort ?? 0),
     active: row.active === undefined ? true : Boolean(row.active),
   };
@@ -2857,17 +3105,27 @@ export async function fetchCategoryFieldDefinitions(
   return (res.data ?? []).map(mapCategoryField);
 }
 
+export type CategoryFieldDefinitionWritePayload = {
+  category_id?: string | null;
+  name_en: string;
+  name_ar?: string | null;
+  field_type: CategoryFieldDefinition['fieldType'];
+  options?: CategoryFieldDefinition['options'];
+  description?: string | null;
+  required?: boolean;
+  extra_price?: number;
+  content_en?: string | null;
+  content_ar?: string | null;
+  conditions?: CategoryFieldDefinition['conditions'];
+  condition_join?: 'AND' | 'OR' | null;
+  conditional_rule?: string | null;
+  sort?: number;
+  active?: boolean;
+};
+
 export async function createCategoryFieldDefinition(
   storeId: string,
-  payload: {
-    category_id?: string | null;
-    name_en: string;
-    name_ar?: string | null;
-    field_type: CategoryFieldDefinition['fieldType'];
-    options?: string[] | null;
-    sort?: number;
-    active?: boolean;
-  },
+  payload: CategoryFieldDefinitionWritePayload,
 ): Promise<CategoryFieldDefinition> {
   const res = await apiFetch<ItemResponse<Record<string, unknown>>>(
     '/category-field-definitions',
@@ -2879,15 +3137,7 @@ export async function createCategoryFieldDefinition(
 export async function updateCategoryFieldDefinition(
   storeId: string,
   id: string,
-  payload: Partial<{
-    category_id: string | null;
-    name_en: string;
-    name_ar: string | null;
-    field_type: CategoryFieldDefinition['fieldType'];
-    options: string[] | null;
-    sort: number;
-    active: boolean;
-  }>,
+  payload: Partial<CategoryFieldDefinitionWritePayload>,
 ): Promise<CategoryFieldDefinition> {
   const res = await apiFetch<ItemResponse<Record<string, unknown>>>(
     `/category-field-definitions/${id}`,
@@ -2908,6 +3158,11 @@ export async function deleteCategoryFieldDefinition(
 export interface GoogleStatusResponse {
   is_connected: boolean;
   store_id: string;
+  calendar?: {
+    ready?: boolean;
+    calendar_id?: string | null;
+    error?: string | null;
+  };
   integration?: {
     id: string;
     store_id: string;
@@ -3005,6 +3260,65 @@ export async function requestGoogleIndexing(
     method: 'POST',
     storeId,
     body: { url, type },
+  });
+}
+
+/** Google Calendar — e-commerce events for this store_id only */
+export type GoogleCalendarEventRow = {
+  id?: string | null;
+  summary?: string;
+  description?: string;
+  location?: string;
+  html_link?: string | null;
+  status?: string | null;
+  start?: string | null;
+  end?: string | null;
+  attendees?: string[];
+};
+
+export async function fetchGoogleCalendarEventsApi(
+  storeId: string,
+  max = 25
+): Promise<{
+  success: boolean;
+  connected?: boolean;
+  calendar_ready?: boolean;
+  needs_reconnect?: boolean;
+  message?: string;
+  data?: { store_id: string; calendar_id?: string | null; events: GoogleCalendarEventRow[]; error?: string };
+}> {
+  return apiFetch(`/google/calendar/events?max=${encodeURIComponent(String(max))}`, {
+    storeId,
+    timeoutMs: 45_000,
+  });
+}
+
+export async function createGoogleCalendarEventApi(
+  storeId: string,
+  payload: {
+    summary: string;
+    description?: string;
+    location?: string;
+    start: string;
+    end: string;
+    timezone?: string;
+    attendee_email?: string;
+    order_number?: string;
+    event_type?: string;
+  }
+): Promise<{
+  success: boolean;
+  connected?: boolean;
+  calendar_ready?: boolean;
+  needs_reconnect?: boolean;
+  message?: string;
+  data?: { store_id: string; event?: GoogleCalendarEventRow & { calendar_id?: string } };
+}> {
+  return apiFetch('/google/calendar/events', {
+    method: 'POST',
+    storeId,
+    timeoutMs: 45_000,
+    body: payload,
   });
 }
 
@@ -3536,10 +3850,12 @@ export async function calculateShippingRates(
     requires_own_driver: boolean;
   }>;
 }> {
-  const res = await apiFetch<Record<string, any>>('/shipping/calculate', {
+  // Storefront path is guest-public; /shipping/calculate POST is also allow-listed in apiFetch.
+  const res = await apiFetch<Record<string, any>>('/storefront/shipping/calculate', {
     method: 'POST',
     storeId,
     body: payload,
+    skipAuth: true,
   });
   const rawList = Array.isArray(res?.available_methods)
     ? res.available_methods
@@ -4064,7 +4380,10 @@ export async function fetchStorefrontPaymentMethodsApi(
     success: boolean;
     methods: StorefrontPaymentMethod[];
     bank_account?: StorefrontBankAccount | null;
-  }>(`/storefront/payments/methods?store_id=${encodeURIComponent(storeId)}`);
+  }>(`/storefront/payments/methods?store_id=${encodeURIComponent(storeId)}`, {
+    skipAuth: true,
+    timeoutMs: 28_000,
+  });
   return {
     methods: res.methods ?? [],
     bankAccount: res.bank_account ?? null,
@@ -4378,7 +4697,8 @@ export async function fetchThemeSettingsApi(storeId: string): Promise<any> {
   try {
     const res = await apiFetch<{ success: boolean; data: any; store_id?: string }>(
       `/stores/${storeId}/theme-settings`,
-      { storeId },
+      // Storefront customers have no Sanctum — must stay skipAuth or Selia falls back to fashion defaults.
+      { storeId, skipAuth: true },
     );
     if (typeof res.store_id === 'string' && res.store_id !== storeId) {
       throw new Error('Store mismatch');
@@ -4470,6 +4790,49 @@ function slimThemeSettingsBody(settings?: Record<string, any>): Record<string, a
     ...rest
   } = settings;
   return rest;
+}
+
+/** CT-5 — request theme purchase / unlock (pending_payment until Master confirms real pay). */
+export async function purchaseThemeApi(
+  storeId: string,
+  themeId: string,
+  opts?: { confirm_payment?: boolean; source?: 'purchase' | 'master_grant' | 'subscription' },
+): Promise<{
+  success?: boolean;
+  pending_payment?: boolean;
+  already_unlocked?: boolean;
+  unlocked?: boolean;
+  theme_id?: string;
+  price_sar?: number | null;
+  message?: string;
+  message_ar?: string;
+}> {
+  const body = {
+    source: opts?.source || 'purchase',
+    confirm_payment: Boolean(opts?.confirm_payment),
+  };
+  const tid = encodeURIComponent(themeId);
+  const tryPurchase = async (path: string) =>
+    apiFetch<any>(path, {
+      method: 'POST',
+      storeId,
+      body,
+      timeoutMs: 45_000,
+    });
+
+  try {
+    // Laravel + dual-path primary (CT-5)
+    const res = await tryPurchase(`/themes/${tid}/purchase`);
+    return res && typeof res === 'object' ? res : { success: false };
+  } catch (err: any) {
+    const msg = String(err?.message || err || '');
+    // Older Hostinger dual-path only had /marketplace/themes/{id}/purchase
+    if (/endpoint not found|404|not found/i.test(msg)) {
+      const res = await tryPurchase(`/marketplace/themes/${tid}/purchase`);
+      return res && typeof res === 'object' ? res : { success: false };
+    }
+    throw err;
+  }
 }
 
 export async function updateThemeSettingsApi(
@@ -5033,6 +5396,59 @@ export async function markNotificationDeliveriesReadApi(
   });
 }
 
+/** Email Agent — OTP to verify merchant From address for this store_id */
+export async function requestEmailAgentConnectOtpApi(
+  storeId: string,
+  email: string
+): Promise<{
+  success: boolean;
+  ok?: boolean;
+  delivery?: string;
+  message?: string;
+  dev_code?: string;
+  expires_in?: number;
+}> {
+  return apiFetch('/email-agent/connect/request-otp', {
+    method: 'POST',
+    storeId,
+    body: { email },
+  });
+}
+
+export async function verifyEmailAgentConnectOtpApi(
+  storeId: string,
+  email: string,
+  code: string
+): Promise<{
+  success: boolean;
+  message?: string;
+  data?: { store_id: string; from_address: string; verified: boolean; connected: boolean; note?: string | null };
+}> {
+  return apiFetch('/email-agent/connect/verify-otp', {
+    method: 'POST',
+    storeId,
+    body: { email, code },
+  });
+}
+
+/** Email Agent — merchant send after AI draft (ai-suite/text on client) */
+export async function sendEmailAgentComposeApi(
+  storeId: string,
+  payload: { to: string; subject: string; body_html?: string; body_text?: string }
+): Promise<{
+  success: boolean;
+  connected?: boolean;
+  message?: string;
+  data?: { store_id: string; to: string; subject: string; status: string; provider?: string; error?: string | null };
+}> {
+  return apiFetch('/email-agent/compose-send', {
+    method: 'POST',
+    storeId,
+    timeoutMs: 60_000,
+    body: payload,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Blog Articles, Settings & Article Commerce Tools APIs (Store-isolated)
 // ---------------------------------------------------------------------------
@@ -5146,6 +5562,7 @@ export async function fetchArticleCommerceToolsApi(
     `/stores/${storeId}/blog/commerce-tools/${articleId}`,
     {
       storeId,
+      skipAuth: true,
     }
   );
 }
@@ -5954,8 +6371,10 @@ export async function fetchStorefrontActiveSpecialOfferApi(
     `/storefront/special-offers/active?store_id=${encodeURIComponent(storeId)}`,
     { storeId, skipAuth: true, allowNotFound: true },
   );
-  if (!res?.data) return null;
-  return mapApiSpecialOfferRow(res.data, storeId);
+  if (!res?.data || Array.isArray(res.data) || typeof res.data !== 'object') return null;
+  const offer = mapApiSpecialOfferRow(res.data, storeId);
+  if (!offer.id || !(Number(offer.discountValue) > 0)) return null;
+  return offer;
 }
 
 /** Al-Saeedi workshop appointments — store_id isolated. */

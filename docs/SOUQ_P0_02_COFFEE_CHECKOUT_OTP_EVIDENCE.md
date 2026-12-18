@@ -40,8 +40,15 @@
 | F3 | Coffee live theme = **Selia** (P1-02 Owner decision still open; no redesign done) | Docs |
 | F4 | Shipping calculate Makkah → fee but `matched_zone: null` | Medium (SPC note) |
 
+## Re-probe 2026-12-18 (agent, no invent OTP)
+
+| Probe | Result |
+|-------|--------|
+| `GET /api/health` | 200 · `active_live_mysql` · `u393490678_ksa` |
+| `POST /api/auth/otp/request` `{}` | **422** · `email and portal are required` (endpoint alive · no fake code) |
+
 ## Status
 
-- **PARTIAL evidence logged** — cart → checkout → auth gate proven.  
+- **PARTIAL evidence logged** — cart → checkout → auth gate proven · F1 guest CTA **code fixed** (live after deploy).  
 - **Not DONE:** end-to-end OTP code verify + successful order create.  
-- **Next for full close:** Owner provides a real customer inbox OR explicitly allows one test order after OTP code step is shown.
+- **Blocked:** Owner real inbox (or allow one live test order). Agent will not invent OTP / place live order without ask.

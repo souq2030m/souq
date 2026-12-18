@@ -42,6 +42,11 @@ class NotificationSettingsController extends Controller
         $email = &$config['channels']['email'];
         $email['connected'] = $this->notificationService->isEmailConnected($email);
         $email['ready'] = $email['connected'];
+        $email['verified'] = !empty($email['verified_address']) || !empty($email['verified_at']);
+        $email['verified_address'] = $email['verified_address'] ?? ($email['from_address'] ?? null);
+        if (!isset($email['smtp']) || !is_array($email['smtp'])) {
+            $email['smtp'] = [];
+        }
         if (!empty($email['smtp']['password'])) {
             $email['smtp']['password'] = null;
             $email['smtp']['password_set'] = true;

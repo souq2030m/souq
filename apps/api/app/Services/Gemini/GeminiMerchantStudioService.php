@@ -43,7 +43,7 @@ class GeminiMerchantStudioService
             ->where('status', 'success')
             ->count();
 
-        // Models enabled by Super Admin
+        // Models enabled by Super Admin — fall back to Gemini image catalog when empty
         $enabledModels = AiModel::where('provider_id', GeminiSettingsService::PROVIDER_ID)
             ->where('is_enabled', true)
             ->orderBy('priority')
@@ -57,15 +57,43 @@ class GeminiMerchantStudioService
                 'supports_image_generation' => $m->supports_image_generation,
                 'supports_image_editing' => $m->supports_image_editing,
                 'is_default' => (bool) $m->is_default,
-            ]);
+            ])
+            ->values()
+            ->all();
 
-        $isPaused = (bool) $limit->is_paused || ! (bool) $limit->ai_enabled || (bool) $config->global_maintenance_mode;
+        if ($enabledModels === []) {
+            $enabledModels = array_map(static function (array $row): array {
+                return [
+                    'id' => $row['id'],
+                    'name_en' => $row['label_en'],
+                    'name_ar' => $row['label_ar'],
+                    'tier' => $row['tier'] ?? 'standard',
+                    'capabilities' => ['image_generation'],
+                    'supports_image_generation' => true,
+                    'supports_image_editing' => true,
+                    'is_default' => ($row['id'] ?? '') === 'gemini-2.5-flash-image',
+                ];
+            }, GeminiAiMediaService::modelCatalog());
+        }
+
+        $storeGate = \App\Support\AiApiPackageCatalog::storeGate((string) $store->id);
+        $isPaused = (bool) $limit->is_paused
+            || ! (bool) $limit->ai_enabled
+            || (bool) $config->global_maintenance_mode
+            || empty($storeGate['ai_usage_enabled']);
+
+        $defaultModel = (string) ($config->default_image_model ?: GeminiAiMediaService::resolveModel(null));
+        if ($enabledModels !== [] && ! collect($enabledModels)->contains(fn ($m) => ($m['id'] ?? '') === $defaultModel)) {
+            $defaultModel = (string) ($enabledModels[0]['id'] ?? $defaultModel);
+        }
 
         return [
             'store_id' => $store->id,
-            'ai_enabled' => (bool) $limit->ai_enabled,
+            'ai_enabled' => (bool) $limit->ai_enabled && ! empty($storeGate['ai_usage_enabled']),
             'is_paused' => $isPaused,
-            'pause_reason' => $limit->pause_reason ?: ($config->global_maintenance_mode ? 'System undergoing scheduled maintenance' : null),
+            'pause_reason' => empty($storeGate['ai_usage_enabled'])
+                ? 'AI usage disabled for this store by Master Admin.'
+                : ($limit->pause_reason ?: ($config->global_maintenance_mode ? 'System undergoing scheduled maintenance' : null)),
             'remaining_credits' => (int) $limit->remaining_credits,
             'daily_limit' => (int) $limit->daily_image_limit,
             'daily_used' => $dailyUsed,
@@ -75,7 +103,7 @@ class GeminiMerchantStudioService
             'monthly_remaining' => max(0, (int) $limit->monthly_image_limit - $monthlyUsed),
             'max_images_per_request' => (int) $limit->max_images_per_request,
             'models' => $enabledModels,
-            'default_model' => $config->default_image_model,
+            'default_model' => $defaultModel,
             'default_aspect' => $config->default_aspect_ratio,
             'allowed_aspects' => $config->allowed_aspect_ratios ?: ['1:1', '4:5', '16:9'],
             'max_resolution' => $config->max_image_resolution,
@@ -127,22 +155,15 @@ class GeminiMerchantStudioService
             return ['ok' => false, 'code' => 'invalid_prompt', 'message' => 'Prompt must be at least 4 characters.'];
         }
 
-        // Merchant studio: Free Flash Image only — Lite / 3.1 / Pro = Coming Soon (UI + server).
-        $freeModelId = 'gemini-2.5-flash-image';
-        $requestedModel = trim((string) ($input['model_id'] ?? ''));
-        $modelId = $freeModelId;
-        if ($requestedModel !== '' && $requestedModel !== $freeModelId) {
-            // Ignore paid/pro picks until Master unlocks them for merchants.
-            $modelId = $freeModelId;
-        }
-
+        $modelId = trim((string) ($input['model_id'] ?? $config->default_image_model));
+        // Verify model is active and enabled
         $activeModel = AiModel::where('provider_id', GeminiSettingsService::PROVIDER_ID)
             ->where('model_id', $modelId)
             ->where('is_enabled', true)
             ->first();
 
         if (! $activeModel) {
-            $modelId = $config->default_image_model ?: $freeModelId;
+            $modelId = $config->default_image_model;
         }
 
         $aspect = trim((string) ($input['aspect_ratio'] ?? $config->default_aspect_ratio));
@@ -220,23 +241,19 @@ class GeminiMerchantStudioService
 
         $historyId = 'aigen-'.Str::lower(Str::random(12));
 
-        // Record credit transaction (non-fatal — never block a successful image)
-        try {
-            AiCreditTransaction::create([
-                'id' => 'tx-'.Str::lower(Str::random(12)),
-                'store_id' => $store->id,
-                'merchant_id' => $limit->merchant_id,
-                'provider_id' => GeminiSettingsService::PROVIDER_ID,
-                'transaction_type' => 'deduction',
-                'amount' => -1,
-                'balance_after' => $limit->remaining_credits,
-                'reason' => 'Image generation via '.$modelId,
-                'reference_id' => $historyId,
-                'created_at' => now(),
-            ]);
-        } catch (\Throwable $e) {
-            // Table/import issues must not discard the generated image.
-        }
+        // Record credit transaction
+        AiCreditTransaction::create([
+            'id' => 'tx-'.Str::lower(Str::random(12)),
+            'store_id' => $store->id,
+            'merchant_id' => $limit->merchant_id,
+            'provider_id' => GeminiSettingsService::PROVIDER_ID,
+            'transaction_type' => 'deduction',
+            'amount' => -1,
+            'balance_after' => $limit->remaining_credits,
+            'reason' => 'Image generation via '.$modelId,
+            'reference_id' => $historyId,
+            'created_at' => now(),
+        ]);
 
         // Save image to storage disk
         $mime = $result['mime'];

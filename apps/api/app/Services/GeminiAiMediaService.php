@@ -335,13 +335,25 @@ final class GeminiAiMediaService
     }
 
     /**
-     * Prefer env GEMINI_TEXT_MODEL. New AI Studio keys: 2.5 Flash → 404, use 3.8 Flash.
+     * Prefer env GEMINI_TEXT_MODEL.
+     * New AI Studio keys: 2.5 → 404; flash-latest / 3.8 / 3.5 often 503 → use 3.5-flash-lite.
      */
     public static function resolveTextModel(?string $configured = null): string
     {
-        $model = trim((string) ($configured ?? config('services.gemini.text_model', 'gemini-3.8-flash')));
-        if ($model === '' || $model === 'gemini-2.0-flash' || $model === 'gemini-2.5-flash' || $model === 'gemini-2.5-flash-lite') {
-            return 'gemini-3.8-flash';
+        $model = trim((string) ($configured ?? config('services.gemini.text_model', 'gemini-3.5-flash-lite')));
+        $overloadedOrRetired = [
+            '',
+            'gemini-2.0-flash',
+            'gemini-2.5-flash',
+            'gemini-2.5-flash-lite',
+            'gemini-3.8-flash',
+            'gemini-flash-latest',
+            'gemini-3.5-flash',
+            'gemini-3.6-flash',
+            'gemini-3.7-flash',
+        ];
+        if (in_array($model, $overloadedOrRetired, true)) {
+            return 'gemini-3.5-flash-lite';
         }
 
         return $model;
@@ -354,7 +366,7 @@ final class GeminiAiMediaService
     {
         $primary = self::resolveTextModel($preferred);
         $out = [$primary];
-        foreach (['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.5-flash'] as $fallback) {
+        foreach (['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3-flash-preview'] as $fallback) {
             if (! in_array($fallback, $out, true)) {
                 $out[] = $fallback;
             }
@@ -689,36 +701,50 @@ final class GeminiAiMediaService
                 }
             }
         }
-
-        if (mb_strlen($name) < 2) {
-            return [
-                'ok' => false,
-                'code' => 'missing_context',
-                'message' => 'Enter a product name first so AI can fetch real product details.',
-            ];
-        }
-
-        $facts = ['Product name (required): '.$name];
-        if ($category !== '') {
-            $facts[] = 'Current category: '.$category;
-        }
-        if ($brand !== '') {
-            $facts[] = 'Current brand: '.$brand;
-        }
-        if ($productType !== '') {
-            $facts[] = 'Product type: '.$productType;
-        }
-        if ($storeName !== '') {
-            $facts[] = 'Store: '.$storeName;
-        }
-        if ($seed !== '') {
-            $facts[] = 'Merchant notes: '.$seed;
-        }
-        if ($availableCategories !== []) {
-            $facts[] = 'Store category options (prefer exact matches only): '.implode(' | ', $availableCategories);
-        }
-        if ($availableBrands !== []) {
-            $facts[] = 'Store brand options (prefer exact matches when possible): '.implode(' | ', $availableBrands);
+        $catalogSamples = [];
+        if (is_array($input['catalog_samples'] ?? null)) {
+            foreach ($input['catalog_samples'] as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $sampleName = trim((string) ($row['name'] ?? ''));
+                $sampleNameAr = trim((string) ($row['name_ar'] ?? ''));
+                if ($sampleName === '' && $sampleNameAr === '') {
+                    continue;
+                }
+                $sample = [
+                    'name' => mb_substr($sampleName, 0, 120),
+                    'name_ar' => mb_substr($sampleNameAr, 0, 120),
+                    'brand' => mb_substr(trim((string) ($row['brand'] ?? '')), 0, 80),
+                    'category' => mb_substr(trim((string) ($row['category'] ?? '')), 0, 120),
+                    'sku' => mb_substr(trim((string) ($row['sku'] ?? '')), 0, 60),
+                ];
+                if (isset($row['price']) && $row['price'] !== null && $row['price'] !== '') {
+                    $p = (float) $row['price'];
+                    if ($p > 0 && $p < 500000) {
+                        $sample['price_sar'] = round($p, 2);
+                    }
+                }
+                $tags = [];
+                if (is_array($row['tags'] ?? null)) {
+                    foreach ($row['tags'] as $tag) {
+                        $t = trim((string) $tag);
+                        if ($t !== '' && mb_strlen($t) <= 40) {
+                            $tags[] = $t;
+                        }
+                        if (count($tags) >= 6) {
+                            break;
+                        }
+                    }
+                }
+                if ($tags !== []) {
+                    $sample['tags'] = $tags;
+                }
+                $catalogSamples[] = $sample;
+                if (count($catalogSamples) >= 12) {
+                    break;
+                }
+            }
         }
 
         $inline = null;
@@ -741,7 +767,6 @@ final class GeminiAiMediaService
                         }
                         if (in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)) {
                             $inline = ['mime' => $mime, 'base64' => base64_encode($bin)];
-                            $facts[] = 'A real product photo is attached — read brand/logo, model text, labels, visible specs, and any printed SAR price from the image.';
                         }
                     }
                 }
@@ -750,23 +775,66 @@ final class GeminiAiMediaService
             }
         }
 
+        if (mb_strlen($name) < 2 && $inline === null) {
+            return [
+                'ok' => false,
+                'code' => 'missing_context',
+                'message' => 'Add a product image or enter a product name so AI can fetch real product details.',
+            ];
+        }
+
+        $facts = [];
+        if (mb_strlen($name) >= 2) {
+            $facts[] = 'Product name: '.$name;
+        } else {
+            $facts[] = 'Product name not set yet — derive title/model from the attached photo and catalog samples.';
+        }
+        if ($category !== '') {
+            $facts[] = 'Current category: '.$category;
+        }
+        if ($brand !== '') {
+            $facts[] = 'Current brand: '.$brand;
+        }
+        if ($productType !== '') {
+            $facts[] = 'Product type: '.$productType;
+        }
+        if ($storeName !== '') {
+            $facts[] = 'Store: '.$storeName;
+        }
+        if ($seed !== '') {
+            $facts[] = 'Merchant notes: '.$seed;
+        }
+        if ($availableCategories !== []) {
+            $facts[] = 'Store category options (prefer exact matches only): '.implode(' | ', $availableCategories);
+        }
+        if ($availableBrands !== []) {
+            $facts[] = 'Store brand options (prefer exact matches when possible): '.implode(' | ', $availableBrands);
+        }
+        if ($catalogSamples !== []) {
+            $facts[] = 'Previous real products in THIS store catalog (use as reference for brand/category/tags/price band when the same or very similar model appears — never invent fake products): '
+                .json_encode($catalogSamples, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+        if ($inline) {
+            $facts[] = 'A real product photo is attached — read brand/logo, model text, labels, visible specs, and any printed SAR price from the image.';
+        }
+
         $langLine = $wantAr
             ? 'Write title/subtitle/description/seo_title/seo_description/tags in clear formal Arabic only (no English words inside those values). Brand names and model codes may stay as printed on the product.'
             : 'Write title/subtitle/description/seo_title/seo_description/tags in clear English only (no Arabic words inside those values). Brand names and model codes may stay as printed on the product.';
 
         $instruction = implode("\n", [
-            'You enrich Saudi e-commerce product catalog fields from the REAL product name and optional product photo.',
+            'You enrich Saudi e-commerce product catalog fields from the REAL product photo and/or name, using prior store catalog rows as reference.',
             $langLine,
             'Return ONLY valid JSON with keys: title, subtitle, description, seo_title, seo_description, tags, brand, categories, price_sar, price_source, google_taxonomy, barcode, weight_kg.',
             'title = accurate product display name from the given name/image, max 80 chars.',
             'subtitle = one short factual marketing line, max 120 chars.',
-            'description = 2-4 short HTML <p> paragraphs based on identifiable product facts from name/image. No invented reviews, ratings, or competitor claims.',
+            'description = 2-4 short HTML <p> paragraphs based on identifiable product facts from name/image/catalog. No invented reviews, ratings, or competitor claims.',
             'seo_title max 60 chars; seo_description max 155 chars — honest Saudi shopper SEO.',
-            'tags = 3-6 short catalog tags. No fake sales numbers.',
-            'brand = real brand if identifiable from name or image logo/text; else empty string. Prefer a store brand option when it matches.',
+            'tags = 3-6 short catalog tags. Prefer tags style from prior catalog samples when similar. No fake sales numbers.',
+            'brand = real brand if identifiable from name, image logo/text, or matching catalog sample; else empty string. Prefer a store brand option when it matches.',
             'categories = JSON array of 1-3 labels chosen ONLY from the store category options list when provided; if no good match, return []. Never invent unrelated categories.',
-            'price_sar = number in Saudi Riyal ONLY if a price is clearly printed on the image OR you are highly certain of the official list price for this exact model. Otherwise null. NEVER guess a random price.',
-            'price_source = "image" | "known_model" | null matching price_sar.',
+            'price_sar = number in Saudi Riyal ONLY if (1) clearly printed on the image, (2) highly certain official list price for this exact model, OR (3) a catalog sample is clearly the same/very similar model — then reuse that sample price. Otherwise null. NEVER guess a random price.',
+            'price_source = "image" | "known_model" | "catalog_match" | null matching price_sar.',
             'google_taxonomy = short Google product category path if confidently known, else empty string.',
             'barcode = only if clearly readable on the image, else empty string.',
             'weight_kg = only if clearly printed on packaging/image, else null.',
@@ -911,7 +979,7 @@ final class GeminiAiMediaService
                 if (array_key_exists('price_sar', $decoded) && $decoded['price_sar'] !== null && $decoded['price_sar'] !== '') {
                     $p = (float) $decoded['price_sar'];
                     $src = strtolower(trim((string) ($decoded['price_source'] ?? '')));
-                    if ($p > 0 && $p < 500000 && ($src === 'image' || $src === 'known_model')) {
+                    if ($p > 0 && $p < 500000 && ($src === 'image' || $src === 'known_model' || $src === 'catalog_match')) {
                         $priceSar = round($p, 2);
                         $priceSource = $src;
                     }

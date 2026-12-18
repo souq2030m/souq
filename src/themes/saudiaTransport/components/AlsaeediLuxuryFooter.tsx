@@ -803,7 +803,7 @@ const AlsaeediLuxuryFooterComponent: React.FC<AlsaeediLuxuryFooterProps> = ({
                 <span>{isAr ? 'طرق الدفع الآمنة والمعتمدة بالمملكة' : 'Secure & Certified Payment Methods'}</span>
               </h5>
               <p className="text-[10px] text-slate-600 font-semibold">
-                {isAr ? 'دفع إلكتروني مشفر بالكامل وخاضع للبنك المركزي السعودي (ساما)' : '256-bit encrypted checkout compliant with Saudi Central Bank (SAMA)'}
+                {isAr ? 'دفع إلكتروني مشفّر عبر البوابات المتصلة فقط' : 'Encrypted checkout via connected payment gateways only'}
               </p>
             </div>
 

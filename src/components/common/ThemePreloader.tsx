@@ -82,13 +82,13 @@ export const ThemePreloader: React.FC<ThemePreloaderProps> = ({
           <div className="absolute inset-1.5 rounded-full border-2 border-t-[#d4af37] border-r-[#e6ca98] border-b-transparent border-l-transparent animate-spin [animation-duration:2s]" />
 
           {/* Center Logo */}
-          <div className="w-16 h-16 rounded-2xl bg-[#102a1c] p-2 border border-[#e6ca98]/40 shadow-2xl flex items-center justify-center overflow-hidden">
+          <div className="w-16 h-16 rounded-2xl bg-[#102a1c] border border-[#e6ca98]/40 shadow-2xl flex items-center justify-center overflow-hidden">
             {logoUrl && !imgError ? (
               <img
                 src={logoUrl}
                 alt={englishTagline}
                 onError={() => setImgError(true)}
-                className="w-full h-full object-contain transform transition-transform hover:scale-105"
+                className="w-full h-full object-cover transform transition-transform hover:scale-105"
               />
             ) : (
               <Flower2 className="w-8 h-8 text-[#e6ca98] animate-bounce" />

@@ -136,6 +136,7 @@ final class ProductStorefront
             'discount_fixed_price' => 'discountFixedPrice',
             'discount_buy_qty' => 'discountBuyQty',
             'discount_get_qty' => 'discountGetQty',
+            'discount_get_reward' => 'discountGetReward',
             'tax_rate' => 'taxRate',
         ];
         foreach ($map as $snake => $camel) {

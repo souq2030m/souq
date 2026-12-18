@@ -1,6 +1,99 @@
 import { apiFetch } from '../api/client';
 
+import { autoBilingualPair, type BilingualPair } from '../i18n/autoBilingual';
+
 export type WarehouseStatus = 'active' | 'inactive' | 'archived';
+
+/** Common KSA warehouse labels — EN chrome never shows Arabic for known pairs (and reverse). */
+export const WAREHOUSE_NAME_PAIRS: BilingualPair[] = [
+  { en: 'First Warehouse', ar: 'المستودع الاول' },
+  { en: 'First Warehouse', ar: 'المستودع الأول' },
+  { en: 'Second Warehouse', ar: 'المستودع الثاني' },
+  { en: 'Third Warehouse', ar: 'المستودع الثالث' },
+  { en: 'Main Warehouse', ar: 'المستودع الرئيسي' },
+  { en: 'Branch Warehouse', ar: 'مستودع الفرع' },
+  { en: 'Returns Warehouse', ar: 'مستودع المرتجعات' },
+  { en: 'Fulfillment Warehouse', ar: 'مستودع تنفيذ الطلبات' },
+];
+
+/**
+ * Locale-aware warehouse label. Prefer name / name_ar by UI locale;
+ * known glossary pairs flip Arabic↔English so EN chrome never mixes Arabic labels.
+ */
+export function warehouseDisplayName(
+  row: Pick<WarehouseRow, 'name' | 'name_ar' | 'code'> | null | undefined,
+  isAr: boolean,
+  fallback?: string | null,
+): string {
+  const en = String(row?.name || '').trim();
+  const ar = String(row?.name_ar || '').trim();
+  const code = String(row?.code || '').trim();
+  const seed = (isAr ? ar || en : en || ar || fallback || '').trim();
+  const fb = String(fallback || '').trim();
+
+  if (seed) {
+    const pair = autoBilingualPair(seed, WAREHOUSE_NAME_PAIRS);
+    if (isAr) {
+      const out = (pair.ar || ar || en || fb).trim();
+      if (out) return out;
+    } else {
+      // EN: glossary hit → English; else Latin name; never prefer Arabic sibling
+      if (pair.en && pair.en !== pair.ar) return pair.en;
+      if (en && /[A-Za-z0-9]/.test(en)) return en;
+      if (pair.en && /[A-Za-z0-9]/.test(pair.en)) return pair.en;
+      if (code) return code;
+      // Merchant typed Arabic-only with no glossary — show as typed (content exception)
+      if (en) return en;
+      if (ar) return ar;
+      if (fb) {
+        const fbPair = autoBilingualPair(fb, WAREHOUSE_NAME_PAIRS);
+        if (fbPair.en && fbPair.en !== fbPair.ar) return fbPair.en;
+        return fb;
+      }
+      return '—';
+    }
+  }
+
+  if (isAr) return ar || en || code || fb || '—';
+  if (en && /[A-Za-z0-9]/.test(en)) return en;
+  if (code) return code;
+  if (fb) {
+    const fbPair = autoBilingualPair(fb, WAREHOUSE_NAME_PAIRS);
+    if (fbPair.en && fbPair.en !== fbPair.ar) return fbPair.en;
+    return fb;
+  }
+  return en || ar || '—';
+}
+
+export function resolveWarehouseDisplayName(
+  warehouses: Array<Pick<WarehouseRow, 'id' | 'name' | 'name_ar' | 'code'>>,
+  id: string | null | undefined,
+  isAr: boolean,
+  fallbackName?: string | null,
+): string {
+  const hit = id ? warehouses.find((w) => w.id === id) : undefined;
+  return warehouseDisplayName(hit, isAr, fallbackName);
+}
+
+/** Chrome actor labels (requested_by / performed_by) — locale isolated. */
+export function inventoryActorLabel(raw: string | null | undefined, isAr: boolean): string {
+  const key = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+  if (!key) return '—';
+  const map: Record<string, [string, string]> = {
+    merchant: ['التاجر', 'Merchant'],
+    store: ['المتجر', 'Store'],
+    admin: ['المسؤول', 'Admin'],
+    system: ['النظام', 'System'],
+    staff: ['الموظف', 'Staff'],
+    customer: ['العميل', 'Customer'],
+  };
+  const pair = map[key];
+  if (pair) return isAr ? pair[0] : pair[1];
+  return String(raw).trim();
+}
 
 export type WarehouseRow = {
   id: string;
@@ -309,6 +402,11 @@ export async function updateStockTransferApi(
     notes: string;
     expected_arrival: string;
     products: StockTransferProductLine[];
+    source_warehouse_id: string;
+    source_warehouse_name: string;
+    dest_warehouse_id: string;
+    dest_warehouse_name: string;
+    submit: boolean;
   }>,
 ): Promise<{ data: StockTransferRow; store_id: string }> {
   return apiFetch(`/stock-transfers/${encodeURIComponent(id)}`, {

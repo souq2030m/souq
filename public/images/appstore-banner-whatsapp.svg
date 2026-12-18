@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" role="img" aria-label="WhatsApp banner">
+  <defs>
+    <linearGradient id="waBg" x1="0" y1="0" x2="960" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0C2238"/>
+      <stop offset="50%" stop-color="#132E4B"/>
+      <stop offset="100%" stop-color="#1B4468"/>
+    </linearGradient>
+    <radialGradient id="waGlow" cx="78%" cy="32%" r="42%">
+      <stop offset="0%" stop-color="#87C8CC" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#87C8CC" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="420" fill="url(#waBg)"/>
+  <rect width="960" height="420" fill="url(#waGlow)"/>
+  <circle cx="110" cy="340" r="110" fill="#0C2238" fill-opacity="0.4"/>
+  <g transform="translate(36 52)">
+    <rect x="78" y="8" width="132" height="248" rx="24" fill="#0C2238"/>
+    <rect x="90" y="28" width="108" height="196" rx="12" fill="#F4FBFC"/>
+    <rect x="102" y="48" width="70" height="28" rx="12" fill="#87C8CC"/>
+    <rect x="118" y="88" width="66" height="28" rx="12" fill="#D5EEEF"/>
+    <rect x="102" y="128" width="74" height="28" rx="12" fill="#C6A872"/>
+    <circle cx="144" cy="242" r="6" fill="#87C8CC"/>
+    <g transform="translate(8 78)">
+      <rect width="78" height="46" rx="16" fill="#E7F5F6"/>
+      <circle cx="22" cy="23" r="6" fill="#132E4B"/>
+      <circle cx="39" cy="23" r="6" fill="#132E4B"/>
+      <circle cx="56" cy="23" r="6" fill="#132E4B"/>
+    </g>
+    <g transform="translate(214 150)">
+      <rect width="86" height="42" rx="16" fill="#D5EEEF"/>
+      <rect x="16" y="16" width="54" height="8" rx="4" fill="#132E4B"/>
+    </g>
+  </g>
+</svg>

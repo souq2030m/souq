@@ -9,6 +9,7 @@ import {
   ThemeConfig,
 } from '../../types/theme';
 import { formatCurrency, formatNumerals, localeText } from '../../utils/formatters';
+import { filterFeaturedRailItems } from '../../utils/featuredCategoryRail';
 import {
   getActiveDeviceConfig,
   getBodyScaleClass,
@@ -125,10 +126,11 @@ const FeaturedCategoriesInner: React.FC<FeaturedCategoriesProps> = ({
     featuredCategories.mobileColumns === 4
       ? featuredCategories.mobileColumns
       : 2;
-  /** Merchant cap (custom 1–50) — never dump entire 40–50 catalog into one section. */
-  const activeItems = featuredCategories.items
-    .filter((i) => i.enabled)
-    .slice(0, maxDisplayCount);
+  /** Merchant railMode + enabled + cap (custom 1–50). */
+  const activeItems = filterFeaturedRailItems(
+    featuredCategories.items,
+    featuredCategories.railMode || 'categories',
+  ).slice(0, maxDisplayCount);
   const count = activeItems.length;
   const categoryImageSrc = (item: FeaturedCategoryItem) =>
     isMobilePreview && item.mobileImage ? item.mobileImage : item.image;
@@ -1083,11 +1085,12 @@ const CircleCategoryCarousel: React.FC<{
 
       <div
         ref={scrollerRef}
-        className={`flex overflow-x-auto overflow-y-hidden no-scrollbar scroll-smooth snap-x snap-mandatory touch-pan-x ${
+        className={`flex overflow-x-auto overflow-y-hidden no-scrollbar scroll-smooth snap-x snap-mandatory ${
           isMobileUi ? 'gap-2.5 px-1 py-2' : `${sizeCls.gap} px-1 py-2`
         }`}
         style={{
           WebkitOverflowScrolling: 'touch',
+          touchAction: 'pan-x pan-y pinch-zoom',
           gap: isMobileUi ? gapPx : undefined,
           scrollPaddingInline: isMobileUi ? 4 : undefined,
         }}

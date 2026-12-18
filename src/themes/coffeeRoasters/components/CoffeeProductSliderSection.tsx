@@ -108,8 +108,8 @@ export const CoffeeProductSliderSection: React.FC<{
 
       <div
         ref={trackRef}
-        className="flex overflow-x-auto overscroll-x-contain snap-x snap-proximity no-scrollbar touch-pan-x"
-        style={{ gap, WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pinch-zoom', scrollBehavior: 'auto' }}
+        className="flex overflow-x-auto overscroll-x-contain snap-x snap-proximity no-scrollbar"
+        style={{ gap, WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y pinch-zoom', scrollBehavior: 'auto' }}
       >
         {cards.map(({ item, catalog: hit }) => {
           const name = itemDisplayName(item, lang, hit);

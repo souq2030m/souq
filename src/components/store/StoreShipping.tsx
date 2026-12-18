@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAdminInnerLayer } from '../../hooks/useAdminInnerLayer';
 import { useTenant } from '../../context/TenantContext';
 import type { ShippingZone } from '../../types';
 import {
   Truck,
+  ArrowLeft,
   Plus,
   MapPin,
   Clock,
@@ -27,7 +29,6 @@ import {
   UserRound,
   Trash2,
   Loader2,
-  ArrowLeft,
 } from 'lucide-react';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { commerceTerm } from '../../i18n/commerceTerms';
@@ -105,9 +106,8 @@ export const StoreShipping: React.FC = () => {
   const isAr = locale === 'ar';
   const { toast } = useToast();
 
-  // Default to live data (shipments). History inner-layer only after hub → section
-  // (avoids auto pushState on mount that made Back jump to a random tab).
-  const [activeTab, setActiveTab] = useState<ShippingTab | null>('shipments');
+  // Land on the shipping hub cards. Sub-pages open from a hub card or a sidebar point.
+  const [activeTab, setActiveTab] = useState<ShippingTab | null>(null);
   const [openedFromHub, setOpenedFromHub] = useState(false);
   const closeShippingInner = useCallback(() => {
     setActiveTab(null);
@@ -127,10 +127,31 @@ export const StoreShipping: React.FC = () => {
   });
   const [search, setSearch] = useState('');
   const [carrierSearch, setCarrierSearch] = useState('');
+  const [headerActionsHost, setHeaderActionsHost] = useState<HTMLElement | null>(() => {
+    if (typeof document === 'undefined') return null;
+    const host = document.querySelector('[data-shipping-header-actions="1"]');
+    return host instanceof HTMLElement ? host : null;
+  });
+  useLayoutEffect(() => {
+    const syncHost = () => {
+      const host = document.querySelector('[data-shipping-header-actions="1"]');
+      setHeaderActionsHost(host instanceof HTMLElement ? host : null);
+    };
+    syncHost();
+    const wrap = document.querySelector('[data-store-tab-header-wrap="1"]') || document.body;
+    const obs = new MutationObserver(syncHost);
+    obs.observe(wrap, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
 
   useEffect(() => {
     const applyView = (view: string | null | undefined) => {
       if (!view) return;
+      if (view === 'hub') {
+        setActiveTab(null);
+        setOpenedFromHub(false);
+        return;
+      }
       const allowed: ShippingTab[] = [
         'shipments',
         'labels',
@@ -721,48 +742,51 @@ export const StoreShipping: React.FC = () => {
             />
           ))}
         </div>
-      ) : (
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            type="button"
-            onClick={() => {
-              if (openedFromHub) requestCloseShippingInner();
-              else closeShippingInner();
-            }}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer shadow-xs transition-colors hover:opacity-95"
-            style={{
-              background: 'var(--surface)',
-              borderColor: 'var(--border)',
-              color: 'var(--text)',
-            }}
-          >
-            <ArrowLeft className={`w-4 h-4 ${isAr ? 'rotate-180' : ''}`} aria-hidden />
-            {isAr ? 'كل أقسام الشحن' : 'All shipping'}
-          </button>
-          {activeTabMeta ? (
-            <div className="flex items-center gap-2 min-w-0">
-              <span
-                className="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center"
-                style={{
-                  background: 'var(--portal-cta)',
-                  color: '#fff',
-                }}
-                aria-hidden
-              >
-                {React.createElement(activeTabMeta.icon, { className: 'w-4 h-4' })}
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm font-extrabold truncate" style={{ color: 'var(--text)' }}>
-                  {activeTabMeta.label}
-                </p>
-                <p className="text-[11px] truncate" style={{ color: 'var(--muted)' }}>
-                  {activeTabMeta.desc}
-                </p>
+      ) : (() => {
+        const sectionChrome = (
+          <div className="flex items-center gap-2.5 flex-wrap justify-end w-full">
+            <button
+              type="button"
+              onClick={() => {
+                if (openedFromHub) requestCloseShippingInner();
+                else closeShippingInner();
+              }}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer shadow-xs transition-colors hover:opacity-95"
+              style={{
+                background: 'var(--surface)',
+                borderColor: 'var(--border)',
+                color: 'var(--text)',
+              }}
+            >
+              <ArrowLeft className={`w-4 h-4 ${isAr ? 'rotate-180' : ''}`} aria-hidden />
+              {isAr ? 'كل أقسام الشحن' : 'All shipping'}
+            </button>
+            {activeTabMeta ? (
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center"
+                  style={{
+                    background: 'var(--portal-cta)',
+                    color: '#fff',
+                  }}
+                  aria-hidden
+                >
+                  {React.createElement(activeTabMeta.icon, { className: 'w-4 h-4' })}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-extrabold truncate" style={{ color: 'var(--text)' }}>
+                    {activeTabMeta.label}
+                  </p>
+                  <p className="text-[11px] truncate" style={{ color: 'var(--muted)' }}>
+                    {activeTabMeta.desc}
+                  </p>
+                </div>
               </div>
-            </div>
-          ) : null}
-        </div>
-      )}
+            ) : null}
+          </div>
+        );
+        return headerActionsHost ? createPortal(sectionChrome, headerActionsHost) : sectionChrome;
+      })()}
 
       {/* ── Active Tab 1: Shipments & Tracking (Pixel-Perfect Image 1 Top) ── */}
       {activeTab === 'shipments' && (
@@ -789,16 +813,21 @@ export const StoreShipping: React.FC = () => {
       ───────────────────────────────────────────────────────────── */}
       {activeTab === 'carriers' && (
         <div className="p-5 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
-                {isAr ? 'خدمات الشحن السعودية والدولية الرسمية' : 'Official Saudi & International Courier Services'}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {isAr
-                  ? 'ربط مباشر لإصدار بوالص الشحن وأرقام التتبع وإشعارات التسليم تلقائياً.'
-                  : 'Direct REST/SOAP API connections for auto AWB labels, tracking numbers, and delivery webhook webhooks.'}
-              </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center text-white shadow-sm shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+                  {isAr ? 'خدمات الشحن السعودية والدولية الرسمية' : 'Official Saudi & International Courier Services'}
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                  {isAr
+                    ? 'ربط مباشر لإصدار بوالص الشحن وأرقام التتبع وإشعارات التسليم تلقائياً.'
+                    : 'Direct REST/SOAP API connections for auto AWB labels, tracking numbers, and delivery webhook webhooks.'}
+                </p>
+              </div>
             </div>
 
             <div className="flex items-center gap-2">
@@ -1101,16 +1130,21 @@ export const StoreShipping: React.FC = () => {
       {/* ── Own Delivery Drivers ── */}
       {activeTab === 'drivers' && (
         <div className="p-5 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
-                {commerceTerm('ownDelivery', isAr)}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {isAr
-                  ? 'إدارة مندوبي التوصيل التابعين للمتجر'
-                  : 'Manage store-owned delivery drivers'}
-              </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center text-white shadow-sm shrink-0">
+                <UserRound className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+                  {commerceTerm('ownDelivery', isAr)}
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                  {isAr
+                    ? 'إدارة مندوبي التوصيل التابعين للمتجر'
+                    : 'Manage store-owned delivery drivers'}
+                </p>
+              </div>
             </div>
             <button
               type="button"
@@ -1222,16 +1256,21 @@ export const StoreShipping: React.FC = () => {
       ───────────────────────────────────────────────────────────── */}
       {activeTab === 'methods' && (
         <div className="p-5 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
-                {isAr ? 'طرق شحن المتجر' : 'Store Shipping Methods'}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {isAr
-                  ? 'حسابات الشحن المضبوطة: سعر ثابت، شحن مجاني، حسب الوزن، في نفس اليوم، أو توصيل محلي.'
-                  : 'Configured shipping calculations: Flat Rate, Free Shipping, Weight Based, Same-Day, or Local Delivery.'}
-              </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center text-white shadow-sm shrink-0">
+                <Package className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+                  {isAr ? 'طرق شحن المتجر' : 'Store Shipping Methods'}
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                  {isAr
+                    ? 'حسابات الشحن المضبوطة: سعر ثابت، شحن مجاني، حسب الوزن، في نفس اليوم، أو توصيل محلي.'
+                    : 'Configured shipping calculations: Flat Rate, Free Shipping, Weight Based, Same-Day, or Local Delivery.'}
+                </p>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">

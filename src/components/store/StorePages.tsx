@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
 import {
@@ -45,6 +46,22 @@ export const StorePages: React.FC = () => {
   const [isCreating, setIsCreating] = useState(false);
   const [previewPage, setPreviewPage] = useState<StoreCustomPage | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [headerActionsHost, setHeaderActionsHost] = useState<HTMLElement | null>(() => {
+    if (typeof document === 'undefined') return null;
+    const host = document.querySelector('[data-pages-header-actions="1"]');
+    return host instanceof HTMLElement ? host : null;
+  });
+  useLayoutEffect(() => {
+    const syncHost = () => {
+      const host = document.querySelector('[data-pages-header-actions="1"]');
+      setHeaderActionsHost(host instanceof HTMLElement ? host : null);
+    };
+    syncHost();
+    const wrap = document.querySelector('[data-store-tab-header-wrap="1"]') || document.body;
+    const obs = new MutationObserver(syncHost);
+    obs.observe(wrap, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
 
   // Form state for editing / creating
   const [formData, setFormData] = useState<{
@@ -227,7 +244,7 @@ export const StorePages: React.FC = () => {
   };
 
   return (
-    <div className="u-page p-4 sm:p-6 space-y-6 pb-20 max-w-7xl mx-auto w-full min-w-0" dir={isAr ? 'rtl' : 'ltr'}>
+    <div className="u-page u-pages-align py-4 sm:py-5 lg:py-6 space-y-6 pb-20 w-full min-w-0" dir={isAr ? 'rtl' : 'ltr'}>
       {/* Toast */}
       {toastMessage && (
         <div className="fixed bottom-6 end-6 z-50 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3 border border-slate-700 animate-in fade-in slide-in-from-bottom-3 duration-200">
@@ -236,42 +253,46 @@ export const StorePages: React.FC = () => {
         </div>
       )}
 
+      {headerActionsHost
+        ? createPortal(
+            <div className="flex items-center gap-2.5 flex-wrap justify-end w-full min-w-0" dir={isAr ? 'rtl' : 'ltr'}>
+              <button
+                type="button"
+                onClick={handleResetDefaults}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                title={isAr ? 'استعادة قوالب النظام' : 'Restore defaults'}
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                <span>{isAr ? 'استعادة القوالب الافتراضية' : 'Reset Defaults'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleStartCreate}
+                className="px-5 py-2.5 rounded-xl unity-btn-primary text-white text-xs font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95 hover:opacity-95"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{isAr ? 'إنشاء صفحة جديدة +' : 'Create New Page +'}</span>
+              </button>
+            </div>,
+            headerActionsHost,
+          )
+        : null}
+
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200/80 shadow-2xs">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold mb-1" style={{ color: 'var(--accent)' }}>
+      <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-2xs text-center">
+        <div className="mx-auto max-w-3xl">
+          <div className="flex items-center justify-center gap-2 text-xs font-semibold mb-1" style={{ color: 'var(--accent)' }}>
             <Shield className="w-4 h-4" />
             <span>{isAr ? 'منظومة حوكمة المتاجر والامتثال السعودي' : 'Saudi Legal Compliance & Store Governance'}</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-slate-900">
             {isAr ? 'إدارة الصفحات والسياسات الرسمية' : 'Store Pages & Policies Management'}
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-2xl leading-relaxed">
+          <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-2xl mx-auto leading-relaxed">
             {isAr
               ? 'تخصيص سياسات المتجر (الخصوصية، الاسترجاع، الشروط والأحكام، تتبع الشحنات، الفروع)، مع إمكانية بناء صفحات جديدة تتكامل مع ثيم متجرك.'
               : 'Customize store policies (Privacy, Return, Terms, Order Tracking, Store Locator), or build custom pages adapting to your active theme.'}
           </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            type="button"
-            onClick={handleResetDefaults}
-            className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
-            title={isAr ? 'استعادة قوالب النظام' : 'Restore defaults'}
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-            <span>{isAr ? 'استعادة القوالب الافتراضية' : 'Reset Defaults'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleStartCreate}
-            className="px-5 py-2.5 rounded-xl unity-btn-primary text-white text-xs font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95 hover:opacity-95"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{isAr ? 'إنشاء صفحة جديدة +' : 'Create New Page +'}</span>
-          </button>
         </div>
       </div>
 

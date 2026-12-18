@@ -36,6 +36,7 @@ import type { Product as CatalogProduct, ProductVariation } from '../../../types
 import { isVariantPurchasable } from '../../../utils/productVariants';
 import { fetchStoreReviews, submitStoreReviewApi } from '../../../api/tenantApi';
 import { resolveStoreContact } from '../../settings/storeContact';
+import { useMergedProductCustomFields } from '../../../hooks/useMergedProductCustomFields';
 
 interface CustomerReview {
   id: string;
@@ -268,8 +269,12 @@ export const ProductDetailPage: React.FC = () => {
 
   // Live Price Computations
   const addonsTotal = selectedAddons.reduce((sum, a) => sum + (a.price || 0), 0);
+  const { fields: purchaseFields } = useMergedProductCustomFields(
+    storeId,
+    product as CatalogProduct | null,
+  );
   const fieldExtra = customFieldsExtra(
-    (product as { customFields?: CatalogProduct['customFields'] } | null)?.customFields,
+    purchaseFields,
     fieldValues,
     (product as { conditionalRules?: CatalogProduct['conditionalRules'] } | null)?.conditionalRules,
     selectedOptionMap,
@@ -420,7 +425,7 @@ export const ProductDetailPage: React.FC = () => {
   const orderNote = [
     compiledCardNote,
     purchaseNotes(
-      (product as { customFields?: CatalogProduct['customFields'] } | null)?.customFields,
+      purchaseFields,
       fieldValues,
       (product as { conditionalRules?: CatalogProduct['conditionalRules'] } | null)?.conditionalRules,
       selectedOptionMap,
@@ -429,7 +434,7 @@ export const ProductDetailPage: React.FC = () => {
 
   const guardFields = () => {
     const missing = missingRequiredField(
-      (product as { customFields?: CatalogProduct['customFields'] } | null)?.customFields,
+      purchaseFields,
       fieldValues,
       (product as { conditionalRules?: CatalogProduct['conditionalRules'] } | null)?.conditionalRules,
       selectedOptionMap,
@@ -849,11 +854,11 @@ export const ProductDetailPage: React.FC = () => {
               </div>
             )}
 
-            {product && Array.isArray((product as CatalogProduct).customFields) && (product as CatalogProduct).customFields!.length > 0 && (
+            {product && purchaseFields.length > 0 && (
               <div className="space-y-1">
                 <ProductDynamicPurchase
                   options={[]}
-                  fields={(product as CatalogProduct).customFields}
+                  fields={purchaseFields}
                   rules={(product as CatalogProduct).conditionalRules}
                   selected={selectedOptionMap}
                   onSelect={setSelectedOptionMap}

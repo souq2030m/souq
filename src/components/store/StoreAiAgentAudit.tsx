@@ -193,39 +193,23 @@ export const StoreAiAgentAudit: React.FC<Props> = ({ onNavigateTab, onBackToOver
   const skipped = auditData?.skipped ?? [];
   const resolved = auditData?.resolved ?? [];
 
-  /** Holst global tokens — inherit portal light/dark (look rule). */
-  const borderAccent = 'color-mix(in srgb, var(--accent) 28%, var(--border))';
-  const tint = 'color-mix(in srgb, var(--accent) 12%, var(--surface))';
-  const panel: React.CSSProperties = {
-    background: 'var(--surface)',
-    color: 'var(--text)',
-    borderColor: borderAccent,
-  };
-
   return (
-    <div
-      className="space-y-6 font-[var(--font-ui)]"
-      dir={isAr ? 'rtl' : 'ltr'}
-      style={{ background: 'color-mix(in srgb, var(--accent) 5%, var(--bg))', color: 'var(--text)' }}
-    >
+    <div className="space-y-6" dir={isAr ? 'rtl' : 'ltr'}>
       {/* Top Breadcrumb & Actions Bar */}
-      <div
-        className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 p-3.5 rounded-2xl border shadow-sm"
-        style={panel}
-      >
-        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl border" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
+        <div className="flex items-center gap-2">
           {onBackToOverview && (
             <button
               type="button"
               onClick={onBackToOverview}
-              className="px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
-              style={{ borderColor: borderAccent, color: 'var(--portal-600, var(--accent))' }}
+              className="px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+              style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
             >
               <ArrowRight className={`w-3.5 h-3.5 ${isAr ? '' : 'rotate-180'}`} />
               {isAr ? 'العودة لمركز الوكلاء' : 'Back to AI Hub'}
             </button>
           )}
-          <span className="text-xs font-semibold truncate" style={{ color: 'var(--muted)' }}>
+          <span className="text-xs font-bold" style={{ color: 'var(--muted)' }}>
             {isAr ? 'وكيل إعداد وتدقيق المتجر الذكي' : 'Store Setup & Health Auditor AI Agent'}
           </span>
         </div>
@@ -234,32 +218,31 @@ export const StoreAiAgentAudit: React.FC<Props> = ({ onNavigateTab, onBackToOver
           type="button"
           onClick={() => void loadAudit()}
           disabled={loading}
-          className="px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
-          style={{ borderColor: borderAccent, color: 'var(--text)' }}
+          className="px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+          style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           {isAr ? 'إعادة فحص المتجر الآن' : 'Re-run Store Audit'}
         </button>
       </div>
 
-      {/* Main Health Gauge Banner — Holst tint */}
+      {/* Main Health Gauge Banner — Holst glass */}
       <div
-        className="p-4 sm:p-6 rounded-3xl border shadow-sm relative overflow-hidden"
+        className="p-6 rounded-3xl border shadow-sm relative overflow-hidden"
         style={{
-          background: tint,
-          borderColor: borderAccent,
-          color: 'var(--text)',
+          background: 'linear-gradient(135deg, color-mix(in srgb, var(--portal-cta) 12%, transparent) 0%, var(--surface) 100%)',
+          borderColor: 'color-mix(in srgb, var(--portal-cta) 28%, var(--border))',
         }}
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2.5">
               <span
-                className="px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider border flex items-center gap-1.5"
+                className="px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border flex items-center gap-1.5"
                 style={{
-                  background: 'var(--surface)',
-                  color: 'var(--portal-600, var(--accent))',
-                  borderColor: borderAccent,
+                  background: 'color-mix(in srgb, var(--portal-cta) 14%, transparent)',
+                  color: 'var(--portal-cta)',
+                  borderColor: 'color-mix(in srgb, var(--portal-cta) 35%, transparent)',
                 }}
               >
                 <Sparkles className="w-3.5 h-3.5" />
@@ -275,7 +258,7 @@ export const StoreAiAgentAudit: React.FC<Props> = ({ onNavigateTab, onBackToOver
                     : 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300 border-red-300'
                 }`}
               >
-                {auditData?.grade || (isAr ? 'فحص نشط' : 'Audit active')}
+                {auditData?.grade || 'Audit Active'}
               </span>
             </div>
 
@@ -292,62 +275,55 @@ export const StoreAiAgentAudit: React.FC<Props> = ({ onNavigateTab, onBackToOver
               </p>
             </div>
 
-            {/* Progress Bar — Holst track */}
-            <div
-              className="w-full rounded-full h-3 overflow-hidden"
-              style={{ background: 'color-mix(in srgb, var(--accent) 18%, var(--surface))' }}
-            >
+            {/* Progress Bar */}
+            <div className="w-full bg-gray-200 dark:bg-gray-800 rounded-full h-3 overflow-hidden shadow-inner">
               <div
-                className="h-full transition-all duration-700 rounded-full"
-                style={{
-                  width: `${Math.max(score, score === 0 ? 0 : 2)}%`,
-                  background:
-                    score >= 90
-                      ? '#059669'
-                      : score >= 60
-                        ? '#d97706'
-                        : score > 0
-                          ? '#e11d48'
-                          : 'var(--portal-600, var(--accent))',
-                }}
+                className={`h-full transition-all duration-700 rounded-full ${
+                  score >= 90
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
+                    : score >= 60
+                    ? 'bg-gradient-to-r from-amber-500 to-yellow-400'
+                    : 'bg-gradient-to-r from-red-500 to-rose-400'
+                }`}
+                style={{ width: `${score}%` }}
               />
             </div>
           </div>
 
-          {/* Quick KPI Counters Grid — responsive */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 w-full lg:w-auto shrink-0">
-            <div className="p-3.5 rounded-2xl border text-center" style={panel}>
-              <p className="text-[11px] font-medium" style={{ color: 'var(--muted)' }}>
+          {/* Quick KPI Counters Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full lg:w-auto shrink-0">
+            <div className="p-3.5 rounded-2xl border text-center" style={{ background: 'var(--card)', borderColor: 'var(--border)' }}>
+              <p className="text-[11px] font-bold" style={{ color: 'var(--muted)' }}>
                 {isAr ? 'عناصر ناقصة حرجة' : 'Critical Alerts'}
               </p>
-              <p className="text-2xl font-bold mt-0.5" style={{ color: '#e11d48' }}>
+              <p className="text-2xl font-black text-red-600 mt-0.5">
                 {auditData?.critical_count ?? 0}
               </p>
             </div>
 
-            <div className="p-3.5 rounded-2xl border text-center" style={panel}>
-              <p className="text-[11px] font-medium" style={{ color: 'var(--muted)' }}>
+            <div className="p-3.5 rounded-2xl border text-center" style={{ background: 'var(--card)', borderColor: 'var(--border)' }}>
+              <p className="text-[11px] font-bold" style={{ color: 'var(--muted)' }}>
                 {isAr ? 'تحذيرات مطلوب مراجعتها' : 'Warnings'}
               </p>
-              <p className="text-2xl font-bold mt-0.5" style={{ color: '#d97706' }}>
+              <p className="text-2xl font-black text-amber-500 mt-0.5">
                 {auditData?.warning_count ?? 0}
               </p>
             </div>
 
-            <div className="p-3.5 rounded-2xl border text-center" style={panel}>
-              <p className="text-[11px] font-medium" style={{ color: 'var(--muted)' }}>
+            <div className="p-3.5 rounded-2xl border text-center" style={{ background: 'var(--card)', borderColor: 'var(--border)' }}>
+              <p className="text-[11px] font-bold" style={{ color: 'var(--muted)' }}>
                 {isAr ? 'مؤجلة / معلقة' : 'Pending / Skipped'}
               </p>
-              <p className="text-2xl font-bold mt-0.5" style={{ color: 'var(--muted)' }}>
+              <p className="text-2xl font-black text-slate-500 mt-0.5">
                 {auditData?.skipped_count ?? 0}
               </p>
             </div>
 
-            <div className="p-3.5 rounded-2xl border text-center" style={panel}>
-              <p className="text-[11px] font-medium" style={{ color: 'var(--muted)' }}>
+            <div className="p-3.5 rounded-2xl border text-center" style={{ background: 'var(--card)', borderColor: 'var(--border)' }}>
+              <p className="text-[11px] font-bold" style={{ color: 'var(--muted)' }}>
                 {isAr ? 'عناصر مكتملة بنجاح' : 'Passed Checks'}
               </p>
-              <p className="text-2xl font-bold mt-0.5" style={{ color: '#059669' }}>
+              <p className="text-2xl font-black text-emerald-600 mt-0.5">
                 {auditData?.completed_checks ?? 0}
               </p>
             </div>
@@ -355,40 +331,29 @@ export const StoreAiAgentAudit: React.FC<Props> = ({ onNavigateTab, onBackToOver
         </div>
       </div>
 
-      {/* Pricing & Fee Clarity — Holst / semantic OK */}
+      {/* Pricing & Fee Clarity Notice */}
       <div
-        className="p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-medium leading-relaxed shadow-sm"
+        className="p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-semibold leading-relaxed"
         style={{
-          background: 'color-mix(in srgb, #10b981 8%, var(--surface))',
-          borderColor: 'color-mix(in srgb, #10b981 35%, var(--border))',
-          color: 'var(--text)',
+          background: 'var(--card)',
+          borderColor: 'rgba(16, 185, 129, 0.3)',
         }}
       >
-        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-          <div
-            className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-white"
-            style={{ background: '#059669' }}
-          >
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-4 h-4" />
           </div>
-          <div className="min-w-0">
-            <span className="font-semibold" style={{ color: '#059669' }}>
+          <div style={{ color: 'var(--text)' }}>
+            <span className="font-black text-emerald-600 dark:text-emerald-400">
               {isAr ? 'شفافية التكاليف ورسوم سوق: ' : 'Pricing & Platform Fee Transparency: '}
             </span>
             {isAr
-              ? 'توليد وإعداد الإعدادات يتم عبر الطبقة المجانية للمنصة. رسوم منصة سوق: ٠ ر.س (مشمولة في باقتك). الحصة معزولة لكل متجر.'
-              : 'AI setup uses the platform free tier. Souq fee: 0 SAR (included). Quotas are isolated per store.'}
+              ? 'توليد وإعداد الإعدادات يتم عبر طبقة جيميني المجانية للمنصة. رسوم منصة سوق: ٠ ر.س (مشمولة في باقتك). الحصة معزولة لكل متجر.'
+              : 'AI generation uses the platform Gemini free tier. Souq fee: 0 SAR (included). Quotas are isolated per store.'}
           </div>
         </div>
 
-        <span
-          className="px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border shrink-0 self-start sm:self-auto"
-          style={{
-            background: 'color-mix(in srgb, #10b981 14%, var(--surface))',
-            color: '#059669',
-            borderColor: 'color-mix(in srgb, #10b981 35%, var(--border))',
-          }}
-        >
+        <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 shrink-0 self-start sm:self-auto">
           {isAr ? 'مجاني بالكامل ✓' : '100% Free Tier ✓'}
         </span>
       </div>
@@ -406,7 +371,10 @@ export const StoreAiAgentAudit: React.FC<Props> = ({ onNavigateTab, onBackToOver
         </div>
 
         {issues.length === 0 ? (
-          <div className="p-6 sm:p-8 rounded-2xl border text-center space-y-3 shadow-sm" style={panel}>
+          <div
+            className="p-8 rounded-2xl border text-center space-y-3"
+            style={{ background: 'var(--card)', borderColor: 'var(--border)' }}
+          >
             {(auditData?.completed_checks ?? 0) > 0 || score >= 90 ? (
               <>
                 <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 flex items-center justify-center mx-auto shadow-sm">
@@ -425,12 +393,8 @@ export const StoreAiAgentAudit: React.FC<Props> = ({ onNavigateTab, onBackToOver
               </>
             ) : (
               <>
-                <div
-                  className="w-12 h-12 rounded-2xl flex items-center justify-center mx-auto shadow-sm"
-                  style={{
-                    background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))',
-                    color: 'var(--accent)',
-                  }}
+                <div className="w-12 h-12 rounded-2xl flex items-center justify-center mx-auto shadow-sm"
+                  style={{ background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))', color: 'var(--accent)' }}
                 >
                   <Info className="w-6 h-6" />
                 </div>

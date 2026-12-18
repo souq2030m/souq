@@ -76,9 +76,15 @@ export const STATUS_ITEMS: StatusItem[] = [
     icon: (cls = 'w-3.5 h-3.5 text-blue-600') => <Clock className={cls} />,
   },
   {
+    id: 'approved',
+    labelEn: 'Approved',
+    labelAr: 'تم الاعتماد',
+    icon: (cls = 'w-3.5 h-3.5 text-teal-600') => <CheckCircle className={cls} />,
+  },
+  {
     id: 'processing',
     labelEn: 'Processing',
-    labelAr: 'قيد التنفيذ',
+    labelAr: 'قيد المعالجة',
     icon: (cls = 'w-3.5 h-3.5 text-sky-600') => <RefreshCw className={cls} />,
   },
   {
@@ -160,6 +166,22 @@ export const PAYMENT_CATEGORIES: PaymentCategory[] = [
             VISA
           </span>
         ),
+      },
+      {
+        id: 'visa_mc',
+        labelEn: 'Visa/MC',
+        labelAr: 'فيزا / ماستركارد',
+        badge: () => (
+          <span className="px-1.5 py-0.5 rounded-xs bg-[#1A1F71] text-white text-[9px] font-black shrink-0 tracking-tight">
+            V/MC
+          </span>
+        ),
+      },
+      {
+        id: 'credit_card',
+        labelEn: 'Credit Card',
+        labelAr: 'بطاقة ائتمانية',
+        badge: () => <CreditCard className="w-3.5 h-3.5 text-slate-500 shrink-0" />,
       },
       {
         id: 'apple',
@@ -272,6 +294,12 @@ export const PAYMENT_CATEGORIES: PaymentCategory[] = [
         labelEn: 'Bank Transfer',
         labelAr: 'تحويل بنكي',
         badge: () => <Building2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />,
+      },
+      {
+        id: 'cod',
+        labelEn: 'Cash on Delivery',
+        labelAr: 'الدفع عند الاستلام',
+        badge: () => <Banknote className="w-3.5 h-3.5 text-amber-600 shrink-0" />,
       },
     ],
   },

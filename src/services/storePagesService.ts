@@ -57,7 +57,7 @@ At {STORE_NAME}, we value your privacy and are committed to safeguarding your pe
 
 ### 3. How We Use Your Data
 1. Order processing, fulfillment, and doorstep delivery across Saudi Arabia.
-2. Generating official ZATCA (Fatoora) tax invoices with verifiable QR codes.
+2. Generating order invoices according to store settings (official ZATCA/Fatoora only when the merchant tax integration is enabled).
 3. Sending transactional SMS and WhatsApp notifications regarding order confirmation and dispatch.
 4. Enhancing customer support and personalized product recommendations.
 
@@ -79,14 +79,14 @@ Under Saudi PDPL regulations, you hold the right to request access, rectificatio
 
 ### ٣. أوجه استخدام البيانات الشخصية
 ١. معالجة وتأكيد الطلبات وتوصيلها إلى باب منزلك في كافة مدن ومحافظات المملكة.
-٢. إصدار الفواتير الضريبية الإلكترونية المعتمدة والمتوافقة مع متطلبات هيئة الزكاة والضريبة والجمارك (زاتكا).
+٢. إصدار فواتير الطلب وفق إعدادات المتجر (والفوترة الرسمية لهيئة الزكاة فقط عند اكتمال الربط الضريبي للتاجر).
 ٣. إرسال إشعارات التتبع وحالة الشحنات عبر الرسائل النصية القصيرة (SMS) والواتساب.
 ٤. تقديم خدمات الدعم الفني وخدمات الضمان المعتمد.
 
 ### ٤. مشاركة البيانات مع أطراف ثالثة
 لا نقوم ببيع أو تأجير بياناتكم لأي طرف تجاري ثالث. نشارك فقط البيانات اللازمة تشغيلياً مع:
 - شركات الشحن والخدمات اللوجستية المرخصة (سمسا إكسبريس، أرامكس، سبل البريد السعودي) لإيصال الطلبات.
-- مزودي بوابات الدفع الإلكتروني المعتمدة من البنك المركزي السعودي (ساما).
+- مزودي بوابات الدفع الإلكتروني المتصلة والمرخّصة لدى الجهات المختصة.
 
 ### ٥. حقوق العميل ووسائل التواصل
 يحق لكم نظاماً طلب الاطلاع على بياناتكم، أو تحديثها، أو طلب حذفها وفق الضوابط النظامية. لأي استفسار يرجى مراسلة مسؤول حماية البيانات عبر البريد الإلكتروني **{SUPPORT_EMAIL}** أو الاتصال على الرقم المجاني **{PHONE}**.`

@@ -109,7 +109,7 @@ export const ClientAuthModal: React.FC<ClientAuthModalProps> = ({
                 {isAr ? 'بوابة العميل والتاجر' : 'Client & Merchant Portal'}
               </h3>
               <p className="text-[11px] text-slate-400">
-                {isAr ? 'منصة سوق' : 'Souq Platform'}
+                {isAr ? 'سوق بوينت' : 'Souq Point'}
               </p>
             </div>
           </div>
@@ -188,7 +188,7 @@ export const ClientAuthModal: React.FC<ClientAuthModalProps> = ({
                   className="text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1 hover:opacity-80"
                   style={{ color: 'var(--accent)' }}
                 >
-                  <span>{isAr ? 'تسجيل دخول منصة سوق (رمز التحقق)' : 'Souq Platform login (verification code)'}</span>
+                  <span>{isAr ? 'تسجيل دخول سوق بوينت (رمز التحقق)' : 'Souq Point login (verification code)'}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>

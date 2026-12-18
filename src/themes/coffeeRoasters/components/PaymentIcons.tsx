@@ -82,10 +82,11 @@ export const MastercardIcon: React.FC<PaymentIconProps> = ({ className = 'h-5 w-
   </span>
 );
 
-export const CodIcon: React.FC<PaymentIconProps & { titleText?: string }> = ({
+export const CodIcon: React.FC<PaymentIconProps & { titleText?: string; iconOnly?: boolean }> = ({
   className = 'h-5 w-auto',
   titleText,
   title,
+  iconOnly = false,
 }) => {
   const label = titleText || title || 'COD';
   return (
@@ -102,7 +103,7 @@ export const CodIcon: React.FC<PaymentIconProps & { titleText?: string }> = ({
           d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"
         />
       </svg>
-      <span>COD</span>
+      {iconOnly ? null : <span>{label}</span>}
     </span>
   );
 };
@@ -132,15 +133,17 @@ export const BankTransferIcon: React.FC<PaymentIconProps> = ({
 export function PaymentMethodMark({
   method,
   className = 'h-5 w-auto',
+  iconOnly = false,
 }: {
   method?: string | null;
   className?: string;
+  iconOnly?: boolean;
 }) {
   const src = resolvePaymentLogoFromMethod(method);
   const label = (method || 'Payment').trim() || 'Payment';
   const lower = label.toLowerCase();
   if (lower.includes('cash') || lower.includes('cod') || lower.includes('استلام')) {
-    return <CodIcon className={className} titleText={label} />;
+    return <CodIcon className={className} titleText={label} iconOnly={iconOnly} />;
   }
   if (src) {
     return <PayLogo src={src} title={label} className={className} />;

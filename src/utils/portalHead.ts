@@ -4,6 +4,8 @@
  * Store = active store name/brand (when wired) — never force Master assets on Store.
  */
 
+import { resolveStoreFaviconHref } from './storeLogo';
+
 const MASTER_TITLE_AR = 'منصة سوق | لوحة تحكم المشرف';
 const MASTER_TITLE_EN = 'Souq Platform | Master Admin';
 const STORE_TITLE_AR = 'لوحة تحكم المتجر | منصة سوق';
@@ -28,41 +30,50 @@ function resolveIsAr(): boolean {
   return true;
 }
 
-function ensureIconLink(rel: string): HTMLLinkElement {
-  let el = document.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
-  if (!el) {
-    el = document.createElement('link');
-    el.setAttribute('rel', rel);
-    document.head.appendChild(el);
-  }
-  return el;
-}
-
 function getFaviconMime(href: string): string {
-  const clean = href.toLowerCase().split('?')[0];
+  const clean = href.toLowerCase().split('?')[0].split('#')[0];
   if (clean.endsWith('.svg')) return 'image/svg+xml';
   if (clean.endsWith('.png')) return 'image/png';
   if (clean.endsWith('.webp')) return 'image/webp';
   if (clean.endsWith('.jpg') || clean.endsWith('.jpeg')) return 'image/jpeg';
   if (clean.endsWith('.gif')) return 'image/gif';
-  return 'image/x-icon';
+  if (clean.endsWith('.ico')) return 'image/x-icon';
+  return 'image/png';
+}
+
+/** Stable cache-bust so Chrome drops stale /favicon.ico after store switch. */
+function withFavCacheBust(href: string): string {
+  if (!href || href.startsWith('data:') || href.startsWith('blob:')) return href;
+  if (/[?&](?:v|fav)=/i.test(href)) return href;
+  const token = href.split('/').pop()?.replace(/[^a-zA-Z0-9._-]/g, '') || '1';
+  return `${href}${href.includes('?') ? '&' : '?'}fav=${encodeURIComponent(token)}`;
 }
 
 /** Apply browser tab / shortcut / apple icons (admin + public storefront). */
 export function applyDocumentFavicon(href: string | null | undefined): void {
-  const next = String(href || '').trim() || MASTER_FAVICON;
-  const mime = getFaviconMime(next);
+  if (typeof document === 'undefined') return;
+  const raw = String(href || '').trim() || MASTER_FAVICON;
+  const next = withFavCacheBust(raw);
+  const mime = getFaviconMime(raw);
 
-  const icon = ensureIconLink('icon');
-  icon.setAttribute('type', mime);
-  icon.setAttribute('href', next);
+  // Drop every icon link — index.html "alternate icon" /favicon.ico otherwise wins in Chrome
+  document
+    .querySelectorAll(
+      'link[rel="icon"], link[rel="shortcut icon"], link[rel="alternate icon"], link[rel="apple-touch-icon"]',
+    )
+    .forEach((el) => el.parentNode?.removeChild(el));
 
-  const shortcut = ensureIconLink('shortcut icon');
-  shortcut.setAttribute('type', mime);
-  shortcut.setAttribute('href', next);
+  const add = (rel: string, withType = true) => {
+    const el = document.createElement('link');
+    el.setAttribute('rel', rel);
+    if (withType) el.setAttribute('type', mime);
+    el.setAttribute('href', next);
+    document.head.appendChild(el);
+  };
 
-  const apple = ensureIconLink('apple-touch-icon');
-  apple.setAttribute('href', next);
+  add('icon');
+  add('shortcut icon');
+  add('apple-touch-icon', false);
 }
 
 function setFavicon(href: string): void {
@@ -71,7 +82,13 @@ function setFavicon(href: string): void {
 
 export type PortalHeadInput =
   | { portal: 'master' }
-  | { portal: 'store'; storeName?: string | null; faviconUrl?: string | null };
+  | {
+      portal: 'store';
+      storeName?: string | null;
+      faviconUrl?: string | null;
+      /** Same-store logo used as favicon when dedicated favicon is empty. */
+      logoUrl?: string | null;
+    };
 
 /** Apply title + favicon for the active admin portal. Zero-stale on Master↔Store switch. */
 export function applyPortalHead(input: PortalHeadInput): void {
@@ -90,5 +107,7 @@ export function applyPortalHead(input: PortalHeadInput): void {
   } else {
     document.title = isAr ? STORE_TITLE_AR : STORE_TITLE_EN;
   }
-  setFavicon(input.faviconUrl?.trim() || MASTER_FAVICON);
+  const storeIcon =
+    resolveStoreFaviconHref(input.faviconUrl, input.logoUrl) || MASTER_FAVICON;
+  setFavicon(storeIcon);
 }

@@ -35,7 +35,7 @@ export const PRODUCT_CHANNELS: readonly ProductChannelDef[] = [
     id: 'ios_app',
     value: 'App Store',
     labelEn: 'App Store',
-    labelAr: 'متجر التطبيقات',
+    labelAr: 'تطبيق آيفون',
     available: true,
   },
 ] as const;

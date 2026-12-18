@@ -4,6 +4,7 @@ import { Product } from '../types';
 import { Gift, Zap, CheckCircle2, ShoppingBag, Coffee, Sparkles, ShieldCheck, ChevronRight } from 'lucide-react';
 import { resolveProductThumbnail, handleImageError } from '../../../utils/imageFallback';
 import { productCardFlags, type CoffeeFeaturedProductsSettings } from '../../settings/coffeeModularSettings';
+import { productHasLearnMoreContent } from '../../../utils/coffeeLearnMoreFields';
 
 type ShopCardExtraFlags = {
   showGiftLabel?: boolean;
@@ -40,7 +41,8 @@ export const HonorProductCard: React.FC<HonorProductCardProps> = ({
   const showGiftLabel = flags?.showGiftLabel !== false;
   const showInstallment = flags?.showInstallment !== false;
   const showBuyNow = flags?.showBuyNow !== false;
-  const showLearnMore = flags?.showLearnMore !== false;
+  const showLearnMore =
+    flags?.showLearnMore !== false && productHasLearnMoreContent(product);
   const showOriginalPrice = flags?.showOriginalPrice !== false;
   const stock = (product as Product & { stock?: number }).stock;
 

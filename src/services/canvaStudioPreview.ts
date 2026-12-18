@@ -3,10 +3,13 @@
  * Full-res export stays separate — thumbs stay sharp but small (JPEG preferred).
  */
 
-const DEFAULT_MAX_SIDE = 240;
-const HOME_MAX_SIDE = 200;
+const DEFAULT_MAX_SIDE = 420;
+/** Continue designing — near full canvas (1080 designs stay crisp on retina cards) */
+const HOME_MAX_SIDE = 1080;
+/** Soft / old thumbs (low JPEG @ ≤720) — refresh when data URL shorter than this */
+const SOFT_HOME_THUMB_CHARS = 160_000;
 /** Skip work if payload already small enough (chars ≈ bytes for data URLs) */
-const SKIP_IF_SHORTER_THAN = 48_000;
+const SKIP_IF_SHORTER_THAN = 140_000;
 
 export type ThumbFormat = 'image/jpeg' | 'image/png' | 'image/webp';
 
@@ -48,7 +51,13 @@ export function optimizeCanvaThumb(
         resolve(src);
         return;
       }
-      const scale = Math.min(1, maxSide / Math.max(w, h));
+      // Retina: encode ~1.5–2× CSS card size so text stays crisp when scaled up
+      const dpr =
+        opts?.forHome && typeof window !== 'undefined'
+          ? Math.min(2, Math.max(1, window.devicePixelRatio || 1))
+          : 1;
+      const targetSide = Math.round(maxSide * (opts?.forHome ? Math.min(dpr, 1.75) : 1));
+      const scale = Math.min(1, targetSide / Math.max(w, h));
       const tw = Math.max(1, Math.round(w * scale));
       const th = Math.max(1, Math.round(h * scale));
       const canvas = document.createElement('canvas');
@@ -73,7 +82,7 @@ export function optimizeCanvaThumb(
             ? canvas.toDataURL('image/png')
             : canvas.toDataURL(format, quality);
         // If encode somehow grew (rare), keep original only when original was already data URL small
-        if (isDataUrl(src) && out.length > src.length * 1.15 && src.length < 200_000) {
+        if (isDataUrl(src) && out.length > src.length * 1.15 && src.length < 280_000) {
           resolve(src);
           return;
         }
@@ -87,10 +96,70 @@ export function optimizeCanvaThumb(
   });
 }
 
-/** Home carousel / Continue grid — aggressive compact thumb */
+const COVER_MAX_BYTES = 8 * 1024 * 1024;
+
+/** Merchant card cover — keep PNG when possible so text color and placement stay exact. */
+export async function coverFileToPreview(file: File): Promise<string> {
+  const type = String(file.type || '').toLowerCase();
+  if (type !== 'image/png' && type !== 'image/jpeg' && type !== 'image/webp') {
+    throw new Error('COVER_TYPE');
+  }
+  if (file.size > COVER_MAX_BYTES) throw new Error('COVER_SIZE');
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('COVER_READ'));
+    reader.readAsDataURL(file);
+  });
+  if (!dataUrl.startsWith('data:image/')) throw new Error('COVER_READ');
+  const format = type === 'image/png' ? 'image/png' : type === 'image/webp' ? 'image/webp' : 'image/jpeg';
+  return optimizeCanvaThumb(dataUrl, {
+    forHome: true,
+    maxSide: HOME_MAX_SIDE,
+    format,
+    quality: format === 'image/png' ? 0.92 : 0.94,
+  });
+}
+
+/** Home / Continue grid — crisp full-design thumb (text + icons readable) */
 export function optimizeHomeThumb(src: string | undefined): Promise<string | undefined> {
   if (!src) return Promise.resolve(undefined);
-  return optimizeCanvaThumb(src, { forHome: true, maxSide: HOME_MAX_SIDE, format: 'image/jpeg', quality: 0.68 });
+  return optimizeCanvaThumb(src, {
+    forHome: true,
+    maxSide: HOME_MAX_SIDE,
+    format: 'image/jpeg',
+    quality: 0.97,
+  });
+}
+
+/** True when Continue thumb looks soft / was saved with old low-res JPEG path */
+export function isSoftHomeThumb(src: string | undefined | null): boolean {
+  if (!src || typeof src !== 'string') return true;
+  if (!src.startsWith('data:image/')) return false;
+  // Tiny / old 420 @ ~0.72 JPEG payloads; sharp 1080@0.97 photo thumbs are usually larger
+  if (src.length < SOFT_HOME_THUMB_CHARS) return true;
+  return false;
+}
+
+/** Decode thumb — soft if longest side under ~640 (old 420/compact path) */
+export function probeSoftHomeThumb(src: string | undefined | null): Promise<boolean> {
+  if (!src || typeof src !== 'string') return Promise.resolve(true);
+  if (!src.startsWith('data:image/')) return Promise.resolve(false);
+  if (src.length < 90_000) return Promise.resolve(true);
+  if (typeof document === 'undefined') return Promise.resolve(isSoftHomeThumb(src));
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.max(img.naturalWidth || 0, img.naturalHeight || 0);
+      resolve(side > 0 && side < 640);
+    };
+    img.onerror = () => resolve(isSoftHomeThumb(src));
+    img.src = src;
+  });
+}
+
+export function homeThumbMaxSide(): number {
+  return HOME_MAX_SIDE;
 }
 
 /**
@@ -206,7 +275,8 @@ export async function renderLayersToCompositeThumb(
   }
 
   try {
-    return canvas.toDataURL('image/jpeg', 0.72);
+    // Match Continue designing quality — never emit soft 0.72 home thumbs
+    return canvas.toDataURL('image/jpeg', 0.96);
   } catch {
     return layers.find((l) => l.imageUrl)?.imageUrl;
   }

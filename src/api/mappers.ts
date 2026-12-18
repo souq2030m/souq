@@ -16,7 +16,7 @@ import type {
   DomainRecord,
 } from '../types';
 import { fromApiPricing } from '../utils/productPricing';
-import { isProductDiscountType } from '../utils/productDiscountTypes';
+import { isProductDiscountType, isProductQuantityReward } from '../utils/productDiscountTypes';
 import { isolateStoreProductImage } from '../utils/storeImageIsolation';
 import { resolveStoreLogoSrc } from '../utils/storeLogo';
 import { comparisonBannerUrlFromFields } from '../utils/coffeeLearnMoreFields';
@@ -79,11 +79,7 @@ function mapSubscriptionStatus(
 }
 
 export function mapStore(row: ApiStoreRow): Store {
-  const currencyRaw = str(row.currency, 'SAR').toUpperCase();
-  const currency =
-    currencyRaw === 'USD' || currencyRaw === 'AED' || currencyRaw === 'EUR' || currencyRaw === 'SAR'
-      ? currencyRaw
-      : 'SAR';
+  const currency = 'SAR' as const;
   const localeRaw = str(row.locale, 'en').toLowerCase();
   const locale = localeRaw === 'ar' ? 'ar' : 'en';
 
@@ -117,6 +113,10 @@ export function mapStore(row: ApiStoreRow): Store {
         : Boolean(row.login_email_active),
     plan: mapPlan(row.plan),
     masterGrantedPro: Boolean(row.master_granted_pro),
+    appearanceCustomize: Boolean(
+      (row as { appearance_customize?: unknown }).appearance_customize ??
+        (row as { appearanceCustomize?: unknown }).appearanceCustomize,
+    ),
     canvaTemplatesPerCategory:
       row.canva_templates_per_category == null || row.canva_templates_per_category === ''
         ? null
@@ -145,6 +145,20 @@ export function mapStore(row: ApiStoreRow): Store {
     domain: domain || undefined,
     demo_domain: demoDomain || undefined,
     custom_domain: customDomain || undefined,
+    ssl_status: row.ssl_status
+      ? (str(row.ssl_status) as Store['ssl_status'])
+      : undefined,
+    dns_status: row.dns_status
+      ? (str(row.dns_status) as Store['dns_status'])
+      : undefined,
+    deployment_status: row.deployment_status
+      ? (str(row.deployment_status) as Store['deployment_status'])
+      : undefined,
+    hostinger_status: row.hostinger_status
+      ? (str(row.hostinger_status) as Store['hostinger_status'])
+      : undefined,
+    hosting_id: str(row.hosting_id) || undefined,
+    database_id: str(row.database_id) || undefined,
     phone: str(row.phone) || undefined,
     email: str(row.email) || undefined,
     city: str(row.city) || undefined,
@@ -496,6 +510,10 @@ export function mapProduct(row: ApiProductRow): Product {
     discountFixedPrice: blobNum(row, blob, ['discount_fixed_price', 'discountFixedPrice']),
     discountBuyQty: blobNum(row, blob, ['discount_buy_qty', 'discountBuyQty']),
     discountGetQty: blobNum(row, blob, ['discount_get_qty', 'discountGetQty']),
+    discountGetReward: (() => {
+      const raw = blobStr(row, blob, ['discount_get_reward', 'discountGetReward']);
+      return isProductQuantityReward(raw) ? raw : 'free';
+    })(),
     taxRate: blobNum(row, blob, ['tax_rate', 'taxRate']) ?? undefined,
     weightKg:
       row.weight_kg === null || row.weight_kg === undefined || row.weight_kg === ''
@@ -708,6 +726,8 @@ export function mapOrder(row: ApiOrderRow): Order {
             productId: it.product_id ? String(it.product_id) : undefined,
             variationId: it.variation_id != null ? String(it.variation_id) : it.variationId != null ? String(it.variationId) : null,
             name: String(it.product_name || it.name || ''),
+            nameAr: it.name_ar || it.nameAr ? String(it.name_ar || it.nameAr) : undefined,
+            nameEn: it.name_en || it.nameEn ? String(it.name_en || it.nameEn) : undefined,
             sku: String(it.sku || ''),
             brand: it.brand != null && String(it.brand) ? String(it.brand) : null,
             category: it.category != null && String(it.category) ? String(it.category) : null,
@@ -718,7 +738,9 @@ export function mapOrder(row: ApiOrderRow): Order {
               ? String(it.image_url)
               : it.image
                 ? String(it.image)
-                : undefined,
+                : it.product_image_url
+                  ? String(it.product_image_url)
+                  : undefined,
             selectedOptions:
               opts && typeof opts === 'object' && !Array.isArray(opts)
                 ? (opts as Record<string, string | number | boolean | string[]>)
@@ -813,7 +835,19 @@ export function mapOrder(row: ApiOrderRow): Order {
     amountPaid: rowAny.amount_paid != null ? num(rowAny.amount_paid) : undefined,
     remainingBalance: rowAny.remaining_balance != null ? num(rowAny.remaining_balance) : undefined,
     subtotal: rowAny.subtotal != null ? num(rowAny.subtotal) : undefined,
-    discountAmount: rowAny.discount_amount != null ? num(rowAny.discount_amount) : undefined,
+    discountCode: (() => {
+      const raw = rowAny.coupon_code ?? rowAny.discount_code ?? rowAny.discountCode;
+      if (raw != null && String(raw).trim()) return String(raw).trim();
+      const notes = rowAny.customer_notes != null ? String(rowAny.customer_notes) : '';
+      const hit = notes.match(/(?:قسيمة|Coupon)\s*:\s*([A-Za-z0-9_-]+)/i);
+      return hit ? hit[1] : undefined;
+    })(),
+    discountAmount:
+      rowAny.coupon_discount != null
+        ? num(rowAny.coupon_discount)
+        : rowAny.discount_amount != null
+          ? num(rowAny.discount_amount)
+          : undefined,
     shippingFee: rowAny.shipping_cost != null ? num(rowAny.shipping_cost) : (rowAny.shipping_fee != null ? num(rowAny.shipping_fee) : undefined),
     tax: rowAny.tax != null ? num(rowAny.tax) : (rowAny.vat != null ? num(rowAny.vat) : undefined),
     isArchived: rowAny.is_archived === true || rowAny.is_archived === 1 || rowAny.is_archived === '1',
@@ -1178,25 +1212,26 @@ export function seoPatchToApi(
 export type ApiDomainRow = Record<string, unknown>;
 
 export function mapDomain(row: ApiDomainRow): DomainRecord {
+  const ssl = str(row.ssl_status);
+  const status = str(row.status);
+  const deploy = str(row.deployment_status);
   return {
     id: str(row.id),
     storeId: str(row.store_id),
     domainName: str(row.domain_name),
-    sslStatus: (str(row.ssl_status, 'active') as DomainRecord['sslStatus']),
+    sslStatus: (ssl || 'pending') as DomainRecord['sslStatus'],
     dnsVerified: Boolean(row.dns_verified),
-    hostingTier: (str(row.hosting_tier, 'Hostinger Shared Business') as DomainRecord['hostingTier']),
-    monthlyFee: num(row.monthly_fee, 49),
+    hostingTier: (str(row.hosting_tier) || 'Hostinger Cloud') as DomainRecord['hostingTier'],
+    monthlyFee: num(row.monthly_fee, 0),
     paymentReceived: Boolean(row.payment_received),
-    status: (str(row.status, 'active') as DomainRecord['status']),
-    nameservers: Array.isArray(row.nameservers)
-      ? (row.nameservers as string[])
-      : ['ns1.dns-parking.com', 'ns2.dns-parking.com'],
-    registeredDate: str(row.registered_date, new Date().toISOString().split('T')[0]),
+    status: (status || 'dns_propagation') as DomainRecord['status'],
+    nameservers: Array.isArray(row.nameservers) ? (row.nameservers as string[]) : [],
+    registeredDate: str(row.registered_date),
     hostingId: str(row.hosting_id) || undefined,
     databaseId: str(row.database_id) || undefined,
-    deploymentStatus: (str(row.deployment_status, 'live') as DomainRecord['deploymentStatus']),
+    deploymentStatus: (deploy || 'pending') as DomainRecord['deploymentStatus'],
     hostingerPlan: str(row.hostinger_plan) || undefined,
-    serverIp: str(row.server_ip, '185.199.108.153'),
+    serverIp: str(row.server_ip) || undefined,
     domainType: Boolean(row.is_primary) ? 'custom' : 'demo',
     dnsRecords: Array.isArray(row.dns_records)
       ? (row.dns_records as DomainRecord['dnsRecords'])

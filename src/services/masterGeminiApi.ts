@@ -105,12 +105,69 @@ export interface MerchantLimitRow {
   max_images_per_request: number;
 }
 
+export interface AiApiPackageRow {
+  id: string;
+  code: 'basic' | 'pro' | 'ultra' | string;
+  level?: string;
+  label_en: string;
+  label_ar: string;
+  includes_en?: string;
+  includes_ar?: string;
+  /** Strike / original price before limited offer */
+  list_price_sar?: number;
+  /** Sell / offer price (what merchant pays while offer active) */
+  price_sar: number;
+  effective_price_sar?: number;
+  offer_enabled?: boolean;
+  offer_ends_at?: string | null;
+  offer_active?: boolean;
+  billing?: string;
+  currency?: string;
+  is_enabled: boolean;
+  payment_enabled?: boolean;
+  sales_enabled?: boolean;
+  chat_messages: number;
+  image_quota: number;
+  video_quota: number;
+  text_tokens: number;
+  auto_questions: number;
+  calling_minutes: number;
+  credits?: number;
+  text_model?: string | null;
+  image_model?: string | null;
+  video_model?: string | null;
+  expiry_days?: number;
+  feat_chat: boolean;
+  feat_customer_support: boolean;
+  feat_images: boolean;
+  feat_video: boolean;
+  feat_voice: boolean;
+  feat_video_coming_soon?: boolean;
+  feat_voice_coming_soon?: boolean;
+  feat_fix_assistant: boolean;
+  feat_automation: boolean;
+  feat_product_copy: boolean;
+  features?: Record<string, boolean>;
+  coming_soon?: { video?: boolean; voice?: boolean; more?: boolean };
+  sort_order?: number;
+}
+
+export interface AiApiStoreGateRow {
+  store_id: string;
+  store_name?: string;
+  packages_enabled: boolean;
+  payment_enabled: boolean;
+  ai_usage_enabled: boolean;
+  disabled_reason?: string | null;
+}
+
 export interface PricingOverview {
   currency: string;
   models: GeminiModelRow[];
   monthly_spending_limit_usd: number;
   actual_spending_this_month_usd: number;
   spending_percentage: number;
+  packages?: AiApiPackageRow[];
 }
 
 export interface AnalyticsCards {
@@ -266,6 +323,46 @@ export async function adjustMerchantCredits(payload: {
 
 export async function fetchPricingOverview(): Promise<PricingOverview> {
   return apiFetch('/master/gemini/pricing');
+}
+
+export async function fetchAiApiPackages(): Promise<{
+  ok: boolean;
+  packages: AiApiPackageRow[];
+  count: number;
+  master_only?: boolean;
+}> {
+  return apiFetch('/master/gemini/packages', { portal: 'master' });
+}
+
+export async function updateAiApiPackage(
+  id: string,
+  payload: Partial<AiApiPackageRow>
+): Promise<{ ok: boolean; message: string; package: AiApiPackageRow }> {
+  return apiFetch(`/master/gemini/packages/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchAiApiStoreGates(): Promise<{
+  ok: boolean;
+  gates: AiApiStoreGateRow[];
+  count: number;
+}> {
+  return apiFetch('/master/gemini/store-gates', { portal: 'master' });
+}
+
+export async function updateAiApiStoreGate(payload: {
+  store_id: string;
+  packages_enabled?: boolean;
+  payment_enabled?: boolean;
+  ai_usage_enabled?: boolean;
+  disabled_reason?: string | null;
+}): Promise<{ ok: boolean; message: string; gate: AiApiStoreGateRow }> {
+  return apiFetch('/master/gemini/store-gates', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function fetchAnalytics(filters: {

@@ -121,6 +121,28 @@ class StoreGrowthExecutorService
             ];
         }
 
+        // Guided / review-only signals: never invent order status bulk updates
+        $merchantGuidedOnly = [
+            'process_stale_orders',
+            'recover_unpaid_checkouts',
+            'review_abandoned_carts',
+            'review_stale_pending_payments',
+            'review_declined_payments',
+            'review_possible_duplicate_orders',
+            'complete_missing_order_info',
+            'process_preparing_overdue',
+            'follow_overdue_deliveries',
+            'process_pending_returns',
+            'process_pending_refunds',
+        ];
+        if (in_array($actionKey, $merchantGuidedOnly, true)) {
+            return [
+                'ok' => false,
+                'message' => 'This signal is merchant-guided. Update orders in admin after approval, then run Verify. No automatic order status change.',
+                'code' => 'merchant_guided_only',
+            ];
+        }
+
         // Step 5, 6, 7 & 8: Atomic Transactional Execution
         DB::beginTransaction();
         $actionId = 'act-' . Str::lower(Str::random(12));

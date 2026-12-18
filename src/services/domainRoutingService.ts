@@ -21,7 +21,7 @@ export const PRESET_SIMULATED_DOMAINS: SimulatedDomain[] = [
   {
     domain: 'mieraf-ksa.com',
     expectedStoreId: 'store-coffee',
-    expectedThemeId: 'coffee-roasters',
+    expectedThemeId: 'theme-souq-selia-default',
     labelAr: 'نطاق القهوة المضمّن على الاستضافة السحابية',
     labelEn: 'Coffee included domain on Hostinger Cloud',
     type: 'custom',
@@ -29,7 +29,7 @@ export const PRESET_SIMULATED_DOMAINS: SimulatedDomain[] = [
   {
     domain: 'coffee.unityteck.com',
     expectedStoreId: 'store-coffee',
-    expectedThemeId: 'coffee-roasters',
+    expectedThemeId: 'theme-souq-selia-default',
     labelAr: 'نطاق فرعي سحابي لمحمصة القهوة',
     labelEn: 'Cloud Subdomain for Coffee Store',
     type: 'subdomain',
@@ -37,7 +37,7 @@ export const PRESET_SIMULATED_DOMAINS: SimulatedDomain[] = [
   {
     domain: 'tanjeedmakkah.com',
     expectedStoreId: 'store-bleco',
-    expectedThemeId: 'saudia-transport',
+    expectedThemeId: 'theme-souq-selia-default',
     labelAr: 'مركز الصعيدي وبليكو لتعديل السيارات',
     labelEn: 'Al-Saeedi & Bleco Automotive Store',
     type: 'custom',
@@ -45,7 +45,7 @@ export const PRESET_SIMULATED_DOMAINS: SimulatedDomain[] = [
   {
     domain: 'car.unityteck.com',
     expectedStoreId: 'store-bleco',
-    expectedThemeId: 'saudia-transport',
+    expectedThemeId: 'theme-souq-selia-default',
     labelAr: 'نطاق فرعي سحابي لمتجر خدمات السيارات',
     labelEn: 'Cloud Subdomain for Automotive Store',
     type: 'subdomain',
@@ -203,31 +203,9 @@ export function resolveStoreActiveTheme(store: Store): string {
   ).trim();
   if (fromStore) return fromStore;
 
-  if (store.id === 'store-coffee' || store.category?.toLowerCase().includes('coffee')) {
-    return 'theme-coffee-artisan';
-  }
-  if (
-    store.id === 'store-bleco' ||
-    store.category?.toLowerCase().includes('car') ||
-    store.category?.toLowerCase().includes('transport')
-  ) {
-    return 'theme-saudia-transport';
-  }
-  if (store.id === 'store-souq-default' || store.slug === 'souq-default') {
-    return 'theme-souq-selia-default';
-  }
-  if (store.id === 'store-ahadstore' || store.slug === 'ahadstore') {
-    return 'theme-souq-selia-default';
-  }
-  // Flagship flowers default only when MySQL theme row missing — switchable via store_themes.
-  if (
-    store.id === 'store-1' ||
-    store.category?.toLowerCase().includes('flower') ||
-    store.category?.toLowerCase().includes('gift')
-  ) {
-    return 'theme-flora-luxe';
-  }
-  return 'theme-souq-common-retail';
+  // Unified platform default: Selia (`theme-souq-selia-default`) across all stores
+  // (Flowers, Coffee, Car/Bleco, Ahad, Souq Default, and all new merchants).
+  return 'theme-souq-selia-default';
 }
 
 /**

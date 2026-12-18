@@ -3,6 +3,7 @@ import type { Order, OrderStatus, CodStatus } from '../../../types';
 import { usePrefs } from '../../../i18n/PrefsContext';
 import { commerceTerm } from '../../../i18n/commerceTerms';
 import { useTenant } from '../../../context/TenantContext';
+import { usePaymentPrivacyVisible } from '../../../hooks/usePaymentPrivacyVisible';
 import { useToast } from '../../common/ToastProvider';
 import { GlobalModal } from '../../common/GlobalModal';
 import { ReturnsManager } from './ReturnsManager';
@@ -53,11 +54,11 @@ import {
   Undo2,
   FileQuestion,
 } from 'lucide-react';
-import { handleImageError, FALLBACK_PRODUCT_IMAGE, resolveProductThumbnail } from '../../../utils/imageFallback';
 import {
   getCustomerDisplayName,
   getLocalizedAddress,
 } from '../../../utils/storeLocalization';
+import { localizeOrderPlaceText, resolveOrderProductImage, resolveOrderProductName } from '../../../utils/orderProductDisplay';
 import {
   localizePaymentMethod,
   localizePaymentStatus,
@@ -112,6 +113,8 @@ function statusCatalogIcon(value: string) {
       return CircleDollarSign;
     case 'pending_review':
       return ClipboardCheck;
+    case 'approved':
+      return CheckCircle;
     case 'processing':
       return Settings2;
     case 'completed':
@@ -168,6 +171,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
   const isAr = locale === 'ar';
   const { updateOrderStatus, updateOrder, updateOrderCodStatus, activeStore, currentProducts } = useTenant();
   const { toast } = useToast();
+  const paymentPrivacyVisible = usePaymentPrivacyVisible(activeStore?.id);
 
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [showReturnsModal, setShowReturnsModal] = useState(false);
@@ -183,7 +187,8 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
   const [recordingInstallmentId, setRecordingInstallmentId] = useState<string | null>(null);
   const [waSending, setWaSending] = useState(false);
   const [bankAccount, setBankAccount] = useState<StoreBankAccountRow | null>(null);
-  const [showFullStatusPicker, setShowFullStatusPicker] = useState(true);
+  /** Collapsed by default — opens on card hover (touch: header tap still toggles). */
+  const [showFullStatusPicker, setShowFullStatusPicker] = useState(false);
 
   const lifecycleSteps: { key: OrderStatus; labelAr: string; labelEn: string }[] = [
     { key: 'pending', labelAr: 'بانتظار الدفع', labelEn: 'Pending Payment' },
@@ -1054,19 +1059,23 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
             ) : null}
           </section>
 
-          {/* Update Order Status — 2-col radios + current-status panel */}
+          {/* Update Order Status — open on hover (desktop); tap header on touch */}
           <section
             className="u-odm-card rounded-2xl border overflow-hidden relative z-10"
             style={{ borderColor: 'var(--border)', background: 'var(--surface, #fff)' }}
+            onMouseEnter={() => setShowFullStatusPicker(true)}
+            onMouseLeave={() => setShowFullStatusPicker(false)}
           >
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                // Touch / keyboard: toggle. Desktop mainly uses hover.
                 setShowFullStatusPicker((v) => !v);
               }}
               className="u-odm-btn w-full flex items-center justify-between gap-2 px-4 py-3.5 text-start transition-colors relative z-10"
               style={{ borderBottom: showFullStatusPicker ? '1px solid var(--border)' : undefined }}
+              aria-expanded={showFullStatusPicker}
             >
               <div className="flex items-center gap-2 min-w-0">
                 <RefreshCw className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
@@ -1074,7 +1083,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                   <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
                     {isAr ? 'تحديث حالة الطلب' : 'Update Order Status'}
                   </div>
-                  <div className="text-xs font-black truncate" style={{ color: 'var(--text)' }}>
+                  <div className="text-xs font-black truncate" style={{ color: '#0f172a' }}>
                     {localizeOrderStatus(order.status, locale)}
                   </div>
                 </div>
@@ -1100,18 +1109,18 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                           e.stopPropagation();
                           void handleStepTransition(opt.value as OrderStatus);
                         }}
-                        className="u-odm-btn w-full text-start px-3 py-2.5 rounded-xl flex items-center gap-2.5 text-xs font-semibold transition-colors disabled:opacity-80 relative z-10 border"
+                        className="u-odm-btn w-full text-start px-3 py-2.5 rounded-xl flex items-center gap-2.5 text-xs font-semibold transition-colors disabled:opacity-100 relative z-10 border"
                         style={
                           selected
                             ? {
-                                borderColor: 'var(--portal-cta, var(--accent))',
-                                background: 'color-mix(in srgb, var(--portal-cta, var(--accent)) 10%, transparent)',
-                                color: 'var(--text)',
-                                boxShadow: '0 0 0 1px color-mix(in srgb, var(--portal-cta, var(--accent)) 35%, transparent)',
+                                borderColor: '#0f172a',
+                                background: '#f1f5f9',
+                                color: '#0f172a',
+                                boxShadow: '0 0 0 1px rgba(15, 23, 42, 0.2)',
                               }
                             : {
                                 borderColor: 'transparent',
-                                color: 'var(--text)',
+                                color: '#0f172a',
                               }
                         }
                       >
@@ -1347,17 +1356,33 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                       <tr key={item.id || idx} className="hover:bg-slate-50/80">
                         <td className="py-3 px-3">
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <img
-                              src={resolveProductThumbnail(item)}
-                              onError={(e) => handleImageError(e, FALLBACK_PRODUCT_IMAGE)}
-                              alt={item.name || ''}
-                              className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0 bg-slate-50"
-                            />
-                            <div className="min-w-0">
-                              <div className="font-bold text-slate-900 truncate max-w-[220px]">
-                                {item.name || '—'}
-                              </div>
-                            </div>
+                            {(() => {
+                              const src = resolveOrderProductImage(currentProducts, item, undefined, activeStore?.id);
+                              const label = resolveOrderProductName(currentProducts, item, locale) || item.name || '—';
+                              return (
+                                <>
+                                  {src ? (
+                                    <img
+                                      src={src}
+                                      alt={label}
+                                      className="w-12 h-12 rounded-xl object-contain border border-slate-200 shrink-0 bg-white p-0.5"
+                                      onError={(e) => {
+                                        e.currentTarget.style.display = 'none';
+                                      }}
+                                    />
+                                  ) : (
+                                    <div className="w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 flex items-center justify-center shrink-0">
+                                      <Package className="w-4 h-4" />
+                                    </div>
+                                  )}
+                                  <div className="min-w-0">
+                                    <div className="font-bold text-slate-900 leading-snug break-words">
+                                      {label}
+                                    </div>
+                                  </div>
+                                </>
+                              );
+                            })()}
                           </div>
                         </td>
                         <td className="py-3 px-3 font-mono text-[11px] text-slate-500">
@@ -1401,10 +1426,18 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                 <span>{commerceTerm('estimatedProfit', isAr)}:</span>
                 <strong
                   className={`tabular-nums ${
-                    estimatedProfit != null && estimatedProfit >= 0 ? 'text-emerald-700' : 'text-slate-800'
+                    !paymentPrivacyVisible
+                      ? 'text-slate-500'
+                      : estimatedProfit != null && estimatedProfit >= 0
+                        ? 'text-emerald-700'
+                        : 'text-slate-800'
                   }`}
                 >
-                  {estimatedProfit != null ? `${estimatedProfit} ${currencyLabel}` : '—'}
+                  {!paymentPrivacyVisible
+                    ? '••••'
+                    : estimatedProfit != null
+                      ? `${estimatedProfit} ${currencyLabel}`
+                      : '—'}
                 </strong>
               </div>
               <div className="text-xs text-slate-600 font-semibold flex items-center justify-between sm:justify-end gap-2">
@@ -1522,10 +1555,18 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                   <span className="text-slate-500">{commerceTerm('estimatedProfit', isAr)}</span>
                   <span
                     className={`font-bold tabular-nums ${
-                      estimatedProfit != null && estimatedProfit >= 0 ? 'text-emerald-600' : 'text-slate-800'
+                      !paymentPrivacyVisible
+                        ? 'text-slate-500'
+                        : estimatedProfit != null && estimatedProfit >= 0
+                          ? 'text-emerald-600'
+                          : 'text-slate-800'
                     }`}
                   >
-                    {estimatedProfit != null ? `${estimatedProfit} ${currencyLabel}` : '—'}
+                    {!paymentPrivacyVisible
+                      ? '••••'
+                      : estimatedProfit != null
+                        ? `${estimatedProfit} ${currencyLabel}`
+                        : '—'}
                   </span>
                 </div>
                 {order.remainingBalance != null && (
@@ -1805,7 +1846,8 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                 <span>{isAr ? 'عنوان التوصيل' : 'Delivery Address'}</span>
               </h5>
               <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                {getLocalizedAddress(order.deliveryLocation || order.shippingAddress, locale) ||
+                {localizeOrderPlaceText(order.deliveryLocation || order.shippingAddress, locale) ||
+                  getLocalizedAddress(order.deliveryLocation || order.shippingAddress, locale) ||
                   (isAr ? 'العنوان غير محفوظ' : 'Address not saved')}
               </div>
               <div className="text-[11px] text-slate-400 pt-1">

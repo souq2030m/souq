@@ -874,7 +874,7 @@ function souq_gemini_smart_reply(string $storeName, string $incomingMessage): st
 
     $models = function_exists('souq_gemini_text_model_candidates')
         ? souq_gemini_text_model_candidates()
-        : ['gemini-flash-latest', 'gemini-3.8-flash'];
+        : ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
 
     $prompt = "You are a courteous WhatsApp e-commerce customer assistant for '{$storeName}' in Saudi Arabia.
 A customer sent: '{$incomingMessage}'.
@@ -920,7 +920,7 @@ function souq_gemini_json_prompt(string $prompt): array
 
     $models = function_exists('souq_gemini_text_model_candidates')
         ? souq_gemini_text_model_candidates()
-        : ['gemini-flash-latest', 'gemini-3.8-flash'];
+        : ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
 
     $payload = [
         'contents' => [

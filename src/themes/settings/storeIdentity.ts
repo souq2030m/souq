@@ -31,7 +31,7 @@ export type StoreIdentitySettings = {
   taglineEn: string;
   taglineAr: string;
   logoUrl: string;
-  /** Browser tab icon — per store_id. Empty → platform `/favicon.svg`. */
+  /** Browser tab icon — per store_id. Empty → same-store `logoUrl`, else platform `/favicon.svg`. */
   faviconUrl?: string;
   /** Admin portal login full-bleed BG (per store_id). Empty → platform default photo. */
   loginSideImageUrl?: string;

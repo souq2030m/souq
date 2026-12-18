@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useClerk, useSignIn, useSignUp, useUser } from '@clerk/clerk-react';
 import { isClerkConfigured } from '../../../auth/clerkSession';
 import {
-  establishStorefrontSession,
   rememberPendingCustomer,
+  saveStorefrontCustomer,
   sendClerkEmailCode,
   startClerkGoogle,
   verifyClerkEmailCode,
@@ -34,6 +34,7 @@ import {
   fetchStorefrontLoyaltyBalanceApi,
   fetchStorefrontCustomerOrders,
   fetchStorefrontCustomerNotifications,
+  fetchStorefrontCustomerGiftCards,
   type StorefrontCustomerOrderRow,
   type StorefrontCustomerNotificationRow,
 } from '../../../api/tenantApi';
@@ -46,6 +47,18 @@ import {
 } from '../../../utils/orderTrackingDisplay';
 import { localizePaymentMethod } from '../../../utils/domainLabels';
 import { parseDeliveryLocation } from '../thankYouOrder';
+import {
+  consumeCoffeeCheckoutReturn,
+  peekCoffeeCheckoutReturn,
+} from '../checkoutDraft';
+import {
+  authLockMessage,
+  bumpAuthAttempt,
+  clearAuthAttempts,
+  emailGuardMessage,
+  guardStorefrontEmail,
+  readAuthAttempts,
+} from '../../../utils/emailGuard';
 
 type ClerkCustomerBridge = {
   isLoaded: boolean;
@@ -74,7 +87,7 @@ type ClerkCustomerBridge = {
 
 function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
   const { user, logoutUser, language, showToast, lastOrder, setLastOrder, navigateTo } = useCart();
-  const { activeStore, currentOrders } = useTenant();
+  const { activeStore } = useTenant();
 
   const [emailInput, setEmailInput] = useState('');
   const [emailMode, setEmailMode] = useState<'signIn' | 'signUp'>('signIn');
@@ -85,6 +98,9 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
   const [loyaltyPoints, setLoyaltyPoints] = useState(user.points || 0);
   const [liveOrders, setLiveOrders] = useState<StorefrontCustomerOrderRow[]>([]);
   const [liveNotifs, setLiveNotifs] = useState<StorefrontCustomerNotificationRow[]>([]);
+  const [giftCards, setGiftCards] = useState<
+    Array<{ id: string; code: string; balance: number; currency: string; status: string }>
+  >([]);
   const [ordersBusy, setOrdersBusy] = useState(false);
   const sfCustomer = activeStore?.id ? readSfCustomer(activeStore.id) : null;
 
@@ -94,6 +110,26 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
   useEffect(() => {
     preloadCustomerGoogleScript();
   }, []);
+
+  // Browser back from OTP step → email step only (not whole site back).
+  useEffect(() => {
+    if (!otpStep) return;
+    const push = () => {
+      try {
+        window.history.pushState({ coffeeProfileOtp: true }, '');
+      } catch {
+        /* ignore */
+      }
+    };
+    push();
+    const onPop = () => {
+      setOtpStep(false);
+      setOtpCode('');
+      setAuthErrorCode('');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [otpStep]);
 
   useEffect(() => {
     if (!activeStore?.id || !sfCustomer?.customerId || !user.isLoggedIn) return;
@@ -125,6 +161,7 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
     if (!user.isLoggedIn || !activeStore?.id) {
       setLiveOrders([]);
       setLiveNotifs([]);
+      setGiftCards([]);
       return;
     }
     const email = (user.email || sfCustomer?.email || '').trim();
@@ -136,7 +173,7 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
     const load = async (silent = false) => {
       if (!silent) setOrdersBusy(true);
       try {
-        const [orders, notifs] = await Promise.all([
+        const [orders, notifs, cards] = await Promise.all([
           fetchStorefrontCustomerOrders(activeStore.id, {
             email: email || undefined,
             phone: phone || undefined,
@@ -148,10 +185,14 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
                 phone: phone || undefined,
               })
             : Promise.resolve([] as StorefrontCustomerNotificationRow[]),
+          email
+            ? fetchStorefrontCustomerGiftCards(activeStore.id, email)
+            : Promise.resolve([]),
         ]);
         if (cancelled) return;
         setLiveOrders(Array.isArray(orders) ? orders : []);
         setLiveNotifs(Array.isArray(notifs) ? notifs : []);
+        setGiftCards(Array.isArray(cards) ? cards : []);
       } catch {
         if (!cancelled && !silent) {
           /* keep previous — never invent rows */
@@ -162,7 +203,7 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
     };
 
     void load(false);
-    const poll = window.setInterval(() => void load(true), 25_000);
+    const poll = window.setInterval(() => void load(true), 8_000);
     const onOrderUpdated = (e: Event) => {
       const d = (e as CustomEvent<{ storeId?: string }>).detail;
       if (!d?.storeId || d.storeId === activeStore.id) void load(true);
@@ -185,10 +226,25 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    const email = emailInput.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setAuthErrorCode('EMAIL_INVALID');
+    const guarded = guardStorefrontEmail(emailInput);
+    if (!guarded.ok) {
+      setAuthErrorCode(
+        guarded.code === 'DISPOSABLE' || guarded.code === 'FAKE_PATTERN'
+          ? 'EMAIL_FAKE'
+          : 'EMAIL_INVALID',
+      );
+      showToast(emailGuardMessage(guarded.code, isAr));
       return;
+    }
+    const email = guarded.email;
+    const storeId = activeStore?.id || '';
+    if (storeId) {
+      const lock = readAuthAttempts(storeId, email);
+      if (lock.lockedUntil > Date.now()) {
+        setAuthErrorCode('AUTH_LOCKED');
+        showToast(authLockMessage(lock.lockedUntil, isAr));
+        return;
+      }
     }
     if (!clerk?.signIn || !clerk.signUp) {
       setAuthErrorCode('EMAIL_NOT_READY');
@@ -200,9 +256,22 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
       const mode = await sendClerkEmailCode(clerk.signIn, clerk.signUp, email);
       setEmailMode(mode);
       setOtpStep(true);
-      showToast(isAr ? 'تم إرسال رمز التحقق إلى بريدك.' : 'Verification code sent to your email.');
+      showToast(
+        mode === 'signIn'
+          ? isAr
+            ? 'حسابك مسجّل — تم إرسال رمز التحقق لتسجيل الدخول.'
+            : 'Account found — verification code sent to sign in.'
+          : isAr
+            ? 'تم إرسال رمز التحقق لإنشاء الحساب.'
+            : 'Verification code sent to create your account.',
+      );
     } catch {
       setAuthErrorCode('EMAIL_SEND_FAILED');
+      showToast(
+        isAr
+          ? 'تعذر إرسال رمز التحقق. تحقق من البريد أو حاول لاحقاً.'
+          : 'Could not send the verification code. Check the email or try later.',
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -211,6 +280,16 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clerk?.signIn || !clerk.signUp || !clerk.setActive || !clerk.setSignUpActive) return;
+    const email = emailInput.trim().toLowerCase();
+    const storeId = activeStore?.id || '';
+    if (storeId) {
+      const lock = readAuthAttempts(storeId, email);
+      if (lock.lockedUntil > Date.now()) {
+        setAuthErrorCode('AUTH_LOCKED');
+        showToast(authLockMessage(lock.lockedUntil, isAr));
+        return;
+      }
+    }
     setIsSubmitting(true);
     setAuthErrorCode('');
     try {
@@ -226,7 +305,7 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
         setAuthErrorCode('CODE_WRONG');
         return;
       }
-      establishStorefrontSession({
+      await saveStorefrontCustomer({
         storeId: activeStore.id,
         name: '',
         email: emailInput.trim(),
@@ -234,12 +313,39 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
         city: '',
         source: 'email',
       });
+      clearAuthAttempts(activeStore.id, email);
       setOtpStep(false);
       setOtpCode('');
-      // Stay on storefront profile — never hard-nav (can yank into /admin).
+      const backToCheckout =
+        Boolean(activeStore?.id) && consumeCoffeeCheckoutReturn(activeStore!.id);
+      showToast(
+        backToCheckout
+          ? isAr
+            ? 'تم تسجيل الدخول — نعود لإتمام الشراء ببياناتك المحفوظة.'
+            : 'Signed in — returning to checkout with your saved details.'
+          : isAr
+            ? 'تم تسجيل الدخول — تتبع طلباتك من حسابك.'
+            : 'Signed in — track orders from your profile.',
+      );
+      navigateTo(backToCheckout ? 'checkout' : 'profile');
       void clerk.signOut({ redirectUrl: undefined }).catch(() => undefined);
     } catch {
-      setAuthErrorCode('CODE_WRONG');
+      if (storeId) {
+        const next = bumpAuthAttempt(storeId, email);
+        if (next.locked) {
+          setAuthErrorCode('AUTH_LOCKED');
+          showToast(authLockMessage(next.lockedUntil, isAr));
+        } else {
+          setAuthErrorCode('CODE_WRONG');
+          showToast(
+            isAr
+              ? `رمز التحقق غير صحيح. محاولات متبقية: ${next.remaining}`
+              : `Wrong verification code. Attempts left: ${next.remaining}`,
+          );
+        }
+      } else {
+        setAuthErrorCode('CODE_WRONG');
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -263,9 +369,20 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
   const authError = (() => {
     if (!authErrorCode) return '';
     if (authErrorCode === 'EMAIL_INVALID') return isAr ? 'أدخل بريداً إلكترونياً صحيحاً.' : 'Enter a valid email address.';
+    if (authErrorCode === 'EMAIL_FAKE') {
+      return isAr
+        ? 'البريد المؤقت / الوهمي غير مسموح. استخدم بريداً حقيقياً.'
+        : 'Temporary / fake emails are not allowed. Use a real email.';
+    }
+    if (authErrorCode === 'AUTH_LOCKED') {
+      const email = emailInput.trim().toLowerCase();
+      const storeId = activeStore?.id || '';
+      const lock = storeId ? readAuthAttempts(storeId, email) : { lockedUntil: 0 };
+      return authLockMessage(lock.lockedUntil || Date.now() + 60000, isAr);
+    }
     if (authErrorCode === 'EMAIL_NOT_READY') return isAr ? 'إرسال رمز التحقق غير جاهز.' : 'Email verification is not ready.';
     if (authErrorCode === 'EMAIL_SEND_FAILED') return isAr ? 'تعذر إرسال رمز التحقق.' : 'Could not send the verification code.';
-    if (authErrorCode === 'CODE_WRONG') return isAr ? 'الرمز غير صحيح.' : 'The code is wrong.';
+    if (authErrorCode === 'CODE_WRONG') return isAr ? 'رمز التحقق غير صحيح.' : 'The verification code is wrong.';
     if (authErrorCode === 'RESEND_FAILED') return isAr ? 'تعذر إعادة الإرسال.' : 'Could not resend the code.';
     return googleErrorText(authErrorCode);
   })();
@@ -285,7 +402,8 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
       city: '',
       source: 'google',
     });
-    void startClerkGoogle(signIn, 'profile').catch(() => {
+    const returnPage = peekCoffeeCheckoutReturn(storeId) ? 'checkout' : 'profile';
+    void startClerkGoogle(signIn, returnPage).catch(() => {
       clearPendingOnFail();
       setIsSubmitting(false);
       setAuthErrorCode('GOOGLE_FAILED');
@@ -304,15 +422,28 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
     if (hasRealGoogleClientId(clientId)) {
       startCustomerGoogleSignIn(clientId, {
         onSuccess: (profile) => {
-          establishStorefrontSession({
+          void saveStorefrontCustomer({
             storeId,
             name: profile.name || '',
             email: profile.email,
             phone: '',
             city: '',
             source: 'google',
-          });
-          setIsSubmitting(false);
+          })
+            .then(() => {
+              const backToCheckout = consumeCoffeeCheckoutReturn(storeId);
+              showToast(
+                backToCheckout
+                  ? isAr
+                    ? 'تم تسجيل الدخول — نعود لإتمام الشراء ببياناتك المحفوظة.'
+                    : 'Signed in — returning to checkout with your saved details.'
+                  : isAr
+                    ? 'تم تسجيل الدخول عبر جوجل.'
+                    : 'Signed in with Google.',
+              );
+              navigateTo(backToCheckout ? 'checkout' : 'profile');
+            })
+            .finally(() => setIsSubmitting(false));
         },
         onError: (code) => {
           if (code === 'GOOGLE_CANCELLED' || code === 'GOOGLE_NO_EMAIL') {
@@ -367,12 +498,14 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
         unitPrice: Number(it.unit_price) || 0,
         quantity: Number(it.quantity) || 1,
         image: it.image || '',
-        selectedColor: { name: 'Standard', nameAr: 'قياسي', hex: '#333', image: it.image || '' },
-        selectedStorage: { capacity: 'Standard', ram: '', priceDelta: 0 },
+        selectedColor: { name: '', nameAr: '', hex: '', image: it.image || '' },
+        selectedStorage: { capacity: '', ram: '', priceDelta: 0 },
       })),
       total: Number(o.total_amount) || 0,
       shippingFee: typeof o.shipping_cost === 'number' ? o.shipping_cost : undefined,
       paymentMethod: String(o.payment_method || ''),
+      couponCode: (o as { coupon_code?: string | null }).coupon_code || undefined,
+      giftCardCode: (o as { gift_card_code?: string | null }).gift_card_code || undefined,
       customerNotes: (o as { customer_notes?: string | null }).customer_notes || undefined,
       customerEmail: o.customer_email || undefined,
       shippingAddress: {
@@ -387,88 +520,25 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
     };
   });
 
-  const matchedTenantOrders = (currentOrders || [])
-    .filter((o) => !o.storeId || !activeStore?.id || o.storeId === activeStore.id)
-    .filter(
-      (o) =>
-        (user.phone && o.customerPhone && o.customerPhone.includes(user.phone)) ||
-        (user.email && o.customerEmail && o.customerEmail.toLowerCase() === user.email.toLowerCase()),
-    )
-    .map((o: any) => {
-      const loc = parseDeliveryLocation(o.deliveryLocation || o.shippingAddress || '');
-      return {
-        id: o.orderNumber || o.id,
-        orderNumber: o.orderNumber || o.id,
-        date: o.date || '',
-        paymentStatus: o.paymentStatus || 'Pending',
-        shippingStatus: o.shippingStatus || '',
-        trackingNumber: o.trackingNumber || '',
-        courierCode: o.courierCode || '',
-        items: (o.items || []).map((it: any) => ({
-          id: it.id || 'item',
-          productId: it.sku || it.id,
-          productName: it.name,
-          unitPrice: it.price || 0,
-          quantity: it.quantity || 1,
-          image: it.image || '',
-          selectedColor: { name: 'Standard', nameAr: 'قياسي', hex: '#333', image: it.image || '' },
-          selectedStorage: { capacity: 'Standard', ram: '', priceDelta: 0 },
-        })),
-        total: o.total || 0,
-        shippingFee: typeof o.shippingFee === 'number' ? o.shippingFee : undefined,
-        paymentMethod: String(o.paymentMethod || ''),
-        customerNotes: o.customerNotes || undefined,
-        customerEmail: o.customerEmail || undefined,
-        shippingAddress: {
-          name: o.customerName || user.name,
-          phone: o.customerPhone || user.phone || '',
-          city: loc.city || '',
-          district: loc.district || '',
-          street: loc.street || '',
-        },
-        status: o.status || 'pending',
-        updatedAt: '',
-      };
-    });
-
   const allOrders = [
     ...apiMappedOrders,
     ...(lastOrder && !apiMappedOrders.some((o) => o.orderNumber === lastOrder.orderNumber)
       ? [lastOrder as any]
       : []),
-    ...matchedTenantOrders.filter(
-      (m) => !apiMappedOrders.some((o) => o.orderNumber === m.orderNumber),
-    ),
   ].filter((v, i, a) => a.findIndex((t) => t.orderNumber === v.orderNumber) === i);
+
+  const usedCouponCodes = [
+    ...new Set(
+      allOrders
+        .map((o: { couponCode?: string }) => String(o.couponCode || '').trim())
+        .filter(Boolean),
+    ),
+  ];
 
   const pendingPaymentOrders = allOrders.filter((o: any) => {
     const ps = String(o.paymentStatus || '').toLowerCase();
     return ps === 'pending' || ps === 'unpaid' || ps === 'awaiting_payment';
   });
-
-  const derivedNotifs =
-    liveNotifs.length > 0
-      ? liveNotifs
-      : allOrders.slice(0, 8).map((o: any) => ({
-          id: `ord-${o.orderNumber}-${o.status}-${o.paymentStatus}`,
-          store_id: activeStore?.id || '',
-          order_number: o.orderNumber,
-          event:
-            String(o.status).toLowerCase() === 'shipped'
-              ? 'order_shipped'
-              : String(o.status).toLowerCase() === 'delivered' ||
-                  String(o.status).toLowerCase() === 'completed'
-                ? 'order_delivered'
-                : String(o.paymentStatus).toLowerCase() === 'paid'
-                  ? 'payment_received'
-                  : String(o.status).toLowerCase() === 'cancelled'
-                    ? 'order_cancelled'
-                    : 'order_processing',
-          channel: 'in_app',
-          status: 'sent',
-          preview: null,
-          created_at: o.updatedAt || o.date || null,
-        }));
 
   if (!user.isLoggedIn) {
     return (
@@ -720,10 +790,10 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
               {language === 'AR' ? 'الإشعارات' : 'Notifications'}
             </h2>
             <span className="text-[10px] font-mono text-neutral-500">
-              {derivedNotifs.length}
+              {liveNotifs.length}
             </span>
           </div>
-          {derivedNotifs.length === 0 ? (
+          {liveNotifs.length === 0 ? (
             <p className="text-xs text-neutral-500">
               {language === 'AR'
                 ? 'لا توجد إشعارات جديدة لهذا المتجر.'
@@ -731,7 +801,7 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
             </p>
           ) : (
             <ul className="space-y-2 max-h-56 overflow-y-auto">
-              {derivedNotifs.slice(0, 12).map((n) => (
+              {liveNotifs.slice(0, 12).map((n) => (
                 <li
                   key={n.id}
                   className="rounded-xl bg-white border border-neutral-100 px-3 py-2.5 text-xs space-y-0.5"
@@ -764,15 +834,56 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
           </p>
         </div>
 
-        <div id="coffee-profile-wallet" className="rounded-2xl border border-neutral-100 bg-[#F8F9FA] p-5 scroll-mt-24">
-          <h2 className="text-sm font-bold text-neutral-900 mb-1">
-            {language === 'AR' ? 'محفظتي' : 'My wallet'}
+        <div id="coffee-profile-coupons" className="rounded-2xl border border-neutral-100 bg-[#F8F9FA] p-5 scroll-mt-24 space-y-2">
+          <h2 className="text-sm font-bold text-neutral-900">
+            {language === 'AR' ? 'قسائم مستخدمة على طلباتك' : 'Coupons used on your orders'}
           </h2>
-          <p className="text-xs text-neutral-500">
-            {language === 'AR'
-              ? 'رصيد المحفظة يظهر هنا بعد عمليات حقيقية في هذا المتجر.'
-              : 'Wallet balance appears here after real activity in this store.'}
-          </p>
+          {usedCouponCodes.length === 0 ? (
+            <p className="text-xs text-neutral-500">
+              {language === 'AR' ? 'لم يُستخدم قسيمة على طلباتك بعد.' : 'No coupon applied on your orders yet.'}
+            </p>
+          ) : (
+            <ul className="flex flex-wrap gap-2">
+              {usedCouponCodes.map((code) => (
+                <li
+                  key={code}
+                  className="px-3 py-1 rounded-full bg-white border border-neutral-200 font-mono text-xs font-bold text-neutral-800"
+                >
+                  {code}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div id="coffee-profile-wallet" className="rounded-2xl border border-neutral-100 bg-[#F8F9FA] p-5 scroll-mt-24 space-y-2">
+          <h2 className="text-sm font-bold text-neutral-900">
+            {language === 'AR' ? 'بطاقات الهدايا' : 'Gift cards'}
+          </h2>
+          {giftCards.length === 0 ? (
+            <p className="text-xs text-neutral-500">
+              {language === 'AR'
+                ? 'لا توجد بطاقات هدايا مرتبطة ببريدك في هذا المتجر.'
+                : 'No gift cards linked to your email in this store.'}
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {giftCards.map((g) => (
+                <li
+                  key={g.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white border border-neutral-100 px-3 py-2 text-xs"
+                >
+                  <span className="font-mono font-bold">{g.code}</span>
+                  <span className="font-semibold text-emerald-800">
+                    {isAr
+                      ? `${Number(g.balance).toLocaleString()} ⃁`
+                      : `⃁ ${Number(g.balance).toLocaleString()}`}
+                  </span>
+                  <span className="text-neutral-500">{g.status}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         <div id="coffee-profile-loyalty" className="scroll-mt-24">
@@ -940,6 +1051,16 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
                         (language === 'AR' ? 'بانتظار العنوان' : 'Waiting for address')}
                     </div>
                   </div>
+                  {(order.couponCode || order.giftCardCode) ? (
+                    <div className="rounded-xl bg-white border border-neutral-100 px-3 py-2 sm:col-span-2">
+                      <div className="text-neutral-500 mb-0.5">
+                        {language === 'AR' ? 'قسيمة / بطاقة هدايا' : 'Coupon / gift card'}
+                      </div>
+                      <div className="font-mono font-bold text-neutral-900 text-[11px]">
+                        {[order.couponCode, order.giftCardCode].filter(Boolean).join(' · ')}
+                      </div>
+                    </div>
+                  ) : null}
                   <div className="rounded-xl bg-white border border-neutral-100 px-3 py-2">
                     <div className="text-neutral-500 mb-0.5">
                       {language === 'AR' ? 'حالة الشحن' : 'Shipping status'}

@@ -81,7 +81,7 @@ export const MasterOnboarding: React.FC = () => {
   const [invitePlan, setInvitePlan] = useState<PlanType>('premium');
   const [inviteLocale, setInviteLocale] = useState<'en' | 'ar'>('en');
   const [inviteDir, setInviteDir] = useState<'ltr' | 'rtl'>('ltr');
-  const [inviteCurrency, setInviteCurrency] = useState<'SAR' | 'USD' | 'AED' | 'EUR'>('SAR');
+  const [inviteCurrency, setInviteCurrency] = useState<'SAR'>('SAR');
   const [inviteTimezone, setInviteTimezone] = useState('Asia/Riyadh');
   const [activeInvite, setActiveInvite] = useState<OnboardingInvite | null>(null);
   const [invites, setInvites] = useState<OnboardingInvite[]>([]);
@@ -305,7 +305,7 @@ export const MasterOnboarding: React.FC = () => {
               <option value="paid">{isAr ? 'المدفوعة القديمة' : 'Legacy Paid'}</option>
               <option value="starter">{isAr ? 'أساسي — ١٠٠ ر.س / شهر' : 'Starter — 100 SAR / mo'}</option>
               <option value="pro">{isAr ? 'احترافي — ٣٠٠ ر.س / شهر' : 'Pro — 300 SAR / mo'}</option>
-              <option value="premium">{isAr ? 'مميز — ٥٠٠ ر.س / شهر' : 'Premium — 500 SAR / mo'}</option>
+              <option value="premium">{isAr ? 'مميز — ٦٠٠ ر.س / شهر' : 'Premium — 600 SAR / mo'}</option>
               <option value="custom">{isAr ? 'مؤسسية مخصصة' : 'Enterprise Custom'}</option>
             </select>
           </div>
@@ -333,16 +333,11 @@ export const MasterOnboarding: React.FC = () => {
             </label>
             <select
               value={inviteCurrency}
-              onChange={(e) =>
-                setInviteCurrency(e.target.value as 'SAR' | 'USD' | 'AED' | 'EUR')
-              }
+              onChange={() => setInviteCurrency('SAR')}
               className="w-full px-3 py-2 rounded-xl text-xs outline-none border transition-all dark-control"
               style={darkInputStyle}
             >
               <option value="SAR">{isAr ? 'ريال سعودي (⃁)' : 'Saudi Riyal (\u20C1)'}</option>
-              <option value="USD">{isAr ? 'USD (دولار $)' : 'USD ($)'}</option>
-              <option value="AED">{isAr ? 'AED (درهم إماراتي)' : 'AED (Dirham)'}</option>
-              <option value="EUR">{isAr ? 'EUR (يورو €)' : 'EUR (€)'}</option>
             </select>
           </div>
           <div>
@@ -599,7 +594,7 @@ export const MasterOnboarding: React.FC = () => {
                 >
                   <option value="starter">{isAr ? 'أساسي — ١٠٠ ر.س / شهر' : 'Starter — 100 SAR / mo'}</option>
                   <option value="pro">{isAr ? 'احترافي — ٣٠٠ ر.س / شهر' : 'Pro — 300 SAR / mo'}</option>
-                  <option value="premium">{isAr ? 'مميز — ٥٠٠ ر.س / شهر' : 'Premium — 500 SAR / mo'}</option>
+                  <option value="premium">{isAr ? 'مميز — ٦٠٠ ر.س / شهر' : 'Premium — 600 SAR / mo'}</option>
                   <option value="paid">{isAr ? 'مدفوعة (قديمة)' : 'Legacy Paid'}</option>
                   <option value="free">{isAr ? 'الباقة المجانية' : 'Free Tier'}</option>
                   <option value="custom">{isAr ? 'مخصصة' : 'Custom'}</option>

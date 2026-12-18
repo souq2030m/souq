@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useAdminInnerLayer } from '../../hooks/useAdminInnerLayer';
 import { useTenant } from '../../context/TenantContext';
 import { SkeletonTableRow } from '../common/skeleton';
@@ -160,6 +161,22 @@ export const StoreCustomers: React.FC<StoreCustomersProps> = ({ onNavigateTab })
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const headerMenuBtnRef = useRef<HTMLButtonElement>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
+  const [headerActionsHost, setHeaderActionsHost] = useState<HTMLElement | null>(() => {
+    if (typeof document === 'undefined') return null;
+    const host = document.querySelector('[data-customers-header-actions="1"]');
+    return host instanceof HTMLElement ? host : null;
+  });
+  useLayoutEffect(() => {
+    const syncHost = () => {
+      const host = document.querySelector('[data-customers-header-actions="1"]');
+      setHeaderActionsHost(host instanceof HTMLElement ? host : null);
+    };
+    syncHost();
+    const wrap = document.querySelector('[data-store-tab-header-wrap="1"]') || document.body;
+    const obs = new MutationObserver(syncHost);
+    obs.observe(wrap, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
 
   const [customGroups, setCustomGroups] = useState<CustomerGroupDef[]>([]);
   const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
@@ -671,122 +688,128 @@ export const StoreCustomers: React.FC<StoreCustomersProps> = ({ onNavigateTab })
 
   return (
     <div className="u-page p-4 sm:p-6 space-y-6 max-w-[1600px] mx-auto w-full min-w-0" style={{ color: 'var(--text)' }}>
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black tracking-tight" style={{ color: 'var(--text)' }}>
-            {isAr ? 'العملاء' : 'Customers'}
-          </h1>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
-            {isAr
-              ? 'إدارة العملاء، التصفية، الاستيراد، التصدير والمزيد'
-              : 'Manage your customers, filter, import, export and more'}
-          </p>
-        </div>
+      {(() => {
+        const customerHeaderActions = (
+          <div className="flex flex-wrap items-center gap-2 w-full justify-end">
+            {onNavigateTab && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('loyalty')}
+                  className="px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-opacity hover:opacity-90 border"
+                  style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                >
+                  <Award className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                  <span>{isAr ? 'نقاط الولاء' : 'Loyalty Points'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('cashback')}
+                  className="px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-opacity hover:opacity-90 border"
+                  style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                >
+                  <Gem className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                  <span>{isAr ? 'الكاش باك' : 'Cashback'}</span>
+                </button>
+              </>
+            )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          {onNavigateTab && (
-            <>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('loyalty')}
-                className="px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-opacity hover:opacity-90 border"
-                style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
-              >
-                <Award className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-                <span>{isAr ? 'نقاط الولاء' : 'Loyalty Points'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('cashback')}
-                className="px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-opacity hover:opacity-90 border"
-                style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
-              >
-                <Gem className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-                <span>{isAr ? 'الكاش باك' : 'Cashback'}</span>
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setShowCreateGroupModal(true)}
-            className="px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-opacity hover:opacity-90 border"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
-          >
-            <Tags className="w-4 h-4" />
-            <span>{isAr ? 'إنشاء مجموعة' : 'Create Group'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openGroupsFullView('groups')}
-            className="px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-opacity hover:opacity-90 border"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
-          >
-            <Maximize2 className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-            <span>{isAr ? 'العرض الكامل' : 'Full View'}</span>
-          </button>
-
-          <div>
             <button
               type="button"
-              ref={headerMenuBtnRef}
-              onClick={() => setShowHeaderMenu((v) => !v)}
-              className="p-2 rounded-xl transition-opacity hover:opacity-90 border"
+              onClick={() => setShowCreateGroupModal(true)}
+              className="px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-opacity hover:opacity-90 border"
               style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
-              aria-label={isAr ? 'المزيد' : 'More options'}
-              aria-expanded={showHeaderMenu}
             >
-              <MoreHorizontal className="w-5 h-5" />
+              <Tags className="w-4 h-4" />
+              <span>{isAr ? 'إنشاء مجموعة' : 'Create Group'}</span>
             </button>
-            <FloatingPopover
-              open={showHeaderMenu}
-              anchorRef={headerMenuBtnRef}
-              onClose={() => setShowHeaderMenu(false)}
-              width={192}
-              align="end"
-              estimatedHeight={200}
-              className="rounded-xl shadow-xl py-1 text-xs"
-              style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setShowExportModal(true);
-                  setShowHeaderMenu(false);
-                }}
-                className="w-full px-3 py-2 flex items-center gap-2 font-semibold text-start hover:opacity-80"
-                style={{ color: 'var(--text)' }}
-              >
-                <Download className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-                <span>{isAr ? 'تصدير العملاء' : 'Export Customers'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowImportModal(true);
-                  setShowHeaderMenu(false);
-                }}
-                className="w-full px-3 py-2 flex items-center gap-2 font-semibold text-start hover:opacity-80"
-                style={{ color: 'var(--text)' }}
-              >
-                <Upload className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-                <span>{isAr ? 'استيراد العملاء' : 'Import Customers'}</span>
-              </button>
-            </FloatingPopover>
-          </div>
 
-          <button
-            type="button"
-            onClick={() => setShowAddModal(true)}
-            className="self-start sm:self-auto px-4 py-2 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer unity-btn-primary"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{isAr ? 'إضافة عميل جديد' : 'Add New Customer'}</span>
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={() => openGroupsFullView('groups')}
+              className="px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-opacity hover:opacity-90 border"
+              style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            >
+              <Maximize2 className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+              <span>{isAr ? 'مجموعات العملاء — العرض الكامل' : 'Customer Groups — Full View'}</span>
+            </button>
+
+            <div>
+              <button
+                type="button"
+                ref={headerMenuBtnRef}
+                onClick={() => setShowHeaderMenu((v) => !v)}
+                className="p-2 rounded-xl transition-opacity hover:opacity-90 border"
+                style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                aria-label={isAr ? 'المزيد' : 'More options'}
+                aria-expanded={showHeaderMenu}
+              >
+                <MoreHorizontal className="w-5 h-5" />
+              </button>
+              <FloatingPopover
+                open={showHeaderMenu}
+                anchorRef={headerMenuBtnRef}
+                onClose={() => setShowHeaderMenu(false)}
+                width={192}
+                align="end"
+                estimatedHeight={200}
+                className="rounded-xl shadow-xl py-1 text-xs"
+                style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExportModal(true);
+                    setShowHeaderMenu(false);
+                  }}
+                  className="w-full px-3 py-2 flex items-center gap-2 font-semibold text-start hover:opacity-80"
+                  style={{ color: 'var(--text)' }}
+                >
+                  <Download className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                  <span>{isAr ? 'تصدير العملاء' : 'Export Customers'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowImportModal(true);
+                    setShowHeaderMenu(false);
+                  }}
+                  className="w-full px-3 py-2 flex items-center gap-2 font-semibold text-start hover:opacity-80"
+                  style={{ color: 'var(--text)' }}
+                >
+                  <Upload className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                  <span>{isAr ? 'استيراد العملاء' : 'Import Customers'}</span>
+                </button>
+              </FloatingPopover>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowAddModal(true)}
+              className="self-start sm:self-auto px-4 py-2 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer unity-btn-primary"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isAr ? 'إضافة عميل جديد' : 'Add New Customer'}</span>
+            </button>
+          </div>
+        );
+        if (headerActionsHost) return createPortal(customerHeaderActions, headerActionsHost);
+        return (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div data-page-title-block>
+              <h1 className="text-2xl font-black tracking-tight" style={{ color: 'var(--text)' }}>
+                {isAr ? 'العملاء' : 'Customers'}
+              </h1>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
+                {isAr
+                  ? 'إدارة العملاء، التصفية، الاستيراد، التصدير والمزيد'
+                  : 'Manage your customers, filter, import, export and more'}
+              </p>
+            </div>
+            {customerHeaderActions}
+          </div>
+        );
+      })()}
 
       {/* Metric cards — full width */}
       <div className="u-equal-sections grid grid-cols-2 sm:grid-cols-4 gap-4">

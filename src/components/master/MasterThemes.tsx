@@ -14,6 +14,8 @@ import {
 import { useToast } from '../common/ToastProvider';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { getStoreDisplayName } from '../../utils/storeLocalization';
+import { ThemeJsonIoButtons } from '../common/ThemeStoreGrid';
+import { applyInstantThemeInstall } from '../../themes/applyInstantThemeInstall';
 
 export const MasterThemes: React.FC = () => {
   const { stores, allStoreThemes, setStoreTheme, setStoreHomepageStyle, storeActiveTheme } = useTenant();
@@ -71,8 +73,25 @@ export const MasterThemes: React.FC = () => {
           </p>
         </div>
 
-        <div className="px-3 py-1.5 bg-teal-50 text-teal-800 border border-teal-200 rounded-xl text-xs font-semibold self-start sm:self-auto">
-          <span>Unified Store Dashboard Across All Themes</span>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {targetStore ? (
+            <ThemeJsonIoButtons
+              store={targetStore}
+              activeThemeId={storeActiveTheme[selectedStoreId] || selectedThemeId}
+              onInstall={(themeId, style) =>
+                applyInstantThemeInstall({
+                  storeId: selectedStoreId,
+                  themeId,
+                  homepageStyle: style,
+                  setStoreTheme,
+                  setStoreHomepageStyle,
+                })
+              }
+            />
+          ) : null}
+          <div className="px-3 py-1.5 bg-teal-50 text-teal-800 border border-teal-200 rounded-xl text-xs font-semibold">
+            <span>Unified Store Dashboard Across All Themes</span>
+          </div>
         </div>
       </div>
 

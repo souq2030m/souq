@@ -7,27 +7,23 @@
 export const STORE_TABS_COMING_SOON = new Set<string>([
   // notifications unlocked — same NotificationCenter as bell / dashboard activity
   // commerce-tools unlocked — Article Commerce Tools live for all stores
-  // Hosting & Domain — locked until ready
-  'hosting',
   // Native store mobile app — sidebar placeholder until launch
   'mobile-app',
-  // Communication Tools channels (WhatsApp stays live; these show Coming Soon)
-  'email',
+  // Communication Tools: WhatsApp + Live Chat + Email Agent live; SMS / in-app still Soon
   'sms',
-  'live-chat',
+  // live-chat unlocked — customer→merchant inbox
+  // email unlocked — Email Agent (OTP connect + AI compose + send)
   'in-app-notifications',
   'ai-conversations',
-  // Unlocked for all stores: Design Studio (Canva), AI Media, WhatsApp, Commerce Tools, Notifications
+  // Unlocked for all stores: Design Studio (Canva), AI Media, WhatsApp, Live Chat, Email, Commerce Tools, Notifications
 ]);
 
 /**
- * Communication Tools channel tabs (Coming Soon except WhatsApp).
+ * Communication Tools channel tabs still Coming Soon (Email Agent is live).
  * AI Conversations is NOT listed here — all AI tools live under AI Tools (`ai-media`).
  */
 export const STORE_COMM_CHANNEL_SOON_TABS = [
-  'email',
   'sms',
-  'live-chat',
   'in-app-notifications',
 ] as const;
 
@@ -48,4 +44,17 @@ export function isStoreTabComingSoon(tabId: string): boolean {
 /** Legacy alias — same as coming soon (sidebar still shows; content is Coming Soon). */
 export function isStoreTabHiddenUntilReady(tabId: string): boolean {
   return isStoreTabComingSoon(tabId);
+}
+
+/** Coffee merchant only: AI Tools sidebar button and page stay closed, including direct links. */
+export function isCoffeeAiToolsPageHidden(storeId?: string | null): boolean {
+  const id = String(storeId || '')
+    .trim()
+    .toLowerCase();
+  return id === 'store-coffee' || id === 'coffee';
+}
+
+export function resolveCoffeeHiddenStoreTab(tab: string, storeId?: string | null): string {
+  if (tab === 'ai-media' && isCoffeeAiToolsPageHidden(storeId)) return 'dashboard';
+  return tab;
 }

@@ -219,7 +219,7 @@ export class NotificationEngine {
     for (const ord of recentNewOrders) {
       const oid = String(ord.id || ord.orderNumber || '');
       if (!oid) continue;
-      const orderNumber = ord.orderNumber || ord.id;
+      const orderNumber = String(ord.orderNumber || ord.id || '').replace(/^#+/, '');
       const amount = Number(ord.total) || 0;
       items.push({
         id: `alert-new-order-${oid}`,

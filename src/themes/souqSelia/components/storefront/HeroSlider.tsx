@@ -211,6 +211,9 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
   const linkedProduct: ProductItem | undefined =
     catalog.find((p) => p.id === currentSlide.linkedProductId) ?? catalog[safeIndex % catalog.length];
 
+  const isSlideNoShade = (slide: HeroSlide) =>
+    slide.backgroundMode === 'image' || slide.overlayOpacity === 0;
+
   const slideShift = isRtl ? -direction : direction;
 
   const get3DTransition = () => {
@@ -300,13 +303,16 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
     const bgColor = currentSlide.backgroundColor || '#2B2118';
     const overlayColor = currentSlide.overlayColor || '#2B1F16';
     const overlayOpacity =
-      typeof currentSlide.overlayOpacity === 'number'
-        ? Math.max(0, Math.min(95, currentSlide.overlayOpacity)) / 100
-        : 0.48;
-    const textColor = currentSlide.textColor || '#FFFDF9';
-    const accentColor = currentSlide.accentColor || '#DDB677';
-    const primaryBtnBg = currentSlide.primaryButtonBg || '#DDB677';
-    const primaryBtnText = currentSlide.primaryButtonText || '#1A1410';
+      bgMode === 'image'
+        ? 0
+        : typeof currentSlide.overlayOpacity === 'number'
+          ? Math.max(0, Math.min(95, currentSlide.overlayOpacity)) / 100
+          : 0.48;
+    const isLightNoShade = bgMode === 'image' || overlayOpacity === 0;
+    const textColor = currentSlide.textColor || (isLightNoShade ? '#1B100A' : '#FFFDF9');
+    const accentColor = currentSlide.accentColor || (isLightNoShade ? '#7A4424' : '#DDB677');
+    const primaryBtnBg = currentSlide.primaryButtonBg || (isLightNoShade ? '#23140D' : '#DDB677');
+    const primaryBtnText = currentSlide.primaryButtonText || (isLightNoShade ? '#FFFDF9' : '#1A1410');
     const transitionMotion = get3DTransition();
 
     return (
@@ -324,10 +330,10 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
         onTouchEnd={handleTouchEnd}
         style={{
           minHeight: customHeightPx
-            ? `${customHeightPx}px`
+            ? `${isMobilePreview ? Math.min(customHeightPx, 460) : Math.min(customHeightPx, 640)}px`
             : isMobilePreview
-              ? '540px'
-              : '680px',
+              ? '420px'
+              : '600px',
           backgroundColor: bgColor,
           perspective: '1200px',
         }}
@@ -378,28 +384,33 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
               renderFallback(currentSlide)
             )}
 
-            {/* Editorial Warm Beige / Obsidian Directional Legibility Scrim */}
-            {bgMode !== 'color' && (
+            {/* Editorial Directional Legibility Scrim — completely omitted when overlayOpacity === 0 / pure image mode */}
+            {bgMode !== 'color' && !isLightNoShade && (
               <>
                 <div
                   aria-hidden="true"
                   style={{
                     background: isRtl
-                      ? `linear-gradient(270deg, ${overlayColor} 0%, ${overlayColor}CC 40%, transparent 82%)`
-                      : `linear-gradient(90deg, ${overlayColor} 0%, ${overlayColor}CC 40%, transparent 82%)`,
-                    opacity: overlayOpacity + 0.32,
+                      ? `linear-gradient(270deg, ${overlayColor} 0%, ${overlayColor}E0 46%, ${overlayColor}55 82%, transparent 100%)`
+                      : `linear-gradient(90deg, ${overlayColor} 0%, ${overlayColor}E0 46%, ${overlayColor}55 82%, transparent 100%)`,
+                    opacity: Math.min(0.95, overlayOpacity + 0.36),
                   }}
                   className="pointer-events-none absolute inset-0"
+                />
+                {/* Mobile Full-Width Soft Readability Veil so text never washes out on dark-overlay heroes */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/68 via-black/48 to-black/38 sm:hidden"
                 />
                 {/* Top Scrim for Transparent Navbar Clarity */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/50 via-black/20 to-transparent"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/55 via-black/22 to-transparent"
                 />
                 {/* Bottom Scrim for Carousel Indicator Clarity */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/45 to-transparent"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/50 to-transparent"
                 />
               </>
             )}
@@ -413,7 +424,11 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
               type="button"
               onClick={goPrev}
               aria-label={locale === 'ar' ? 'الشريحة السابقة' : 'Previous slide'}
-              className="absolute start-4 sm:start-6 top-1/2 -translate-y-1/2 z-20 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/40 bg-black/20 text-white backdrop-blur-md transition-all hover:bg-black/40 hover:scale-105 cursor-pointer"
+              className={`hidden sm:inline-flex absolute start-4 sm:start-6 top-1/2 -translate-y-1/2 z-20 h-11 w-11 items-center justify-center rounded-full backdrop-blur-md transition-all hover:scale-105 cursor-pointer ${
+                isLightNoShade
+                  ? 'bg-white/75 text-[#1B100A] hover:bg-white'
+                  : 'border border-white/40 bg-black/20 text-white hover:bg-black/40'
+              }`}
             >
               <PrevChevron className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -421,7 +436,11 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
               type="button"
               onClick={goNext}
               aria-label={locale === 'ar' ? 'الشريحة التالية' : 'Next slide'}
-              className="absolute end-4 sm:end-6 top-1/2 -translate-y-1/2 z-20 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/40 bg-black/20 text-white backdrop-blur-md transition-all hover:bg-black/40 hover:scale-105 cursor-pointer"
+              className={`hidden sm:inline-flex absolute end-4 sm:end-6 top-1/2 -translate-y-1/2 z-20 h-11 w-11 items-center justify-center rounded-full backdrop-blur-md transition-all hover:scale-105 cursor-pointer ${
+                isLightNoShade
+                  ? 'bg-white/75 text-[#1B100A] hover:bg-white'
+                  : 'border border-white/40 bg-black/20 text-white hover:bg-black/40'
+              }`}
             >
               <NextChevron className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -433,7 +452,7 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
           className={`relative z-10 mx-auto w-full max-w-[1380px] ${
             isMobilePreview
               ? 'px-5 pt-24 pb-16'
-              : 'px-12 sm:px-16 lg:px-24 pt-24 sm:pt-28 pb-20'
+              : 'px-5 sm:px-16 lg:px-24 pt-24 sm:pt-28 pb-20'
           }`}
         >
           <AnimatePresence mode="wait">
@@ -463,23 +482,21 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
 
               {/* Grand Serif Editorial Headline */}
               <h1
-                className={`font-theme-display font-medium leading-[1.06] tracking-tight mb-4 drop-shadow-xs ${
-                  isMobilePreview
-                    ? 'text-[34px]'
-                    : heroTitleClass
-                }`}
+                className={`font-theme-display font-semibold leading-[1.12] sm:leading-[1.06] tracking-tight mb-4 ${
+                  isLightNoShade ? '' : 'drop-shadow-xs'
+                } ${heroTitleClass}`}
               >
                 {renderStyledHeadline(currentSlide.title[locale], accentColor)}
               </h1>
 
               {/* Subtitle */}
               <p
-                className={`${heroBodyClass} leading-relaxed opacity-90 max-w-md mb-7`}
+                className={`${heroBodyClass} leading-relaxed ${isLightNoShade ? 'font-medium opacity-95' : 'opacity-90'} max-w-md mb-7`}
               >
                 {currentSlide.subtitle[locale]}
               </p>
 
-              {/* Warm Gold Primary Pill CTA + Outlined Glass Secondary Pill CTA */}
+              {/* Warm Gold Primary Pill CTA + Secondary Pill CTA */}
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
@@ -491,9 +508,11 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                       currentSlide.buttonStyle === 'outline' ? 'transparent' : primaryBtnBg,
                     color:
                       currentSlide.buttonStyle === 'outline' ? textColor : primaryBtnText,
-                    borderColor: primaryBtnBg,
+                    borderColor: isLightNoShade ? 'transparent' : primaryBtnBg,
                   }}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-full border px-6 sm:px-7 text-xs sm:text-sm font-semibold shadow-[0_14px_30px_-10px_rgba(0,0,0,0.45)] transition-all hover:brightness-105 hover:-translate-y-0.5 cursor-pointer whitespace-nowrap"
+                  className={`inline-flex min-h-[46px] items-center gap-2 rounded-full px-6 sm:px-7 text-xs sm:text-sm font-semibold transition-all hover:brightness-105 hover:-translate-y-0.5 cursor-pointer whitespace-nowrap ${
+                    isLightNoShade ? 'border-0 shadow-none' : 'border shadow-[0_14px_30px_-10px_rgba(0,0,0,0.45)]'
+                  }`}
                 >
                   <span>{currentSlide.ctaText[locale]}</span>
                   <CtaArrow className="h-4 w-4" aria-hidden="true" />
@@ -509,9 +528,13 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                     }
                     style={{
                       color: textColor,
-                      borderColor: 'rgba(255,255,255,0.55)',
+                      borderColor: isLightNoShade ? 'transparent' : 'rgba(255,255,255,0.55)',
                     }}
-                    className="inline-flex min-h-[46px] items-center gap-2 rounded-full border bg-white/10 backdrop-blur-md px-6 text-xs sm:text-sm font-medium transition-all hover:bg-white/20 cursor-pointer whitespace-nowrap"
+                    className={`inline-flex min-h-[46px] items-center gap-2 rounded-full backdrop-blur-md px-6 text-xs sm:text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                      isLightNoShade
+                        ? 'border-0 bg-white/75 hover:bg-white shadow-none'
+                        : 'border bg-white/10 hover:bg-white/20'
+                    }`}
                   >
                     <span>{currentSlide.secondaryCtaText[locale]}</span>
                   </button>
@@ -536,7 +559,15 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                   aria-label={`Slide ${idx + 1}: ${s.title[locale]}`}
                   aria-current={active ? 'true' : undefined}
                   style={{
-                    backgroundColor: active ? '#FFFFFF' : idx === (safeIndex + 1) % slideCount ? accentColor : 'rgba(255,255,255,0.48)',
+                    backgroundColor: active
+                      ? isLightNoShade
+                        ? textColor
+                        : '#FFFFFF'
+                      : idx === (safeIndex + 1) % slideCount
+                        ? accentColor
+                        : isLightNoShade
+                          ? 'rgba(27,16,10,0.32)'
+                          : 'rgba(255,255,255,0.48)',
                   }}
                   className={`transition-all duration-300 rounded-full cursor-pointer ${
                     active ? 'h-[2.5px] w-14 sm:w-16' : 'h-2 w-2 hover:scale-125'
@@ -550,7 +581,11 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                   type="button"
                   onClick={goPrev}
                   aria-label="Previous"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/40 bg-black/25 text-white backdrop-blur-sm cursor-pointer"
+                  className={`inline-flex h-8 w-8 items-center justify-center rounded-full backdrop-blur-sm cursor-pointer ${
+                    isLightNoShade
+                      ? 'bg-white/75 text-[#1B100A]'
+                      : 'border border-white/40 bg-black/25 text-white'
+                  }`}
                 >
                   <PrevChevron className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -558,7 +593,11 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                   type="button"
                   onClick={goNext}
                   aria-label="Next"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/40 bg-black/25 text-white backdrop-blur-sm cursor-pointer"
+                  className={`inline-flex h-8 w-8 items-center justify-center rounded-full backdrop-blur-sm cursor-pointer ${
+                    isLightNoShade
+                      ? 'bg-white/75 text-[#1B100A]'
+                      : 'border border-white/40 bg-black/25 text-white'
+                  }`}
                 >
                   <NextChevron className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -606,13 +645,12 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
               style={{ backgroundColor: currentSlide.backgroundColor || undefined }}
               className="relative overflow-hidden rounded-[22px] bg-[#E8DCCF] dark:bg-[#191518] shadow-[0_22px_55px_-22px_rgba(36,22,26,0.3)]"
             >
-              {/* Top Unobstructed Saudi Editorial Photography Frame */}
+              {/* Top Unobstructed Editorial Photography Frame — landscape-balanced so wide banners never slice off on mobile */}
               <div
                 style={{
-                  height: customHeightPx ? `${Math.round(customHeightPx * 0.62)}px` : undefined,
                   perspective: '1100px',
                 }}
-                className={`relative ${customHeightPx ? '' : heroStageHeightClass} w-full overflow-hidden`}
+                className="relative aspect-[16/10] sm:aspect-[16/9] min-h-[220px] max-h-[340px] w-full overflow-hidden"
               >
                 <AnimatePresence initial={false} mode="sync">
                   <motion.div
@@ -649,26 +687,38 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                     ) : (
                       renderFallback(currentSlide)
                     )}
-                    <div
-                      style={
-                        currentSlide.overlayColor
-                          ? {
-                              backgroundColor: currentSlide.overlayColor,
-                              opacity:
-                                typeof currentSlide.overlayOpacity === 'number'
-                                  ? Math.max(0, Math.min(90, currentSlide.overlayOpacity)) / 100
-                                  : 0.25,
-                            }
-                          : undefined
-                      }
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/15"
-                    />
+                    {!isSlideNoShade(currentSlide) && currentSlide.backgroundMode !== 'color' && (
+                      <div
+                        style={
+                          currentSlide.overlayColor
+                            ? {
+                                backgroundColor: currentSlide.overlayColor,
+                                opacity:
+                                  typeof currentSlide.overlayOpacity === 'number'
+                                    ? Math.max(0, Math.min(90, currentSlide.overlayOpacity)) / 100
+                                    : 0.25,
+                              }
+                            : undefined
+                        }
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/15"
+                      />
+                    )}
                   </motion.div>
                 </AnimatePresence>
 
                 {/* Top Minimal Location Line & Slide Counter */}
-                <div className="absolute top-3.5 inset-x-4 z-20 flex items-center justify-between text-[11px] text-white/95">
-                  <span className="inline-flex items-center gap-1.5 drop-shadow-sm font-medium">
+                <div
+                  className={`absolute top-3.5 inset-x-4 z-20 flex items-center justify-between text-[11px] ${
+                    isSlideNoShade(currentSlide) ? 'text-[#1B100A]' : 'text-white/95'
+                  }`}
+                >
+                  <span
+                    className={`inline-flex items-center gap-1.5 font-medium ${
+                      isSlideNoShade(currentSlide)
+                        ? 'rounded-full bg-white/80 backdrop-blur-sm px-2.5 py-0.5'
+                        : 'drop-shadow-sm'
+                    }`}
+                  >
                     <MapPin className="h-3 w-3 opacity-85" aria-hidden="true" />
                     <span>
                       {currentSlide.locationLabel
@@ -676,7 +726,13 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                         : currentSlide.kicker[locale]}
                     </span>
                   </span>
-                  <span className="font-theme-mono tabular-nums bg-black/35 backdrop-blur-sm px-2 py-0.5 rounded-full">
+                  <span
+                    className={`font-theme-mono tabular-nums backdrop-blur-sm px-2 py-0.5 rounded-full ${
+                      isSlideNoShade(currentSlide)
+                        ? 'bg-white/80 text-[#1B100A]'
+                        : 'bg-black/35 text-white'
+                    }`}
+                  >
                     {formatNumerals(String(safeIndex + 1).padStart(2, '0'), general.useArabicNumerals)}
                     {' / '}
                     {formatNumerals(String(slideCount).padStart(2, '0'), general.useArabicNumerals)}
@@ -830,20 +886,22 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                   ) : (
                     renderFallback(currentSlide)
                   )}
-                  <div
-                    style={
-                      currentSlide.overlayColor && currentSlide.backgroundMode !== 'color'
-                        ? {
-                            backgroundColor: currentSlide.overlayColor,
-                            opacity:
-                              typeof currentSlide.overlayOpacity === 'number'
-                                ? Math.max(0, Math.min(90, currentSlide.overlayOpacity)) / 100
-                                : 0.25,
-                          }
-                        : undefined
-                    }
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/42 via-transparent to-black/12"
-                  />
+                  {!isSlideNoShade(currentSlide) && currentSlide.backgroundMode !== 'color' && (
+                    <div
+                      style={
+                        currentSlide.overlayColor
+                          ? {
+                              backgroundColor: currentSlide.overlayColor,
+                              opacity:
+                                typeof currentSlide.overlayOpacity === 'number'
+                                  ? Math.max(0, Math.min(90, currentSlide.overlayOpacity)) / 100
+                                  : 0.25,
+                            }
+                          : undefined
+                      }
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/42 via-transparent to-black/12"
+                    />
+                  )}
                 </motion.div>
               </AnimatePresence>
 
@@ -856,7 +914,11 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                   transition={{ duration: 0.45, ease: LUXURY_EASE }}
                   className={`absolute ${
                     isMerged ? 'top-24' : 'top-6'
-                  } end-6 z-20 inline-flex items-center gap-2 rounded-full bg-black/32 backdrop-blur-md px-3.5 py-1.5 text-[11px] font-medium text-white/95 border border-white/15`}
+                  } end-6 z-20 inline-flex items-center gap-2 rounded-full backdrop-blur-md px-3.5 py-1.5 text-[11px] font-medium ${
+                    isSlideNoShade(currentSlide)
+                      ? 'bg-white/80 text-[#1B100A]'
+                      : 'bg-black/32 text-white/95 border border-white/15'
+                  }`}
                 >
                   <MapPin className="h-3.5 w-3.5 opacity-85" aria-hidden="true" />
                   <span>{currentSlide.locationLabel[locale]}</span>
@@ -1187,17 +1249,10 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
               } relative`}
             >
               <div
-                style={{
-                  height: customHeightPx
-                    ? `${Math.max(320, Math.min(680, customHeightPx - (isMobilePreview ? 160 : 120)))}px`
-                    : undefined,
-                }}
-                className={`relative mx-auto ${
-                  customHeightPx
-                    ? 'w-full'
-                    : isMobilePreview
-                      ? 'h-[330px] w-full max-w-[356px]'
-                      : 'h-[370px] sm:h-[460px] lg:h-[540px] w-full'
+                className={`relative mx-auto w-full ${
+                  isMobilePreview
+                    ? 'aspect-[16/10] min-h-[220px] max-h-[300px]'
+                    : 'aspect-[16/10] sm:aspect-[16/10] min-h-[250px] sm:min-h-[340px] lg:min-h-[400px] max-h-[460px]'
                 }`}
               >
                 {activeSlides.map((slide, idx) => {
@@ -1207,13 +1262,14 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                   const imgSrc = getSlideImage(slide);
                   const imgKey = `deck_${slide.id}_${imgSrc}`;
                   const isBroken = brokenImages[imgKey];
+                  const noShade = isSlideNoShade(slide);
 
                   const dirMultiplier = isRtl ? -1 : 1;
-                  const xStep = isMobilePreview ? 18 : 42;
+                  const xStep = isMobilePreview ? 14 : 28;
                   const xOffset = isVisible ? offset * xStep * dirMultiplier : (visibleDepth - 1) * xStep * dirMultiplier;
-                  const yOffset = isVisible ? offset * 10 : 28;
-                  const rotDeg = isVisible ? offset * 2.2 * dirMultiplier : 6 * dirMultiplier;
-                  const scaleVal = isVisible ? 1 - offset * 0.065 : 0.78;
+                  const yOffset = isVisible ? offset * 8 : 22;
+                  const rotDeg = isVisible ? offset * 1.8 * dirMultiplier : 5 * dirMultiplier;
+                  const scaleVal = isVisible ? 1 - offset * 0.055 : 0.8;
                   const opacityVal = isVisible ? (isFront ? 1 : Math.max(0.75, 1 - offset * 0.12)) : 0;
 
                   return (
@@ -1242,9 +1298,9 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                       style={{
                         transformOrigin: isRtl ? 'left center' : 'right center',
                       }}
-                      className={`absolute top-0 bottom-4 start-0 ${
-                        isMobilePreview ? 'w-[86%]' : 'w-[84%] sm:w-[82%]'
-                      } overflow-hidden rounded-[24px] ring-2 ring-white/90 dark:ring-[#121012] ${
+                      className={`absolute top-0 bottom-3 start-0 ${
+                        isMobilePreview ? 'w-[90%]' : 'w-[89%] sm:w-[88%]'
+                      } overflow-hidden rounded-[22px] bg-[var(--theme-bg)] ring-2 ring-white/90 dark:ring-[#121012] ${
                         isFront
                           ? 'shadow-[0_32px_70px_-20px_rgba(30,18,22,0.42)]'
                           : 'shadow-[0_18px_40px_-16px_rgba(30,18,22,0.26)] cursor-pointer'
@@ -1265,22 +1321,40 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                         renderFallback(slide)
                       )}
 
-                      {/* Bottom Location & Collection Strip on Front Card */}
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/78 via-black/30 to-transparent" />
+                      {/* Bottom Location & Collection Strip on Front Card (clean light glass on no-shade slides) */}
+                      {!noShade && (
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/78 via-black/30 to-transparent" />
+                      )}
                       {isFront && (
-                        <div className="absolute inset-x-5 bottom-4 z-10 flex items-end justify-between gap-3 text-white">
+                        <div
+                          className={`absolute inset-x-4 sm:inset-x-5 bottom-3.5 sm:bottom-4 z-10 flex items-end justify-between gap-3 ${
+                            noShade
+                              ? 'rounded-2xl bg-white/82 backdrop-blur-md px-3.5 py-2.5 text-[#1B100A]'
+                              : 'text-white'
+                          }`}
+                        >
                           <div className="min-w-0">
                             {slide.locationLabel && (
-                              <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-white/85 mb-0.5">
+                              <p
+                                className={`inline-flex items-center gap-1.5 text-[11px] font-medium mb-0.5 ${
+                                  noShade ? 'text-[#7A4424]' : 'text-white/85'
+                                }`}
+                              >
                                 <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
                                 <span className="truncate">{slide.locationLabel[locale]}</span>
                               </p>
                             )}
-                            <p className="font-theme-display text-lg sm:text-xl font-medium truncate">
+                            <p className="font-theme-display text-sm sm:text-lg font-semibold truncate">
                               {slide.title[locale]}
                             </p>
                           </div>
-                          <span className="font-theme-mono text-xs text-white/90 tabular-nums shrink-0 bg-black/35 backdrop-blur-sm px-2.5 py-1 rounded-full">
+                          <span
+                            className={`font-theme-mono text-[11px] sm:text-xs tabular-nums shrink-0 backdrop-blur-sm px-2.5 py-1 rounded-full ${
+                              noShade
+                                ? 'bg-[#1B100A]/10 text-[#1B100A]'
+                                : 'bg-black/35 text-white/90'
+                            }`}
+                          >
                             {formatNumerals(String(idx + 1).padStart(2, '0'), general.useArabicNumerals)}
                             {' / '}
                             {formatNumerals(String(slideCount).padStart(2, '0'), general.useArabicNumerals)}
@@ -1290,7 +1364,13 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
 
                       {/* Peeking Card Index Stamp */}
                       {!isFront && isVisible && (
-                        <div className="pointer-events-none absolute top-4 end-3.5 font-theme-mono text-[11px] font-semibold text-white bg-black/45 backdrop-blur-sm px-2 py-0.5 rounded-full tabular-nums">
+                        <div
+                          className={`pointer-events-none absolute top-3.5 end-3 font-theme-mono text-[11px] font-semibold backdrop-blur-sm px-2 py-0.5 rounded-full tabular-nums ${
+                            noShade
+                              ? 'bg-white/85 text-[#1B100A]'
+                              : 'bg-black/45 text-white'
+                          }`}
+                        >
                           {formatNumerals(String(idx + 1).padStart(2, '0'), general.useArabicNumerals)}
                         </div>
                       )}
@@ -1327,9 +1407,9 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                   <h1
                     className={`font-theme-display ${
                       isMobilePreview
-                        ? 'text-3xl'
-                        : 'text-3xl sm:text-4xl lg:text-[50px]'
-                    } font-semibold leading-[1.08] tracking-tight text-[var(--theme-text)] mb-4`}
+                        ? 'text-[22px]'
+                        : 'text-[22px] sm:text-4xl lg:text-[50px]'
+                    } font-semibold leading-[1.14] sm:leading-[1.08] tracking-tight text-[var(--theme-text)] mb-4`}
                     style={{ textWrap: 'balance' }}
                   >
                     {currentSlide.title[locale]}
@@ -1459,7 +1539,7 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
         <div
           style={{
             height: customHeightPx
-              ? `${Math.max(380, Math.min(720, customHeightPx - (isMobilePreview ? 40 : 80)))}px`
+              ? `${Math.max(340, Math.min(540, customHeightPx - (isMobilePreview ? 140 : 120)))}px`
               : undefined,
             perspective: '1200px',
           }}
@@ -1467,8 +1547,8 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
             customHeightPx
               ? ''
               : isMobilePreview
-                ? 'h-[470px]'
-                : 'h-[470px] sm:h-[530px] lg:h-[570px]'
+                ? 'h-[360px]'
+                : 'h-[380px] sm:h-[450px] lg:h-[510px]'
           }`}
         >
           {/* Peeking Start Side Banner */}
@@ -1491,7 +1571,9 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                 loading="eager"
                 className="h-full w-full object-cover object-center"
               />
-              <div className="absolute inset-0 bg-black/22 transition-opacity hover:opacity-0" />
+              {!isSlideNoShade(prevSlide) && (
+                <div className="absolute inset-0 bg-black/22 transition-opacity hover:opacity-0" />
+              )}
             </motion.button>
           )}
 
@@ -1515,14 +1597,16 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                 loading="eager"
                 className="h-full w-full object-cover object-center"
               />
-              <div className="absolute inset-0 bg-black/22 transition-opacity hover:opacity-0" />
+              {!isSlideNoShade(nextSlide) && (
+                <div className="absolute inset-0 bg-black/22 transition-opacity hover:opacity-0" />
+              )}
             </motion.button>
           )}
 
           {/* Focal Center Luxury Hero Card */}
           <div
             className={`relative z-20 h-full ${
-              isMobilePreview ? 'w-full' : 'w-full md:w-[70%] lg:w-[66%]'
+              isMobilePreview ? 'w-full' : 'w-full md:w-[76%] lg:w-[72%]'
             }`}
           >
             <div
@@ -1570,8 +1654,8 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                     renderFallback(currentSlide)
                   )}
 
-                  {/* Responsive Scrim: Bottom-Weighted on Mobile so Model Stays Clear, Side-Weighted on Desktop */}
-                  {currentSlide.backgroundMode !== 'color' && (
+                  {/* Responsive Scrim: Omitted on pure no-shade slides so bright images stay 100% clear */}
+                  {currentSlide.backgroundMode !== 'color' && !isSlideNoShade(currentSlide) && (
                     <div
                       style={
                         currentSlide.overlayColor
@@ -1606,27 +1690,41 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                   transition={{ duration: 0.45, ease: LUXURY_EASE }}
                   aria-live="polite"
                   className={`relative z-10 flex h-full max-w-md flex-col ${
-                    isMobilePreview ? 'justify-end p-6 pb-7' : 'justify-end md:justify-center p-7 sm:p-12 lg:p-14'
-                  } text-white`}
+                    isMobilePreview ? 'justify-end p-5 pb-6' : 'justify-end md:justify-center p-7 sm:p-10 lg:p-12'
+                  } ${isSlideNoShade(currentSlide) ? 'text-[#1B100A]' : 'text-white'}`}
                 >
-                  <p className="text-[11px] sm:text-xs font-medium tracking-[0.12em] text-white/80 mb-2.5">
+                  <p
+                    className={`text-[11px] sm:text-xs font-medium tracking-[0.12em] mb-2.5 ${
+                      isSlideNoShade(currentSlide) ? 'text-[#7A4424]' : 'text-white/80'
+                    }`}
+                  >
                     {formatNumerals(currentSlide.kicker[locale], general.useArabicNumerals)}
                   </p>
 
                   <h1
                     className={`font-theme-display ${
-                      isMobilePreview ? 'text-[28px]' : 'text-3xl sm:text-5xl'
-                    } font-semibold leading-[1.08] text-white mb-3`}
+                      isMobilePreview ? 'text-[22px]' : 'text-[22px] sm:text-4xl lg:text-5xl'
+                    } font-semibold leading-[1.14] sm:leading-[1.08] mb-3 ${
+                      isSlideNoShade(currentSlide) ? 'text-[#1B100A]' : 'text-white'
+                    }`}
                     style={{ textWrap: 'balance' }}
                   >
                     {currentSlide.title[locale]}
                   </h1>
 
-                  <p className="text-xs sm:text-sm leading-relaxed text-white/85 mb-3.5 max-w-[38ch] line-clamp-2 sm:line-clamp-none">
+                  <p
+                    className={`text-xs sm:text-sm leading-relaxed mb-3.5 max-w-[38ch] line-clamp-2 sm:line-clamp-none ${
+                      isSlideNoShade(currentSlide) ? 'text-[#3A271D] font-medium' : 'text-white/85'
+                    }`}
+                  >
                     {formatNumerals(currentSlide.subtitle[locale], general.useArabicNumerals)}
                   </p>
 
-                  <p className="font-theme-mono text-[11px] sm:text-xs text-white/95 tabular-nums mb-5 sm:mb-7">
+                  <p
+                    className={`font-theme-mono text-[11px] sm:text-xs tabular-nums mb-5 sm:mb-7 ${
+                      isSlideNoShade(currentSlide) ? 'text-[#7A4424] font-semibold' : 'text-white/95'
+                    }`}
+                  >
                     {formatNumerals(currentSlide.priceHook[locale], general.useArabicNumerals)}
                   </p>
 
@@ -1638,7 +1736,11 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                       onClick={() => onPrimaryAction(currentSlide)}
                       className={`group inline-flex min-h-[44px] ${
                         isMobilePreview ? 'flex-1' : ''
-                      } items-center justify-center gap-2.5 rounded-full border border-white/75 bg-[#181416]/75 px-6 sm:px-7 py-2.5 text-xs sm:text-sm font-semibold text-white backdrop-blur-sm transition-all duration-200 hover:bg-[var(--theme-primary)] hover:border-[var(--theme-primary)] whitespace-nowrap shrink-0 cursor-pointer`}
+                      } items-center justify-center gap-2.5 rounded-full px-6 sm:px-7 py-2.5 text-xs sm:text-sm font-semibold backdrop-blur-sm transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer ${
+                        isSlideNoShade(currentSlide)
+                          ? 'bg-[#23140D] text-[#FFFDF9] hover:brightness-110'
+                          : 'border border-white/75 bg-[#181416]/75 text-white hover:bg-[var(--theme-primary)] hover:border-[var(--theme-primary)]'
+                      }`}
                     >
                       <span>{currentSlide.ctaText[locale]}</span>
                       <CtaArrow
@@ -1650,7 +1752,11 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
                     <button
                       type="button"
                       onClick={() => onSecondaryAction(currentSlide)}
-                      className="inline-flex min-h-[44px] items-center justify-center px-3 py-2 text-xs sm:text-sm font-medium text-white/85 hover:text-white hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
+                      className={`inline-flex min-h-[44px] items-center justify-center px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        isSlideNoShade(currentSlide)
+                          ? 'bg-white/75 text-[#1B100A] hover:bg-white'
+                          : 'text-white/85 hover:text-white hover:underline underline-offset-4'
+                      }`}
                     >
                       {currentSlide.secondaryCtaText[locale]}
                     </button>

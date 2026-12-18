@@ -24,31 +24,67 @@ final class StoreAiSuiteAccess
     public const FREE_TRIAL_LIMIT = 5;
 
     /**
-     * Official Souq Bank details for manual transfers
+     * Official Souq Bank details for manual transfers.
+     * Empty IBAN / placeholder = Not Connected (never decorate fake SA…0123456).
+     *
+     * @return array<string, mixed>
      */
     public static function bankTransferDetails(): array
     {
+        $iban = trim((string) (config('services.souq_ai.bank_iban') ?: env('SOUQ_AI_BANK_IBAN', '')));
+        $beneficiaryAr = trim((string) (config('services.souq_ai.bank_beneficiary_ar') ?: env('SOUQ_AI_BANK_BENEFICIARY_AR', '')));
+        $beneficiaryEn = trim((string) (config('services.souq_ai.bank_beneficiary_en') ?: env('SOUQ_AI_BANK_BENEFICIARY_EN', '')));
+        $stc = trim((string) (config('services.souq_ai.stc_pay_phone') ?: env('SOUQ_AI_STC_PAY_PHONE', '')));
+        $vat = trim((string) (config('services.souq_ai.vat_number') ?: env('SOUQ_AI_VAT_NUMBER', '')));
+        $configured = $iban !== '' && ! str_contains($iban, '0123456');
+
+        if (! $configured) {
+            return [
+                'bank_name_ar' => '',
+                'bank_name_en' => '',
+                'beneficiary_name_ar' => '',
+                'beneficiary_name_en' => '',
+                'iban' => '',
+                'account_number' => '',
+                'stc_pay_phone' => $stc,
+                'vat_number' => $vat,
+                'configured' => false,
+            ];
+        }
+
         return [
-            'bank_name_ar' => 'مصرف الراجحي',
-            'bank_name_en' => 'Al Rajhi Bank',
-            'beneficiary_name_ar' => 'منصة سوق للحلول التقنية (يونيتيك)',
-            'beneficiary_name_en' => 'Souq Platform E-Commerce (Unityteck KSA)',
-            'iban' => 'SA0380000456608010123456',
-            'account_number' => '456608010123456',
-            'stc_pay_phone' => '+966 50 123 4567',
-            'vat_number' => '310123456700003',
+            'bank_name_ar' => trim((string) (env('SOUQ_AI_BANK_NAME_AR', 'مصرف الراجحي'))),
+            'bank_name_en' => trim((string) (env('SOUQ_AI_BANK_NAME_EN', 'Al Rajhi Bank'))),
+            'beneficiary_name_ar' => $beneficiaryAr !== '' ? $beneficiaryAr : 'منصة سوق',
+            'beneficiary_name_en' => $beneficiaryEn !== '' ? $beneficiaryEn : 'Souq Platform',
+            'iban' => $iban,
+            'account_number' => trim((string) (env('SOUQ_AI_BANK_ACCOUNT', ''))),
+            'stc_pay_phone' => $stc,
+            'vat_number' => $vat,
+            'configured' => true,
         ];
     }
 
     /**
-     * Payment packages — Master-editable Basic/Pro/Ultra ladder (AiApiPackageCatalog).
-     * Free plan keeps trial quotas until merchant buys.
+     * Payment packages — Master-editable Basic / Pro / Ultra (Central AI API).
+     * Source of truth: ai_api_packages via AiApiPackageCatalog (fallback defaults).
      *
      * @return list<array<string, mixed>>
      */
-    public static function paymentPackages(): array
+    /**
+     * @param  string|null  $storeId  When set, respect Master per-store gates (packages/payment off).
+     * @return list<array<string, mixed>>
+     */
+    public static function paymentPackages(?string $storeId = null): array
     {
         AiApiPackageCatalog::ensureSeeded();
+
+        if ($storeId) {
+            $gate = AiApiPackageCatalog::storeGate($storeId);
+            if (empty($gate['packages_enabled']) || empty($gate['payment_enabled'])) {
+                return [];
+            }
+        }
 
         return AiApiPackageCatalog::all(true);
     }
@@ -64,6 +100,12 @@ final class StoreAiSuiteAccess
         if ($id === '') {
             return null;
         }
+
+        $hit = AiApiPackageCatalog::findById($id);
+        if ($hit !== null) {
+            return $hit;
+        }
+
         if ($id === 'addon-ai-credits-pack' || str_contains(strtolower($id), 'credits')) {
             return [
                 'id' => 'addon-ai-credits-pack',
@@ -81,7 +123,7 @@ final class StoreAiSuiteAccess
             ];
         }
 
-        return AiApiPackageCatalog::findById($id);
+        return null;
     }
 
     /**
@@ -215,6 +257,19 @@ final class StoreAiSuiteAccess
     public static function assertModule(Store $store, string $module): array
     {
         $module = in_array($module, self::MODULES, true) ? $module : 'text';
+
+        $storeGate = AiApiPackageCatalog::storeGate((string) $store->id);
+        if (empty($storeGate['ai_usage_enabled'])) {
+            return [
+                'ok' => false,
+                'code' => 'store_ai_disabled',
+                'message' => 'AI usage is disabled for this store by Master Admin.',
+                'message_ar' => 'تم إيقاف استخدام الذكاء الاصطناعي لهذا المتجر من لوحة الماستر.',
+                'payment_required' => false,
+                'module' => $module,
+            ];
+        }
+
         $status = self::moduleStatus($store, $module);
 
         $unlocked = (bool) ($status['unlocked'] ?? false);
@@ -250,12 +305,106 @@ final class StoreAiSuiteAccess
     }
 
     /**
+     * Latest approved AI package for this store (or null on trial / unpaid).
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function activePackage(Store $store): ?array
+    {
+        try {
+            $pay = StoreAiPayment::query()
+                ->withoutStoreScope()
+                ->where('store_id', $store->id)
+                ->where('status', 'approved')
+                ->orderByDesc('reviewed_at')
+                ->orderByDesc('created_at')
+                ->first();
+            if (! $pay) {
+                return null;
+            }
+
+            return self::resolvePackageById((string) $pay->package_id);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Enforce Master package feature flags for engine modules (after payment).
+     * Trial users keep access to chat/fix/images; voice stays Coming Soon.
+     *
+     * @return array{ok: true}|array{ok: false, code: string, message: string, message_ar?: string, payment_required: bool, feature?: string}
+     */
+    public static function assertPackageFeature(Store $store, string $moduleId): array
+    {
+        $moduleId = trim($moduleId);
+
+        // Voice / video sold as Coming Soon — never run as live.
+        if (in_array($moduleId, ['voice_partner', 'ai_video', 'video'], true)) {
+            return [
+                'ok' => false,
+                'code' => 'coming_soon',
+                'message' => 'Voice / Video AI is Coming Soon. Not available in current packages.',
+                'message_ar' => 'الصوت والفيديو قريباً — غير متاحين في الباقات الحالية.',
+                'payment_required' => false,
+                'feature' => 'feat_voice',
+            ];
+        }
+
+        $map = [
+            'customer_support' => 'feat_customer_support',
+            'developer_diagnostics' => 'feat_fix_assistant',
+            'product_description' => 'feat_product_copy',
+            'marketing_assistant' => 'feat_product_copy',
+            'seo_assistant' => 'feat_chat',
+            'store_advisor' => 'feat_chat',
+            'translation' => 'feat_chat',
+            'automation' => 'feat_automation',
+        ];
+        $featKey = $map[$moduleId] ?? 'feat_chat';
+
+        $pkg = self::activePackage($store);
+        if ($pkg === null) {
+            // Trial / unpaid — chat + bug fix allowed; customer support only on Pro+ after pay
+            if ($featKey === 'feat_customer_support' || $featKey === 'feat_automation') {
+                $status = self::moduleStatus($store, 'text');
+                if (! empty($status['unlocked'])) {
+                    return [
+                        'ok' => false,
+                        'code' => 'feature_locked',
+                        'message' => 'This feature needs AI Pro or Ultra. Upgrade your AI package.',
+                        'message_ar' => 'هذه الميزة تحتاج باقة احترافية أو فائقة. يرجى ترقية باقة الذكاء.',
+                        'payment_required' => true,
+                        'feature' => $featKey,
+                    ];
+                }
+            }
+
+            return ['ok' => true];
+        }
+
+        if (empty($pkg[$featKey])) {
+            return [
+                'ok' => false,
+                'code' => 'feature_locked',
+                'message' => 'Your AI package does not include this feature. Upgrade to unlock.',
+                'message_ar' => 'باقتك الحالية لا تشمل هذه الميزة. رقِّ الباقة للفتح.',
+                'payment_required' => true,
+                'feature' => $featKey,
+            ];
+        }
+
+        return ['ok' => true];
+    }
+
+    /**
      * Apply limits and unlock store after payment proof approval
      */
     public static function applyPaymentUnlock(Store $store, array $pkg): void
     {
         $now = Carbon::now();
-        $until = $now->copy()->addDays(30);
+        $expiryDays = max(1, (int) ($pkg['expiry_days'] ?? 30));
+        $until = $now->copy()->addDays($expiryDays);
 
         try {
             // 1. Text config unlock & limits
@@ -416,12 +565,70 @@ final class StoreAiSuiteAccess
      *
      * @return array<string, mixed>
      */
+    /**
+     * Flagship / old merchants: one-time real AI unlock (comped). New stores keep 5 free trial.
+     */
+    public static function ensureLegacyMerchantAiFree(Store $store): void
+    {
+        $flagships = ['store-1', 'store-coffee', 'store-bleco'];
+        if (! in_array((string) $store->id, $flagships, true)) {
+            return;
+        }
+
+        try {
+            $until = Carbon::now()->addDays(365);
+            $img = app(OpenAiImageService::class)->forStore($store);
+            if (! $img->usage_unlocked || ! in_array((string) $img->payment_status, ['paid', 'comped'], true)) {
+                $img->enabled = true;
+                $img->usage_unlocked = true;
+                $img->payment_status = 'comped';
+                $img->payment_required_for_usage = true;
+                $img->usage_unlocked_until = $until;
+                $img->monthly_image_quota = max((int) $img->monthly_image_quota, 230);
+                $img->save();
+            }
+
+            $text = app(OpenAiConfigService::class)->forStore($store);
+            if (! $text->usage_unlocked || ! in_array((string) $text->payment_status, ['paid', 'comped'], true)) {
+                $text->enabled = true;
+                $text->usage_unlocked = true;
+                $text->payment_status = 'comped';
+                $text->payment_required_for_usage = true;
+                $text->usage_unlocked_until = $until;
+                $text->monthly_token_limit = max((int) $text->monthly_token_limit, 2500000);
+                $text->save();
+            }
+
+            $auto = app(OpenAiAutomationService::class)->forStore($store);
+            if (! $auto->usage_unlocked || ! in_array((string) $auto->payment_status, ['paid', 'comped'], true)) {
+                $auto->enabled = true;
+                $auto->usage_unlocked = true;
+                $auto->payment_status = 'comped';
+                $auto->payment_required_for_usage = true;
+                $auto->usage_unlocked_until = $until;
+                $auto->monthly_question_quota = max((int) $auto->monthly_question_quota, 100);
+                $auto->save();
+            }
+
+            $trial = self::getOrCreateTrial($store);
+            if (in_array((string) $trial->status, ['active', 'exhausted'], true)) {
+                $trial->status = 'paid';
+                $trial->save();
+            }
+        } catch (\Throwable) {
+            // ignore — snapshot still returns honest state
+        }
+    }
+
     public static function suiteSnapshot(Store $store): array
     {
+        self::ensureLegacyMerchantAiFree($store);
         $configs = app(OpenAiConfigService::class);
         $images = self::moduleStatus($store, 'images');
         $text = self::moduleStatus($store, 'text');
         $automation = self::moduleStatus($store, 'automation');
+        $storeGate = AiApiPackageCatalog::storeGate((string) $store->id);
+        $usageAllowed = ! empty($storeGate['ai_usage_enabled']);
 
         $trial = self::getOrCreateTrial($store);
         $trialUsed = (int) $trial->trial_items_used;
@@ -445,6 +652,10 @@ final class StoreAiSuiteAccess
             // Free trial unlocks all modules while credits remain!
             if (! $unlocked && $trialRemaining > 0) {
                 $unlocked = true;
+            }
+            // Master per-store AI usage kill switch
+            if (! $usageAllowed) {
+                $unlocked = false;
             }
 
             $engine[] = [
@@ -486,11 +697,13 @@ final class StoreAiSuiteAccess
                 'limit' => $trialLimit,
                 'used' => $trialUsed,
                 'remaining' => $trialRemaining,
-                'status' => $trial->status,
-                'is_active' => $trialRemaining > 0,
+                // Paid/comped stores are not on free trial — even if trial row still has remaining.
+                'status' => $hasActivePaid ? 'paid' : ($trialRemaining > 0 ? 'active' : 'exhausted'),
+                'is_active' => ! $hasActivePaid && $trialRemaining > 0,
                 'is_paid' => $hasActivePaid,
             ],
             'bank_transfer_details' => self::bankTransferDetails(),
+            'online_payment' => self::onlinePaymentStatus(),
             'payments' => $payments,
             'modules' => [
                 'images' => $images,
@@ -498,7 +711,9 @@ final class StoreAiSuiteAccess
                 'automation' => $automation,
             ],
             'engine_modules' => $engine,
-            'payment_packages' => self::paymentPackages(),
+            'payment_packages' => self::paymentPackages((string) $store->id),
+            'store_ai_gate' => AiApiPackageCatalog::storeGate((string) $store->id),
+            'active_package' => self::activePackage($store),
             'addons' => array_values(array_filter(
                 SouqAddOns::forStore($store),
                 static fn (array $row) => in_array((string) ($row['category'] ?? ''), ['ai', 'credits'], true)
@@ -506,8 +721,34 @@ final class StoreAiSuiteAccess
             )),
             'levels' => OpenAiLevels::catalog(),
             'master_owned' => true,
-            'note_en' => 'All stores start with 5 Free Trial items. Upgrade to a paid plan with proof of payment to unlock full capacities.',
-            'note_ar' => 'تبدأ جميع المتاجر بـ 5 عناصر تجريبية مجانية. قم بالترقية وإرفاق إيصال التحويل لفتح السعات العالية.',
+            'merchant_tiers' => [
+                'free_trial' => ['limit' => self::FREE_TRIAL_LIMIT, 'for' => 'new_merchants'],
+                'basic' => ['package_id' => 'ai_basic', 'price_sar' => 50],
+                'upgrade' => ['package_ids' => ['ai_pro', 'ai_ultra'], 'prices_sar' => [120, 200]],
+                'legacy_flagship_free' => ['store_ids' => ['store-1', 'store-coffee', 'store-bleco']],
+            ],
+            'note_en' => 'New merchants: 5 free AI uses once. Then Basic (50) / Pro (120) / Ultra (200) with real slip. Flagship stores get one-time free AI unlock.',
+            'note_ar' => 'التاجر الجديد: 5 استخدامات مجانية مرة واحدة. ثم أساسي (٥٠) / احترافي (١٢٠) / فائق (٢٠٠) بإيصال حقيقي. المتاجر الرائدة تحصل على فتح مجاني لمرة واحدة.',
+        ];
+    }
+
+    /**
+     * Moyasar / card gateway — real env only (never Instant Connected).
+     *
+     * @return array{ready: bool, gateway: string, methods: list<string>, status: string}
+     */
+    public static function onlinePaymentStatus(): array
+    {
+        $secret = trim((string) (config('services.moyasar.secret_key') ?: env('MOYASAR_SECRET_KEY', '')));
+        $ready = $secret !== ''
+            && ! str_contains(strtolower($secret), 'your_')
+            && ! str_contains($secret, 'xxx');
+
+        return [
+            'ready' => $ready,
+            'gateway' => 'moyasar',
+            'methods' => $ready ? ['mada', 'visa', 'mastercard'] : [],
+            'status' => $ready ? 'connected' : 'not_connected',
         ];
     }
 

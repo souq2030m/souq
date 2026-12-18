@@ -38,6 +38,10 @@ import {
   BLECO_BUNDLE_ADDON,
   BLECO_STORE_INFO 
 } from '../../../data/blecoStoreData';
+import {
+  ThemeProductPurchaseFields,
+  useThemeProductPurchaseFields,
+} from '../../../components/storefront/ThemeProductPurchaseFields';
 
 export interface FloorMatCustomSpecs {
   color: FloorMatColorOption;
@@ -135,6 +139,19 @@ export const FloorMatLuxuryModal: React.FC<FloorMatLuxuryModalProps> = ({
   const [activeTab, setActiveTab] = useState<'details' | 'reviews' | 'warranty'>('details');
   const [isLightboxOpen, setIsLightboxOpen] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [purchaseFieldError, setPurchaseFieldError] = useState('');
+  const storeIdForFields = String(product?.storeId || 'store-bleco').trim();
+  const {
+    purchaseFields,
+    optionPick,
+    setOptionPick,
+    fieldValues,
+    setFieldValues,
+    fieldExtra,
+    notesFor,
+    validateRequired,
+    hasFields: hasPurchaseFields,
+  } = useThemeProductPurchaseFields(storeIdForFields, product);
 
   // When product changes, reset defaults
   useEffect(() => {
@@ -216,12 +233,23 @@ export const FloorMatLuxuryModal: React.FC<FloorMatLuxuryModalProps> = ({
     const heelPadExtra = includeMetalHeelPad ? 25 : 0;
     const doubleLayerExtra = includeDoubleLayer ? 80 : 0;
 
-    const finalUnit = Math.max(150, Math.round(base + coverageExtra + bundleExtra + heelPadExtra + doubleLayerExtra));
+    const finalUnit = Math.max(
+      150,
+      Math.round(base + coverageExtra + bundleExtra + heelPadExtra + doubleLayerExtra + fieldExtra),
+    );
     return {
       unitPrice: finalUnit,
       totalPrice: finalUnit * quantity
     };
-  }, [product, selectedCoverage, includeBundle, includeMetalHeelPad, includeDoubleLayer, quantity]);
+  }, [
+    product,
+    selectedCoverage,
+    includeBundle,
+    includeMetalHeelPad,
+    includeDoubleLayer,
+    quantity,
+    fieldExtra,
+  ]);
 
   // Related products (Other floor mats + Seat covers)
   const relatedProducts = useMemo(() => {
@@ -277,7 +305,7 @@ export const FloorMatLuxuryModal: React.FC<FloorMatLuxuryModalProps> = ({
     brandNameAr: brandDisplayName,
     model: effectiveModel,
     year: selectedYear,
-    note: customerNote.trim() || undefined,
+    note: [customerNote.trim(), ...notesFor(isAr)].filter(Boolean).join(' · ') || undefined,
     attachedFileName: attachedFile?.name,
     unitPrice,
     totalPrice
@@ -350,12 +378,24 @@ export const FloorMatLuxuryModal: React.FC<FloorMatLuxuryModalProps> = ({
   };
 
   const handleAddAndNotify = () => {
+    const reqErr = validateRequired(isAr);
+    if (reqErr) {
+      setPurchaseFieldError(reqErr);
+      return;
+    }
+    setPurchaseFieldError('');
     onAddToCart(product, quantity, specsPayload);
     setToastMessage(isAr ? 'تمت إضافة المنتج إلى سلتك بنجاح!' : 'Added to cart successfully!');
     setTimeout(() => setToastMessage(null), 3000);
   };
 
   const handleDirectBuyClick = () => {
+    const reqErr = validateRequired(isAr);
+    if (reqErr) {
+      setPurchaseFieldError(reqErr);
+      return;
+    }
+    setPurchaseFieldError('');
     onDirectBuy(product, quantity, specsPayload);
   };
 
@@ -1142,6 +1182,30 @@ export const FloorMatLuxuryModal: React.FC<FloorMatLuxuryModalProps> = ({
                 </div>
 
                 <div className="pt-3 border-t border-slate-200 space-y-3">
+                  {hasPurchaseFields ? (
+                    <div className="space-y-2">
+                      <ThemeProductPurchaseFields
+                        storeId={storeIdForFields}
+                        product={product}
+                        isAr={isAr}
+                        basePrice={Math.max(0, unitPrice - fieldExtra)}
+                        tone="mecca"
+                        optionPick={optionPick}
+                        onOptionPick={setOptionPick}
+                        fieldValues={fieldValues}
+                        onFieldValues={(next) => {
+                          setPurchaseFieldError('');
+                          setFieldValues(next);
+                        }}
+                        purchaseFields={purchaseFields}
+                        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3"
+                      />
+                      {purchaseFieldError ? (
+                        <p className="text-xs font-bold text-rose-600 px-1">{purchaseFieldError}</p>
+                      ) : null}
+                    </div>
+                  ) : null}
+
                   {/* 7. LIVE PRICE & QUANTITY (matching Image 3) */}
                   <div className="flex items-center justify-between gap-4">
                   {/* Quantity selector */}

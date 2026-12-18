@@ -23,7 +23,15 @@ class CategoryFieldDefinition extends Model
         'name_en',
         'name_ar',
         'field_type',
+        'description',
         'options',
+        'required',
+        'extra_price',
+        'content_en',
+        'content_ar',
+        'conditions',
+        'condition_join',
+        'conditional_rule',
         'sort',
         'active',
     ];
@@ -32,6 +40,9 @@ class CategoryFieldDefinition extends Model
     {
         return [
             'options' => 'array',
+            'conditions' => 'array',
+            'required' => 'boolean',
+            'extra_price' => 'float',
             'sort' => 'integer',
             'active' => 'boolean',
         ];
