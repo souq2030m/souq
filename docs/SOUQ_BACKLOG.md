@@ -155,10 +155,11 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **BUNDLE-P4** | Master Admin bundle.social provider settings (encrypted key, mask, enable, webhook, real test, logs) | **LIVE** — dual-path · Master 401 without SuperAdmin |
 | **BUNDLE-P5** | Free / trial / paid entitlements, Master billing, store suspend/activate, analytics+DM gates | **LIVE** — dual-path · Free ≠ trial |
 | **BUNDLE-UI** | Prompt merchant social UI/UX: 14 sections, Holst, logos, account cards, calendar views, inbox | **LIVE** — first `deploy:fast` · official hub lock kept |
-| **SOCIAL-UI-IMG** | Owner image social UI: Overview, Accounts, Create Post, Posts, Order Tracking | **SHIPPING MARGIN** — `3391a74` live · both-side inset CSS · Settings image baqi · Owner live ask |
+| **SOCIAL-UI-IMG** | Owner image social UI: Overview, Accounts, Create Post, Posts, Order Tracking | **LIVE** — `3391a74` + margin `6fe10ac` both hosts · later rewrite still uncommitted · Settings image baqi |
 
 ## Next automatic task
 
-1. **SOCIAL-UI-IMG margin live** — Owner asked all updates live · commit/push `souq` + `deploy:fast`. Settings image baqi.  
+1. **Leftover SOCIAL-UI-IMG rewrite** — uncommitted `StoreSocialWorkspace.tsx` + CSS still being edited · live only after complete + Owner live.  
 2. **Owner login QA** — store employees / AI / social inner pages after merchant session.  
-3. **P0-02 OTP E2E** — Owner real inbox (endpoint alive; code entry + order baqi).
+3. **SOCIAL Settings image** — Owner image still pending.  
+4. **P0-02 OTP E2E** — Owner real inbox (endpoint alive; code entry + order baqi).
