@@ -10,8 +10,8 @@
 
 | Field | Value |
 |-------|--------|
-| **NOW** | Owner live+push: EMP/AI/BUNDLE live on Central+Flowers · SOCIAL-UI-IMG Owner image UI build pass · Settings image baqi · Owner login QA inner pages |
-| **Branch tip** | `fix/product-discount-types` @ **`3927ab8`** pushed `souq` · SOCIAL-UI-IMG commit this turn |
+| **NOW** | Owner live+push: SOCIAL-UI-IMG + both-side margin shipping · Settings image baqi · Owner login QA inner pages |
+| **Branch tip** | `fix/product-discount-types` @ **`3391a74`** pushed `souq` · margin CSS commit this turn |
 | **PRIMARY chat** | Owner “NEXT” chat · LOG is truth |
 | **Other chats** | Do not re-code same P0 id · done kaam mat chhedo |
 | **Do NOT** | Parallel same task · `git add .` · locked look · Gitleaks/ultra-fast reopen · deploy bina ask · koi AI done kaam touch bina Owner ijazat |
@@ -37,7 +37,10 @@
 | **BUNDLE-P4** | Master provider settings: encrypted key · masked secrets · enable/disable · webhook HTTPS · real test GET organization/ · latency/logs · dual-path Laravel+PHP · official hub untouched | `6123ae3` · live master bundle 401 SuperAdmin session |
 | **BUNDLE-P5** | Free / trial / paid: official catalog · Free is not trial · SAR vs provider USD split · analytics/DMs/automations gated until provider confirm · Master billing + suspend/activate · dual-path Laravel+PHP · official hub untouched | `6123ae3` · live dual-path |
 | **BUNDLE-UI** | Prompt UI/UX on merchant social workspace: 14 nav · Holst fonts/tokens · official logos · account cards · composer · day/week/month calendar · 3-pane inbox · AR/EN · official hub untouched | `6123ae3` · first `deploy:fast` live |
-| **SOCIAL-UI-IMG** | Owner image layout: Overview · Accounts · Create/Product · Posts · Order Tracking · real bundle/catalog/UTM · zero mock KPIs · official hub kept under More · Settings image still pending | `npm run build` pass · commit+push+`deploy:fast` this Owner live ask |
+| **SOCIAL-UI-IMG** | Owner image layout: Overview · Accounts · Create/Product · Posts · Order Tracking · real bundle/catalog/UTM · zero mock KPIs · official hub kept under More · Settings image still pending | `3391a74` · live chunk `StoreSocialWorkspace-BOQaO-sY.js` both hosts · Owner login QA |
+| **DEPLOY-FAST-2** | Second ultra-fast delta after SOCIAL-UI-IMG · Flowers **359** files / 510.3s · Central **359** files / 330.1s · JS `index-DHMJw-qM.js` · CSS `index-DLOKbbP9.css` | live health 200 `active_live_mysql` both hosts |
+| **SOCIAL-UI-IMG-LAYOUT** | Layout/responsive vs Owner screenshots: chart fill · 10 account cards · product picker stepper · posts/tracking grids · 1280/390 AR/EN · dummy data refused | uncommitted · local coffee QA · `npm run build` pass · no deploy |
+| **SOCIAL-UI-IMG-MARGIN** | Both-side margin on every social workspace page (Overview · Accounts · Create · Calendar · Posts · Analytics · Tracking · More · Official hub) · desktop ~26px · mobile ~15px · AR/EN · official hub nested padding not doubled | local coffee QA · Owner live ask · commit+`deploy:fast` this turn |
 | **LIVE-HOTFIX** | MariaDB `SHOW COLUMNS` prepare + Gemini package INSERT placeholder count | `3927ab8` · live 401/403 gates restored |
 
 ---
