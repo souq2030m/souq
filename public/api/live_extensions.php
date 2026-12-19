@@ -697,8 +697,19 @@ function souq_ai_quota_snapshot(PDO $pdo, string $storeId): array
         ],
         'image_provider_ready' => $imageReady,
         'video_provider_ready' => $videoReady,
-        'models' => souq_ai_model_catalog(),
-        'default_model' => souq_ai_resolve_model(null, $env),
+        'models' => (static function () use ($pdo, $storeId) {
+            if (!function_exists('souq_ai_sell_store_catalog')) {
+                require_once __DIR__ . '/ai_model_sell.php';
+            }
+            if (function_exists('souq_ai_sell_store_catalog')) {
+                $sold = souq_ai_sell_store_catalog($pdo, $storeId, true);
+                if ($sold !== []) {
+                    return $sold;
+                }
+            }
+            return souq_ai_model_catalog();
+        })(),
+        'default_model' => 'gemini-3.1-flash-lite-image',
         'image_sizes' => ['1K', '2K', '4K'],
         'aspects' => ['1:1', '4:5', '9:16', '16:9', '3:4', '4:3'],
     ];
@@ -773,11 +784,11 @@ function souq_ai_resolve_model(?string $requested, array $env): string
     if ($requested !== '' && in_array($requested, $allowed, true)) {
         return $requested;
     }
-    $configured = trim((string)($env['GEMINI_IMAGE_MODEL'] ?? 'gemini-2.5-flash-image'));
+    $configured = trim((string)($env['GEMINI_IMAGE_MODEL'] ?? 'gemini-3.1-flash-lite-image'));
     if (in_array($configured, $allowed, true)) {
         return $configured;
     }
-    return 'gemini-2.5-flash-image';
+    return 'gemini-3.1-flash-lite-image';
 }
 
 /**
@@ -3505,6 +3516,8 @@ function souq_appointments_dispatch(PDO $pdo, string $uri, string $method, strin
  */
 function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, string $storeId, array $input): bool
 {
+    $GLOBALS['souq_pdo'] = $pdo;
+
     souq_ensure_live_extension_tables($pdo);
 
     if (!function_exists('souq_session_lite_dispatch')) {
@@ -3570,6 +3583,14 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
         require_once __DIR__ . '/store_team_ops.php';
     }
     if (souq_store_team_dispatch($pdo, $uri, $method, $storeId, $input)) {
+        return true;
+    }
+
+    // ── bundle.social isolated social gateway ──
+    if (!function_exists('souq_bundle_social_dispatch')) {
+        require_once __DIR__ . '/bundle_social.php';
+    }
+    if (souq_bundle_social_dispatch($pdo, $uri, $method, $storeId, $input)) {
         return true;
     }
 
@@ -3711,10 +3732,16 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             $st = $pdo->prepare(
                 "SELECT id, store_id, editor_type, category, title, width, height, preview_media_id, source, created_at, updated_at,
                         JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.packKey')) AS pack_key,
-                        COALESCE(JSON_LENGTH(JSON_EXTRACT(design_json, '$.layers')), 0) AS layer_count,
+                        GREATEST(
+                          COALESCE(JSON_LENGTH(JSON_EXTRACT(design_json, '$.layers')), 0),
+                          COALESCE(JSON_LENGTH(JSON_EXTRACT(design_json, '$.elements')), 0)
+                        ) AS layer_count,
                         CASE
                           WHEN JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl')) LIKE '/%'
                             OR JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl')) LIKE 'http%'
+                          THEN JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl'))
+                          WHEN JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl')) LIKE 'data:image%'
+                            AND CHAR_LENGTH(JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl'))) <= 180000
                           THEN JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl'))
                           ELSE NULL
                         END AS preview_thumb
@@ -4084,7 +4111,6 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             return true;
         }
         $snap = souq_ai_quota_snapshot($pdo, $storeId);
-        $snap['models'] = souq_ai_model_catalog();
         $snap['personas'] = souq_ai_brand_personas();
         $snap['campaign_presets'] = souq_ai_campaign_presets();
         $snap['output_templates'] = souq_ai_output_templates();
@@ -4378,6 +4404,28 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             echo json_encode(['ok' => false, 'code' => 'empty_prompt', 'message' => 'Prompt is required.']);
             return true;
         }
+        $requestedTextModel = trim((string) ($input['model'] ?? $input['model_id'] ?? ''));
+        if ($requestedTextModel !== '') {
+            if (!function_exists('souq_ai_model_access')) {
+                require_once __DIR__ . '/ai_model_sell.php';
+            }
+            if (function_exists('souq_ai_model_access')) {
+                $textGate = souq_ai_model_access($pdo, $storeId, $requestedTextModel);
+                if (empty($textGate['ok'])) {
+                    http_response_code(!empty($textGate['payment_required']) ? 402 : 422);
+                    echo json_encode([
+                        'ok' => false,
+                        'code' => $textGate['code'] ?? 'model_locked',
+                        'message' => $textGate['message'] ?? 'Model locked.',
+                        'message_ar' => $textGate['message_ar'] ?? null,
+                        'payment_required' => !empty($textGate['payment_required']),
+                        'package_id' => $textGate['package_id'] ?? null,
+                        'sell_price_sar' => $textGate['sell_price_sar'] ?? null,
+                    ], JSON_UNESCAPED_UNICODE);
+                    return true;
+                }
+            }
+        }
         // Soft pre-check only — charge wallet AFTER successful Gemini reply (avoid 504 burn).
         $pre = souq_ai_quota_snapshot($pdo, $storeId);
         if (((int)($pre['messages_remaining'] ?? 0)) <= 0) {
@@ -4467,6 +4515,25 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             require_once __DIR__ . '/openai_management.php';
         }
         souq_openai_ensure_tables($pdo);
+        if (!function_exists('souq_price_ensure_tables')) {
+            require_once __DIR__ . '/souq_price_catalog.php';
+        }
+        if (function_exists('souq_price_ensure_tables')) {
+            souq_price_ensure_tables($pdo);
+        }
+        try {
+            $pdo->exec("CREATE TABLE IF NOT EXISTS store_ai_trial_usages (
+                id VARCHAR(64) PRIMARY KEY,
+                store_id VARCHAR(64) NOT NULL UNIQUE,
+                trial_items_limit INT UNSIGNED NOT NULL DEFAULT 5,
+                trial_items_used INT UNSIGNED NOT NULL DEFAULT 0,
+                status VARCHAR(32) NOT NULL DEFAULT 'active',
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        } catch (Throwable $e) {
+            // grant still attempts; later DDL remains
+        }
         if (function_exists('souq_openai_ensure_legacy_merchant_ai_free')) {
             souq_openai_ensure_legacy_merchant_ai_free($pdo, $storeId);
         }
@@ -4579,21 +4646,25 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             $stTrial->execute([$storeId]);
             $trialRow = $stTrial->fetch(PDO::FETCH_ASSOC);
             if (!$trialRow) {
-                $tid = 'aitrial-' . strtolower(bin2hex(random_bytes(6)));
-                $insT = $pdo->prepare('INSERT INTO store_ai_trial_usages (id, store_id, trial_items_limit, trial_items_used, status) VALUES (?,?,?,?,?)');
-                $insT->execute([$tid, $storeId, 5, 0, 'active']);
-                $trialLimit = 5;
+                if (function_exists('souq_openai_ensure_legacy_merchant_ai_free')) {
+                    souq_openai_ensure_legacy_merchant_ai_free($pdo, $storeId);
+                }
+                $stTrial->execute([$storeId]);
+                $trialRow = $stTrial->fetch(PDO::FETCH_ASSOC);
+            }
+            if (!$trialRow) {
+                $trialLimit = 0;
                 $trialUsed = 0;
-                $trialStatus = 'active';
+                $trialStatus = 'exhausted';
             } else {
                 $trialLimit = max(1, (int) ($trialRow['trial_items_limit'] ?? 5));
                 $trialUsed = max(0, (int) ($trialRow['trial_items_used'] ?? 0));
                 $trialStatus = (string) ($trialRow['status'] ?? 'active');
             }
         } catch (Throwable $e) {
-            $trialLimit = 5;
+            $trialLimit = 0;
             $trialUsed = 0;
-            $trialStatus = 'active';
+            $trialStatus = 'exhausted';
         }
 
         $anyUnlocked = !empty($imgMod['unlocked']) || !empty($txtMod['unlocked']) || !empty($autoMod['unlocked']);
@@ -4602,13 +4673,15 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             strtolower((string) ($txtMod['payment_status'] ?? '')),
             strtolower((string) ($autoMod['payment_status'] ?? '')),
         ];
-        $hasPaidUnlock = $trialStatus === 'paid'
+        $hasPaidUnlock = $anyUnlocked && (
+            in_array($trialStatus, ['paid', 'basic_granted'], true)
             || in_array('approved', $payStatuses, true)
             || in_array('comped', $payStatuses, true)
-            || in_array('paid', $payStatuses, true);
+            || in_array('paid', $payStatuses, true)
+        );
         $trialRemaining = max(0, $trialLimit - $trialUsed);
         $isPaid = $hasPaidUnlock || ($anyUnlocked && $trialRemaining <= 0 && $trialStatus !== 'active');
-        $isTrialActive = !$isPaid && $trialRemaining > 0 && $trialStatus !== 'exhausted';
+        $isTrialActive = !$isPaid && $trialRemaining > 0 && !in_array($trialStatus, ['exhausted', 'basic_granted', 'paid'], true);
 
         $paymentsList = [];
         try {
@@ -4753,13 +4826,35 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                     return $fallbackPkgs;
                 }
             })(),
-            'addons' => [
-                ['id' => 'addon-ai-agent', 'category' => 'ai', 'name_en' => 'AI Calling / Sales Agent', 'name_ar' => 'وكيل المبيعات والمكالمات بالذكاء الاصطناعي', 'price_sar' => 99, 'billing' => 'monthly', 'currency' => 'SAR', 'unlocked' => false, 'description_en' => 'Sales agent + outreach assist.', 'description_ar' => 'وكيل مبيعات ومساعدة تواصل.', 'master_must_approve' => true],
-                ['id' => 'addon-ai-images', 'category' => 'ai', 'name_en' => 'AI Image Studio', 'name_ar' => 'استوديو الصور بالذكاء الاصطناعي', 'price_sar' => 149, 'billing' => 'monthly', 'currency' => 'SAR', 'unlocked' => false, 'description_en' => 'Product photoshoot and creatives.', 'description_ar' => 'تصوير المنتجات والإبداعات.', 'master_must_approve' => true],
-                ['id' => 'addon-ai-video', 'category' => 'ai', 'name_en' => 'AI Video Studio', 'name_ar' => 'استوديو الفيديو بالذكاء الاصطناعي', 'price_sar' => 199, 'billing' => 'monthly', 'currency' => 'SAR', 'unlocked' => false, 'description_en' => 'Short promo videos.', 'description_ar' => 'فيديوهات ترويجية قصيرة.', 'master_must_approve' => true],
-                ['id' => 'addon-ai-calling', 'category' => 'ai', 'name_en' => 'AI Voice / Calling Extra', 'name_ar' => 'المكالمات الصوتية الإضافية', 'price_sar' => 199, 'billing' => 'monthly', 'currency' => 'SAR', 'unlocked' => false, 'description_en' => 'Voice minutes pack — Master unlock after payment.', 'description_ar' => 'حزمة دقائق صوتية — يفتحها الماستر بعد الدفع.', 'master_must_approve' => true],
-                ['id' => 'addon-ai-credits-pack', 'category' => 'credits', 'name_en' => 'AI Credits Pack (100)', 'name_ar' => 'حزمة رصيد الذكاء الاصطناعي (١٠٠)', 'price_sar' => 50, 'billing' => 'one_time', 'currency' => 'SAR', 'unlocked' => false, 'description_en' => '+50 studio images · +100 AI chat msgs when monthly quota ends. Master unlock after pay.', 'description_ar' => '+٥٠ صورة استوديو · +١٠٠ رسالة ذكاء عند نفاد الحصة. يفتحها الماستر بعد الدفع.', 'master_must_approve' => true, 'grants' => ['images' => 50, 'messages' => 100, 'credits' => 100]],
-            ],
+            'addons' => (static function () use ($pdo) {
+                $GLOBALS['souq_price_pdo'] = $pdo;
+                if (!function_exists('souq_mp_addons_catalog')) {
+                    require_once __DIR__ . '/souq_marketplace.php';
+                }
+                if (!function_exists('souq_addon_catalog_with_prices')) {
+                    require_once __DIR__ . '/souq_price_catalog.php';
+                }
+                $rows = function_exists('souq_mp_addons_catalog') ? souq_mp_addons_catalog() : [];
+                $out = [];
+                foreach ($rows as $row) {
+                    $id = (string) ($row['id'] ?? '');
+                    if ($id === '' || (!str_starts_with($id, 'addon-ai') && ($row['category'] ?? '') !== 'credits')) {
+                        continue;
+                    }
+                    $row['currency'] = 'SAR';
+                    $row['unlocked'] = false;
+                    $row['master_must_approve'] = true;
+                    $out[] = $row;
+                }
+                return $out;
+            })(),
+            'openai_models' => (static function () use ($pdo) {
+                if (!function_exists('souq_ai_sell_list')) {
+                    require_once __DIR__ . '/ai_model_sell.php';
+                }
+                $models = function_exists('souq_ai_sell_list') ? souq_ai_sell_list($pdo) : [];
+                return array_values(array_filter($models, static fn ($m) => str_contains(strtolower((string) ($m['provider'] ?? '')), 'openai')));
+            })(),
             'levels' => ['low' => ['label' => 'Low'], 'medium' => ['label' => 'Medium'], 'high' => ['label' => 'High']],
             'store_ai_gate' => (function () use ($pdo, $storeId) {
                 try {
@@ -4788,7 +4883,7 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             })(),
             'active_package' => (function () use ($pdo, $storeId) {
                 try {
-                    $st = $pdo->prepare("SELECT package_id FROM store_ai_payments WHERE store_id = ? AND status = 'approved' ORDER BY COALESCE(reviewed_at, created_at) DESC LIMIT 1");
+                    $st = $pdo->prepare("SELECT package_id FROM store_ai_payments WHERE store_id = ? AND status = 'approved' AND package_id NOT LIKE 'model:%' ORDER BY COALESCE(reviewed_at, created_at) DESC LIMIT 1");
                     $st->execute([$storeId]);
                     $row = $st->fetch(PDO::FETCH_ASSOC);
                     if (!$row) {
@@ -4806,14 +4901,14 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             })(),
             'master_owned' => true,
             'gateway_build' => 'ai-pay-iso-live-20261128',
+            'basic_grant' => ['one_time' => true, 'for' => 'new_and_old_merchants', 'package_id' => 'ai_basic', 'includes' => ['images', 'chat']],
             'merchant_tiers' => [
-                'free_trial' => ['limit' => 5, 'for' => 'new_merchants'],
-                'basic' => ['package_id' => 'ai_basic', 'price_sar' => 50],
-                'upgrade' => ['package_ids' => ['ai_pro', 'ai_ultra'], 'prices_sar' => [120, 200]],
-                'legacy_flagship_free' => ['store_ids' => ['store-1', 'store-coffee', 'store-bleco']],
+                'basic_grant' => ['one_time' => true, 'package_id' => 'ai_basic'],
+                'basic' => ['package_id' => 'ai_basic'],
+                'upgrade' => ['package_ids' => ['ai_pro', 'ai_ultra']],
             ],
-            'note_en' => 'New merchants: 5 free AI uses once. Then Basic (50) / Pro (120) / Ultra (200) with real slip. Flagships get one-time free AI unlock.',
-            'note_ar' => 'التاجر الجديد: 5 استخدامات مجانية مرة واحدة. ثم أساسي (٥٠) / احترافي (١٢٠) / فائق (٢٠٠) بإيصال حقيقي. المتاجر الرائدة فتح مجاني لمرة واحدة.',
+            'note_en' => 'Every merchant gets AI Basic once (images + chat). Calling and video are separate addons. ChatGPT is billed separately at provider cost plus Master margin. Renew or upgrade with a real slip.',
+            'note_ar' => 'كل تاجر يحصل على الباقة الأساسية مرة واحدة (صور ودردشة). المكالمات والفيديو إضافات منفصلة. شات جي بي تي يُحسب بتكلفة المزود مع هامش الماستر. التجديد أو الترقية بإيصال حقيقي.',
         ]], JSON_UNESCAPED_UNICODE);
         return true;
         } catch (Throwable $e) {
@@ -4875,6 +4970,20 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             'ai_pro' => ['label_en' => 'AI Pro', 'label_ar' => 'الذكاء الاحترافي', 'price_sar' => 120, 'image_quota' => 550, 'text_tokens' => 6000000, 'auto_questions' => 300, 'calling_minutes' => 0],
             'ai_ultra' => ['label_en' => 'AI Ultra', 'label_ar' => 'الذكاء الفائق', 'price_sar' => 200, 'image_quota' => 920, 'text_tokens' => 10000000, 'auto_questions' => 600, 'calling_minutes' => 0],
         ];
+        if (str_starts_with($packageId, 'model:')) {
+            if (!function_exists('souq_ai_sell_package_from_id')) {
+                require_once __DIR__ . '/ai_model_sell.php';
+            }
+            $modelPkg = function_exists('souq_ai_sell_package_from_id')
+                ? souq_ai_sell_package_from_id($pdo, $packageId)
+                : null;
+            if (!$modelPkg) {
+                http_response_code(422);
+                echo json_encode(['ok' => false, 'code' => 'model_price_pending', 'message' => 'Master has not set a SAR price for this model yet.']);
+                return true;
+            }
+            $pkgMap[$packageId] = $modelPkg;
+        }
         if ($packageId === '' || !isset($pkgMap[$packageId])) {
             http_response_code(422);
             echo json_encode(['ok' => false, 'message' => 'Invalid package_id.']);
@@ -5097,6 +5206,33 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             ], JSON_UNESCAPED_UNICODE);
             return true;
         }
+        if (str_starts_with($packageId, 'model:')) {
+            if (!function_exists('souq_ai_sell_package_from_id')) {
+                require_once __DIR__ . '/ai_model_sell.php';
+            }
+            $modelPkg = function_exists('souq_ai_sell_package_from_id')
+                ? souq_ai_sell_package_from_id($pdo, $packageId)
+                : null;
+            if (!$modelPkg) {
+                http_response_code(422);
+                echo json_encode([
+                    'ok' => false,
+                    'code' => 'model_price_pending',
+                    'message' => 'Master has not set a SAR price for this model yet.',
+                    'message_ar' => 'الماستر لم يحدد سعر هذا النموذج بالريال بعد.',
+                ], JSON_UNESCAPED_UNICODE);
+                return true;
+            }
+            if (abs($amount - (float) $modelPkg['price_sar']) > 0.05) {
+                http_response_code(422);
+                echo json_encode([
+                    'ok' => false,
+                    'message' => 'Amount must match the Master model price.',
+                    'message_ar' => 'المبلغ يجب أن يطابق سعر النموذج الذي حدده الماستر.',
+                ], JSON_UNESCAPED_UNICODE);
+                return true;
+            }
+        }
 
         try {
             $pdo->exec("CREATE TABLE IF NOT EXISTS store_ai_payments (
@@ -5138,14 +5274,14 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             'ai_pro' => ['label_en' => 'AI Pro', 'label_ar' => 'الذكاء الاحترافي', 'image_quota' => 550, 'text_tokens' => 6000000, 'auto_questions' => 300, 'calling_minutes' => 0],
             'ai_ultra' => ['label_en' => 'AI Ultra', 'label_ar' => 'الذكاء الفائق', 'image_quota' => 920, 'text_tokens' => 10000000, 'auto_questions' => 600, 'calling_minutes' => 0],
         ];
-        $pkg = $pkgMap[$packageId] ?? [
+        $pkg = (isset($modelPkg) && is_array($modelPkg)) ? $modelPkg : ($pkgMap[$packageId] ?? [
             'label_en' => $packageId,
             'label_ar' => $packageId,
             'image_quota' => 230,
             'text_tokens' => 2500000,
             'auto_questions' => 100,
             'calling_minutes' => 0,
-        ];
+        ]);
 
         $proofType = 'image';
         $proofPath = null;
@@ -5349,10 +5485,17 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                 'supports_image_generation' => (bool) ($m['supports_image_generation'] ?? true),
                 'supports_image_editing' => (bool) ($m['supports_image_editing'] ?? false),
                 'is_default' => (bool) ($m['is_default'] ?? ($id === (string) ($snap['default_model'] ?? ''))),
+                'is_free' => !empty($m['is_free']),
+                'locked' => !empty($m['locked']),
+                'unlocked' => !empty($m['unlocked']),
+                'sell_price_sar' => $m['sell_price_sar'] ?? null,
+                'lock_code' => $m['lock_code'] ?? null,
+                'package_id' => $m['package_id'] ?? null,
+                'provider' => $m['provider'] ?? null,
             ];
         }
         if ($modelsOut === []) {
-            $def = (string) ($snap['default_model'] ?? 'gemini-2.5-flash-image');
+            $def = (string) ($snap['default_model'] ?? 'gemini-3.1-flash-lite-image');
             $modelsOut[] = [
                 'id' => $def,
                 'name_en' => 'Gemini Image',
@@ -5498,7 +5641,31 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
         if (!in_array($aspect, ['1:1', '4:5', '9:16', '16:9', '3:4', '4:3', '21:9'], true)) {
             $aspect = '1:1';
         }
-        $modelId = trim((string) ($input['model_id'] ?? $snap['default_model'] ?? 'gemini-2.5-flash-image'));
+        $modelId = trim((string) ($input['model_id'] ?? $snap['default_model'] ?? 'gemini-3.1-flash-lite-image'));
+        if (!function_exists('souq_ai_model_access')) {
+            require_once __DIR__ . '/ai_model_sell.php';
+        }
+        if (function_exists('souq_ai_model_access')) {
+            $modelGate = souq_ai_model_access($pdo, $storeId, $modelId !== '' ? $modelId : 'gemini-3.1-flash-lite-image');
+            if (empty($modelGate['ok'])) {
+                http_response_code(!empty($modelGate['payment_required']) ? 402 : 422);
+                echo json_encode([
+                    'ok' => false,
+                    'code' => $modelGate['code'] ?? 'model_locked',
+                    'message' => $modelGate['message'] ?? 'Model locked.',
+                    'message_ar' => $modelGate['message_ar'] ?? null,
+                    'payment_required' => !empty($modelGate['payment_required']),
+                    'package_id' => $modelGate['package_id'] ?? null,
+                    'sell_price_sar' => $modelGate['sell_price_sar'] ?? null,
+                ], JSON_UNESCAPED_UNICODE);
+                return true;
+            }
+            if (empty($modelGate['model']['supports_image_generation'])) {
+                http_response_code(422);
+                echo json_encode(['ok' => false, 'code' => 'model_not_image', 'message' => 'This model does not generate images.']);
+                return true;
+            }
+        }
         $started = microtime(true);
         $result = souq_gemini_generate_image($enriched, [
             'model' => $modelId !== '' ? $modelId : null,
@@ -5858,8 +6025,36 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             }
         }
 
+        $requestedModel = trim((string) ($input['model'] ?? $snap['default_model'] ?? 'gemini-3.1-flash-lite-image'));
+        if (!function_exists('souq_ai_model_access')) {
+            require_once __DIR__ . '/ai_model_sell.php';
+        }
+        if (function_exists('souq_ai_model_access')) {
+            $modelGate = souq_ai_model_access($pdo, $storeId, $requestedModel !== '' ? $requestedModel : 'gemini-3.1-flash-lite-image');
+            if (empty($modelGate['ok'])) {
+                souq_ai_refund_image($pdo, $storeId);
+                http_response_code(!empty($modelGate['payment_required']) ? 402 : 422);
+                echo json_encode([
+                    'ok' => false,
+                    'code' => $modelGate['code'] ?? 'model_locked',
+                    'message' => $modelGate['message'] ?? 'Model locked.',
+                    'message_ar' => $modelGate['message_ar'] ?? null,
+                    'payment_required' => !empty($modelGate['payment_required']),
+                    'package_id' => $modelGate['package_id'] ?? null,
+                    'sell_price_sar' => $modelGate['sell_price_sar'] ?? null,
+                ], JSON_UNESCAPED_UNICODE);
+                return true;
+            }
+            if (empty($modelGate['model']['supports_image_generation'])) {
+                souq_ai_refund_image($pdo, $storeId);
+                http_response_code(422);
+                echo json_encode(['ok' => false, 'code' => 'model_not_image', 'message' => 'This model does not generate images.']);
+                return true;
+            }
+        }
+
         $result = souq_gemini_generate_image($finalPrompt, [
-            'model' => isset($input['model']) ? (string)$input['model'] : null,
+            'model' => $requestedModel !== '' ? $requestedModel : null,
             'aspect' => $aspect,
             'image_size' => (string)($input['image_size'] ?? '1K'),
             'style' => isset($input['style']) ? (string)$input['style'] : null,

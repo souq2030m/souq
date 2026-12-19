@@ -26,7 +26,7 @@ final class SouqAddOns
      */
     public static function catalog(): array
     {
-        return [
+        return SouqPriceCatalog::overlayAddonPrices([
             [
                 'id' => 'addon-ai-agent',
                 'category' => 'ai',
@@ -124,7 +124,7 @@ final class SouqAddOns
                 'min_plan' => 'starter',
                 'grants' => ['images' => 50, 'messages' => 100, 'credits' => 100],
             ],
-        ];
+        ]);
     }
 
     /**

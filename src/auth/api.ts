@@ -35,6 +35,7 @@ type LoginResponse = {
   store_id?: string | null;
   store_name?: string | null;
   abilities?: string[];
+  permissions?: Record<string, { view?: boolean; create?: boolean; edit?: boolean; delete?: boolean }>;
 };
 
 /** Prefer document lang (prefs), else localStorage prefs — never mix AR+EN in one error string. */
@@ -406,6 +407,37 @@ export function assertStoreLoginEmailAllowed(
   return merchant;
 }
 
+export type StoreLoginLookup = {
+  ok?: boolean;
+  exists?: boolean;
+  active?: boolean | null;
+  store_id?: string | null;
+  kind?: 'owner' | 'employee' | null;
+  member_status?: string | null;
+  next?: string;
+  reason?: string | null;
+};
+
+/** Owner email OR registered employee of this store_id may request OTP. */
+export async function lookupStoreLoginEmail(
+  email: string,
+  storeId: string,
+  localDev = false,
+): Promise<StoreLoginLookup> {
+  const scoped = String(storeId || '').trim();
+  return apiFetch<StoreLoginLookup>('/auth/store/lookup', {
+    method: 'POST',
+    body: {
+      email: email.trim(),
+      ...(scoped ? { store_id: scoped } : {}),
+    },
+    skipAuth: true,
+    ...(scoped ? { storeId: scoped } : {}),
+    ...(localDev ? { baseUrl: typeof window !== 'undefined' ? `${window.location.origin}/api` : '/api' } : {}),
+    timeoutMs: 20_000,
+  });
+}
+
 const DEMO_CLIENTS_KEY = 'unityteck_demo_clients';
 const DEMO_PW_KEY = 'unityteck_demo_passwords';
 const MOCK_RESET_KEY = 'unityteck_mock_reset_tokens';
@@ -577,11 +609,15 @@ function toSession(data: LoginResponse): AuthSession {
   } else {
     abilities = [...new Set([...fromRole, ...fromApi])];
   }
+  if (data.portal === 'store' && role !== 'admin' && data.permissions) {
+    abilities = fromApi.length > 0 ? fromApi : abilities;
+  }
   return {
     token: data.token || 'auth-token',
     portal: data.portal,
     user: {
       ...data.user,
+      id: String(data.user.id || data.user.email || data.store_id || 'store-user'),
       role,
       role_label:
         data.user.role_label ||
@@ -591,6 +627,7 @@ function toSession(data: LoginResponse): AuthSession {
     storeId: data.store_id ?? null,
     storeName: data.store_name ?? null,
     abilities,
+    permissions: data.permissions,
   };
 }
 
@@ -1179,10 +1216,14 @@ export async function requestOtp(
   email: string,
   purpose: 'login' | 'reset',
   storeId?: string | null,
+  opts?: { localApi?: boolean },
 ): Promise<OtpRequestResult> {
   if (!isApiEnabled()) {
     return mockRequestOtp(portal, email, purpose);
   }
+  const localApi = opts?.localApi === true;
+  const localBase =
+    typeof window !== 'undefined' ? `${window.location.origin}/api` : '/api';
   try {
     const scopedStoreId = storeId ? String(storeId).trim() : '';
     const res = await apiFetch<OtpRequestResult>('/auth/otp/request', {
@@ -1195,6 +1236,7 @@ export async function requestOtp(
       },
       skipAuth: true,
       ...(scopedStoreId ? { storeId: scopedStoreId } : {}),
+      ...(localApi ? { baseUrl: localBase } : {}),
       // Hostinger MySQL + mailer path — local can need >25s default write timeout
       timeoutMs: 60_000,
     });
@@ -1228,6 +1270,15 @@ export async function requestOtp(
       expires_in: OTP_TTL_SECONDS,
     };
   } catch {
+    // Local employee OTP stays on Vite middleware — live Hostinger still owner-only until deploy.
+    if (localApi) {
+      throw new Error(
+        authMsg(
+          'رمز التحقق المحلي غير متاح. أعد تشغيل خادم التطوير ثم حاول مرة أخرى.',
+          'Local employee OTP is unavailable. Restart the dev server and try again.',
+        ),
+      );
+    }
     // Giftshop same-origin /api can 500 — one hard retry on central MySQL before local mock.
     if (portal === 'store') {
       try {
@@ -1564,6 +1615,10 @@ export async function exchangeClerkForSanctum(
             portal,
             store_id: storeId || undefined,
             clerk_token: token,
+            timezone:
+              typeof Intl !== 'undefined'
+                ? Intl.DateTimeFormat().resolvedOptions().timeZone
+                : undefined,
           },
           skipAuth: true,
           timeoutMs: CLERK_EXCHANGE_TIMEOUT_MS,
@@ -1670,6 +1725,7 @@ export async function loginWithEmailOtp(
   email: string,
   code: string,
   storeId?: string | null,
+  opts?: { localApi?: boolean },
 ): Promise<LoginResult> {
   const cleanEmail = email.trim();
   const cleanCode = code.trim();
@@ -1706,6 +1762,7 @@ export async function loginWithEmailOtp(
   try {
     // Remote Hostinger MySQL + Sanctum token write often needs 10–40s locally.
     const OTP_VERIFY_TIMEOUT_MS = 90_000;
+    const localApi = opts?.localApi === true;
     const data = await Promise.race([
       apiFetch<LoginResponse & { ok?: boolean; verified?: boolean }>('/auth/otp/verify', {
         method: 'POST',
@@ -1718,6 +1775,9 @@ export async function loginWithEmailOtp(
         },
         skipAuth: true,
         ...(scopedStoreId ? { storeId: scopedStoreId } : {}),
+        ...(localApi
+          ? { baseUrl: typeof window !== 'undefined' ? `${window.location.origin}/api` : '/api' }
+          : {}),
         timeoutMs: OTP_VERIFY_TIMEOUT_MS,
       }),
       new Promise<never>((_, reject) => {

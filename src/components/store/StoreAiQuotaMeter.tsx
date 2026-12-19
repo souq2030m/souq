@@ -223,8 +223,8 @@ export const StoreAiQuotaMeter: React.FC<{
               <Gift className="w-3.5 h-3.5" />
               <span>
                 {isAr
-                  ? `تجربة مجانية: ${trial?.remaining} من ${trial?.limit} متبقية`
-                  : `Free Trial: ${trial?.remaining}/${trial?.limit} left`}
+                  ? `الباقة الأساسية: ${trial?.remaining} من ${trial?.limit} متبقية`
+                  : `Basic: ${trial?.remaining}/${trial?.limit} left`}
               </span>
             </div>
           )}
@@ -241,8 +241,8 @@ export const StoreAiQuotaMeter: React.FC<{
               <Lock className="w-3.5 h-3.5" />
               <span>
                 {isAr
-                  ? `انتهت التجربة المجانية (${trial?.used ?? 0}/${trial?.limit ?? 5})`
-                  : `Free Trial Expired (${trial?.used ?? 0}/${trial?.limit ?? 5} used)`}
+                  ? `انتهت الحصة الأساسية (${trial?.used ?? 0}/${trial?.limit ?? 0})`
+                  : `Basic quota ended (${trial?.used ?? 0}/${trial?.limit ?? 0} used)`}
               </span>
             </div>
           )}
@@ -257,7 +257,7 @@ export const StoreAiQuotaMeter: React.FC<{
               }}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>{isAr ? 'الباقة المدفوعة مفعّلة' : 'Pro Plan Active'}</span>
+              <span>{isAr ? 'الباقة الأساسية مفعّلة' : 'Basic plan active'}</span>
             </div>
           )}
 
@@ -294,15 +294,15 @@ export const StoreAiQuotaMeter: React.FC<{
             <span className="leading-relaxed">
               {isPaid
                 ? isAr
-                  ? 'تم ترقية المتجر وكافة أدوات الذكاء مفعّلة.'
-                  : 'Store upgraded. All AI agents enabled with paid quotas.'
+                  ? 'الباقة الأساسية مفعّلة: صور ودردشة. المكالمات والفيديو إضافات منفصلة.'
+                  : 'Basic is active: images and chat. Calling and video are separate addons.'
                 : isTrialActive
                   ? isAr
-                    ? `لكل متجر جديد 5 عناصر مجانية (استخدمت ${trial.used} من ${trial.limit}).`
-                    : `5 free trial items for AI agents (used ${trial.used} of ${trial.limit}).`
+                    ? `الباقة الأساسية مرة واحدة: صور ودردشة (استخدمت ${trial.used} من ${trial.limit}).`
+                    : `Basic once: images and chat (used ${trial.used} of ${trial.limit}).`
                   : isAr
-                    ? 'انتهت العناصر المجانية. اختر الباقة وادفع لتفعيل الوكلاء.'
-                    : 'Free trial reached. Pay to unlock AI agents.'}
+                    ? 'انتهت الحصة الأساسية. اختر الباقة وادفع لتفعيل الوكلاء.'
+                    : 'Basic quota ended. Choose a package and pay to unlock agents.'}
             </span>
           </div>
 

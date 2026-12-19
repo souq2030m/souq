@@ -225,6 +225,7 @@ export async function apiFetch<T>(
     path.startsWith('/shipping/calculate?') ||
     path.startsWith('/health') ||
     path.startsWith('/auth/otp') ||
+    path.startsWith('/auth/store/lookup') ||
     path.startsWith('/auth/forgot') ||
     path.startsWith('/auth/reset') ||
     path.startsWith('/auth/master/login') ||

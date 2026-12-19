@@ -82,6 +82,13 @@ const StoreChromeFields = lazy(() =>
   import('./settings/StoreChromeFields').then((m) => ({ default: m.StoreChromeFields })),
 );
 
+/** Localhost only — live Hostinger still needs Master «Appearance: ON». */
+function isLocalAppearanceHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+}
+
 
 type SettingsTab =
   | 'general'
@@ -167,7 +174,8 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
   }, [activeStore.id]);
 
   /** Preview only — no auto API save (avoids CORS / wipe races). User clicks Save. */
-  const appearanceUnlocked = Boolean(activeStore.appearanceCustomize);
+  const appearanceUnlocked =
+    Boolean(activeStore.appearanceCustomize) || isLocalAppearanceHost();
 
   const updateChrome = (next: StoreChromeBrand) => {
     // Master OFF: only allow clearing custom colors back to Holst defaults
@@ -1260,7 +1268,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
           >
             <BrandingPanel
               storeScoped
-              customizeEnabled={Boolean(activeStore.appearanceCustomize)}
+              customizeEnabled={appearanceUnlocked}
               colorHistoryKey={activeStore.id}
               activePalette={chrome.fill === 'palette' ? chrome.palette : null}
               onPaletteSelect={(id) => updateChrome({ ...chrome, palette: id, fill: 'palette', bgImage: chrome.fill === 'image' ? '' : chrome.bgImage })}
@@ -1340,7 +1348,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
               <StoreChromeFields
                 chrome={chrome}
                 onChange={updateChrome}
-                customizeEnabled={Boolean(activeStore.appearanceCustomize)}
+                customizeEnabled={appearanceUnlocked}
               />
             </div>
           </Suspense>
@@ -1355,14 +1363,14 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
               }}
             >
               <p className="text-[11px] sm:text-xs min-w-0" style={{ color: 'var(--muted)' }}>
-                {!activeStore.appearanceCustomize
+                {!appearanceUnlocked
                   ? isAr
                     ? 'التخصيص مغلق من المشرف — المظهر الافتراضي (هولست) فقط.'
                     : 'Master locked customize — Holst default look only.'
                   : isAr
                     ? 'المعاينة فورية. اضغط حفظ لتثبيت المظهر لهذا المتجر.'
                     : 'Preview is live. Click Save to lock appearance for this store.'}
-                {activeStore.appearanceCustomize && chromeDirty ? (
+                {appearanceUnlocked && chromeDirty ? (
                   <span className="ms-1 font-bold" style={{ color: 'var(--accent)' }}>
                     {isAr ? '(غير محفوظ)' : '(Unsaved)'}
                   </span>
@@ -1371,7 +1379,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
               <button
                 type="button"
                 disabled={
-                  chromeSaving || !chromeDirty || !Boolean(activeStore.appearanceCustomize)
+                  chromeSaving || !chromeDirty || !appearanceUnlocked
                 }
                 onClick={() => void saveChromeAppearance()}
                 className="unity-btn-primary inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 w-full sm:w-auto"

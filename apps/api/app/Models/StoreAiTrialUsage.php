@@ -20,6 +20,7 @@ class StoreAiTrialUsage extends Model
         'trial_items_limit',
         'trial_items_used',
         'status',
+        'basic_granted_at',
     ];
 
     protected function casts(): array

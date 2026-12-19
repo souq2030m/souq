@@ -4322,6 +4322,16 @@ if (str_starts_with((string) $uri, '/master/ai-providers')) {
     }
 }
 
+// bundle.social isolated gateway — hard wire so Hostinger does not miss the new routes
+if (str_starts_with((string) $uri, '/social/bundle') || str_starts_with((string) $uri, '/master/bundle-social')) {
+    if (!function_exists('souq_bundle_social_dispatch')) {
+        require_once __DIR__ . '/bundle_social.php';
+    }
+    if (souq_bundle_social_dispatch($pdo, (string) $uri, (string) $method, (string) $storeId, is_array($inputData) ? $inputData : [])) {
+        exit;
+    }
+}
+
 if (souq_live_extensions_dispatch($pdo, $uri, $method, (string)$storeId, is_array($inputData) ? $inputData : [])) {
     exit;
 }

@@ -9,9 +9,18 @@ import {
   Pencil,
   MoreHorizontal,
   Check,
+  CheckCircle2,
   Loader2,
   X,
-  ArrowRight,
+  UserPlus,
+  Shield,
+  ShoppingCart,
+  Package,
+  Megaphone,
+  Headset,
+  Settings,
+  BarChart3,
+  AlertTriangle,
 } from 'lucide-react';
 import { useTenant } from '../../../context/TenantContext';
 import { usePrefs } from '../../../i18n/PrefsContext';
@@ -19,16 +28,25 @@ import { useToast } from '../../common/ToastProvider';
 import { PortalSelect } from '../../common/PortalSelect';
 import { WindowedPagination } from '../../common/WindowedPagination';
 import { FloatingPopover } from '../../common/FloatingPopover';
+import { GlobalModal } from '../../common/GlobalModal';
 import {
   createStoreEmployee,
   deleteStoreEmployee,
   fetchStoreTeam,
+  fetchStoreTeamActivity,
   fetchStoreTeamRoles,
+  STORE_ASSIGNABLE_ROLES,
   updateStoreEmployee,
   type EmployeeStatus,
+  type RolePermissionCell,
   type StoreEmployee,
   type StoreTeamRole,
+  type TeamActivityRow,
+  type TeamModule,
 } from '../../../services/storeTeamApi';
+import { emailGuardMessage, guardStorefrontEmail } from '../../../utils/emailGuard';
+import { readAuthSession } from '../../../auth/session';
+import { TeamPermissionMatrix } from './TeamPermissionMatrix';
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -86,10 +104,25 @@ const STATUS_STYLE: Record<EmployeeStatus, { bg: string; fg: string; Icon: typeo
   suspended: { bg: 'rgba(244,63,94,0.12)', fg: '#be123c', Icon: Ban },
 };
 
+const ROLE_ICONS: Record<string, typeof Users> = {
+  manager: Shield,
+  sales: ShoppingCart,
+  content: Package,
+  marketing: Megaphone,
+  support: Headset,
+  developer: Settings,
+  seo: BarChart3,
+};
+
+function RoleGlyph({ slug }: { slug: string }) {
+  const Icon = ROLE_ICONS[slug] || Users;
+  return <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />;
+}
+
 export const StoreEmployees: React.FC = () => {
   const { activeStore } = useTenant();
   const { locale } = usePrefs();
-  const { toast } = useToast();
+  const { toast, confirm } = useToast();
   const isAr = locale === 'ar';
   const storeId = activeStore?.id || '';
 
@@ -97,6 +130,11 @@ export const StoreEmployees: React.FC = () => {
   const [employees, setEmployees] = useState<StoreEmployee[]>([]);
   const [stats, setStats] = useState({ total: 0, active: 0, pending: 0, suspended: 0 });
   const [roles, setRoles] = useState<StoreTeamRole[]>([]);
+  const [modules, setModules] = useState<TeamModule[]>([]);
+  const [permDraft, setPermDraft] = useState<Record<string, RolePermissionCell>>({});
+  const [activity, setActivity] = useState<TeamActivityRow[]>([]);
+  const sessionRole = String(readAuthSession()?.user?.role || '');
+  const isOwner = sessionRole === 'admin' || sessionRole === 'store_owner' || sessionRole === 'super_admin';
   const [q, setQ] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -112,6 +150,8 @@ export const StoreEmployees: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const menuAnchorRef = useRef<HTMLElement | null>(null);
+  const [alertBox, setAlertBox] = useState<{ title: string; message: string } | null>(null);
+  const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!storeId) {
@@ -122,17 +162,23 @@ export const StoreEmployees: React.FC = () => {
     }
     setLoading(true);
     try {
-      const [team, rolePack] = await Promise.all([
+      const [team, rolePack, logs] = await Promise.all([
         fetchStoreTeam(storeId, {
           q: q.trim() || undefined,
           role: roleFilter !== 'all' ? roleFilter : undefined,
           status: statusFilter !== 'all' ? statusFilter : undefined,
         }),
-        fetchStoreTeamRoles(storeId).catch(() => ({ roles: [] as StoreTeamRole[], modules: [] })),
+        fetchStoreTeamRoles(storeId).catch(() => ({
+          roles: STORE_ASSIGNABLE_ROLES,
+          modules: [] as TeamModule[],
+        })),
+        fetchStoreTeamActivity(storeId).catch(() => [] as TeamActivityRow[]),
       ]);
       setEmployees(team.employees);
       setStats(team.stats);
-      setRoles(rolePack.roles);
+      setRoles(rolePack.roles.length > 0 ? rolePack.roles : STORE_ASSIGNABLE_ROLES);
+      setModules(rolePack.modules);
+      setActivity(logs);
     } catch (err) {
       setEmployees([]);
       setStats({ total: 0, active: 0, pending: 0, suspended: 0 });
@@ -176,12 +222,17 @@ export const StoreEmployees: React.FC = () => {
     setFormRole('');
   };
 
+  const showAlert = (title: string, message: string) => {
+    setAlertBox({ title, message });
+  };
+
   const openAdd = () => {
     setEditing(null);
     setFormName('');
     setFormEmail('');
     // Design: Role dropdown starts as placeholder "Role"
     setFormRole('');
+    setPermDraft({});
     setMenuFor(null);
     setFormOpen(true);
   };
@@ -191,6 +242,7 @@ export const StoreEmployees: React.FC = () => {
     setFormName(row.name);
     setFormEmail(row.email);
     setFormRole(row.role);
+    setPermDraft(row.permissions || {});
     setMenuFor(null);
     setFormOpen(true);
   };
@@ -200,29 +252,50 @@ export const StoreEmployees: React.FC = () => {
     const name = formName.trim();
     const email = formEmail.trim();
     if (!name || !email) {
-      toast(isAr ? 'الاسم والبريد مطلوبان' : 'Name and email are required', 'error');
+      showAlert(
+        isAr ? 'بيانات ناقصة' : 'Missing details',
+        isAr ? 'الاسم والبريد الإلكتروني مطلوبان.' : 'Name and email are required.',
+      );
       return;
     }
-    if (!editing && !formRole.trim()) {
-      toast(isAr ? 'يرجى اختيار الدور' : 'Please select a role', 'error');
+    const guarded = guardStorefrontEmail(email);
+    if (!editing && !guarded.ok) {
+      showAlert(isAr ? 'بريد غير صالح' : 'Invalid email', emailGuardMessage(guarded.code, isAr));
+      return;
+    }
+    if (!formRole.trim()) {
+      showAlert(
+        isAr ? 'الدور مطلوب' : 'Role required',
+        isAr ? 'يرجى اختيار دور الموظف قبل الحفظ.' : 'Please select an employee role before saving.',
+      );
       return;
     }
     setSaving(true);
     try {
       if (editing) {
-        await updateStoreEmployee(storeId, editing.id, { name, role: formRole });
-        toast(isAr ? 'تم تحديث الموظف' : 'Employee updated', 'success');
+        await updateStoreEmployee(storeId, editing.id, { name, role: formRole, permissions: permDraft });
+        setSaveSuccess(isAr ? 'تم تحديث الموظف بنجاح' : 'Employee updated successfully');
       } else {
-        await createStoreEmployee(storeId, { name, email, role: formRole });
-        toast(isAr ? 'تمت إضافة الموظف' : 'Employee added', 'success');
+        await createStoreEmployee(storeId, {
+          name,
+          email: guarded.ok ? guarded.email : email,
+          role: formRole,
+          permissions: permDraft,
+        });
+        setSaveSuccess(
+          isAr
+            ? 'تمت الإضافة — الدخول بعد موافقة المشرف لمرة واحدة'
+            : 'Employee added — login waits for one-time Master approval',
+        );
       }
       setFormOpen(false);
       setEditing(null);
       await load();
+      window.setTimeout(() => setSaveSuccess(null), 1800);
     } catch (err) {
-      toast(
-        err instanceof Error ? err.message : isAr ? 'تعذر الحفظ' : 'Could not save',
-        'error',
+      showAlert(
+        isAr ? 'تعذر الحفظ' : 'Could not save',
+        err instanceof Error ? err.message : isAr ? 'تعذر حفظ الموظف' : 'Could not save employee',
       );
     } finally {
       setSaving(false);
@@ -232,14 +305,29 @@ export const StoreEmployees: React.FC = () => {
   const setStatus = async (row: StoreEmployee, status: EmployeeStatus) => {
     if (!storeId) return;
     setMenuFor(null);
+    const ok = await confirm({
+      title: status === 'suspended' ? (isAr ? 'إيقاف الموظف' : 'Suspend employee') : isAr ? 'تفعيل الموظف' : 'Activate employee',
+      message:
+        status === 'suspended'
+          ? isAr
+            ? `هل تريد إيقاف ${row.name || row.email}؟`
+            : `Suspend ${row.name || row.email}?`
+          : isAr
+            ? `هل تريد تفعيل ${row.name || row.email}؟`
+            : `Activate ${row.name || row.email}?`,
+      confirmLabel: status === 'suspended' ? (isAr ? 'إيقاف' : 'Suspend') : isAr ? 'تفعيل' : 'Activate',
+      danger: status === 'suspended',
+    });
+    if (!ok) return;
     try {
       await updateStoreEmployee(storeId, row.id, { status });
-      toast(isAr ? 'تم تحديث الحالة' : 'Status updated', 'success');
+      setSaveSuccess(isAr ? 'تم تحديث الحالة' : 'Status updated');
       await load();
+      window.setTimeout(() => setSaveSuccess(null), 1600);
     } catch (err) {
-      toast(
-        err instanceof Error ? err.message : isAr ? 'تعذر التحديث' : 'Could not update',
-        'error',
+      showAlert(
+        isAr ? 'تعذر التحديث' : 'Could not update',
+        err instanceof Error ? err.message : isAr ? 'تعذر تحديث الحالة' : 'Could not update status',
       );
     }
   };
@@ -247,14 +335,24 @@ export const StoreEmployees: React.FC = () => {
   const removeEmployee = async (row: StoreEmployee) => {
     if (!storeId) return;
     setMenuFor(null);
+    const ok = await confirm({
+      title: isAr ? 'إزالة الموظف' : 'Remove employee',
+      message: isAr
+        ? `هل تريد إزالة ${row.name || row.email} من هذا المتجر؟`
+        : `Remove ${row.name || row.email} from this store?`,
+      confirmLabel: isAr ? 'إزالة' : 'Remove',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteStoreEmployee(storeId, row.id);
-      toast(isAr ? 'تمت إزالة الموظف' : 'Employee removed', 'success');
+      setSaveSuccess(isAr ? 'تمت إزالة الموظف' : 'Employee removed');
       await load();
+      window.setTimeout(() => setSaveSuccess(null), 1600);
     } catch (err) {
-      toast(
-        err instanceof Error ? err.message : isAr ? 'تعذر الحذف' : 'Could not remove',
-        'error',
+      showAlert(
+        isAr ? 'تعذر الحذف' : 'Could not remove',
+        err instanceof Error ? err.message : isAr ? 'تعذر إزالة الموظف' : 'Could not remove employee',
       );
     }
   };
@@ -305,10 +403,22 @@ export const StoreEmployees: React.FC = () => {
     },
   ] as const;
 
+  const assignableRoles = (roles.length > 0 ? roles : STORE_ASSIGNABLE_ROLES).filter((r) => r.slug !== 'admin');
+
   const roleOptions = [
     { value: 'all', label: isAr ? 'كل الأدوار' : 'All Roles' },
-    ...roles.map((r) => ({ value: r.slug, label: isAr ? r.label_ar : r.label })),
+    ...assignableRoles.map((r) => ({
+      value: r.slug,
+      label: isAr ? r.label_ar : r.label,
+      icon: <RoleGlyph slug={r.slug} />,
+    })),
   ];
+
+  const formRoleOptions = assignableRoles.map((r) => ({
+    value: r.slug,
+    label: isAr ? r.label_ar || r.label : r.label,
+    icon: <RoleGlyph slug={r.slug} />,
+  }));
 
   const statusOptions = [
     { value: 'all', label: isAr ? 'كل الحالات' : 'All Statuses' },
@@ -322,19 +432,21 @@ export const StoreEmployees: React.FC = () => {
       className="u-page u-emp-page p-4 sm:p-6 max-w-[1400px] mx-auto min-w-0 w-full flex flex-col"
       style={{ color: 'var(--text)' }}
     >
-      {formOpen ? (
-        <div className="u-emp-form-card" role="region" aria-label={editing ? (isAr ? 'تعديل موظف' : 'Edit Employee') : isAr ? 'إضافة موظف' : 'Add Employee'}>
-          <div className="u-emp-form-card__head flex items-center justify-between gap-3">
+      <GlobalModal
+        isOpen={formOpen}
+        onClose={closeForm}
+        dir={isAr ? 'rtl' : 'ltr'}
+        aria-label={editing ? (isAr ? 'تعديل موظف' : 'Edit Employee') : isAr ? 'إضافة موظف' : 'Add Employee'}
+        contentClassName="u-emp-modal w-full max-w-[640px] rounded-2xl overflow-hidden"
+        closeOnBackdrop={!saving}
+        closeOnEscape={!saving}
+      >
+        <div className="u-emp-form-card u-emp-form-card--modal">
+          <div className="unity-modal-header u-emp-form-card__head flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={closeForm}
-                className="p-1.5 rounded-lg cursor-pointer hover:bg-white/15 text-white shrink-0"
-                aria-label={isAr ? 'رجوع' : 'Back'}
-              >
-                <ArrowRight className={`w-4 h-4 ${isAr ? '' : 'rotate-180'}`} />
-              </button>
+              <span className="unity-modal-icon w-8 h-8 rounded-lg flex items-center justify-center bg-white/15 shrink-0">
+                {editing ? <Pencil className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
+              </span>
               <h3 className="text-base font-black text-white m-0 truncate">
                 {editing ? (isAr ? 'تعديل موظف' : 'Edit Employee') : isAr ? 'إضافة موظف' : 'Add Employee'}
               </h3>
@@ -376,32 +488,126 @@ export const StoreEmployees: React.FC = () => {
               />
             </label>
             <label className="u-emp-field">
-              <span className="u-emp-field__label">{isAr ? 'الدور' : 'Role'}</span>
+              <span className="u-emp-field__label">
+                {isAr ? 'الدور' : 'Role'} <span className="u-emp-req">*</span>
+              </span>
               <PortalSelect
                 value={formRole}
-                onChange={setFormRole}
-                options={roles.map((r) => ({ value: r.slug, label: isAr ? r.label_ar : r.label }))}
-                placeholder={isAr ? 'الدور' : 'Role'}
+                onChange={(slug) => {
+                  setFormRole(slug);
+                  const picked = assignableRoles.find((r) => r.slug === slug);
+                  setPermDraft(picked?.permissions || {});
+                }}
+                options={formRoleOptions}
+                placeholder={isAr ? 'اختر الدور' : 'Select role'}
               />
             </label>
-            <div className="u-emp-form-card__foot">
-              <button type="button" disabled={saving} onClick={closeForm} className="u-emp-ghost rounded-xl px-4 py-2.5 text-sm">
-                {isAr ? 'إلغاء' : 'Cancel'}
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void saveEmployee()}
-                className="u-emp-cta rounded-xl px-5 py-2.5 text-sm disabled:opacity-50"
-              >
-                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                {isAr ? 'حفظ' : 'Save'}
-              </button>
-            </div>
+            {modules.length > 0 ? (
+              <div>
+                <div className="u-emp-field__label">
+                  {isAr ? 'صلاحيات الصفحات والوظائف' : 'Page and function permissions'}
+                </div>
+                <TeamPermissionMatrix
+                  modules={modules}
+                  draft={permDraft}
+                  isAr={isAr}
+                  hideDelete={formRole === 'manager'}
+                  onCell={(modId, key, value) => {
+                    setPermDraft((prev) => ({
+                      ...prev,
+                      [modId]: { view: false, create: false, edit: false, delete: false, ...prev[modId], [key]: value },
+                    }));
+                  }}
+                />
+              </div>
+            ) : null}
+          </div>
+          <div className="u-emp-form-card__foot px-5 pb-4">
+            <button type="button" disabled={saving} onClick={closeForm} className="u-emp-ghost rounded-xl px-4 py-2.5 text-sm">
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void saveEmployee()}
+              className="u-emp-cta rounded-xl px-5 py-2.5 text-sm disabled:opacity-50"
+            >
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+              {isAr ? 'حفظ' : 'Save'}
+            </button>
           </div>
         </div>
-      ) : (
-        <>
+      </GlobalModal>
+
+      <GlobalModal
+        isOpen={Boolean(alertBox)}
+        onClose={() => setAlertBox(null)}
+        dir={isAr ? 'rtl' : 'ltr'}
+        role="alertdialog"
+        aria-label={alertBox?.title || (isAr ? 'تنبيه' : 'Alert')}
+        zIndexClassName="z-[120000]"
+        contentClassName="w-full max-w-sm"
+      >
+        <div
+          className="rounded-2xl border p-6 shadow-2xl space-y-4"
+          style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+        >
+          <div className="flex items-start gap-3">
+            <span
+              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+              style={{ background: 'color-mix(in srgb, #f43f5e 14%, transparent)' }}
+            >
+              <AlertTriangle className="w-5 h-5 text-rose-500" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-base font-extrabold m-0">{alertBox?.title}</h3>
+              <p className="text-sm mt-1.5 leading-relaxed" style={{ color: 'var(--muted)' }}>
+                {alertBox?.message}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAlertBox(null)}
+            className="u-emp-cta w-full rounded-xl px-4 py-2.5 text-sm"
+          >
+            {isAr ? 'حسناً' : 'OK'}
+          </button>
+        </div>
+      </GlobalModal>
+
+      <GlobalModal
+        isOpen={Boolean(saveSuccess)}
+        onClose={() => setSaveSuccess(null)}
+        closeOnBackdrop={false}
+        closeOnEscape={false}
+        zIndexClassName="z-[120000]"
+        contentClassName="w-full max-w-sm"
+        aria-label={saveSuccess || (isAr ? 'تم الحفظ' : 'Saved')}
+        role="alertdialog"
+      >
+        <div
+          className="product-save-success-card rounded-3xl border p-7 sm:p-8 text-center space-y-4 shadow-2xl"
+          style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+        >
+          <div className="product-save-success-icon-wrap mx-auto relative flex h-20 w-20 items-center justify-center">
+            <span className="product-save-success-ring absolute inset-0 rounded-full" aria-hidden />
+            <span
+              className="product-save-success-icon relative flex h-16 w-16 items-center justify-center rounded-full text-white"
+              style={{ background: 'var(--portal-cta, var(--accent))' }}
+            >
+              <CheckCircle2 className="h-9 w-9" strokeWidth={2.25} />
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            <h3 className="text-lg font-bold tracking-tight">{isAr ? 'تم بنجاح' : 'Success'}</h3>
+            <p className="text-sm font-medium leading-relaxed" style={{ color: 'var(--muted)' }}>
+              {saveSuccess}
+            </p>
+          </div>
+        </div>
+      </GlobalModal>
+
           <div className="u-emp-kpi-row">
             <div className="u-emp-kpi-grid">
               {kpi.map((card) => (
@@ -419,10 +625,12 @@ export const StoreEmployees: React.FC = () => {
                 </div>
               ))}
             </div>
+            {isOwner ? (
             <button type="button" onClick={openAdd} className="u-emp-cta u-emp-cta--lg shrink-0">
               <Plus className="w-4 h-4" strokeWidth={2.5} />
               {isAr ? 'إضافة موظف' : 'Add Employee'}
             </button>
+            ) : null}
           </div>
 
           <div className="u-emp-toolbar">
@@ -572,6 +780,7 @@ export const StoreEmployees: React.FC = () => {
                           </td>
                           <td>
                             <div className="flex items-center gap-0.5">
+                              {isOwner && !row.locked && row.role !== 'admin' ? (
                               <button
                                 type="button"
                                 onClick={() => openEdit(row)}
@@ -581,6 +790,7 @@ export const StoreEmployees: React.FC = () => {
                               >
                                 <Pencil className="w-4 h-4" />
                               </button>
+                              ) : null}
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -642,7 +852,12 @@ export const StoreEmployees: React.FC = () => {
               if (!row) return null;
               return (
                 <div role="menu">
-                  {row.status !== 'active' ? (
+                  {isOwner && row.status === 'pending' ? (
+                    <div className="px-3 py-2 text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
+                      {isAr ? 'بانتظار موافقة المشرف لمرة واحدة' : 'Waiting for one-time Master approval'}
+                    </div>
+                  ) : null}
+                  {isOwner && row.status === 'suspended' && row.approved_at ? (
                     <button
                       type="button"
                       className="w-full text-start px-3 py-2 text-xs font-semibold hover:bg-black/5 cursor-pointer"
@@ -660,6 +875,7 @@ export const StoreEmployees: React.FC = () => {
                       {isAr ? 'إيقاف' : 'Suspend'}
                     </button>
                   ) : null}
+                  {isOwner && row.role !== 'admin' ? (
                   <button
                     type="button"
                     className="w-full text-start px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
@@ -667,12 +883,50 @@ export const StoreEmployees: React.FC = () => {
                   >
                     {isAr ? 'إزالة' : 'Remove'}
                   </button>
+                  ) : null}
                 </div>
               );
             })()}
           </FloatingPopover>
-        </>
-      )}
+
+          <div className="u-emp-table-card mt-4">
+            <div className="px-4 py-3 font-black text-sm" style={{ borderBottom: '1px solid var(--border)' }}>
+              {isAr ? 'سجل النشاط — الدخول والجهاز والموقع' : 'Activity log — login, device, location'}
+            </div>
+            {activity.length === 0 ? (
+              <div className="p-8 text-center text-sm font-semibold" style={{ color: 'var(--muted)' }}>
+                {isAr ? 'لا توجد سجلات' : 'No records found'}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm min-w-[720px]">
+                  <thead>
+                    <tr>
+                      <th className="text-start">{isAr ? 'المستخدم' : 'User'}</th>
+                      <th className="text-start">{isAr ? 'الحدث' : 'Event'}</th>
+                      <th className="text-start">{isAr ? 'الجهاز' : 'Device'}</th>
+                      <th className="text-start">{isAr ? 'الموقع' : 'Location'}</th>
+                      <th className="text-start">{isAr ? 'الوقت' : 'Time'}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activity.map((row) => (
+                      <tr key={row.id}>
+                        <td>
+                          <div className="font-bold">{row.name || '—'}</div>
+                          <div className="text-[11px]" style={{ color: 'var(--muted)' }}>{row.email || '—'}</div>
+                        </td>
+                        <td>{row.event}</td>
+                        <td>{row.device || '—'}</td>
+                        <td>{row.location || row.ip || '—'}</td>
+                        <td className="whitespace-nowrap">{formatWhen(row.created_at, locale)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
     </div>
   );
 };

@@ -1,0 +1,486 @@
+.u-social-workspace {
+  width: 100%;
+  min-width: 0;
+  color: var(--text);
+  font-family: var(--font-ui);
+  display: grid;
+  gap: 0.85rem;
+}
+
+.u-social-workspace__nav,
+.u-social-workspace__body {
+  font-family: var(--font-ui);
+  font-weight: 700;
+}
+
+.u-social-workspace__body p,
+.u-social-workspace__body em,
+.u-social-workspace__body span,
+.u-social-workspace__body label,
+.u-social-workspace__body input,
+.u-social-workspace__body textarea,
+.u-social-workspace__body select,
+.u-social-workspace__body td,
+.u-social-workspace__body th {
+  font-weight: 700;
+}
+
+.u-social-workspace__body strong,
+.u-social-workspace__head h1 {
+  font-weight: 900;
+}
+
+.u-social-workspace__shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.u-social-workspace__nav {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding: 0.15rem 0.1rem 0.35rem;
+  scrollbar-width: thin;
+}
+
+.u-social-workspace__nav button,
+.u-social-account button,
+.u-social-chat aside button,
+.u-social-workspace__ghost {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 999px;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.75rem;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.u-social-workspace__nav button.is-active,
+.u-social-chat aside button.is-active {
+  background: var(--portal-cta);
+  color: #fff;
+  border-color: transparent;
+}
+
+.u-social-workspace__body {
+  min-width: 0;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.u-social-workspace__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.u-social-workspace__head h1 {
+  font-size: 1.2rem;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.u-social-workspace__head p,
+.u-social-workspace__note,
+.u-social-workspace__list p,
+.u-social-chat p,
+.u-social-account em,
+.u-social-cal p {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.u-social-workspace__pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.u-social-workspace__pills span,
+.u-social-status {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.3rem 0.65rem;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.u-social-status.is-on {
+  border-color: color-mix(in srgb, #10b981 50%, var(--border));
+  color: #047857;
+}
+
+.u-social-workspace__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.7rem;
+}
+
+.u-social-workspace__grid article,
+.u-social-workspace__list article,
+.u-social-workspace__composer,
+.u-social-account,
+.u-social-chat,
+.u-social-cal,
+.u-social-side {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 1rem;
+  padding: 0.9rem;
+  min-width: 0;
+}
+
+.u-social-workspace__grid span,
+.u-social-workspace__list span,
+.u-social-account span {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.u-social-workspace__grid strong,
+.u-social-account strong {
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+
+.u-social-accounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.75rem;
+}
+
+.u-social-account {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.u-social-account.is-on {
+  border-color: color-mix(in srgb, #10b981 50%, var(--border));
+}
+
+.u-social-account__top,
+.u-social-account__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.u-social-account__row em {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.u-social-account__id {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.u-social-account__id svg,
+.u-social-account__id img {
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  border-radius: 0.55rem;
+  object-fit: cover;
+}
+
+.u-social-account__meta {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.u-social-account__meta span {
+  display: block;
+}
+
+.u-social-account__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.u-social-compose,
+.u-social-workspace__split {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.u-social-workspace__composer,
+.u-social-workspace__list,
+.u-social-side,
+.u-social-chat section {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.u-social-workspace__composer textarea,
+.u-social-workspace__composer input,
+.u-social-workspace__composer select,
+.u-social-chat input,
+.u-social-chat textarea,
+.u-social-inbox-search {
+  width: 100%;
+  border: 1px solid var(--border);
+  background: var(--input-bg, var(--surface));
+  color: var(--text);
+  border-radius: 0.8rem;
+  padding: 0.6rem 0.75rem;
+  font-size: 13px;
+}
+
+.u-social-workspace__composer textarea,
+.u-social-chat textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+
+.u-social-workspace__checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.u-social-workspace__error {
+  color: #be123c;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.u-social-chat {
+  min-height: 520px;
+  padding: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.u-social-chat aside,
+.u-social-chat section,
+.u-social-chat__meta {
+  padding: 0.85rem;
+  min-width: 0;
+}
+
+.u-social-chat header {
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.u-social-chat aside {
+  display: grid;
+  gap: 0.4rem;
+  align-content: start;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--muted) 6%, var(--surface));
+}
+
+.u-social-chat aside button {
+  border-radius: 0.8rem;
+  justify-content: space-between;
+  width: 100%;
+  white-space: normal;
+}
+
+.u-social-chat__thread {
+  min-height: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.4rem 0;
+}
+
+.u-social-chat__thread div {
+  max-width: 80%;
+  border-radius: 1rem;
+  padding: 0.55rem 0.75rem;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.u-social-chat__thread .is-in {
+  background: color-mix(in srgb, var(--muted) 12%, var(--surface));
+}
+
+.u-social-chat__thread .is-out {
+  margin-inline-start: auto;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+
+.u-social-chat form {
+  display: flex;
+  gap: 0.45rem;
+  align-items: flex-end;
+}
+
+.u-social-cal__views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.u-social-cal__bar,
+.u-social-cal__week,
+.u-social-cal__grid {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.u-social-cal__daylist {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.u-social-compose__preview {
+  width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: 0.8rem;
+  background: var(--surface);
+}
+
+.u-social-chat__who {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.u-social-chat__who svg,
+.u-social-chat__who img {
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  object-fit: cover;
+}
+
+.u-social-cal__bar {
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+}
+
+.u-social-cal__week,
+.u-social-cal__grid {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.u-social-cal__week span,
+.u-social-cal__cell {
+  min-height: 4.4rem;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  padding: 0.35rem;
+  background: var(--surface);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.u-social-cal__week span {
+  min-height: auto;
+  text-align: center;
+  color: var(--muted);
+}
+
+.u-social-cal__cell.is-empty {
+  opacity: 0.45;
+}
+
+.u-social-cal__cell em {
+  display: block;
+  margin-top: 0.2rem;
+  font-style: normal;
+  color: var(--accent);
+  font-size: 10px;
+}
+
+.u-social-workspace__table {
+  overflow: auto;
+}
+
+.u-social-workspace__table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.u-social-workspace__table th,
+.u-social-workspace__table td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.5rem 0.4rem;
+  text-align: start;
+}
+
+@media (min-width: 900px) {
+  .u-social-workspace__shell {
+    grid-template-columns: 220px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .u-social-workspace__nav {
+    display: grid;
+    gap: 0.3rem;
+    overflow: visible;
+    padding: 0.35rem;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 1rem;
+    position: sticky;
+    top: 0.75rem;
+  }
+
+  .u-social-workspace__nav button {
+    width: 100%;
+    justify-content: flex-start;
+    border-radius: 0.8rem;
+  }
+
+  .u-social-compose {
+    grid-template-columns: minmax(180px, 0.8fr) minmax(0, 1.3fr) minmax(180px, 0.8fr);
+  }
+
+  .u-social-workspace__split {
+    grid-template-columns: minmax(240px, 0.9fr) minmax(0, 1.2fr);
+  }
+
+  .u-social-chat {
+    grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.3fr) minmax(200px, 0.8fr);
+  }
+
+  .u-social-chat aside {
+    border-bottom: 0;
+    border-inline-end: 1px solid var(--border);
+  }
+
+  .u-social-chat__meta {
+    border-inline-start: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 899px) {
+  .u-social-cal__cell {
+    min-height: 3.2rem;
+  }
+}

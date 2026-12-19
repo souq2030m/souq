@@ -21,6 +21,15 @@ class SouqMarketplaceController extends Controller
 {
     use ResolvesStoreId;
 
+    /** Public: AI packages + calling/video addons + OpenAI cost/margin — same Master list as store AI. */
+    public function publicAiPriceList(): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'data' => \App\Support\SouqPriceCatalog::publicAiPriceList(),
+        ]);
+    }
+
     /** Public: same SAR plans as dashboard (zero mock) + 1/6/12 periods. */
     public function publicPlans(): JsonResponse
     {

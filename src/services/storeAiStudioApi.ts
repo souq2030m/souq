@@ -9,6 +9,13 @@ export interface StudioModelOption {
   supports_image_generation: boolean;
   supports_image_editing: boolean;
   is_default: boolean;
+  is_free?: boolean;
+  locked?: boolean;
+  unlocked?: boolean;
+  sell_price_sar?: number | null;
+  lock_code?: string | null;
+  package_id?: string | null;
+  provider?: string | null;
 }
 
 export interface StoreStudioQuota {

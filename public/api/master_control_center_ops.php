@@ -135,6 +135,12 @@ function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $meth
             }
             if (function_exists('souq_plans_catalog')) {
                 $catalog = souq_plans_catalog();
+                if (!function_exists('souq_plans_overlay_db')) {
+                    require_once __DIR__ . '/souq_price_catalog.php';
+                }
+                if (function_exists('souq_plans_overlay_db')) {
+                    $catalog = souq_plans_overlay_db($pdo, $catalog);
+                }
                 $mapped = [];
                 foreach ($catalog as $p) {
                     $code = strtolower((string) ($p['code'] ?? ''));
@@ -189,8 +195,20 @@ function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $meth
 
     if (preg_match('#^/master/control-center/store-plans/([^/]+)$#', $uri, $spm) && in_array($method, ['PUT', 'PATCH'], true)) {
         $planId = $spm[1];
+        $code = preg_replace('/^plan-/', '', strtolower($planId)) ?: strtolower($planId);
+        try {
+            if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'plans') && isset($input['price_sar']) && is_numeric($input['price_sar'])) {
+                $pdo->prepare('UPDATE plans SET price_sar = ?, updated_at = NOW() WHERE id = ? OR code = ?')
+                    ->execute([(float) $input['price_sar'], $planId, $code]);
+            }
+        } catch (Throwable $e) {
+            http_response_code(500);
+            echo json_encode(['success' => false, 'message' => 'Could not save store plan price.']);
+
+            return true;
+        }
         souq_master_audit($pdo, 'update_store_plan', 'store_plan', $planId, null, $input, $input['reason'] ?? 'Updated store plan');
-        echo json_encode(['success' => true, 'message' => 'Store plan updated', 'data' => array_merge(['id' => $planId], $input)], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['success' => true, 'message' => 'Store plan updated', 'data' => array_merge(['id' => $planId, 'code' => $code], $input)], JSON_UNESCAPED_UNICODE);
 
         return true;
     }

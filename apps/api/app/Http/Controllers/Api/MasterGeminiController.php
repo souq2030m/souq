@@ -207,14 +207,73 @@ class MasterGeminiController extends Controller
             return $deny;
         }
 
-        $this->settingsService->syncOfficialModels();
-        $models = AiModel::where('provider_id', GeminiSettingsService::PROVIDER_ID)
-            ->orderBy('priority')
-            ->get();
+        $models = \App\Support\AiModelSellCatalog::list();
 
         return response()->json([
             'models' => $models,
-            'count' => $models->count(),
+            'count' => count($models),
+            'openai_ready' => \App\Support\AiModelSellCatalog::openaiKeyReady(),
+            'openai_sell' => \App\Support\SouqPriceCatalog::openaiSellSettings(),
+        ]);
+    }
+
+    public function addonPrices(Request $request): JsonResponse
+    {
+        if ($deny = $this->assertMaster($request)) {
+            return $deny;
+        }
+        $addons = [];
+        foreach (\App\Support\SouqAddOns::catalog() as $row) {
+            if (in_array((string) ($row['id'] ?? ''), ['addon-ai-calling', 'addon-ai-video'], true)) {
+                $addons[] = $row;
+            }
+        }
+
+        return response()->json(['ok' => true, 'addons' => $addons]);
+    }
+
+    public function updateAddonPrice(Request $request, string $id): JsonResponse
+    {
+        if ($deny = $this->assertMaster($request)) {
+            return $deny;
+        }
+        if (! in_array($id, ['addon-ai-calling', 'addon-ai-video'], true)) {
+            return response()->json(['message' => 'Only calling and video addons are priced here.'], 422);
+        }
+        $validated = $request->validate(['price_sar' => ['required', 'numeric', 'min:0']]);
+        \App\Support\SouqPriceCatalog::saveAddonPrice($id, (float) $validated['price_sar']);
+
+        return $this->addonPrices($request);
+    }
+
+    public function openaiSellSettings(Request $request): JsonResponse
+    {
+        if ($deny = $this->assertMaster($request)) {
+            return $deny;
+        }
+
+        return response()->json(['ok' => true, 'openai_sell' => \App\Support\SouqPriceCatalog::openaiSellSettings()]);
+    }
+
+    public function updateOpenaiSellSettings(Request $request): JsonResponse
+    {
+        if ($deny = $this->assertMaster($request)) {
+            return $deny;
+        }
+        $validated = $request->validate([
+            'margin_pct' => ['nullable', 'numeric', 'min:0', 'max:500'],
+            'usd_to_sar' => ['nullable', 'numeric', 'min:0', 'max:20'],
+        ]);
+        $margin = array_key_exists('margin_pct', $validated) && $validated['margin_pct'] !== null && $validated['margin_pct'] !== ''
+            ? (float) $validated['margin_pct']
+            : null;
+        $fx = array_key_exists('usd_to_sar', $validated) && $validated['usd_to_sar'] !== null && $validated['usd_to_sar'] !== ''
+            ? (float) $validated['usd_to_sar']
+            : null;
+
+        return response()->json([
+            'ok' => true,
+            'openai_sell' => \App\Support\SouqPriceCatalog::saveOpenaiSellSettings($margin, $fx),
         ]);
     }
 
@@ -227,14 +286,11 @@ class MasterGeminiController extends Controller
             return $deny;
         }
 
-        $this->settingsService->syncOfficialModels();
-        $models = AiModel::where('provider_id', GeminiSettingsService::PROVIDER_ID)
-            ->orderBy('priority')
-            ->get();
+        $models = \App\Support\AiModelSellCatalog::list();
 
         return response()->json([
             'ok' => true,
-            'message' => 'Official Gemini models refreshed.',
+            'message' => 'AI models catalog refreshed.',
             'models' => $models,
         ]);
     }
@@ -248,18 +304,12 @@ class MasterGeminiController extends Controller
             return $deny;
         }
 
-        $model = AiModel::where('provider_id', GeminiSettingsService::PROVIDER_ID)
-            ->where(function ($q) use ($id) {
-                $q->where('id', $id)->orWhere('model_id', $id);
-            })
-            ->first();
-
-        if (! $model) {
-            return response()->json(['message' => 'Model not found.'], 404);
-        }
-
         $validated = $request->validate([
             'is_enabled' => ['sometimes', 'boolean'],
+            'is_free' => ['sometimes', 'boolean'],
+            'sell_price_sar' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+            'name_en' => ['sometimes', 'string', 'max:120'],
+            'name_ar' => ['sometimes', 'string', 'max:120'],
             'is_default' => ['sometimes', 'boolean'],
             'priority' => ['sometimes', 'integer', 'between:1,100'],
             'image_generation_price_usd' => ['sometimes', 'numeric', 'min:0'],
@@ -267,23 +317,50 @@ class MasterGeminiController extends Controller
             'output_token_price_per_1m_usd' => ['sometimes', 'numeric', 'min:0'],
         ]);
 
-        if (! empty($validated['is_default'])) {
-            // Unset other defaults for same modality
-            AiModel::where('provider_id', GeminiSettingsService::PROVIDER_ID)
-                ->where('supports_image_generation', $model->supports_image_generation)
-                ->where('id', '!=', $model->id)
-                ->update(['is_default' => false]);
-            $validated['is_enabled'] = true;
+        $model = \App\Support\AiModelSellCatalog::update($id, $validated);
+        if (! $model) {
+            return response()->json(['message' => 'Model not found.'], 404);
         }
-
-        $model->fill($validated);
-        $model->save();
 
         return response()->json([
             'ok' => true,
-            'message' => "Model {$model->model_id} updated.",
+            'message' => "Model {$model['model_id']} updated.",
             'model' => $model,
         ]);
+    }
+
+    public function modelUnlocks(Request $request): JsonResponse
+    {
+        if ($deny = $this->assertMaster($request)) {
+            return $deny;
+        }
+        \App\Support\AiModelSellCatalog::ensureTables();
+        $rows = \App\Models\StoreAiPayment::query()
+            ->where('package_id', 'like', 'model:%')
+            ->orderByDesc('created_at')
+            ->limit(80)
+            ->get();
+
+        return response()->json(['ok' => true, 'data' => $rows, 'count' => $rows->count()]);
+    }
+
+    public function approveModelUnlock(Request $request, string $id): JsonResponse
+    {
+        if ($deny = $this->assertMaster($request)) {
+            return $deny;
+        }
+        $payment = \App\Models\StoreAiPayment::query()->find($id);
+        if (! $payment || ! str_starts_with((string) $payment->package_id, 'model:')) {
+            return response()->json(['ok' => false, 'message' => 'Model payment not found.'], 404);
+        }
+        $payment->status = 'approved';
+        $payment->reviewed_by = 'Master Admin';
+        $payment->reviewed_at = now();
+        $payment->save();
+        $modelId = substr((string) $payment->package_id, 6);
+        \App\Support\AiModelSellCatalog::unlockStoreModel((string) $payment->store_id, $modelId, (string) $payment->id);
+
+        return response()->json(['ok' => true, 'store_id' => $payment->store_id, 'model_id' => $modelId]);
     }
 
     /**

@@ -14,5 +14,6 @@
 
 ## Behavior
 - Inspect → reuse → extend. No UI rebuild.
+- Done kaam mat chhedo — `any-ai-do-not-touch-done-work-lifetime-lock` (ChatGPT / Cursor / Cloud / Gemini · nayi + purani chat).
 - Deploy only when user explicitly asks.
 - Status: **Ho gaya** / **Baqi** (Roman Urdu) when wrapping work.

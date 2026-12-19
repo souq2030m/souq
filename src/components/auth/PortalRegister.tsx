@@ -31,6 +31,7 @@ import { usePrefs } from '../../i18n/PrefsContext';
 import { useTenant } from '../../context/TenantContext';
 import { GlobalModal } from '../common/GlobalModal';
 import { CENTRAL_HOST } from '../../services/domainRoutingService';
+import { fetchPublicAiPriceList, fetchPublicPlanPrices, planPriceMap } from '../../services/souqPriceCatalogApi';
 
 type PortalRegisterProps = {
   onSuccess: (storeId: string) => void;
@@ -132,6 +133,8 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
     reason: inviteToken ? 'invalid' : 'missing',
   });
   const [inviteLoading, setInviteLoading] = useState(Boolean(inviteToken));
+  const [livePlans, setLivePlans] = useState(SOUQ_PLANS);
+  const [aiPriceList, setAiPriceList] = useState<Awaited<ReturnType<typeof fetchPublicAiPriceList>> | null>(null);
 
   useEffect(() => {
     if (!inviteToken) {
@@ -215,6 +218,23 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
     document.documentElement.setAttribute('data-portal', 'store');
   }, []);
 
+  useEffect(() => {
+    void fetchPublicPlanPrices()
+      .then((rows) => {
+        const prices = planPriceMap(rows);
+        setLivePlans(
+          SOUQ_PLANS.map((p) => ({
+            ...p,
+            priceSar: prices[p.id] == null ? p.priceSar : Number(prices[p.id]),
+          })),
+        );
+      })
+      .catch(() => setLivePlans(SOUQ_PLANS));
+    void fetchPublicAiPriceList()
+      .then(setAiPriceList)
+      .catch(() => setAiPriceList(null));
+  }, []);
+
   const goStep = (next: number) => {
     setStep(next);
     setStepAnimKey((k) => k + 1);
@@ -249,7 +269,7 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
 
   const inviteAuthorizesPlan = inviteCheck.ok;
   const planLockedByInvite = inviteCheck.ok;
-  const selectedPlanMeta = SOUQ_PLANS.find((p) => p.id === plan) || SOUQ_PLANS[0];
+  const selectedPlanMeta = livePlans.find((p) => p.id === plan) || livePlans[0];
   const dueToday = periodTotal(selectedPlanMeta.priceSar, billingMonths);
   const planPaymentAuthorized = plan === 'free' || inviteAuthorizesPlan;
 
@@ -904,7 +924,7 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                  {SOUQ_PLANS.map((p) => {
+                  {livePlans.map((p) => {
                     const selected = plan === p.id;
                     const total = periodTotal(p.priceSar, billingMonths);
                     return (
@@ -982,6 +1002,52 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
                     );
                   })}
                 </div>
+
+                {aiPriceList && (
+                  <div className="p-4 rounded-2xl border space-y-2" style={{ borderColor: 'var(--border)' }}>
+                    <p className="text-xs font-black" style={{ color: 'var(--text)' }}>
+                      {isAr ? 'قائمة أسعار الذكاء الاصطناعي' : 'AI price list'}
+                    </p>
+                    <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
+                      {isAr
+                        ? 'كل تاجر يحصل على الباقة الأساسية مرة واحدة: صور ودردشة. المكالمات والفيديو وشات جي بي تي منفصلة.'
+                        : 'Every merchant gets Basic once: images and chat. Calling, video, and ChatGPT are separate.'}
+                    </p>
+                    <ul className="text-xs space-y-1" style={{ color: 'var(--text)' }}>
+                      {(aiPriceList.packages || []).map((pkg) => (
+                        <li key={String(pkg.id)}>
+                          {isAr ? String(pkg.label_ar || pkg.id) : String(pkg.label_en || pkg.id)}
+                          {' · '}
+                          {String(pkg.effective_price_sar ?? pkg.price_sar ?? '')} {isAr ? 'ر.س' : 'SAR'}
+                        </li>
+                      ))}
+                      {(aiPriceList.addons || []).map((addon) => (
+                        <li key={String(addon.id)}>
+                          {isAr ? String(addon.name_ar || addon.id) : String(addon.name_en || addon.id)}
+                          {' · '}
+                          {String(addon.price_sar ?? '')} {isAr ? 'ر.س' : 'SAR'}
+                        </li>
+                      ))}
+                      {(aiPriceList.openai_models || []).map((model) => (
+                        <li key={String(model.id)}>
+                          {isAr ? String(model.name_ar || model.id) : String(model.name_en || model.id)}
+                          {' · '}
+                          {model.provider_cost_usd == null
+                            ? isAr
+                              ? 'تكلفة المزود بانتظار الضبط'
+                              : 'Provider cost pending'
+                            : `$${Number(model.provider_cost_usd).toFixed(4)}`}
+                          {model.margin_pct == null ? '' : ` + ${model.margin_pct}%`}
+                          {model.sell_price_sar == null || Number(model.sell_price_sar) < 1
+                            ? isAr
+                              ? ' · سعر البيع بانتظار الماستر'
+                              : ' · sell price pending Master'
+                            : ` · ${model.sell_price_sar} ${isAr ? 'ر.س' : 'SAR'}`}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
                 {!planPaymentAuthorized && (
                   <div

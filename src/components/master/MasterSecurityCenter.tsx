@@ -15,6 +15,12 @@ import {
   putMasterRolePermissions,
   revokeMasterSessions,
 } from '../../api/tenantApi';
+import {
+  approveMasterEmployee,
+  fetchMasterPendingEmployees,
+  rejectMasterEmployee,
+  type MasterPendingEmployee,
+} from '../../services/storeTeamApi';
 import { readAuthSession, clearAuthSession } from '../../auth/session';
 import { RefreshCw, ShieldCheck, Plus } from 'lucide-react';
 import { MasterLuxePanel, MasterMetaLine, MasterTabPills, masterGhostBtnClass } from './MasterUiKit';
@@ -23,7 +29,7 @@ import { AdvancedFilterBar } from '../common/AdvancedFilterBar';
 import { AdvancedDataTable, type AdvancedTableColumn } from '../common/AdvancedDataTable';
 import { pipelineAdvancedList, useAdvancedListState } from '../../hooks/useAdvancedListState';
 
-type SecTab = 'audit' | 'sessions' | 'logins' | 'admins' | 'roles';
+type SecTab = 'audit' | 'sessions' | 'logins' | 'admins' | 'roles' | 'team';
 
 type AuditRow = Record<string, unknown>;
 type SessionRow = Record<string, unknown>;
@@ -65,6 +71,7 @@ export const MasterSecurityCenter: React.FC = () => {
   const [meta, setMeta] = useState<{ total?: number; last_refresh?: string; source?: string }>({});
   const [meEmail, setMeEmail] = useState(session?.user?.email || '');
   const [secTab, setSecTab] = useState<SecTab>('audit');
+  const [pendingTeam, setPendingTeam] = useState<MasterPendingEmployee[]>([]);
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newRole, setNewRole] = useState('read_only_auditor');
@@ -104,7 +111,7 @@ export const MasterSecurityCenter: React.FC = () => {
         auditList.filters.action && auditList.filters.action !== 'all'
           ? String(auditList.filters.action)
           : undefined;
-      const [logs, me, sess, loginAttempts, adminRes, roleRes, mfa] = await Promise.all([
+      const [logs, me, sess, loginAttempts, adminRes, roleRes, mfa, pendingRows] = await Promise.all([
         fetchAuditLogs({
           per_page: 100,
           action: actionFilter,
@@ -116,12 +123,14 @@ export const MasterSecurityCenter: React.FC = () => {
         fetchMasterAdmins().catch(() => ({ data: [] })),
         fetchMasterRoleMatrix().catch(() => ({ data: {}, meta: {} })),
         fetchMasterMfaStatus().catch(() => ({ data: { status: 'deferred' } })),
+        fetchMasterPendingEmployees().catch(() => [] as MasterPendingEmployee[]),
       ]);
       setRows(Array.isArray(logs?.data) ? logs.data : []);
       setMeta(logs?.meta || {});
       setSessions(Array.isArray(sess?.data) ? sess.data : []);
       setAttempts(Array.isArray(loginAttempts?.data) ? loginAttempts.data : []);
       setAdmins(Array.isArray(adminRes?.data) ? adminRes.data : []);
+      setPendingTeam(Array.isArray(pendingRows) ? pendingRows : []);
       setMatrix((roleRes?.data as Record<string, Record<string, boolean>>) || {});
       const roleMeta = (roleRes?.meta || {}) as { permissions?: string[] };
       setPermList(
@@ -625,6 +634,7 @@ export const MasterSecurityCenter: React.FC = () => {
           { id: 'logins', label: isAr ? 'محاولات الدخول' : 'Login attempts' },
           { id: 'admins', label: isAr ? 'المشرفون' : 'Admins' },
           { id: 'roles', label: isAr ? 'مصفوفة الصلاحيات' : 'Role matrix' },
+          { id: 'team', label: isAr ? 'موافقة الموظفين' : 'Employee approvals' },
         ]}
       />
 
@@ -944,6 +954,69 @@ export const MasterSecurityCenter: React.FC = () => {
                           />
                         </td>
                       ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </MasterLuxePanel>
+        </div>
+      ) : null}
+
+      {secTab === 'team' ? (
+        <div className="mt-4 space-y-3">
+          <MasterMetaLine>
+            {isAr
+              ? 'موافقة لمرة واحدة قبل دخول موظف المتجر. مالك المتجر لا يحتاج موافقة.'
+              : 'One-time approval before a store employee can log in. Store owners do not need this.'}
+          </MasterMetaLine>
+          <MasterLuxePanel padding="none">
+            {pendingTeam.length === 0 ? (
+              <div className="p-10 text-center text-sm" style={{ color: 'var(--muted)' }}>
+                {isAr ? 'لا توجد سجلات' : 'No records found'}
+              </div>
+            ) : (
+              <table className="w-full text-sm">
+                <thead>
+                  <tr style={{ color: 'var(--muted)', borderBottom: '1px solid var(--border)' }}>
+                    <th className="text-start p-3">{isAr ? 'المتجر' : 'Store'}</th>
+                    <th className="text-start p-3">{isAr ? 'الموظف' : 'Employee'}</th>
+                    <th className="text-start p-3">{isAr ? 'الدور' : 'Role'}</th>
+                    <th className="text-start p-3">{isAr ? 'إجراء' : 'Action'}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pendingTeam.map((row) => (
+                    <tr key={row.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                      <td className="p-3">{row.store_name || row.store_id}</td>
+                      <td className="p-3">
+                        <div className="font-bold">{row.name || '—'}</div>
+                        <div className="text-[11px]" style={{ color: 'var(--muted)' }}>{row.email || '—'}</div>
+                      </td>
+                      <td className="p-3">{row.role}</td>
+                      <td className="p-3">
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            className="unity-btn-primary text-xs px-3 py-1.5 rounded-lg text-white"
+                            onClick={() => {
+                              void approveMasterEmployee(row.id).then(() => load());
+                            }}
+                          >
+                            {isAr ? 'موافقة' : 'Approve'}
+                          </button>
+                          <button
+                            type="button"
+                            className="text-xs px-3 py-1.5 rounded-lg border"
+                            style={{ borderColor: 'var(--border)' }}
+                            onClick={() => {
+                              void rejectMasterEmployee(row.id).then(() => load());
+                            }}
+                          >
+                            {isAr ? 'رفض' : 'Reject'}
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

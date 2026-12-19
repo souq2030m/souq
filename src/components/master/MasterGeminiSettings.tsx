@@ -45,12 +45,17 @@ import {
   fetchGeminiModels,
   refreshGeminiModels,
   updateGeminiModel,
+  fetchAiModelUnlocks,
+  approveAiModelUnlock,
   fetchMerchantLimits,
   updateMerchantLimit,
   adjustMerchantCredits,
   fetchPricingOverview,
   fetchAiApiPackages,
   updateAiApiPackage,
+  fetchAiAddonPrices,
+  updateAiAddonPrice,
+  updateOpenAiSellSettings,
   fetchAiApiStoreGates,
   updateAiApiStoreGate,
   fetchAnalytics,
@@ -117,9 +122,14 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
   const [apiKeyInfo, setApiKeyInfo] = useState<GeminiApiKeyInfo | null>(null);
   const [config, setConfig] = useState<GeminiProviderConfig | null>(null);
   const [models, setModels] = useState<GeminiModelRow[]>([]);
+  const [modelUnlocks, setModelUnlocks] = useState<Array<Record<string, unknown>>>([]);
+  const [openaiReady, setOpenaiReady] = useState(false);
   const [merchants, setMerchants] = useState<MerchantLimitRow[]>([]);
   const [pricing, setPricing] = useState<PricingOverview | null>(null);
   const [packages, setPackages] = useState<AiApiPackageRow[]>([]);
+  const [addonPrices, setAddonPrices] = useState<Array<{ id: string; name_en: string; name_ar: string; price_sar: number }>>([]);
+  const [openaiMargin, setOpenaiMargin] = useState<string>('');
+  const [openaiFx, setOpenaiFx] = useState<string>('');
   const [storeGates, setStoreGates] = useState<AiApiStoreGateRow[]>([]);
   const [savingPackageId, setSavingPackageId] = useState<string | null>(null);
   const [savingGateStoreId, setSavingGateStoreId] = useState<string | null>(null);
@@ -223,7 +233,7 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
     setLoading(true);
     setLoadError(null);
     try {
-      const [settingsRes, modelsRes, merchantsRes, pricingRes, packagesRes, gatesRes, analyticsRes] = await Promise.all([
+      const [settingsRes, modelsRes, merchantsRes, pricingRes, packagesRes, gatesRes, analyticsRes, addonRes] = await Promise.all([
         fetchGeminiSettings(),
         fetchGeminiModels(),
         fetchMerchantLimits(),
@@ -231,6 +241,7 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
         fetchAiApiPackages().catch(() => ({ ok: false, packages: [] as AiApiPackageRow[], count: 0 })),
         fetchAiApiStoreGates().catch(() => ({ ok: false, gates: [] as AiApiStoreGateRow[], count: 0 })),
         fetchAnalytics({ period: analyticsPeriod }),
+        fetchAiAddonPrices().catch(() => ({ ok: false, addons: [] as Array<{ id: string; name_en: string; name_ar: string; price_sar: number }> })),
       ]);
 
       setProvider(
@@ -253,6 +264,13 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
       );
       setConfig(settingsRes.config || defaultConfig);
       setModels(modelsRes.models || []);
+      setOpenaiReady(Boolean(modelsRes.openai_ready));
+      setOpenaiMargin(modelsRes.openai_sell?.margin_pct == null ? '' : String(modelsRes.openai_sell.margin_pct));
+      setOpenaiFx(modelsRes.openai_sell?.usd_to_sar == null ? '' : String(modelsRes.openai_sell.usd_to_sar));
+      setAddonPrices(Array.isArray(addonRes?.addons) ? addonRes.addons : []);
+      fetchAiModelUnlocks()
+        .then((res) => setModelUnlocks(Array.isArray(res.data) ? res.data : []))
+        .catch(() => setModelUnlocks([]));
       setMerchants(merchantsRes.merchants || []);
       setPricing(pricingRes);
       setPackages(packagesRes.packages?.length ? packagesRes.packages : pricingRes.packages || []);
@@ -903,10 +921,13 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
             <div>
               <h2 className="text-lg font-bold text-white flex items-center gap-2">
                 <Cpu className="w-5 h-5 text-purple-400" />
-                {isAr ? 'النماذج الرسمية المعتمدة لـ Gemini API' : 'Official Gemini API Supported Models'}
+                {isAr ? 'نماذج جيميني وشات جي بي تي' : 'Gemini and ChatGPT models'}
               </h2>
               <p className="text-xs text-slate-400">
-                {isAr ? 'يتم استرجاع النماذج الرسمية وتفعيلها لجميع التجار وفق الصلاحيات المحددة' : 'Live models catalog from official Google Generative Language API'}
+                {isAr
+                  ? 'فلاش لايت مجاني ومفتوح. باقي النماذج بسعر الماستر. شات جي بي تي يبقى مقفلاً حتى يتوفر المفتاح.'
+                  : 'Flash Lite stays free and open. Other models use the Master SAR price. ChatGPT stays locked until the key is set.'}
+                {!openaiReady ? (isAr ? ' · مفتاح شات جي بي تي غير موجود' : ' · ChatGPT key missing') : ''}
               </p>
             </div>
             <button
@@ -923,70 +944,136 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
             </button>
           </div>
 
+          <div className="p-4 rounded-2xl border border-slate-800 bg-slate-900/80 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="block space-y-1">
+              <span className="text-[11px] text-slate-400">{isAr ? 'هامش شات جي بي تي ٪' : 'ChatGPT margin %'}</span>
+              <input
+                type="number"
+                min={0}
+                step={0.1}
+                value={openaiMargin}
+                onChange={(e) => setOpenaiMargin(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] text-slate-400">{isAr ? 'دولار إلى ريال' : 'USD to SAR'}</span>
+              <input
+                type="number"
+                min={0}
+                step={0.0001}
+                value={openaiFx}
+                onChange={(e) => setOpenaiFx(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await updateOpenAiSellSettings({
+                  margin_pct: openaiMargin === '' ? null : Number(openaiMargin),
+                  usd_to_sar: openaiFx === '' ? null : Number(openaiFx),
+                });
+                setOpenaiMargin(res.openai_sell?.margin_pct == null ? '' : String(res.openai_sell.margin_pct));
+                setOpenaiFx(res.openai_sell?.usd_to_sar == null ? '' : String(res.openai_sell.usd_to_sar));
+                const modelsRes = await fetchGeminiModels();
+                setModels(modelsRes.models || []);
+                toast(isAr ? 'تم حفظ هامش شات جي بي تي.' : 'ChatGPT margin saved.', 'success');
+              }}
+              className="unity-btn-primary self-end px-3 py-2 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              {isAr ? 'حفظ الهامش' : 'Save margin'}
+            </button>
+          </div>
+
           <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/80 shadow-md">
             <table className="w-full text-start text-xs sm:text-sm">
               <thead className="bg-slate-950/80 text-slate-400 border-b border-slate-800">
                 <tr>
                   <th className="px-4 py-3.5 text-start font-semibold">{isAr ? 'النموذج' : 'Model Name'}</th>
                   <th className="px-4 py-3.5 text-start font-semibold">{isAr ? 'المعرف الرسمي' : 'Model ID'}</th>
-                  <th className="px-4 py-3.5 text-start font-semibold">{isAr ? 'الفئة' : 'Tier'}</th>
-                  <th className="px-4 py-3.5 text-start font-semibold">{isAr ? 'القدرات' : 'Capabilities'}</th>
-                  <th className="px-4 py-3.5 text-start font-semibold">{isAr ? 'توليد الصور' : 'Image Gen'}</th>
-                  <th className="px-4 py-3.5 text-start font-semibold">{isAr ? 'الافتراضي' : 'Default'}</th>
+                  <th className="px-4 py-3.5 text-start font-semibold">{isAr ? 'المزوّد' : 'Provider'}</th>
+                  <th className="px-4 py-3.5 text-start font-semibold">{isAr ? 'مجاني' : 'Free'}</th>
+                  <th className="px-4 py-3.5 text-start font-semibold">{isAr ? 'تكلفة المزود' : 'Provider cost'}</th>
+                  <th className="px-4 py-3.5 text-start font-semibold">{isAr ? 'سعر البيع ر.س' : 'Sell SAR'}</th>
                   <th className="px-4 py-3.5 text-start font-semibold">{isAr ? 'التفعيل' : 'Status'}</th>
-                  <th className="px-4 py-3.5 text-center font-semibold">{isAr ? 'الأولوية' : 'Priority'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 text-slate-300">
                 {models.map((m) => (
                   <tr key={m.id} className="hover:bg-slate-800/30 transition-colors">
-                    <td className="px-4 py-3.5 font-semibold text-white">
-                      {isAr ? m.name_ar : m.name_en}
+                    <td className="px-4 py-3.5 font-semibold text-white space-y-1">
+                      <input
+                        className="w-full min-w-[9rem] rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-xs text-white"
+                        value={m.name_en}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setModels(models.map((x) => (x.id === m.id ? { ...x, name_en: v } : x)));
+                        }}
+                        onBlur={async () => {
+                          await updateGeminiModel(m.id, { name_en: m.name_en, name_ar: m.name_ar });
+                          toast(isAr ? 'تم حفظ اسم النموذج.' : 'Model name saved.', 'success');
+                        }}
+                      />
+                      <input
+                        className="w-full min-w-[9rem] rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-xs text-white"
+                        value={m.name_ar}
+                        dir="rtl"
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setModels(models.map((x) => (x.id === m.id ? { ...x, name_ar: v } : x)));
+                        }}
+                        onBlur={async () => {
+                          await updateGeminiModel(m.id, { name_en: m.name_en, name_ar: m.name_ar });
+                          toast(isAr ? 'تم حفظ اسم النموذج.' : 'Model name saved.', 'success');
+                        }}
+                      />
                     </td>
                     <td className="px-4 py-3.5 font-mono text-purple-300 text-xs">
                       {m.model_id}
                     </td>
                     <td className="px-4 py-3.5">
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                        m.tier === 'pro' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' :
-                        m.tier === 'balanced' ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30' :
-                        'bg-blue-500/20 text-blue-300 border border-blue-500/30'
-                      }`}>
-                        {m.tier.toUpperCase()}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <div className="flex flex-wrap gap-1 max-w-xs">
-                        {(m.capabilities || []).slice(0, 3).map((cap, i) => (
-                          <span key={i} className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
-                            {cap}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      {m.supports_image_generation ? (
-                        <span className="text-emerald-400 font-bold flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          {isAr ? 'مدعوم' : 'Supported'}
-                        </span>
-                      ) : (
-                        <span className="text-slate-500">
-                          {isAr ? 'نصوص فقط' : 'Text/Vision'}
-                        </span>
-                      )}
+                      {(m.provider || m.provider_id || '').includes('openai')
+                        ? isAr
+                          ? 'شات جي بي تي'
+                          : 'ChatGPT'
+                        : isAr
+                          ? 'جيميني'
+                          : 'Gemini'}
                     </td>
                     <td className="px-4 py-3.5">
                       <input
-                        type="radio"
-                        name="default_model"
-                        checked={m.is_default}
-                        onChange={async () => {
-                          await updateGeminiModel(m.id, { is_default: true });
-                          fetchGeminiModels().then((res) => setModels(res.models || []));
-                          toast(isAr ? 'تم تعيين النموذج الافتراضي.' : 'Default model updated.', 'success');
+                        type="checkbox"
+                        checked={Boolean(m.is_free)}
+                        onChange={async (e) => {
+                          const is_free = e.target.checked;
+                          await updateGeminiModel(m.id, { is_free, sell_price_sar: is_free ? 0 : m.sell_price_sar ?? null });
+                          setModels(models.map((x) => (x.id === m.id ? { ...x, is_free, sell_price_sar: is_free ? 0 : x.sell_price_sar } : x)));
                         }}
-                        className="w-4 h-4 accent-purple-600 cursor-pointer"
+                      />
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-slate-300">
+                      {String(m.provider || m.provider_id || '').includes('openai')
+                        ? m.provider_cost_usd == null
+                          ? (isAr ? 'بانتظار التكلفة' : 'Cost pending')
+                          : `$${Number(m.provider_cost_usd).toFixed(4)}${m.margin_pct == null ? '' : ` + ${m.margin_pct}%`}${m.computed_sell_sar == null ? '' : ` → ${m.computed_sell_sar} SAR`}`
+                        : '—'}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <input
+                        type="number"
+                        min={0}
+                        disabled={Boolean(m.is_free)}
+                        value={m.is_free ? 0 : m.sell_price_sar ?? ''}
+                        onChange={(e) => {
+                          const v = e.target.value === '' ? null : Number(e.target.value);
+                          setModels(models.map((x) => (x.id === m.id ? { ...x, sell_price_sar: v } : x)));
+                        }}
+                        onBlur={async () => {
+                          await updateGeminiModel(m.id, { sell_price_sar: m.is_free ? 0 : m.sell_price_sar ?? null, is_free: Boolean(m.is_free) });
+                          toast(isAr ? 'تم حفظ سعر النموذج.' : 'Model price saved.', 'success');
+                        }}
+                        className="w-24 rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-xs text-white"
                       />
                     </td>
                     <td className="px-4 py-3.5">
@@ -1005,13 +1092,40 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
                         {m.is_enabled ? (isAr ? 'مفعّل' : 'Enabled') : (isAr ? 'معطّل' : 'Disabled')}
                       </button>
                     </td>
-                    <td className="px-4 py-3.5 text-center font-bold text-slate-400">
-                      #{m.priority}
-                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 space-y-3">
+            <h3 className="text-sm font-bold text-white">
+              {isAr ? 'طلبات فتح النماذج المدفوعة' : 'Paid model unlock requests'}
+            </h3>
+            {modelUnlocks.length === 0 ? (
+              <p className="text-xs text-slate-400">{isAr ? 'لا توجد طلبات.' : 'No records found.'}</p>
+            ) : (
+              modelUnlocks.map((row) => (
+                <div key={String(row.id)} className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300 border-b border-slate-800 pb-2">
+                  <span>
+                    {String(row.store_id || '')} · {String(row.package_id || '')} · {String(row.amount_sar || '')} SAR · {String(row.status || '')}
+                  </span>
+                  {String(row.status) === 'pending' ? (
+                    <button
+                      type="button"
+                      className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-bold"
+                      onClick={async () => {
+                        await approveAiModelUnlock(String(row.id));
+                        const res = await fetchAiModelUnlocks();
+                        setModelUnlocks(Array.isArray(res.data) ? res.data : []);
+                        toast(isAr ? 'تم فتح النموذج لهذا المتجر.' : 'Model unlocked for this store.', 'success');
+                      }}
+                    >
+                      {isAr ? 'موافقة' : 'Approve'}
+                    </button>
+                  ) : null}
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
@@ -1246,6 +1360,34 @@ export const MasterGeminiSettings: React.FC<MasterGeminiSettingsProps> = ({ init
             {isAr
               ? 'مفتاح واجهة البرمجة لدى الماستر فقط. التجار يشترون الباقات؛ الحصص والميزات تُطبَّق حسب المتجر.'
               : 'API key is Master-only. Merchants buy packages; quotas and feature toggles apply per store_id.'}
+          </div>
+
+          <div className="p-4 rounded-2xl border border-slate-800 bg-slate-900/80 space-y-3">
+            <h3 className="text-sm font-bold text-white">
+              {isAr ? 'إضافات المكالمات والفيديو (منفصلة عن الأساسي)' : 'Calling and video addons (separate from Basic)'}
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {addonPrices.map((addon) => (
+                <label key={addon.id} className="block space-y-1">
+                  <span className="text-[11px] text-slate-400">{isAr ? addon.name_ar : addon.name_en}</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={addon.price_sar}
+                    onChange={(e) => {
+                      const v = Number(e.target.value) || 0;
+                      setAddonPrices((prev) => prev.map((row) => (row.id === addon.id ? { ...row, price_sar: v } : row)));
+                    }}
+                    onBlur={async () => {
+                      const res = await updateAiAddonPrice(addon.id, addon.price_sar);
+                      setAddonPrices(Array.isArray(res.addons) ? res.addons as typeof addonPrices : addonPrices);
+                      toast(isAr ? 'تم حفظ سعر الإضافة.' : 'Addon price saved.', 'success');
+                    }}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-mono"
+                  />
+                </label>
+              ))}
+            </div>
           </div>
 
           {packages.length === 0 ? (

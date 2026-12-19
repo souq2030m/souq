@@ -35,8 +35,8 @@ class AiMediaController extends Controller
 
         return response()->json([
             'data' => array_merge(AiMediaCredits::snapshot($store), [
-                'models' => GeminiAiMediaService::modelCatalog(),
-                'default_model' => GeminiAiMediaService::resolveModel(null),
+                'models' => \App\Support\AiModelSellCatalog::storeCatalog($store, true),
+                'default_model' => 'gemini-3.1-flash-lite-image',
                 'image_sizes' => GeminiAiMediaService::IMAGE_SIZES,
                 'aspects' => GeminiAiMediaService::ASPECTS,
                 'personas' => BrandConsistentPromptBuilder::PERSONAS,
@@ -231,7 +231,7 @@ class AiMediaController extends Controller
             'kind' => ['required', 'string', 'in:image,video'],
             'prompt' => ['required', 'string', 'min:8', 'max:2000'],
             'aspect' => ['nullable', 'string', Rule::in(GeminiAiMediaService::ASPECTS)],
-            'model' => ['nullable', 'string', Rule::in(GeminiAiMediaService::IMAGE_MODELS)],
+            'model' => ['nullable', 'string', 'max:80'],
             'image_size' => ['nullable', 'string', Rule::in(GeminiAiMediaService::IMAGE_SIZES)],
             'style' => ['nullable', 'string', 'max:40'],
             'negative_prompt' => ['nullable', 'string', 'max:500'],
@@ -272,6 +272,26 @@ class AiMediaController extends Controller
         $persona = BrandConsistentPromptBuilder::resolvePersona($validated['persona'] ?? $profile->persona);
 
         $snap = AiMediaCredits::snapshot($store);
+
+        $requestedModel = trim((string) ($validated['model'] ?? 'gemini-3.1-flash-lite-image'));
+        $modelGate = \App\Support\AiModelSellCatalog::access($store, $requestedModel !== '' ? $requestedModel : 'gemini-3.1-flash-lite-image');
+        if (! ($modelGate['ok'] ?? false)) {
+            return response()->json([
+                'message' => $modelGate['message'] ?? 'Model locked.',
+                'message_ar' => $modelGate['message_ar'] ?? null,
+                'code' => $modelGate['code'] ?? 'model_locked',
+                'payment_required' => (bool) ($modelGate['payment_required'] ?? false),
+                'package_id' => $modelGate['package_id'] ?? null,
+                'sell_price_sar' => $modelGate['sell_price_sar'] ?? null,
+            ], ! empty($modelGate['payment_required']) ? 402 : 422);
+        }
+        if (empty($modelGate['model']['supports_image_generation'])) {
+            return response()->json([
+                'message' => 'This model does not generate images.',
+                'code' => 'model_not_image',
+                'payment_required' => false,
+            ], 422);
+        }
 
         $gate = StoreAiSuiteAccess::assertModule($store, 'images');
         if (! ($gate['ok'] ?? false)) {

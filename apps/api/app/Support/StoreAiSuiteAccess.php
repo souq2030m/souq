@@ -220,6 +220,9 @@ final class StoreAiSuiteAccess
     {
         try {
             $trial = self::getOrCreateTrial($store);
+            if (! empty($trial->basic_granted_at) || in_array((string) $trial->status, ['basic_granted', 'paid'], true)) {
+                return;
+            }
             if ($trial->exists) {
                 $newCount = $trial->trial_items_used + 1;
                 $trial->trial_items_used = $newCount;
@@ -281,8 +284,8 @@ final class StoreAiSuiteAccess
             return ['ok' => true, 'is_trial' => false];
         }
 
-        // If not paid, check 5-item Free Trial!
-        if ($trialRemaining > 0) {
+        // After the one-time Basic grant, remaining trial items must not reopen usage.
+        if ($trialRemaining > 0 && empty($trial->basic_granted_at) && ! in_array((string) $trial->status, ['basic_granted', 'paid'], true)) {
             return [
                 'ok' => true,
                 'is_trial' => true,
@@ -316,6 +319,7 @@ final class StoreAiSuiteAccess
                 ->withoutStoreScope()
                 ->where('store_id', $store->id)
                 ->where('status', 'approved')
+                ->where('package_id', 'not like', 'model:%')
                 ->orderByDesc('reviewed_at')
                 ->orderByDesc('created_at')
                 ->first();
@@ -566,58 +570,11 @@ final class StoreAiSuiteAccess
      * @return array<string, mixed>
      */
     /**
-     * Flagship / old merchants: one-time real AI unlock (comped). New stores keep 5 free trial.
+     * New + old merchants: one-time AI Basic (images + chat). Calling/video stay separate addons.
      */
     public static function ensureLegacyMerchantAiFree(Store $store): void
     {
-        $flagships = ['store-1', 'store-coffee', 'store-bleco'];
-        if (! in_array((string) $store->id, $flagships, true)) {
-            return;
-        }
-
-        try {
-            $until = Carbon::now()->addDays(365);
-            $img = app(OpenAiImageService::class)->forStore($store);
-            if (! $img->usage_unlocked || ! in_array((string) $img->payment_status, ['paid', 'comped'], true)) {
-                $img->enabled = true;
-                $img->usage_unlocked = true;
-                $img->payment_status = 'comped';
-                $img->payment_required_for_usage = true;
-                $img->usage_unlocked_until = $until;
-                $img->monthly_image_quota = max((int) $img->monthly_image_quota, 230);
-                $img->save();
-            }
-
-            $text = app(OpenAiConfigService::class)->forStore($store);
-            if (! $text->usage_unlocked || ! in_array((string) $text->payment_status, ['paid', 'comped'], true)) {
-                $text->enabled = true;
-                $text->usage_unlocked = true;
-                $text->payment_status = 'comped';
-                $text->payment_required_for_usage = true;
-                $text->usage_unlocked_until = $until;
-                $text->monthly_token_limit = max((int) $text->monthly_token_limit, 2500000);
-                $text->save();
-            }
-
-            $auto = app(OpenAiAutomationService::class)->forStore($store);
-            if (! $auto->usage_unlocked || ! in_array((string) $auto->payment_status, ['paid', 'comped'], true)) {
-                $auto->enabled = true;
-                $auto->usage_unlocked = true;
-                $auto->payment_status = 'comped';
-                $auto->payment_required_for_usage = true;
-                $auto->usage_unlocked_until = $until;
-                $auto->monthly_question_quota = max((int) $auto->monthly_question_quota, 100);
-                $auto->save();
-            }
-
-            $trial = self::getOrCreateTrial($store);
-            if (in_array((string) $trial->status, ['active', 'exhausted'], true)) {
-                $trial->status = 'paid';
-                $trial->save();
-            }
-        } catch (\Throwable) {
-            // ignore — snapshot still returns honest state
-        }
+        SouqPriceCatalog::grantBasicOnce($store);
     }
 
     public static function suiteSnapshot(Store $store): array
@@ -650,7 +607,7 @@ final class StoreAiSuiteAccess
 
             $unlocked = $gateStatus ? (bool) ($gateStatus['unlocked'] ?? false) : false;
             // Free trial unlocks all modules while credits remain!
-            if (! $unlocked && $trialRemaining > 0) {
+            if (! $unlocked && $trialRemaining > 0 && empty($trial->basic_granted_at) && ! in_array((string) $trial->status, ['basic_granted', 'paid'], true)) {
                 $unlocked = true;
             }
             // Master per-store AI usage kill switch
@@ -698,8 +655,8 @@ final class StoreAiSuiteAccess
                 'used' => $trialUsed,
                 'remaining' => $trialRemaining,
                 // Paid/comped stores are not on free trial — even if trial row still has remaining.
-                'status' => $hasActivePaid ? 'paid' : ($trialRemaining > 0 ? 'active' : 'exhausted'),
-                'is_active' => ! $hasActivePaid && $trialRemaining > 0,
+                'status' => $hasActivePaid ? 'paid' : ((empty($trial->basic_granted_at) && $trialRemaining > 0) ? 'active' : 'exhausted'),
+                'is_active' => ! $hasActivePaid && empty($trial->basic_granted_at) && $trialRemaining > 0,
                 'is_paid' => $hasActivePaid,
             ],
             'bank_transfer_details' => self::bankTransferDetails(),
@@ -712,6 +669,10 @@ final class StoreAiSuiteAccess
             ],
             'engine_modules' => $engine,
             'payment_packages' => self::paymentPackages((string) $store->id),
+            'openai_models' => array_values(array_filter(
+                SouqPriceCatalog::attachOpenaiCostMargin(AiModelSellCatalog::list()),
+                static fn (array $m) => str_contains(strtolower((string) ($m['provider'] ?? '')), 'openai')
+            )),
             'store_ai_gate' => AiApiPackageCatalog::storeGate((string) $store->id),
             'active_package' => self::activePackage($store),
             'addons' => array_values(array_filter(
@@ -721,14 +682,25 @@ final class StoreAiSuiteAccess
             )),
             'levels' => OpenAiLevels::catalog(),
             'master_owned' => true,
-            'merchant_tiers' => [
-                'free_trial' => ['limit' => self::FREE_TRIAL_LIMIT, 'for' => 'new_merchants'],
-                'basic' => ['package_id' => 'ai_basic', 'price_sar' => 50],
-                'upgrade' => ['package_ids' => ['ai_pro', 'ai_ultra'], 'prices_sar' => [120, 200]],
-                'legacy_flagship_free' => ['store_ids' => ['store-1', 'store-coffee', 'store-bleco']],
+            'basic_grant' => [
+                'one_time' => true,
+                'for' => 'new_and_old_merchants',
+                'package_id' => 'ai_basic',
+                'includes' => ['images', 'chat'],
             ],
-            'note_en' => 'New merchants: 5 free AI uses once. Then Basic (50) / Pro (120) / Ultra (200) with real slip. Flagship stores get one-time free AI unlock.',
-            'note_ar' => 'التاجر الجديد: 5 استخدامات مجانية مرة واحدة. ثم أساسي (٥٠) / احترافي (١٢٠) / فائق (٢٠٠) بإيصال حقيقي. المتاجر الرائدة تحصل على فتح مجاني لمرة واحدة.',
+            'merchant_tiers' => [
+                'basic_grant' => ['one_time' => true, 'package_id' => 'ai_basic'],
+                'basic' => ['package_id' => 'ai_basic', 'price_sar' => (float) (AiApiPackageCatalog::findById('ai_basic')['effective_price_sar'] ?? AiApiPackageCatalog::findById('ai_basic')['price_sar'] ?? 50)],
+                'upgrade' => [
+                    'package_ids' => ['ai_pro', 'ai_ultra'],
+                    'prices_sar' => [
+                        (float) (AiApiPackageCatalog::findById('ai_pro')['effective_price_sar'] ?? AiApiPackageCatalog::findById('ai_pro')['price_sar'] ?? 120),
+                        (float) (AiApiPackageCatalog::findById('ai_ultra')['effective_price_sar'] ?? AiApiPackageCatalog::findById('ai_ultra')['price_sar'] ?? 200),
+                    ],
+                ],
+            ],
+            'note_en' => 'Every merchant gets AI Basic once (images + chat). Calling and video are separate addons. ChatGPT is billed separately at provider cost plus Master margin. Renew or upgrade with a real slip.',
+            'note_ar' => 'كل تاجر يحصل على الباقة الأساسية مرة واحدة (صور ودردشة). المكالمات والفيديو إضافات منفصلة. شات جي بي تي يُحسب بتكلفة المزود مع هامش الماستر. التجديد أو الترقية بإيصال حقيقي.',
         ];
     }
 

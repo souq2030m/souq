@@ -1,6 +1,6 @@
 # Souq SaaS — Prioritized Backlog
 
-**Updated:** 2026-12-18 (Phase 0 audit)  
+**Updated:** 2026-12-19 (BUNDLE-UI prompt social workspace)  
 **Source:** Autonomous Master Playbook v2 + live probes + dirty-tree / transcript recovery  
 **Rules:** One isolated task · no production deploy without Owner · no fake Connected · no rebuild locked surfaces
 
@@ -14,6 +14,7 @@
 | **G1** | Commit/push task branches to `souq` allowed this playbook session | **CLEARED** (Owner “G”) |
 | **G2** | Never deploy production without explicit Owner ask | Locked |
 | **G3** | Fixed look + Gitleaks + live ultra-fast · central/flowers/all hosts — lifetime touch nahi jab tak Owner ijazat | **LOCKED** 2026-12-18 |
+| **G4** | Koi AI (ChatGPT/Cursor/Cloud/Gemini · nayi/purani chat) done kaam na chhede | **LOCKED** 2026-12-18 |
 
 See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 
@@ -77,6 +78,9 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **P0-08av** | Rename hosting page to store domain | **CODE** Arabic title and settings menu «الاستضافة والنطاق» → «نطاق المتجر» · local coffee QA · live after deploy | Low | deploy ask |
 | **P0-08aw** | AI provider tabs preview | **CODE** four tabs on AI tools page: Gemini, ChatGPT, Claude, Grok · Gemini shows real store quota and locks when credit ends · other providers stay locked until a real connection · coffee AI page still closed · local build · no deploy | Low | Owner view |
 | **P0-08ax** | Product image AI button | **CODE** «ذكاء» beside «تغيير» opens Design Studio image generator · no auto-generate from description · local coffee QA desktop+390 · no deploy | Low | deploy ask |
+| **P0-08ay** | Canva Continue MySQL persist | **CODE** local Continue hydrates live `store_studio_designs` · save writes MySQL · list thumbs/`elements` dual-path · local coffee QA · live after `deploy:api` + `deploy:fast` | Low | deploy ask |
+| **P0-08az** | Product editor discount clip + social section | **CODE** Discount Rate `12.5` fully visible · Social Publishing restored at bottom of create/edit · local coffee QA desktop+390 · live after `deploy:fast` | Low | deploy ask |
+| **P0-08ba** | GlobalModal white background | **CODE** all GlobalModal popups: white plate gone · Holst glass · invoice print paper stays white · local coffee QA desktop+390 · live after `deploy:fast` | Low | deploy ask |
 | **P0-09** | Flowers vs central same DB name | **DOCUMENTED** — both health → `u393490678_ksa` (see P1-01) | Docs | — |
 
 ## P1 — Production commerce / tenant / parity
@@ -114,6 +118,8 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 |----|------|
 | **P4-01** | Plan expire → grace → Free downgrade preserves data | **VERIFY DONE** · `SOUQ_P4_01_PLAN_EXPIRE_VERIFY.md` · grace/expire lock OK · **auto Free downgrade NOT built** · data wipe none |
 | **P4-02** | AI add-on pay-then-activate server gate | **FIX CODE DONE** · pending + Master approve · Instant card banned · deploy ask |
+| **P4-04** | AI model sell list (Lite free · paid Gemini/ChatGPT Master SAR) | **CODE DONE** · Master names/free/SAR · store lock+pay · ChatGPT generate wire baqi · live after deploy ask |
+| **P4-05** | One-time Basic + Master price lists (plans/AI/addons/OpenAI margin) | **CODE** · new+old Basic once images+chat · calling/video addons · OpenAI cost+margin pending until Master FX/margin · onboarding+AI read same saved prices · live after `deploy:api` + migrate · ChatGPT generate baqi |
 | **P4-03** | KYC merchant + Master review | **K1 CODE DONE** · Laravel dual-path · Instant approve nahi · deploy/migrate ask |
 
 ## P5 — Optimization (after measure)
@@ -141,9 +147,17 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | ID | Task | Status |
 |----|------|--------|
 | **EMP-01** | Employees & Permissions module (Settings submenu + hub 5th card + Employees list + Roles matrix) | **CODE DONE** — UI Holst + layout img-match · API `/store/team` · zero mock · deploy baqi |
+| **EMP-02** | New employee permissions + owner lock + manager no-delete + Master one-time approve + activity log + real email + full sidebar/functions | **CODE DONE** — local coffee employees/roles QA · Master approve gate · deploy baqi |
+| **EMP-03** | Employee real email login + OTP (existing staff + new create) | **CODE DONE** — login gate owner-only hataya · local coffee OTP · live PHP after deploy |
+| **EMP-04** | OTP verify login · isolation · limited permissions · secure session | **CODE DONE** — local coffee token bind + cross-store 403 + fake 401 · live after deploy |
+| **EMP-05** | Employees Role dropdown empty + add/edit modal polish | **CODE DONE** — Role list + icons · GlobalModal · alert · success animation · local coffee QA · live after deploy |
+| **BUNDLE-01** | Isolated bundle.social social workspace (Free 3 · $100 extra/X · Master key · real subpages) | **CODE DONE** — local coffee QA · live 404 until deploy + Master key · official hub lock kept |
+| **BUNDLE-P4** | Master Admin bundle.social provider settings (encrypted key, mask, enable, webhook, real test, logs) | **CODE DONE** — dual-path · official hub untouched · live 404 until deploy |
+| **BUNDLE-P5** | Free / trial / paid entitlements, Master billing, store suspend/activate, analytics+DM gates | **CODE DONE** — dual-path · Free ≠ trial · SAR not invented · official hub untouched · live 404 until deploy · Phase 6 waits Owner NEXT |
+| **BUNDLE-UI** | Prompt merchant social UI/UX: 14 sections, Holst, logos, account cards, calendar views, inbox | **CODE DONE** — local coffee AR/EN + 390 QA · official hub lock kept · live 404 until deploy · Phase 6 waits Owner NEXT |
 
 ## Next automatic task
 
-1. **Deploy ask** — `deploy:api` / `deploy:fast` (P4-02 · KYC Laravel · GA/EMP UI).  
+1. **Deploy ask** — `deploy:api` + `deploy:fast` (EMP-02 team approve/permissions · P0-08ay Canva MySQL Continue · P0-08az product editor social/discount · P4-02 · KYC Laravel · GA/EMP UI).  
 2. **P0-02 OTP E2E** — Owner real inbox (endpoint alive; code entry + order baqi).  
 3. **P4-01** — keep expire-lock **or** unlock Free-downgrade.

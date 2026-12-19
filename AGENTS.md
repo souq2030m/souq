@@ -11,7 +11,7 @@
 
 **Owner law:** Nayi chat / naya account / cloud agent = **pehli action** yeh boot. Purani chat se assume **mat** karo. Code, redesign, ya deploy **banned** jab tak yeh steps na hue.
 
-1. **PEHLE** read **`docs/SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md`** + rule **`look-ui-old-files-read-first.mdc`** + **`owner-fixed-look-gitleaks-ultrafast-lifetime-lock.mdc`** — Look · UI/UX · Gitleaks · live ultra-fast · **purani working files/data** mat kharab karo.
+1. **PEHLE** read **`docs/SOUQ_ANY_AI_DO_NOT_TOUCH_DONE_WORK_LIFETIME_LOCK.md`** + **`docs/SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md`** + rule **`any-ai-do-not-touch-done-work-lifetime-lock.mdc`** + **`look-ui-old-files-read-first.mdc`** + **`owner-fixed-look-gitleaks-ultrafast-lifetime-lock.mdc`** — done kaam · Look · UI/UX · Gitleaks · live ultra-fast · **purani working files/data** mat kharab karo. Har AI (ChatGPT / Cursor / Cloud / Gemini) · nayi + purani chat.
 2. **PEHLE** read **`docs/SOUQ_EXECUTION_LOG.md`** + **`docs/SOUQ_BACKLOG.md`** + **`docs/SOUQ_CHAT_HANDOFF_PATH_RULE.md`** — kaam kahan tak · **NEXT** task (chat history nahi aati).
 3. **PEHLE** read **this file** (`AGENTS.md`) end-to-end enough for §0–§3 + commands.
 4. **PEHLE** skim / obey **all** `.cursor/rules/*.mdc` (Cursor auto-loads alwaysApply). Especially: `new-chat-read-rules-first`, `look-ui-old-files-read-first`, `chat-handoff-path-rule`, `zero-mock-saudi-saas`, `no-deploy-without-ask`, `no-language-mix`, `do-not-break-working-final`, `owner-fahad-locked-done-surfaces`, `owner-fahad-deploy-push-verify`, `design-pixel-golden`, `coffee-frontend-ui-lock`, `souq-default-*`, `live-verify-before-done`.
@@ -21,7 +21,7 @@
 8. Deploy **sirf** jab user explicitly bole (`deploy`, `deploy:fast`, `Hostinger pe bhejo`).
 
 **Owner paste (nayi chat mein bol sakte ho):**  
-`Pehle SOUQ_LOOK_UI_OLD_FILES_READ_FIRST + SOUQ_EXECUTION_LOG + SOUQ_BACKLOG + AGENTS. Wahi se NEXT. Old look/data mat chhedo. Deploy only if I ask.`
+`Pehle SOUQ_ANY_AI_DO_NOT_TOUCH_DONE_WORK + SOUQ_LOOK_UI_OLD_FILES_READ_FIRST + SOUQ_EXECUTION_LOG + SOUQ_BACKLOG + AGENTS. Wahi se NEXT. Done kaam / old look/data mat chhedo. Deploy only if I ask.`
 
 ---
 
@@ -68,6 +68,7 @@ Full stack: `docs/02-tech-stack-no-vps.md`
 | **Look · UI/UX · old files READ FIRST** | `docs/SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md` · `look-ui-old-files-read-first.mdc` |
 | **Chat handoff · kaam kahan tak** | `docs/SOUQ_CHAT_HANDOFF_PATH_RULE.md` · `SOUQ_EXECUTION_LOG` · `SOUQ_BACKLOG` · `chat-handoff-path-rule.mdc` |
 | **Owner Fahad freeze — all fixed dashboard/web (lifetime)** | `owner-fahad-locked-done-surfaces.mdc` — unlock sirf jab Owner explicitly bole |
+| **Any AI · done work do not touch (lifetime)** | `any-ai-do-not-touch-done-work-lifetime-lock.mdc` · `docs/SOUQ_ANY_AI_DO_NOT_TOUCH_DONE_WORK_LIFETIME_LOCK.md` |
 | **Fixed look + Gitleaks + live ultra-fast (central/flowers/all · lifetime)** | `owner-fixed-look-gitleaks-ultrafast-lifetime-lock.mdc` · `docs/SOUQ_OWNER_FIXED_LOOK_GITLEAKS_ULTRAFAST_LIFETIME_LOCK.md` |
 | **Owner Fahad deploy/push; agent = commands + verify after “ho gaya”** | `owner-fahad-deploy-push-verify.mdc` |
 | AR chrome = Arabic only · EN = English only | `no-language-mix.mdc` |

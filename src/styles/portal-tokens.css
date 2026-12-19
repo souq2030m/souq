@@ -1543,9 +1543,10 @@ button.unity-btn-primary.hidden {
   color: var(--text);
   font-family: var(--font-ui) !important;
 }
-/* Merchant Appearance → modal / popup surface (Holst white default) */
+/* Panel is a full-width centering shell — never paint a white plate around the dialog */
 [data-global-modal="panel"] {
-  background-color: var(--modal-surface, var(--surface, #ffffff)) !important;
+  background: transparent !important;
+  background-color: transparent !important;
 }
 [data-global-modal="panel"] *:not(code):not(kbd):not(pre):not(samp):not(.font-mono),
 [data-global-modal="backdrop"] *:not(code):not(kbd):not(pre):not(samp):not(.font-mono) {
@@ -4020,9 +4021,19 @@ button:active:not(:disabled) {
   border: none !important;
   background: transparent !important;
   padding: 0 !important;
-  font-size: clamp(1.35rem, 2.4vw, 1.875rem) !important;
+  font-size: clamp(1.2rem, 2.1vw, 1.75rem) !important;
   line-height: 1.15 !important;
   max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.product-editor-page .u-pe-discount-rate-input::-webkit-outer-spin-button,
+.product-editor-page .u-pe-discount-rate-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+  display: none;
 }
 .product-editor-page .u-pe-discount-type-btn {
   background: #ffffff;
@@ -4132,12 +4143,15 @@ input.u-date-calendar-input {
   width: 4.25rem !important;
   padding-inline: 0.5rem !important;
 }
-.product-editor-page .product-create-section .u-pe-discount-panel input.u-pe-discount-rate-input {
+.product-editor-page .product-create-section .u-pe-discount-panel input.u-pe-discount-rate-input:not([type='checkbox']):not([type='radio']):not([type='file']) {
   min-height: 0 !important;
   height: auto !important;
   border: none !important;
   background: transparent !important;
   padding: 0 !important;
+  overflow: visible !important;
+  appearance: textfield;
+  -moz-appearance: textfield;
 }
 /* Stock Status — same shell height as qty inputs; room for status dot */
 .product-editor-page .u-pe-stock-status.select,
@@ -7067,16 +7081,8 @@ html:not([data-shell-luma='dark'])[data-theme="light"][data-portal="store"] main
 
   [data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] > *,
   [data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] > * {
-    background: color-mix(
-      in srgb,
-      var(--modal-surface, var(--surface, #ffffff)) 90%,
-      transparent
-    ) !important;
-    background-color: color-mix(
-      in srgb,
-      var(--modal-surface, var(--surface, #ffffff)) 90%,
-      transparent
-    ) !important;
+    background: var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72))) !important;
+    background-color: var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72))) !important;
   }
 
   /*
@@ -7209,22 +7215,14 @@ html:not([data-shell-luma='dark'])[data-theme="light"][data-portal="store"] main
   --text: #0f172a;
   --muted: #334155;
   --card-fg: #0f172a;
-  --surface: var(--modal-surface, var(--glass-fill-strong, #ffffff));
+  --surface: var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72)));
   --input-bg: color-mix(
     in srgb,
-    var(--modal-surface, var(--glass-fill-strong, #ffffff)) 88%,
-    #f8fafc
+    var(--modal-surface, var(--glass-fill-strong, rgba(255, 255, 255, 0.86))) 88%,
+    transparent
   );
-  background: color-mix(
-    in srgb,
-    var(--modal-surface, var(--glass-fill-strong, #ffffff)) 90%,
-    transparent
-  ) !important;
-  background-color: color-mix(
-    in srgb,
-    var(--modal-surface, var(--glass-fill-strong, #ffffff)) 90%,
-    transparent
-  ) !important;
+  background: var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72))) !important;
+  background-color: var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72))) !important;
   background-image: none !important;
   backdrop-filter: blur(22px) saturate(1.4) !important;
   -webkit-backdrop-filter: blur(22px) saturate(1.4) !important;
@@ -7385,11 +7383,8 @@ html:not([data-shell-luma='dark'])[data-theme="light"][data-portal="store"] main
 
 [data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .bg-white,
 [data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] .bg-white {
-  background: color-mix(
-    in srgb,
-    var(--modal-surface, var(--surface, #ffffff)) 94%,
-    #f8fafc
-  ) !important;
+  background: var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72))) !important;
+  background-color: var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72))) !important;
   color: #0f172a !important;
 }
 
@@ -7424,16 +7419,8 @@ html:not([data-shell-luma='dark'])[data-theme="light"][data-portal="store"] main
 [data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] > *:not(.unity-modal-header),
 html[data-shell-luma='dark'][data-theme="light"] [data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] > *:not(.unity-modal-header),
 html[data-shell-luma='dark'][data-theme="light"] [data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] > *:not(.unity-modal-header) {
-  background: color-mix(
-    in srgb,
-    var(--modal-surface, var(--glass-fill-strong, #ffffff)) 96%,
-    transparent
-  ) !important;
-  background-color: color-mix(
-    in srgb,
-    var(--modal-surface, var(--glass-fill-strong, #ffffff)) 96%,
-    transparent
-  ) !important;
+  background: var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72))) !important;
+  background-color: var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72))) !important;
   color: #0f172a !important;
 }
 
@@ -9306,16 +9293,30 @@ html {
   background: var(--surface);
   color: var(--text);
 }
-/* Inline Add/Edit Employee form (no modal popup) */
+/* Add/Edit Employee form — GlobalModal popup */
+.u-emp-modal {
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+}
 .u-emp-form-card {
   width: 100%;
-  max-width: 520px;
+  max-width: 920px;
   margin-inline: auto;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 1.05rem;
   overflow: hidden;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.u-emp-form-card--modal {
+  max-width: none;
+  margin: 0;
+  border: 0;
+  border-radius: 1rem;
+  box-shadow: none;
+}
+.u-emp-form-card--modal .u-emp-form-card__body {
+  max-height: min(72dvh, 640px);
+  overflow-y: auto;
 }
 .u-emp-form-card__head {
   background: var(--portal-cta, var(--accent));
@@ -9456,5 +9457,88 @@ html {
   border-radius: 0.85rem !important;
   padding-top: 0.72rem !important;
   padding-bottom: 0.72rem !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * GlobalModal — ALL store + master dialogs: no hard white plate.
+ * Light --surface is #ffffff on the portal, so inline var(--surface) painted
+ * every popup opaque white. Frosted Holst glass matches dashboard cards.
+ * Merchant Appearance --modal-surface still wins when a custom color is set.
+ * Invoice / label print paper stays solid white.
+ * ═══════════════════════════════════════════════════════════════════════════ */
+[data-theme="light"][data-global-modal="backdrop"],
+[data-global-modal="backdrop"] {
+  --surface: var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72)));
+}
+[data-theme="dark"][data-global-modal="backdrop"] {
+  --surface: var(--modal-surface, var(--glass-fill, rgba(15, 23, 42, 0.72)));
+}
+
+[data-global-modal="panel"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+[data-theme="light"][data-global-modal="backdrop"] [data-global-modal="panel"] > *:not(.unity-modal-header),
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] > *:not(.unity-modal-header),
+[data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] > *:not(.unity-modal-header),
+html[data-shell-luma='dark'][data-theme="light"] [data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] > *:not(.unity-modal-header),
+html[data-shell-luma='dark'][data-theme="light"] [data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] > *:not(.unity-modal-header) {
+  background: var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72))) !important;
+  background-color: var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72))) !important;
+  background-image: none !important;
+  backdrop-filter: blur(22px) saturate(1.4) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.4) !important;
+}
+
+[data-theme="light"][data-global-modal="backdrop"] [data-global-modal="panel"] .bg-white,
+[data-theme="light"][data-global-modal="backdrop"] [data-global-modal="panel"] .bg-slate-50,
+[data-theme="light"][data-global-modal="backdrop"] [data-global-modal="panel"] .bg-gray-50 {
+  background: color-mix(
+    in srgb,
+    var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72))) 88%,
+    transparent
+  ) !important;
+  background-color: color-mix(
+    in srgb,
+    var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72))) 88%,
+    transparent
+  ) !important;
+}
+
+.u-order-details-modal,
+[data-order-details-modal='true'],
+[data-global-modal='backdrop'] [data-global-modal='panel'] > .u-order-details-modal,
+.u-order-details-modal .u-odm-header,
+.u-order-details-modal .u-odm-footer,
+.u-cod-ledger-modal,
+[data-cod-ledger-modal='true'],
+[data-global-modal='backdrop'] [data-global-modal='panel'] > .u-cod-ledger-modal,
+.u-cod-ledger-modal .u-cod-header,
+.u-cod-ledger-modal .u-cod-footer {
+  --surface: var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72))) !important;
+  background: var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72))) !important;
+  background-color: var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72))) !important;
+}
+
+[data-theme='dark'] .u-order-details-modal,
+[data-theme='dark'] [data-order-details-modal='true'],
+[data-theme='dark'] .u-order-details-modal .u-odm-header,
+[data-theme='dark'] .u-order-details-modal .u-odm-footer,
+[data-theme='dark'] .u-cod-ledger-modal,
+[data-theme='dark'] [data-cod-ledger-modal='true'] {
+  --surface: var(--portal-900, #0f172a) !important;
+  background: color-mix(in srgb, var(--portal-900, #0f172a) 92%, #000) !important;
+  background-color: color-mix(in srgb, var(--portal-900, #0f172a) 92%, #000) !important;
+}
+
+#retail-invoice-print-area,
+#retail-invoice-print-area.bg-white,
+[data-global-modal="panel"] #retail-invoice-print-area,
+[data-global-modal="panel"] #retail-invoice-print-area.bg-white,
+[data-global-modal="panel"] #retail-invoice-print-area .bg-white {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
 }
 

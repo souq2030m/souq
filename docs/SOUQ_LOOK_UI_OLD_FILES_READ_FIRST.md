@@ -11,13 +11,14 @@
 ## 0) 30-second boot (mandatory)
 
 1. Yeh file (`docs/SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md`)  
-2. `AGENTS.md` §0–§3  
-3. `.cursor/rules/look-ui-old-files-read-first.mdc` (always on)  
-4. `do-not-break-working-final.mdc` · `owner-fahad-locked-done-surfaces.mdc` · `owner-fixed-look-gitleaks-ultrafast-lifetime-lock.mdc` · `design-pixel-golden.mdc` · `coffee-frontend-ui-lock.mdc` (jab coffee)  
-5. Phir task — **Inspect → Reuse → Extend → Test**. Rebuild **banned**.
+2. `docs/SOUQ_ANY_AI_DO_NOT_TOUCH_DONE_WORK_LIFETIME_LOCK.md` — koi AI done kaam na chhede  
+3. `AGENTS.md` §0–§3  
+4. `.cursor/rules/look-ui-old-files-read-first.mdc` + `any-ai-do-not-touch-done-work-lifetime-lock.mdc` (always on)  
+5. `do-not-break-working-final.mdc` · `owner-fahad-locked-done-surfaces.mdc` · `owner-fixed-look-gitleaks-ultrafast-lifetime-lock.mdc` · `design-pixel-golden.mdc` · `coffee-frontend-ui-lock.mdc` (jab coffee)  
+6. Phir task — **Inspect → Reuse → Extend → Test**. Rebuild **banned**.
 
 **Owner paste (nayi chat):**  
-`Pehle SOUQ_LOOK_UI_OLD_FILES_READ_FIRST + SOUQ_EXECUTION_LOG + SOUQ_BACKLOG + AGENTS. Wahi se NEXT. Old look/data mat chhedo. Deploy sirf jab main bolun.`
+`Pehle SOUQ_ANY_AI_DO_NOT_TOUCH_DONE_WORK + SOUQ_LOOK_UI_OLD_FILES_READ_FIRST + SOUQ_EXECUTION_LOG + SOUQ_BACKLOG + AGENTS. Wahi se NEXT. Done kaam / old look/data mat chhedo. Deploy sirf jab main bolun.`
 
 **Path (kaam kahan tak):** `docs/SOUQ_CHAT_HANDOFF_PATH_RULE.md` — chat history nahi; LOG+BACKLOG = truth.
 
@@ -61,6 +62,7 @@
 
 | File | Role |
 |------|------|
+| `.cursor/rules/any-ai-do-not-touch-done-work-lifetime-lock.mdc` | Koi AI / nayi-purani chat done kaam na chhede |
 | `.cursor/rules/look-ui-old-files-read-first.mdc` | Always-on short law (this doc’s twin) |
 | `.cursor/rules/do-not-break-working-final.mdc` | Working FINAL lock |
 | `.cursor/rules/owner-fahad-locked-done-surfaces.mdc` | Frozen packs list |

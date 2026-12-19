@@ -86,6 +86,16 @@ export interface GeminiModelRow {
   input_token_price_per_1m_usd: number;
   output_token_price_per_1m_usd: number;
   image_generation_price_usd: number;
+  provider?: string;
+  is_free?: boolean;
+  sell_price_sar?: number | null;
+  modality?: string;
+  provider_cost_usd?: number | null;
+  provider_cost_unit?: string | null;
+  margin_pct?: number | null;
+  usd_to_sar?: number | null;
+  computed_sell_sar?: number | null;
+  sell_price_source?: string | null;
 }
 
 export interface MerchantLimitRow {
@@ -273,8 +283,53 @@ export async function updateGeminiApiKey(apiKey: string): Promise<{
   });
 }
 
-export async function fetchGeminiModels(): Promise<{ models: GeminiModelRow[]; count: number }> {
-  return apiFetch('/master/gemini/models');
+export async function fetchGeminiModels(): Promise<{
+  models: GeminiModelRow[];
+  count: number;
+  openai_ready?: boolean;
+  openai_sell?: { margin_pct?: number | null; usd_to_sar?: number | null };
+}> {
+  return apiFetch('/master/gemini/models', { portal: 'master' });
+}
+
+export async function fetchAiAddonPrices(): Promise<{
+  ok: boolean;
+  addons: Array<{ id: string; name_en: string; name_ar: string; price_sar: number }>;
+}> {
+  return apiFetch('/master/gemini/addon-prices', { portal: 'master' });
+}
+
+export async function updateAiAddonPrice(
+  id: string,
+  priceSar: number,
+): Promise<{ ok: boolean; addons: Array<{ id: string; price_sar: number }> }> {
+  return apiFetch(`/master/gemini/addon-prices/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    portal: 'master',
+    body: JSON.stringify({ price_sar: priceSar }),
+  });
+}
+
+export async function updateOpenAiSellSettings(payload: {
+  margin_pct: number | null;
+  usd_to_sar: number | null;
+}): Promise<{ ok: boolean; openai_sell: { margin_pct?: number | null; usd_to_sar?: number | null } }> {
+  return apiFetch('/master/gemini/openai-sell', {
+    method: 'PUT',
+    portal: 'master',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchAiModelUnlocks(): Promise<{ ok: boolean; data: Array<Record<string, unknown>>; count: number }> {
+  return apiFetch('/master/gemini/model-unlocks', { portal: 'master' });
+}
+
+export async function approveAiModelUnlock(id: string): Promise<{ ok: boolean; store_id?: string; model_id?: string }> {
+  return apiFetch(`/master/gemini/model-unlocks/${encodeURIComponent(id)}/approve`, {
+    method: 'POST',
+    portal: 'master',
+  });
 }
 
 export async function refreshGeminiModels(): Promise<{ ok: boolean; models: GeminiModelRow[] }> {

@@ -70,7 +70,7 @@ function souq_mp_hosting_catalog(): array
 
 function souq_mp_addons_catalog(): array
 {
-    return [
+    $rows = [
         [
             'id' => 'addon-ai-agent',
             'category' => 'ai',
@@ -169,6 +169,12 @@ function souq_mp_addons_catalog(): array
             'grants' => ['images' => 50, 'messages' => 100, 'credits' => 100],
         ],
     ];
+    $pdo = $GLOBALS['souq_price_pdo'] ?? null;
+    if ($pdo instanceof PDO && function_exists('souq_addon_catalog_with_prices')) {
+        return souq_addon_catalog_with_prices($pdo, $rows);
+    }
+
+    return $rows;
 }
 
 function souq_mp_common_themes(): array
@@ -225,6 +231,10 @@ function souq_mp_common_themes(): array
 function souq_mp_plans_with_periods(): array
 {
     $catalog = function_exists('souq_plans_catalog') ? souq_plans_catalog() : [];
+    $pdo = $GLOBALS['souq_price_pdo'] ?? null;
+    if ($pdo instanceof PDO && function_exists('souq_plans_overlay_db')) {
+        $catalog = souq_plans_overlay_db($pdo, $catalog);
+    }
     $out = [];
     foreach ($catalog as $plan) {
         $code = (string) ($plan['code'] ?? '');
@@ -633,6 +643,7 @@ function souq_marketplace_dispatch(PDO $pdo, string $uri, string $method, string
         );
     if (
         !str_starts_with($uri, '/storefront/marketplace')
+        && $uri !== '/storefront/ai-price-list'
         && $uri !== '/marketplace/addons'
         && !str_starts_with($uri, '/marketplace/themes/')
         && !$isThemePurchase
@@ -641,6 +652,19 @@ function souq_marketplace_dispatch(PDO $pdo, string $uri, string $method, string
     }
 
     souq_mp_ensure_schema($pdo);
+    $GLOBALS['souq_price_pdo'] = $pdo;
+    if (!function_exists('souq_price_ensure_tables')) {
+        require_once __DIR__ . '/souq_price_catalog.php';
+    }
+
+    if ($uri === '/storefront/ai-price-list' && $method === 'GET') {
+        echo json_encode([
+            'success' => true,
+            'data' => souq_public_ai_price_list($pdo),
+        ], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
 
     if ($uri === '/storefront/marketplace/plans' && $method === 'GET') {
         echo json_encode([

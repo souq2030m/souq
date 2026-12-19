@@ -4,6 +4,8 @@ namespace App\Http\Middleware;
 
 use App\Models\StoreUser;
 use App\Support\Roles;
+use App\Support\StoreTeamCatalog;
+use App\Support\StoreTeamRuntime;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -46,6 +48,14 @@ class EnsureRoleCan
 
                 if ($membership) {
                     $role = Roles::normalize($membership->role);
+                    $status = strtolower((string) ($membership->getAttribute('status') ?: 'active'));
+                    if ($role !== Roles::ADMIN && in_array($status, ['pending', 'suspended'], true)) {
+                        return response()->json([
+                            'message' => $status === 'pending'
+                                ? 'This employee account is waiting for one-time Master approval.'
+                                : 'This employee account is suspended.',
+                        ], 403);
+                    }
                 } elseif ($role === Roles::SUPER_ADMIN) {
                     // Master may act on a store when X-Store-Id set
                     $role = Roles::SUPER_ADMIN;
@@ -57,7 +67,17 @@ class EnsureRoleCan
             }
         }
 
-        if (! Roles::can($role, $ability)) {
+        $matrix = null;
+        if ($portal !== 'master' && isset($membership) && $membership && $role !== Roles::ADMIN && $role !== Roles::SUPER_ADMIN) {
+            StoreTeamRuntime::ensureSchema();
+            $matrix = StoreTeamRuntime::membershipPermissions($membership);
+        }
+
+        $allowed = is_array($matrix)
+            ? StoreTeamCatalog::matrixAllowsAbility($matrix, $ability)
+            : Roles::can($role, $ability);
+
+        if (! $allowed) {
             return response()->json([
                 'message' => 'This role cannot perform this action.',
                 'role' => $role,

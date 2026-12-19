@@ -154,7 +154,8 @@ final class Roles
 
         return match ($n) {
             self::SUPER_ADMIN => array_merge(['stores.read', 'stores.write', '*'], $allStore),
-            self::ADMIN, self::MANAGER => array_merge(['stores.read'], $allStore),
+            self::ADMIN => array_merge(['stores.read'], $allStore),
+            self::MANAGER => array_merge(['stores.read'], array_values(array_diff($allStore, ['team.write']))),
             self::DEVELOPER => [
                 'products.read', 'orders.read', 'customers.read',
                 'seo.read', 'seo.write',

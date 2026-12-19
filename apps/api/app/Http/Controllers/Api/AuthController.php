@@ -8,10 +8,13 @@ use App\Models\Store;
 use App\Models\StoreUser;
 use App\Models\User;
 use App\Support\Roles;
+use App\Support\StoreTeamCatalog;
+use App\Support\StoreTeamRuntime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -35,22 +38,34 @@ class AuthController extends Controller
     {
         $data = $request->validate([
             'email' => ['required', 'email'],
+            'store_id' => ['nullable', 'string', 'max:64'],
         ]);
 
         $email = Str::lower(trim($data['email']));
+        $wantStore = trim((string) ($data['store_id'] ?? ''));
         $user = User::query()->where('email', $email)->first();
 
         $exists = false;
         $active = null;
+        $kind = null;
+        $memberStatus = null;
+        $foundStore = null;
 
         if ($user && $this->userMatchesPortal($user, 'store')) {
-            $membership = StoreUser::query()
-                ->where('user_id', $user->id)
-                ->orderBy('created_at')
-                ->first();
+            $membershipQuery = StoreUser::query()->where('user_id', $user->id);
+            if ($wantStore !== '') {
+                $membershipQuery->where('store_id', $wantStore);
+            }
+            $membership = $membershipQuery->orderBy('created_at')->first();
 
             if ($membership) {
                 $exists = true;
+                $foundStore = (string) $membership->store_id;
+                $role = Roles::normalize((string) $membership->role);
+                $kind = $role === Roles::ADMIN ? 'owner' : 'employee';
+                $memberStatus = Schema::hasColumn('store_users', 'status')
+                    ? strtolower((string) ($membership->status ?: 'active'))
+                    : 'active';
                 $store = Store::query()->find($membership->store_id);
                 $active = $store
                     ? (bool) ($store->login_email_active ?? true)
@@ -64,6 +79,9 @@ class AuthController extends Controller
             'ok' => true,
             'exists' => $exists,
             'active' => $active,
+            'store_id' => $foundStore,
+            'kind' => $kind,
+            'member_status' => $memberStatus,
             'next' => ($exists && ! $inactive) ? 'otp' : 'onboarding',
             'reason' => $inactive ? 'inactive' : null,
         ]);
@@ -137,6 +155,12 @@ class AuthController extends Controller
         $roleLabel = $portal === 'store' && $role === Roles::ADMIN
             ? 'Store Owner'
             : $desc['label'];
+        $permissions = $portal === 'store'
+            ? StoreTeamRuntime::membershipPermissions($membership)
+            : null;
+        $abilities = $portal === 'store' && $role !== Roles::ADMIN && is_array($permissions)
+            ? StoreTeamCatalog::abilitiesFromMatrix($permissions)
+            : $desc['abilities'];
 
         return response()->json([
             'portal' => $portal,
@@ -148,7 +172,8 @@ class AuthController extends Controller
                 'role_label' => $roleLabel,
                 'role_level' => $desc['level'],
             ],
-            'abilities' => $desc['abilities'],
+            'abilities' => $abilities,
+            'permissions' => $permissions,
             'store_id' => $membership?->store_id,
             'store_name' => $store?->name,
         ]);
@@ -182,6 +207,15 @@ class AuthController extends Controller
         $roleLabel = $portal === 'store' && $role === Roles::ADMIN
             ? 'Store Owner'
             : $desc['label'];
+        $membership = ($portal === 'store' && $storeId)
+            ? StoreUser::query()->where('user_id', $user->id)->where('store_id', $storeId)->first()
+            : null;
+        $permissions = $portal === 'store'
+            ? StoreTeamRuntime::membershipPermissions($membership)
+            : null;
+        $abilities = $portal === 'store' && $role !== Roles::ADMIN && is_array($permissions)
+            ? StoreTeamCatalog::abilitiesFromMatrix($permissions)
+            : $desc['abilities'];
 
         return [
             'token' => $token,
@@ -194,10 +228,45 @@ class AuthController extends Controller
                 'role_label' => $roleLabel,
                 'role_level' => $desc['level'],
             ],
-            'abilities' => $desc['abilities'],
+            'abilities' => $abilities,
+            'permissions' => $permissions,
             'store_id' => $storeId,
             'store_name' => $storeName,
         ];
+    }
+
+    private function assertEmployeeMayLogin(StoreUser $membership): void
+    {
+        StoreTeamRuntime::ensureSchema();
+        $reason = StoreTeamRuntime::loginBlockedReason($membership);
+        if ($reason) {
+            throw ValidationException::withMessages([
+                'email' => [$reason],
+            ]);
+        }
+    }
+
+    private function recordStoreLogin(Request $request, User $user, StoreUser $membership): void
+    {
+        StoreTeamRuntime::recordActivity(
+            (string) $membership->store_id,
+            (string) $user->id,
+            (string) $user->email,
+            (string) $user->name,
+            'login',
+            $request,
+            ['role' => Roles::normalize((string) $membership->role)],
+        );
+        StoreTeamRuntime::notifyMerchant(
+            (string) $membership->store_id,
+            'employee_login',
+            'تسجيل دخول: '.($user->name ?: $user->email).' · '.StoreTeamCatalog::deviceLabel((string) $request->userAgent()),
+            [
+                'email' => $user->email,
+                'ip' => $request->ip(),
+                'device' => StoreTeamCatalog::deviceLabel((string) $request->userAgent()),
+            ],
+        );
     }
 
     public function logout(Request $request): JsonResponse
@@ -458,6 +527,8 @@ class AuthController extends Controller
             ], 403);
         }
 
+        $this->assertEmployeeMayLogin($membership);
+
         $store = Store::query()->find($membership->store_id);
         // Master SuperAdmin Active/Inactive — Hostinger MySQL (default true when column null).
         if ($store && $store->getAttribute('login_email_active') === false) {
@@ -471,6 +542,8 @@ class AuthController extends Controller
             'portal:store',
             'store:'.$membership->store_id,
         ])->plainTextToken;
+
+        $this->recordStoreLogin($request, $user, $membership);
 
         return response()->json($this->authPayload(
             $user,
@@ -493,6 +566,7 @@ class AuthController extends Controller
             'purpose' => ['required', 'in:login,reset'],
             'code' => ['required', 'string', 'size:6'],
             'handoff' => ['sometimes', 'boolean'],
+            'store_id' => ['nullable', 'string', 'max:64'],
         ]);
 
         // Hostinger MySQL cold-start can be 20–50s — wake PDO before OTP + token writes.
@@ -544,16 +618,20 @@ class AuthController extends Controller
             return response()->json($this->maybeHandoffResponse($payload, $wantHandoff));
         }
 
-        $membership = StoreUser::query()
-            ->where('user_id', $user->id)
-            ->orderBy('created_at')
-            ->first();
+        $membershipQuery = StoreUser::query()->where('user_id', $user->id);
+        $wantStore = trim((string) ($data['store_id'] ?? ''));
+        if ($wantStore !== '') {
+            $membershipQuery->where('store_id', $wantStore);
+        }
+        $membership = $membershipQuery->orderBy('created_at')->first();
 
         if (! $membership) {
             return response()->json([
                 'message' => 'No store membership for this account.',
             ], 403);
         }
+
+        $this->assertEmployeeMayLogin($membership);
 
         $store = Store::query()->find($membership->store_id);
         if ($store && ($store->login_email_active ?? true) === false) {
@@ -568,6 +646,8 @@ class AuthController extends Controller
             'portal:store',
             'store:'.$membership->store_id,
         ])->plainTextToken;
+
+        $this->recordStoreLogin($request, $user, $membership);
 
         $payload = $this->authPayload(
             $user,

@@ -198,14 +198,11 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
   const bankReady = Boolean(iban && beneficiary);
   const walletReady = Boolean(stcPhone);
 
-  const trialLimit = Number(trial?.limit ?? 5);
+  const trialLimit = Number(trial?.limit ?? 0);
   const trialUsed = Number(trial?.used ?? 0);
   const trialRemaining = Number(trial?.remaining ?? Math.max(0, trialLimit - trialUsed));
   const isPaid = Boolean(trial?.is_paid);
-  // Missing trial payload (API fail) ≠ exhausted — treat as active free trial until status loads.
-  const isTrialActive = trial
-    ? Boolean(trial.is_active && !trial.is_paid)
-    : !isPaid;
+  const isTrialActive = trial ? Boolean(trial.is_active && !trial.is_paid) : false;
   const isTrialExhausted = Boolean(
     trial && !isPaid && !isTrialActive && trialRemaining <= 0,
   );
@@ -405,8 +402,8 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
               </h2>
               <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--muted)' }}>
                 {isAr
-                  ? '1) التجربة المجانية · 2) القفل بعد الاستهلاك · 3) اختر الباقة وادفع بإيصال حقيقي'
-                  : '1) Free trial · 2) Lock when used up · 3) Pick a plan & pay with a real slip'}
+                  ? 'الأساسي مرة واحدة: صور ودردشة · المكالمات والفيديو منفصلة · ثم التجديد بإيصال حقيقي'
+                  : 'Basic once: images and chat · calling and video separate · renew with a real slip'}
               </p>
             </div>
           </div>
@@ -469,15 +466,15 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
                       <div className="text-sm font-black" style={{ color: 'var(--text)' }}>
                         {isPaid
                           ? isAr
-                            ? 'الباقة المدفوعة مفعّلة'
-                            : 'Paid plan active'
+                            ? 'الباقة الأساسية / المدفوعة مفعّلة'
+                            : 'Basic or paid plan active'
                           : isTrialActive
                             ? isAr
-                              ? `تجربة مجانية: ${trialRemaining} من ${trialLimit} متبقية`
-                              : `Free trial: ${trialRemaining} of ${trialLimit} left`
+                              ? `الباقة الأساسية: ${trialRemaining} من ${trialLimit} متبقية`
+                              : `Basic remaining: ${trialRemaining} of ${trialLimit}`
                             : isAr
-                              ? 'انتهت التجربة المجانية — الأدوات مقفلة'
-                              : 'Free trial ended — tools locked'}
+                              ? 'انتهت الحصة الأساسية — جدّد بإيصال حقيقي'
+                              : 'Basic quota ended — renew with a real slip'}
                       </div>
                       <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--muted)' }}>
                         {isPaid
@@ -485,8 +482,8 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
                             ? 'يمكنك رفع السعات باختيار باقة أعلى وإرسال إيصال جديد.'
                             : 'You can raise quotas by choosing a higher plan and submitting a new slip.'
                           : isAr
-                            ? 'تاجر جديد: 5 استخدامات مجانية مرة واحدة. ثم أساسي / ترقية بدفع حقيقي. المتاجر القديمة تحصل على فتح مجاني مرة واحدة.'
-                            : 'New merchant: 5 free AI uses once. Then Basic / Upgrade with real pay. Old merchants get one-time free AI unlock.'}
+                            ? 'كل تاجر يحصل على الباقة الأساسية مرة واحدة: صور ودردشة. المكالمات والفيديو منفصلة. شات جي بي تي بتكلفة المزود مع هامش الماستر.'
+                            : 'Every merchant gets Basic once: images and chat. Calling and video are separate. ChatGPT is provider cost plus Master margin.'}
                       </p>
                     </div>
                   </div>
@@ -575,8 +572,8 @@ export const StoreAiPaymentModal: React.FC<Props> = ({
                             <div className="text-[10px] mt-0.5" style={{ color: 'var(--muted)' }}>
                               {pkg.level === 'low'
                                 ? isAr
-                                  ? 'أساسي — بعد التجربة المجانية'
-                                  : 'Basic — after free trial'
+                                  ? 'أساسي — صور ودردشة مرة واحدة'
+                                  : 'Basic — images and chat once'
                                 : pkg.level === 'medium'
                                   ? isAr
                                     ? 'ترقية — للمتاجر النامية'

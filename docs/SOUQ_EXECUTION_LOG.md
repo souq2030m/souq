@@ -10,11 +10,33 @@
 
 | Field | Value |
 |-------|--------|
-| **NOW** | **P0-02 PARTIAL** · OTP endpoint 422 alive · full E2E Owner inbox · deploy pack ready (KYC+P4-02 in laravel hotfiles) |
-| **Branch tip** | `fix/product-discount-types` @ **`df2d2fb`** · live SPA `index-4OHPu6e2.js` |
+| **NOW** | **EMP-05** Employees add/edit modal · Role list · alert + success animation · local coffee QA · live deploy Owner ask |
+| **Branch tip** | `fix/product-discount-types` @ **`8b0fdb1`** (GitHub `souq`) · `main` abhi `e135ba3` |
 | **PRIMARY chat** | Owner “NEXT” chat · LOG is truth |
-| **Other chats** | Do not re-code same P0 id |
-| **Do NOT** | Parallel same task · `git add .` · locked look · Gitleaks/ultra-fast reopen · deploy bina ask · fixed look touch bina Owner ijazat |
+| **Other chats** | Do not re-code same P0 id · done kaam mat chhedo |
+| **Do NOT** | Parallel same task · `git add .` · locked look · Gitleaks/ultra-fast reopen · deploy bina ask · koi AI done kaam touch bina Owner ijazat |
+
+---
+
+## Session 2026-12-19
+
+### Completed
+
+| Task ID | Action | Branch / commit |
+|---------|--------|-----------------|
+| **EMP-05** | Add/Edit Employee is a Holst modal · Role list always shows assignable roles + icons · validation alert popup · success check animation · owner OTP session id no longer empty | uncommitted · local coffee QA desktop+390 · deploy Owner ask |
+| **EMP-04** | Register + OTP verify then login · store-bound session · any store isolated · permission matrix stays limited · employee cannot change team · fake Bearer 401 | uncommitted · deploy Owner ask |
+| **EMP-03** | Employee emails registered at create · owner or same-store staff can request OTP · pending still blocked after OTP until Master approve · existing active coffee staff can login | uncommitted · deploy Owner ask |
+| **EMP-02** | Employees: new staff below owner · manager no delete · Master one-time approve before login · full sidebar/function matrix · real email · activity device/location · local coffee QA | uncommitted · deploy Owner ask |
+| **P0-08ba** | GlobalModal: full-width white panel plate removed; all store/master dialogs use Holst glass instead of hard white; invoice print paper stays white | uncommitted · local coffee QA desktop+390 · deploy Owner ask |
+| **P0-08az** | Product editor Discount Rate `12.5` no longer clipped by spinner · bottom Social Publishing section restored on create/edit | uncommitted · local coffee QA desktop+390 · deploy Owner ask |
+| **P0-08ay** | Canva Continue hydrates Hostinger `store_studio_designs`; save writes MySQL + preview; list API `elements` + capped `data:image` thumb | uncommitted · local coffee QA · deploy Owner ask |
+| **P4-04** | AI model sell: Gemini Flash Lite free/open · other Gemini + ChatGPT Master SAR extra · pay-then-Master unlock · ChatGPT locked until key+wire | uncommitted · local coffee Image Generator QA · live still old catalog until deploy ask |
+| **P4-05** | One-time AI Basic (images+chat) for new+old merchants · calling/video separate Master-priced addons · OpenAI cost+margin separate · Master save drives onboarding + AI lists | uncommitted · PHP lint OK · `npm run build` pass · live still 5-trial / ai-price-list 404 until deploy+migrate ask · local register bounced by coffee session · Master login wall |
+| **BUNDLE-01** | Isolated bundle.social: Master key · per-store team · Free 3 stores · extra/$X unlock $100 + Master approve · 15 channels · posts/schedule/comments/chat/auto-reply/analytics/ads/settings · official hub untouched | uncommitted · local coffee social QA · live `/social/bundle/status` 404 until deploy+key · `npm run build` pass |
+| **BUNDLE-P4** | Master provider settings: encrypted key · masked secrets · enable/disable · webhook HTTPS · real test GET organization/ · latency/logs · dual-path Laravel+PHP · official hub untouched | uncommitted · php -l OK · `npm run build` pass · live 404 until deploy · Phase 5 waits Owner NEXT |
+| **BUNDLE-P5** | Free / trial / paid: official catalog · Free is not trial · SAR vs provider USD split · analytics/DMs/automations gated until provider confirm · Master billing + suspend/activate · dual-path Laravel+PHP · official hub untouched | uncommitted · php -l OK · helper assertions OK · `npm run build` pass · local coffee settings QA · live 404 until deploy · Phase 6 waits Owner NEXT |
+| **BUNDLE-UI** | Prompt UI/UX on merchant social workspace: 14 nav · Holst fonts/tokens · official logos · account cards · composer · day/week/month calendar · 3-pane inbox · AR/EN · official hub untouched | uncommitted · local coffee QA desktop+390 · `npm run build` pass · live 404 until deploy · Phase 6 waits Owner NEXT |
 
 ---
 
@@ -24,6 +46,8 @@
 
 | Task ID | Action | Branch / commit |
 |---------|--------|-----------------|
+| **RULE-ANY-AI** | Lifetime: koi AI / nayi-purani chat done kaam na chhede | local rule+docs (commit/push Owner ask) |
+| **WIP-SNAP** | Remaining store/master/API/theme work committed + pushed `souq` | `8b0fdb1` |
 | **P0-02c** | OTP re-probe 422 alive · hotfiles + KYC Laravel paths · E2E Owner inbox | `SOUQ_P0_02_COFFEE_CHECKOUT_OTP_EVIDENCE.md` |
 | **P4-03** | KYC verify + **K1 Laravel dual-path** (`StoreKycController` + migration) | `docs/SOUQ_P4_03_KYC_VERIFY.md` |
 | **P4-02** | AI pay-then-activate FIX — pending proof · Instant card banned | `docs/SOUQ_P4_02_AI_PAY_THEN_ACTIVATE.md` |
@@ -172,3 +196,5 @@
 | RULE-PATH | `fix/product-discount-types` | `3801c09` | 2026-12-18 |
 | P0-08b | `fix/product-discount-types` | `46c6844` | 2026-12-18 |
 | P0-08c | `fix/product-discount-types` | `e40391e` | 2026-12-18 |
+| WIP-SNAP | `fix/product-discount-types` | `8b0fdb1` | 2026-12-18 |
+| RULE-ANY-AI | `fix/product-discount-types` | local (uncommitted) | 2026-12-18 |

@@ -40,11 +40,14 @@ class StoreStudioDesignController extends Controller
                 'updated_at',
             ])
             ->selectRaw("JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.packKey')) as pack_key")
-            ->selectRaw('COALESCE(JSON_LENGTH(JSON_EXTRACT(design_json, \'$.layers\')), 0) as layer_count')
+            ->selectRaw('GREATEST(COALESCE(JSON_LENGTH(JSON_EXTRACT(design_json, \'$.layers\')), 0), COALESCE(JSON_LENGTH(JSON_EXTRACT(design_json, \'$.elements\')), 0)) as layer_count')
             ->selectRaw(
                 "CASE
                     WHEN JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl')) LIKE '/%'
                       OR JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl')) LIKE 'http%'
+                    THEN JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl'))
+                    WHEN JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl')) LIKE 'data:image%'
+                      AND CHAR_LENGTH(JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl'))) <= 180000
                     THEN JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl'))
                     ELSE NULL
                  END as preview_thumb"
@@ -141,6 +144,7 @@ class StoreStudioDesignController extends Controller
         }
 
         $data = $request->validate([
+            'id' => ['nullable', 'string', 'max:120'],
             'editor_type' => ['required', 'in:banner,logo,product_card'],
             'category' => ['nullable', 'string', 'max:32'],
             'title' => ['required', 'string', 'max:255'],
@@ -151,8 +155,8 @@ class StoreStudioDesignController extends Controller
             'source' => ['nullable', 'string', 'max:16'],
         ]);
 
-        $row = StoreStudioDesign::query()->create([
-            'id' => 'dsd-'.Str::random(12),
+        $customId = isset($data['id']) ? trim((string) $data['id']) : '';
+        $payload = [
             'store_id' => $storeId,
             'editor_type' => $data['editor_type'],
             'category' => $data['category'] ?? ($data['editor_type'] === 'logo' ? 'logo' : 'banner'),
@@ -162,6 +166,24 @@ class StoreStudioDesignController extends Controller
             'design_json' => $data['design_json'],
             'preview_media_id' => $data['preview_media_id'] ?? null,
             'source' => $data['source'] ?? 'studio',
+        ];
+        if ($customId !== '') {
+            $existing = StoreStudioDesign::query()
+                ->where('store_id', $storeId)
+                ->where('id', $customId)
+                ->first();
+            if ($existing) {
+                $existing->fill($payload);
+                $existing->save();
+                return response()->json([
+                    'data' => $existing,
+                    'message' => 'Design saved.',
+                ]);
+            }
+        }
+        $row = StoreStudioDesign::query()->create([
+            'id' => $customId !== '' ? $customId : 'dsd-'.Str::random(12),
+            ...$payload,
         ]);
 
         return response()->json([

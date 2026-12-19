@@ -133,8 +133,9 @@ export function abilitiesFor(role?: string | null): string[] {
         'analytics.read',
       ];
     case 'admin':
-    case 'manager':
       return allStore;
+    case 'manager':
+      return allStore.filter((a) => a !== 'team.write');
     case 'developer':
       return [
         'products.read',

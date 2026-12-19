@@ -114,8 +114,9 @@ export async function saveStudioDesign(
   if (!isApiEnabled()) {
     throw new Error('API_DISABLED');
   }
-  if (payload.id) {
-    const res = await apiFetch<{ data: StoreStudioDesignRow }>(`/studio-designs/${payload.id}`, {
+  const serverId = String(payload.id || '');
+  if (serverId.startsWith('dsd-')) {
+    const res = await apiFetch<{ data: StoreStudioDesignRow }>(`/studio-designs/${serverId}`, {
       method: 'PUT',
       storeId,
       body: {
@@ -133,6 +134,7 @@ export async function saveStudioDesign(
     method: 'POST',
     storeId,
     body: {
+      id: payload.id,
       editor_type: payload.editor_type,
       category: payload.category,
       title: payload.title,

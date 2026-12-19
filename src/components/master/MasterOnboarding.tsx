@@ -21,6 +21,7 @@ import {
 } from '../../auth/invites';
 import { useToast } from '../common/ToastProvider';
 import { usePrefs } from '../../i18n/PrefsContext';
+import { fetchPublicAiPriceList, fetchPublicPlanPrices, planPriceMap } from '../../services/souqPriceCatalogApi';
 
 const FLOW_STEPS = [
   {
@@ -90,6 +91,12 @@ export const MasterOnboarding: React.FC = () => {
 
   const [provisionedStoreId, setProvisionedStoreId] = useState<string | null>(null);
   const [copiedStoreId, setCopiedStoreId] = useState(false);
+  const [planPrices, setPlanPrices] = useState<Record<string, number | null>>({
+    starter: 100,
+    pro: 300,
+    premium: 600,
+  });
+  const [aiPriceList, setAiPriceList] = useState<Awaited<ReturnType<typeof fetchPublicAiPriceList>> | null>(null);
 
   const refreshInvites = useCallback(async () => {
     setInvitesLoading(true);
@@ -108,6 +115,15 @@ export const MasterOnboarding: React.FC = () => {
     void refreshInvites();
   }, [refreshInvites]);
 
+  useEffect(() => {
+    void fetchPublicPlanPrices()
+      .then((rows) => setPlanPrices((prev) => ({ ...prev, ...planPriceMap(rows) })))
+      .catch(() => undefined);
+    void fetchPublicAiPriceList()
+      .then(setAiPriceList)
+      .catch(() => setAiPriceList(null));
+  }, []);
+
   const shareUrl = activeInvite ? buildRegisterUrl(activeInvite.token) : '';
 
   const planLabel = (p: string) => {
@@ -117,11 +133,13 @@ export const MasterOnboarding: React.FC = () => {
       case 'paid':
         return isAr ? 'مدفوعة' : 'Paid';
       case 'starter':
-        return isAr ? 'أساسية (١٠٠ ر.س)' : 'Starter (100 SAR)';
+        return isAr
+          ? `أساسية (${planPrices.starter ?? 100} ر.س)`
+          : `Starter (${planPrices.starter ?? 100} SAR)`;
       case 'pro':
-        return isAr ? 'احترافية' : 'Pro';
+        return isAr ? `احترافية (${planPrices.pro ?? 300} ر.س)` : `Pro (${planPrices.pro ?? 300} SAR)`;
       case 'premium':
-        return isAr ? 'مميزة' : 'Premium';
+        return isAr ? `مميزة (${planPrices.premium ?? 600} ر.س)` : `Premium (${planPrices.premium ?? 600} SAR)`;
       case 'custom':
         return isAr ? 'مخصصة' : 'Custom';
       default:
@@ -303,11 +321,40 @@ export const MasterOnboarding: React.FC = () => {
             >
               <option value="free">{isAr ? 'الباقة المجانية' : 'Free Tier'}</option>
               <option value="paid">{isAr ? 'المدفوعة القديمة' : 'Legacy Paid'}</option>
-              <option value="starter">{isAr ? 'أساسي — ١٠٠ ر.س / شهر' : 'Starter — 100 SAR / mo'}</option>
-              <option value="pro">{isAr ? 'احترافي — ٣٠٠ ر.س / شهر' : 'Pro — 300 SAR / mo'}</option>
-              <option value="premium">{isAr ? 'مميز — ٦٠٠ ر.س / شهر' : 'Premium — 600 SAR / mo'}</option>
+              <option value="starter">{isAr ? `أساسي — ${planPrices.starter ?? 100} ر.س / شهر` : `Starter — ${planPrices.starter ?? 100} SAR / mo`}</option>
+              <option value="pro">{isAr ? `احترافي — ${planPrices.pro ?? 300} ر.س / شهر` : `Pro — ${planPrices.pro ?? 300} SAR / mo`}</option>
+              <option value="premium">{isAr ? `مميز — ${planPrices.premium ?? 600} ر.س / شهر` : `Premium — ${planPrices.premium ?? 600} SAR / mo`}</option>
               <option value="custom">{isAr ? 'مؤسسية مخصصة' : 'Enterprise Custom'}</option>
             </select>
+            {aiPriceList && (
+              <p className="text-[11px] text-slate-500 mt-2">
+                {isAr ? 'أسعار الذكاء من الماستر: ' : 'Master AI prices: '}
+                {(aiPriceList.packages || [])
+                  .map((pkg) => `${isAr ? pkg.label_ar : pkg.label_en} ${pkg.effective_price_sar ?? pkg.price_sar}`)
+                  .join(' · ')}
+                {(aiPriceList.addons || []).length
+                  ? ` · ${(aiPriceList.addons || [])
+                      .map((addon) => `${isAr ? addon.name_ar : addon.name_en} ${addon.price_sar}`)
+                      .join(' · ')}`
+                  : ''}
+                {(aiPriceList.openai_models || []).length
+                  ? ` · ${(aiPriceList.openai_models || [])
+                      .map((model) => {
+                        const name = isAr ? model.name_ar : model.name_en;
+                        const cost = model.provider_cost_usd == null ? (isAr ? 'تكلفة بانتظار الضبط' : 'cost pending') : `$${Number(model.provider_cost_usd).toFixed(4)}`;
+                        const margin = model.margin_pct == null ? '' : ` + ${model.margin_pct}%`;
+                        const sell =
+                          model.sell_price_sar == null || Number(model.sell_price_sar) < 1
+                            ? isAr
+                              ? 'سعر البيع بانتظار الماستر'
+                              : 'sell pending Master'
+                            : `${model.sell_price_sar}`;
+                        return `${name} ${cost}${margin} · ${sell}`;
+                      })
+                      .join(' · ')}`
+                  : ''}
+              </p>
+            )}
           </div>
           <div>
             <label className="block text-[11px] font-bold text-teal-200 mb-1">
@@ -592,9 +639,9 @@ export const MasterOnboarding: React.FC = () => {
                   onChange={(e) => setPlan(e.target.value as PlanType)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900 focus:outline-none bg-white"
                 >
-                  <option value="starter">{isAr ? 'أساسي — ١٠٠ ر.س / شهر' : 'Starter — 100 SAR / mo'}</option>
-                  <option value="pro">{isAr ? 'احترافي — ٣٠٠ ر.س / شهر' : 'Pro — 300 SAR / mo'}</option>
-                  <option value="premium">{isAr ? 'مميز — ٦٠٠ ر.س / شهر' : 'Premium — 600 SAR / mo'}</option>
+                  <option value="starter">{isAr ? `أساسي — ${planPrices.starter ?? 100} ر.س / شهر` : `Starter — ${planPrices.starter ?? 100} SAR / mo`}</option>
+                  <option value="pro">{isAr ? `احترافي — ${planPrices.pro ?? 300} ر.س / شهر` : `Pro — ${planPrices.pro ?? 300} SAR / mo`}</option>
+                  <option value="premium">{isAr ? `مميز — ${planPrices.premium ?? 600} ر.س / شهر` : `Premium — ${planPrices.premium ?? 600} SAR / mo`}</option>
                   <option value="paid">{isAr ? 'مدفوعة (قديمة)' : 'Legacy Paid'}</option>
                   <option value="free">{isAr ? 'الباقة المجانية' : 'Free Tier'}</option>
                   <option value="custom">{isAr ? 'مخصصة' : 'Custom'}</option>

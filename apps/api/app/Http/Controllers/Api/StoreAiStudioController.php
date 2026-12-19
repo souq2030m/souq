@@ -70,13 +70,18 @@ class StoreAiStudioController extends Controller
             $status = match ($res['code'] ?? '') {
                 'ai_disabled', 'no_credits', 'daily_limit_exceeded' => 403,
                 'maintenance' => 503,
-                'invalid_prompt' => 422,
+                'invalid_prompt', 'model_disabled', 'provider_not_connected', 'model_not_image' => 422,
+                'model_payment_required', 'model_price_pending' => 402,
                 default => 502,
             };
 
             return response()->json([
                 'message' => $res['message'],
+                'message_ar' => $res['message_ar'] ?? null,
                 'code' => $res['code'] ?? 'error',
+                'payment_required' => (bool) ($res['payment_required'] ?? false),
+                'package_id' => $res['package_id'] ?? null,
+                'sell_price_sar' => $res['sell_price_sar'] ?? null,
             ], $status);
         }
 

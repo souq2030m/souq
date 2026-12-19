@@ -29,12 +29,15 @@ import {
   createStoreEmployee,
   fetchStoreTeam,
   fetchStoreTeamRoles,
+  saveStoreTeamRolePermissions,
+  STORE_ASSIGNABLE_ROLES,
   updateStoreEmployee,
   type RolePermissionCell,
   type StoreEmployee,
   type StoreTeamRole,
   type TeamModule,
 } from '../../../services/storeTeamApi';
+import { emailGuardMessage, guardStorefrontEmail } from '../../../utils/emailGuard';
 
 type Props = {
   onNavigateEmployees?: () => void;
@@ -122,13 +125,13 @@ export const StoreRolesPermissions: React.FC<Props> = ({ onNavigateEmployees }) 
     setLoading(true);
     try {
       const pack = await fetchStoreTeamRoles(storeId);
-      setRoles(pack.roles);
+      setRoles(pack.roles.length > 0 ? pack.roles : STORE_ASSIGNABLE_ROLES);
       setModules(pack.modules);
       const prefer =
         pack.roles.find((r) => r.slug === 'manager')?.slug || pack.roles[0]?.slug || '';
       setSelectedSlug((prev) => prev || prefer);
     } catch (err) {
-      setRoles([]);
+      setRoles(STORE_ASSIGNABLE_ROLES);
       setModules([]);
       toast(
         err instanceof Error
@@ -228,6 +231,11 @@ export const StoreRolesPermissions: React.FC<Props> = ({ onNavigateEmployees }) 
       toast(isAr ? 'الاسم والبريد مطلوبان' : 'Name and email are required', 'error');
       return;
     }
+    const guarded = guardStorefrontEmail(email);
+    if (!editingUser && !guarded.ok) {
+      toast(emailGuardMessage(guarded.code, isAr), 'error');
+      return;
+    }
     if (!role) {
       toast(isAr ? 'يرجى اختيار الدور' : 'Please select a role', 'error');
       return;
@@ -238,7 +246,7 @@ export const StoreRolesPermissions: React.FC<Props> = ({ onNavigateEmployees }) 
         await updateStoreEmployee(storeId, editingUser.id, { name, role });
         toast(isAr ? 'تم تحديث الموظف' : 'Employee updated', 'success');
       } else {
-        await createStoreEmployee(storeId, { name, email, role });
+        await createStoreEmployee(storeId, { name, email: guarded.ok ? guarded.email : email, role });
         toast(isAr ? 'تمت إضافة الموظف' : 'Employee added', 'success');
       }
       setUserFormOpen(false);
@@ -283,22 +291,25 @@ export const StoreRolesPermissions: React.FC<Props> = ({ onNavigateEmployees }) 
     setDirty(false);
   };
 
-  const saveLocal = () => {
-    // System roles matrix is derived from server Roles::abilities — persist UI draft locally
-    // for this session so merchants can review; server catalog remains source of truth.
-    setRoles((prev) =>
-      prev.map((r) =>
-        r.slug === selected?.slug ? { ...r, permissions: clonePerms(draft) } : r,
-      ),
-    );
-    setBaseline(clonePerms(draft));
-    setDirty(false);
-    toast(
-      isAr
-        ? 'تم حفظ معاينة الصلاحيات (أدوار النظام من الخادم)'
-        : 'Permission preview saved (system roles come from the server)',
-      'success',
-    );
+  const saveLocal = async () => {
+    if (!storeId || !selected) return;
+    if (selected.slug === 'admin' || selected.locked) {
+      toast(isAr ? 'دور مالك المتجر مقفل ولا يمكن تغييره' : 'The store owner role is locked and cannot be changed', 'error');
+      return;
+    }
+    try {
+      await saveStoreTeamRolePermissions(storeId, selected.slug, draft);
+      setRoles((prev) =>
+        prev.map((r) =>
+          r.slug === selected.slug ? { ...r, permissions: clonePerms(draft) } : r,
+        ),
+      );
+      setBaseline(clonePerms(draft));
+      setDirty(false);
+      toast(isAr ? 'تم حفظ الصلاحيات' : 'Permissions saved', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : isAr ? 'تعذر الحفظ' : 'Could not save', 'error');
+    }
   };
 
   const RoleIcon = selected ? ROLE_ICONS[selected.slug] || Users : Users;
@@ -514,6 +525,7 @@ export const StoreRolesPermissions: React.FC<Props> = ({ onNavigateEmployees }) 
                                   <input
                                     type="checkbox"
                                     checked={Boolean(cell[key])}
+                                    disabled={selected.slug === 'admin' || selected.locked || (selected.slug === 'manager' && key === 'delete')}
                                     onChange={(e) => setCell(mod.id, key, e.target.checked)}
                                     className="rounded accent-[var(--accent)] w-4 h-4 cursor-pointer"
                                   />
@@ -541,7 +553,7 @@ export const StoreRolesPermissions: React.FC<Props> = ({ onNavigateEmployees }) 
                     <button
                       type="button"
                       disabled={!dirty}
-                      onClick={saveLocal}
+                      onClick={() => void saveLocal()}
                       className="unity-btn-primary inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold text-white cursor-pointer disabled:opacity-40"
                     >
                       <Check className="w-3.5 h-3.5" />
@@ -614,11 +626,17 @@ export const StoreRolesPermissions: React.FC<Props> = ({ onNavigateEmployees }) 
                         <PortalSelect
                           value={formRole}
                           onChange={setFormRole}
-                          options={roles.map((r) => ({
-                            value: r.slug,
-                            label: isAr ? r.label_ar : r.label,
-                          }))}
-                          placeholder={isAr ? 'الدور' : 'Role'}
+                          options={(roles.length > 0 ? roles : STORE_ASSIGNABLE_ROLES)
+                            .filter((r) => r.slug !== 'admin')
+                            .map((r) => {
+                              const Icon = ROLE_ICONS[r.slug] || Users;
+                              return {
+                                value: r.slug,
+                                label: isAr ? r.label_ar : r.label,
+                                icon: <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />,
+                              };
+                            })}
+                          placeholder={isAr ? 'اختر الدور' : 'Select role'}
                         />
                       </label>
                       <div className="u-emp-form-card__foot">

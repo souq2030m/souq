@@ -511,6 +511,8 @@ export const CanvaStudioHome: React.FC<Props> = ({
         if (cancelled) return;
         setPptxApiHasMore(Boolean(result.hasMore));
         setPptxApiPage(result.page || 1);
+        await hydrateMod.syncStudioSavesWithApi(store.id);
+        if (cancelled) return;
         const rows = await listMyCanvaTemplates(store.id);
         if (!cancelled) {
           setMyTemplates(patchPngThumbs(rows));

@@ -16,6 +16,8 @@ import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { useToast } from '../common/ToastProvider';
 import { ModernSegmentedTabs } from '../common/ModernSegmentedTabs';
+import { StoreAiPaymentModal } from './StoreAiPaymentModal';
+import { fetchAiSuiteStatus, type AiSuiteStatus } from '../../services/storeAiSuiteApi';
 import {
   fetchStudioQuota,
   generateStudioImage,
@@ -61,6 +63,8 @@ export const StoreAiStudio: React.FC = () => {
   // Result state
   const [generatedImage, setGeneratedImage] = useState<StudioGeneratedImage | null>(null);
   const [savingMedia, setSavingMedia] = useState(false);
+  const [modelPayOpen, setModelPayOpen] = useState(false);
+  const [suitePay, setSuitePay] = useState<AiSuiteStatus | null>(null);
 
   // Translations
   const t = useMemo(() => ({
@@ -89,10 +93,17 @@ export const StoreAiStudio: React.FC = () => {
     setLoading(true);
     try {
       const res = await fetchStudioQuota(activeStore?.id);
-      setQuota(res.data);
-      if (res.data.default_model) {
-        setSelectedModel(res.data.default_model);
-      }
+      const models = (res.data.models || []).map((m) => {
+        const lite = String(m.id).includes('flash-lite');
+        const isFree = m.is_free ?? lite;
+        const locked = m.locked ?? !isFree;
+        return { ...m, is_free: isFree, locked, unlocked: m.unlocked ?? !locked, package_id: m.package_id ?? (isFree ? null : `model:${m.id}`) };
+      });
+      setQuota({ ...res.data, models });
+      const preferred = models.find((m) => m.id === (res.data.default_model || 'gemini-3.1-flash-lite-image') && !m.locked)
+        || models.find((m) => !m.locked)
+        || models[0];
+      if (preferred) setSelectedModel(preferred.id);
       if (res.data.default_aspect) {
         setSelectedAspect(res.data.default_aspect);
       }
@@ -153,6 +164,25 @@ export const StoreAiStudio: React.FC = () => {
 
     if (quota?.remaining_credits <= 0) {
       toast(isAr ? 'نفد رصيد الذكاء الاصطناعي. يرجى طلب شحن رصيد.' : 'AI credits exhausted.', 'error');
+      return;
+    }
+
+    const picked = (quota?.models || []).find((m) => m.id === (selectedModel || quota?.default_model));
+    if (picked?.locked) {
+      toast(
+        isAr
+          ? 'هذا النموذج مقفل. النموذج المجاني مفتوح، والمدفوع يُفتح بعد دفع إضافي وموافقة الماستر.'
+          : 'This model is locked. The free model stays open. Paid models unlock after extra payment and Master approval.',
+        'error',
+      );
+      if (picked.sell_price_sar && picked.sell_price_sar >= 1 && picked.lock_code !== 'provider_not_connected' && activeStore?.id) {
+        void fetchAiSuiteStatus(activeStore.id)
+          .then((s) => {
+            setSuitePay(s);
+            setModelPayOpen(true);
+          })
+          .catch(() => undefined);
+      }
       return;
     }
 
@@ -421,12 +451,23 @@ export const StoreAiStudio: React.FC = () => {
                     {isAr ? 'لا نماذج مفعّلة — راجع الماستر' : 'No models enabled — check Master'}
                   </option>
                 ) : (
-                  (quota?.models || []).map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {isAr ? m.name_ar : m.name_en}
-                      {m.tier ? ` · ${m.tier}` : ''}
-                    </option>
-                  ))
+                  (quota?.models || []).map((m) => {
+                    const priceBit = m.is_free
+                      ? isAr
+                        ? 'مجاني'
+                        : 'Free'
+                      : m.sell_price_sar && m.sell_price_sar >= 1
+                        ? `${m.sell_price_sar} SAR`
+                        : isAr
+                          ? 'بانتظار سعر الماستر'
+                          : 'Master price pending';
+                    const lockBit = m.locked ? (isAr ? 'مقفل' : 'Locked') : isAr ? 'مفتوح' : 'Open';
+                    return (
+                      <option key={m.id} value={m.id}>
+                        {isAr ? m.name_ar : m.name_en} · {priceBit} · {lockBit}
+                      </option>
+                    );
+                  })
                 )}
               </select>
             </div>
@@ -607,6 +648,39 @@ export const StoreAiStudio: React.FC = () => {
           </div>
         )}
       </div>
+      {modelPayOpen && activeStore?.id ? (
+        <StoreAiPaymentModal
+          isOpen={modelPayOpen}
+          onClose={() => setModelPayOpen(false)}
+          isAr={isAr}
+          storeId={activeStore.id}
+          packages={(() => {
+            const selected = (quota?.models || []).find((m) => m.id === (selectedModel || quota?.default_model));
+            if (!selected?.package_id || !selected.sell_price_sar) return suitePay?.payment_packages || [];
+            return [
+              {
+                id: selected.package_id,
+                level: 'low',
+                label_en: selected.name_en || selected.id,
+                label_ar: selected.name_ar || selected.id,
+                price_sar: selected.sell_price_sar,
+                includes_en: 'Extra model unlock after Master approval',
+                includes_ar: 'فتح النموذج الإضافي بعد موافقة الماستر',
+              },
+            ];
+          })()}
+          bankDetails={suitePay?.bank_transfer_details}
+          onlinePayment={suitePay?.online_payment ?? null}
+          trial={suitePay?.trial ?? null}
+          onPaymentSuccess={() => {
+            setModelPayOpen(false);
+            toast(
+              isAr ? 'تم إرسال طلب الدفع — بانتظار موافقة الماستر' : 'Payment submitted — waiting for Master approval',
+              'success',
+            );
+          }}
+        />
+      ) : null}
     </div>
   );
 };

@@ -5,7 +5,6 @@ namespace App\Services\Gemini;
 use App\Models\AiCreditTransaction;
 use App\Models\AiGenerationHistory;
 use App\Models\AiMerchantLimit;
-use App\Models\AiModel;
 use App\Models\AiUsageLog;
 use App\Models\Media;
 use App\Models\Store;
@@ -43,38 +42,25 @@ class GeminiMerchantStudioService
             ->where('status', 'success')
             ->count();
 
-        // Models enabled by Super Admin — fall back to Gemini image catalog when empty
-        $enabledModels = AiModel::where('provider_id', GeminiSettingsService::PROVIDER_ID)
-            ->where('is_enabled', true)
-            ->orderBy('priority')
-            ->get()
-            ->map(fn (AiModel $m) => [
-                'id' => $m->model_id,
-                'name_en' => $m->name_en,
-                'name_ar' => $m->name_ar,
-                'tier' => $m->tier,
-                'capabilities' => $m->capabilities,
-                'supports_image_generation' => $m->supports_image_generation,
-                'supports_image_editing' => $m->supports_image_editing,
-                'is_default' => (bool) $m->is_default,
-            ])
-            ->values()
-            ->all();
-
-        if ($enabledModels === []) {
-            $enabledModels = array_map(static function (array $row): array {
-                return [
-                    'id' => $row['id'],
-                    'name_en' => $row['label_en'],
-                    'name_ar' => $row['label_ar'],
-                    'tier' => $row['tier'] ?? 'standard',
-                    'capabilities' => ['image_generation'],
-                    'supports_image_generation' => true,
-                    'supports_image_editing' => true,
-                    'is_default' => ($row['id'] ?? '') === 'gemini-2.5-flash-image',
-                ];
-            }, GeminiAiMediaService::modelCatalog());
-        }
+        $enabledModels = array_map(static function (array $row): array {
+            return [
+                'id' => $row['id'] ?? $row['model_id'],
+                'name_en' => $row['name_en'] ?? $row['label_en'] ?? $row['id'],
+                'name_ar' => $row['name_ar'] ?? $row['label_ar'] ?? $row['id'],
+                'tier' => $row['tier'] ?? 'standard',
+                'capabilities' => $row['capabilities'] ?? ['text-to-image'],
+                'supports_image_generation' => (bool) ($row['supports_image_generation'] ?? true),
+                'supports_image_editing' => (bool) ($row['supports_image_editing'] ?? false),
+                'is_default' => (bool) ($row['is_default'] ?? false),
+                'is_free' => ! empty($row['is_free']),
+                'locked' => ! empty($row['locked']),
+                'unlocked' => ! empty($row['unlocked']),
+                'sell_price_sar' => $row['sell_price_sar'] ?? null,
+                'lock_code' => $row['lock_code'] ?? null,
+                'package_id' => $row['package_id'] ?? null,
+                'provider' => $row['provider'] ?? null,
+            ];
+        }, \App\Support\AiModelSellCatalog::storeCatalog($store, true));
 
         $storeGate = \App\Support\AiApiPackageCatalog::storeGate((string) $store->id);
         $isPaused = (bool) $limit->is_paused
@@ -82,7 +68,7 @@ class GeminiMerchantStudioService
             || (bool) $config->global_maintenance_mode
             || empty($storeGate['ai_usage_enabled']);
 
-        $defaultModel = (string) ($config->default_image_model ?: GeminiAiMediaService::resolveModel(null));
+        $defaultModel = 'gemini-3.1-flash-lite-image';
         if ($enabledModels !== [] && ! collect($enabledModels)->contains(fn ($m) => ($m['id'] ?? '') === $defaultModel)) {
             $defaultModel = (string) ($enabledModels[0]['id'] ?? $defaultModel);
         }
@@ -155,15 +141,21 @@ class GeminiMerchantStudioService
             return ['ok' => false, 'code' => 'invalid_prompt', 'message' => 'Prompt must be at least 4 characters.'];
         }
 
-        $modelId = trim((string) ($input['model_id'] ?? $config->default_image_model));
-        // Verify model is active and enabled
-        $activeModel = AiModel::where('provider_id', GeminiSettingsService::PROVIDER_ID)
-            ->where('model_id', $modelId)
-            ->where('is_enabled', true)
-            ->first();
-
-        if (! $activeModel) {
-            $modelId = $config->default_image_model;
+        $modelId = trim((string) ($input['model_id'] ?? 'gemini-3.1-flash-lite-image'));
+        $modelGate = \App\Support\AiModelSellCatalog::access($store, $modelId !== '' ? $modelId : 'gemini-3.1-flash-lite-image');
+        if (! ($modelGate['ok'] ?? false)) {
+            return [
+                'ok' => false,
+                'code' => $modelGate['code'] ?? 'model_locked',
+                'message' => $modelGate['message'] ?? 'Model locked.',
+                'message_ar' => $modelGate['message_ar'] ?? null,
+                'payment_required' => (bool) ($modelGate['payment_required'] ?? false),
+                'package_id' => $modelGate['package_id'] ?? null,
+                'sell_price_sar' => $modelGate['sell_price_sar'] ?? null,
+            ];
+        }
+        if (empty($modelGate['model']['supports_image_generation'])) {
+            return ['ok' => false, 'code' => 'model_not_image', 'message' => 'This model does not generate images.'];
         }
 
         $aspect = trim((string) ($input['aspect_ratio'] ?? $config->default_aspect_ratio));

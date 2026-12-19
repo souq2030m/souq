@@ -184,7 +184,25 @@ class StoreAiSuiteController extends Controller
         $data = $request->validate([
             'module' => ['required', 'string', Rule::in(SouqAiModules::ids())],
             'prompt' => ['required', 'string', 'min:2', 'max:8000'],
+            'model' => ['nullable', 'string', 'max:80'],
+            'model_id' => ['nullable', 'string', 'max:80'],
         ]);
+
+        $requestedTextModel = trim((string) ($data['model'] ?? $data['model_id'] ?? ''));
+        if ($requestedTextModel !== '') {
+            $textGate = \App\Support\AiModelSellCatalog::access($store, $requestedTextModel);
+            if (! ($textGate['ok'] ?? false)) {
+                return response()->json([
+                    'ok' => false,
+                    'code' => $textGate['code'] ?? 'model_locked',
+                    'message' => $textGate['message'] ?? 'Model locked.',
+                    'message_ar' => $textGate['message_ar'] ?? null,
+                    'payment_required' => (bool) ($textGate['payment_required'] ?? false),
+                    'package_id' => $textGate['package_id'] ?? null,
+                    'sell_price_sar' => $textGate['sell_price_sar'] ?? null,
+                ], ! empty($textGate['payment_required']) ? 402 : 422);
+            }
+        }
 
         $mod = SouqAiModules::find((string) $data['module']);
         if (! $mod) {
@@ -336,7 +354,27 @@ class StoreAiSuiteController extends Controller
             'proof_filename' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $selectedPkg = StoreAiSuiteAccess::resolvePackageById($data['package_id']) ?? [
+        if (str_starts_with((string) $data['package_id'], 'model:')) {
+            $modelPkg = \App\Support\AiModelSellCatalog::packageFromId((string) $data['package_id']);
+            if (! $modelPkg) {
+                return response()->json([
+                    'ok' => false,
+                    'code' => 'model_price_pending',
+                    'message' => 'Master has not set a SAR price for this model yet.',
+                    'message_ar' => 'الماستر لم يحدد سعر هذا النموذج بالريال بعد.',
+                ], 422);
+            }
+            if (abs(((float) $data['amount_sar']) - (float) $modelPkg['price_sar']) > 0.05) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => 'Amount must match the Master model price.',
+                    'message_ar' => 'المبلغ يجب أن يطابق سعر النموذج الذي حدده الماستر.',
+                ], 422);
+            }
+        }
+
+        $selectedPkg = \App\Support\AiModelSellCatalog::packageFromId((string) $data['package_id'])
+            ?? StoreAiSuiteAccess::resolvePackageById($data['package_id']) ?? [
             'id' => $data['package_id'],
             'label_en' => 'AI Basic',
             'label_ar' => 'الذكاء الأساسي',

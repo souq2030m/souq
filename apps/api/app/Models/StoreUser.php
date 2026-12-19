@@ -20,7 +20,18 @@ class StoreUser extends Model
         'user_id',
         'role',
         'status',
+        'permissions',
+        'approved_at',
+        'approved_by',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'permissions' => 'array',
+            'approved_at' => 'datetime',
+        ];
+    }
 
     public function store(): BelongsTo
     {

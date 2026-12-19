@@ -8,7 +8,7 @@ import { CanvaStudioHome, type CanvaHomeOpenTarget } from '../CanvaStudioHome';
 import { useTenant } from '../../../context/TenantContext';
 import { usePrefs } from '../../../i18n/PrefsContext';
 import { useToast } from '../../common/ToastProvider';
-import { getMyCanvaTemplate, saveMyCanvaTemplate } from '../../../services/canvaMyTemplates';
+import { adoptServerStudioDesignId, getMyCanvaTemplate, saveMyCanvaTemplate } from '../../../services/canvaMyTemplates';
 import { optimizeCanvaThumb } from '../../../services/canvaStudioPreview';
 import { saveStudioDesign, type StudioEditorType } from '../../../services/storeStudioDesigns';
 import { isApiEnabled } from '../../../api/client';
@@ -133,6 +133,7 @@ export const SharedCanvaEditorPage: React.FC<Props> = ({ editorKind, onNavigateT
       /* Media still saved; template quota may be full */
     }
 
+    let dbSaved = !isApiEnabled();
     if (isApiEnabled()) {
       try {
         const editorType: StudioEditorType =
@@ -142,27 +143,40 @@ export const SharedCanvaEditorPage: React.FC<Props> = ({ editorKind, onNavigateT
             : payload.category === 'product'
               ? 'product_card'
               : 'banner');
-        await saveStudioDesign(activeStore.id, {
+        const row = await saveStudioDesign(activeStore.id, {
           id: savedTemplateId || payload.id || undefined,
           editor_type: editorType,
           category: payload.category,
           title: payload.title || 'Design',
           width: payload.width,
           height: payload.height,
-          design_json: payload.designJson,
+          design_json: {
+            ...(payload.designJson || {}),
+            previewDataUrl: thumb,
+          },
           source: 'studio',
         });
+        if (savedTemplateId && row.id && row.id !== savedTemplateId) {
+          await adoptServerStudioDesignId(activeStore.id, savedTemplateId, row.id);
+          savedTemplateId = row.id;
+        }
+        dbSaved = true;
       } catch {
-        /* local media + template still count */
+        toast(
+          isAr ? 'التصميم محلياً محفوظ، قاعدة البيانات لم تتحدث.' : 'Saved on this device. Store database did not update.',
+          'error',
+        );
       }
     }
 
-    toast(
-      isAr
-        ? 'تم الحفظ في وسائط ومتجر التصميم لهذا المتجر فقط.'
-        : 'Saved to Media + Canva library for this store only.',
-      'success',
-    );
+    if (dbSaved) {
+      toast(
+        isAr
+          ? 'تم الحفظ في وسائط ومتجر التصميم لهذا المتجر فقط.'
+          : 'Saved to Media + Canva library for this store only.',
+        'success',
+      );
+    }
     return savedTemplateId;
   };
 

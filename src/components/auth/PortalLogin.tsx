@@ -16,6 +16,7 @@ import {
   assertStoreLoginEmailAllowed,
   isMasterLoginEmail,
   loginWithEmailOtp,
+  lookupStoreLoginEmail,
   normalizeClerkDevLoginEmail,
   requestOtp,
   resolveStoreIdFromLoginParam,
@@ -117,6 +118,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const verifyGenRef = useRef(0);
+  const employeeOtpLocalRef = useRef(false);
   const [securityWarning, setSecurityWarning] = useState<string | null>(null);
   const [rateLimit, setRateLimit] = useState<RateLimitStatus>({
     isLocked: false,
@@ -277,7 +279,8 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     }
   };
 
-  const gateEmailForPortal = (email: string): void => {
+  const gateEmailForPortal = async (email: string): Promise<void> => {
+    employeeOtpLocalRef.current = false;
     if (isMaster) {
       if (!isMasterLoginEmail(email)) {
         throw new Error(
@@ -290,6 +293,8 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     }
     try {
       assertStoreLoginEmailAllowed(email, storeParam || null);
+      employeeOtpLocalRef.current = Boolean(import.meta.env.DEV);
+      return;
     } catch (err) {
       const code = err instanceof Error ? err.message : '';
       if (code === 'STORE_EMAIL_INACTIVE' || /inactive|غير نشط/i.test(code)) {
@@ -310,16 +315,48 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
               : 'This email belongs to another store. Use only this store’s registered email.',
         );
       }
-      throw new Error(
-        isAr
-          ? expectedLoginHint
-            ? `هذا البريد غير مسجّل لهذا المتجر. البريد الصحيح: ${expectedLoginHint}`
-            : 'هذا البريد غير مسجّل لهذا المتجر. كل متجر يُفتح فقط ببريده المسجّل الخاص به.'
-          : expectedLoginHint
-            ? `This email is not registered for this store. Use: ${expectedLoginHint}`
-            : 'This email is not registered for this store. Each store opens only with its own registered email.',
-      );
     }
+
+    const storeId = resolvedStoreId || resolveStoreIdFromLoginParam(storeParam) || '';
+    if (storeId) {
+      try {
+        const localDev = Boolean(import.meta.env.DEV);
+        const look = await lookupStoreLoginEmail(email, storeId, localDev);
+        const lookStore = String(look.store_id || storeId);
+        if (look.exists && lookStore === storeId && look.active !== false) {
+          if (String(look.member_status || '').toLowerCase() === 'suspended') {
+            throw new Error(
+              isAr
+                ? 'حساب هذا الموظف موقوف. تواصل مع مالك المتجر.'
+                : 'This employee account is suspended. Contact the store owner.',
+            );
+          }
+          employeeOtpLocalRef.current = localDev;
+          return;
+        }
+        if (look.exists && look.active === false) {
+          throw new Error(
+            isAr
+              ? 'بريد الدخول لهذا المتجر غير نشط حالياً. يرجى تفعيله من لوحة تحكم الماستر أدمن.'
+              : 'This store login email is inactive. Ask Master Admin to activate it.',
+          );
+        }
+      } catch (lookErr) {
+        if (lookErr instanceof Error && /موقوف|suspended|غير نشط|inactive/i.test(lookErr.message)) {
+          throw lookErr;
+        }
+      }
+    }
+
+    throw new Error(
+      isAr
+        ? expectedLoginHint
+          ? `هذا البريد غير مسجّل لهذا المتجر. استخدم بريد المالك أو بريد موظف مسجّل. بريد المالك: ${expectedLoginHint}`
+          : 'هذا البريد غير مسجّل لهذا المتجر. استخدم بريد المالك أو بريد موظف مسجّل في الموظفين.'
+        : expectedLoginHint
+          ? `This email is not registered for this store. Use the owner email or a registered employee email. Owner: ${expectedLoginHint}`
+          : 'This email is not registered for this store. Use the owner email or a registered employee email.',
+    );
   };
 
   const handleSendOtp = async (e: React.FormEvent) => {
@@ -356,7 +393,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     }
 
     try {
-      gateEmailForPortal(email);
+      await gateEmailForPortal(email);
     } catch (gateErr) {
       const msg =
         gateErr instanceof Error
@@ -382,7 +419,9 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     setBusy(true);
     setSecurityWarning(null);
     try {
-      const res = await requestOtp(portal, email, 'login', resolvedStoreId);
+      const res = await requestOtp(portal, email, 'login', resolvedStoreId, {
+        localApi: employeeOtpLocalRef.current,
+      });
       const hint = String(res.dev_code || '').trim();
       setDevOtpHint(hint || null);
       setOtpStep('otp');
@@ -426,8 +465,10 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     const gen = ++verifyGenRef.current;
     setBusy(true);
     try {
-      gateEmailForPortal(email);
-      const session = await loginWithEmailOtp(portal, email, code, resolvedStoreId);
+      await gateEmailForPortal(email);
+      const session = await loginWithEmailOtp(portal, email, code, resolvedStoreId, {
+        localApi: employeeOtpLocalRef.current,
+      });
       if (gen !== verifyGenRef.current) return;
       resetRateLimit(email);
       try {
@@ -623,8 +664,8 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
                         ? 'أدخل البريد الإلكتروني المسجّل لإدارة المنصة فقط.'
                         : 'Enter only the registered platform admin email.'
                       : isAr
-                        ? 'أدخل البريد المسجّل لهذا المتجر فقط — بريد متجر آخر لن يفتح تسجيل الدخول.'
-                        : 'Enter only this store’s registered email — another store’s email will not open login.'
+                        ? 'أدخل بريد مالك المتجر أو بريد موظف مسجّل لهذا المتجر — بريد متجر آخر لن يفتح تسجيل الدخول.'
+                        : 'Enter the store owner email or a registered employee email for this store — another store’s email will not open login.'
                     : isAr
                       ? 'أدخل رمز التحقق المرسل إلى بريدك (أو الظاهر هنا إن لم يُضبط البريد بعد).'
                       : 'Enter the verification code from email (or shown here if SMTP is not configured yet).'}

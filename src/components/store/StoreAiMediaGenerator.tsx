@@ -26,6 +26,8 @@ import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { useToast } from '../common/ToastProvider';
 import { CanvaSocialPostModal } from './CanvaSocialPostModal';
+import { StoreAiPaymentModal } from './StoreAiPaymentModal';
+import { fetchAiSuiteStatus, type AiSuiteStatus } from '../../services/storeAiSuiteApi';
 import { ApiRequestError } from '../../api/client';
 import {
   AI_CAMPAIGNS,
@@ -44,6 +46,7 @@ import {
   enhanceAiMediaPrompt,
   fetchAiBrandProfile,
   fetchAiMediaQuota,
+  normalizeAiMediaModels,
   generateAiMedia,
   saveAiBrandProfile,
   type AiMediaAspect,
@@ -255,7 +258,7 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
   const [promptMode, setPromptMode] = useState<PromptMode>('manual');
   const [prompt, setPrompt] = useState('');
   const [aspect, setAspect] = useState<AiMediaAspect>('1:1');
-  const [model, setModel] = useState<string>('gemini-2.5-flash-image');
+  const [model, setModel] = useState<string>('gemini-3.1-flash-lite-image');
   const [imageSize, setImageSize] = useState<AiMediaImageSize>('1K');
   const [style, setStyle] = useState<AiMediaStyle>('default');
   const [negativePrompt, setNegativePrompt] = useState('');
@@ -274,6 +277,8 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
   const [postOpen, setPostOpen] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
+  const [modelPayOpen, setModelPayOpen] = useState(false);
+  const [suitePay, setSuitePay] = useState<AiSuiteStatus | null>(null);
 
   // Brand-consistent controls
   const [brandLock, setBrandLock] = useState(true);
@@ -297,8 +302,12 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
         fetchAiBrandProfile(activeStore.id),
       ]);
       setQuota(q);
-      if (q.models?.length) setModels(q.models);
-      if (q.default_model) setModel((prev) => prev || q.default_model || prev);
+      const mapped = normalizeAiMediaModels(q.models);
+      setModels(mapped);
+      const preferred = mapped.find((m) => m.id === (q.default_model || 'gemini-3.1-flash-lite-image') && !m.locked)
+        || mapped.find((m) => !m.locked)
+        || mapped[0];
+      if (preferred) setModel(String(preferred.id));
       setBrand(b);
       setBrandLock(Boolean(b.brand_lock_default));
       setPersona(b.persona || 'modern');
@@ -549,6 +558,24 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
             : 'Image provider is not connected. Set GEMINI_API_KEY on the API server.',
         'error',
       );
+      return;
+    }
+    const selectedModel = models.find((m) => m.id === model);
+    if (selectedModel?.locked) {
+      toast(
+        isAr
+          ? 'هذا النموذج مقفل. النموذج المجاني مفتوح، والمدفوع يُفتح بعد دفع إضافي وموافقة الماستر.'
+          : 'This model is locked. The free model stays open. Paid models unlock after extra payment and Master approval.',
+        'error',
+      );
+      if (selectedModel.sell_price_sar && selectedModel.sell_price_sar >= 1) {
+        void fetchAiSuiteStatus(activeStore.id)
+          .then((s) => {
+            setSuitePay(s);
+            setModelPayOpen(true);
+          })
+          .catch(() => onPaymentRequired?.());
+      }
       return;
     }
     if (remaining <= 0) {
@@ -1355,25 +1382,65 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
                 style={selectStyle}
               >
                 {models.map((m) => {
-                  const tierLabel =
-                    m.tier === 'pro'
-                      ? isAr
-                        ? 'برو'
-                        : 'Pro'
-                      : m.tier === 'balanced'
-                        ? isAr
-                          ? 'متوازن'
-                          : 'Balanced'
-                        : isAr
-                          ? 'قياسي'
-                          : 'Standard';
+                  const name = isAr ? m.label_ar || m.name_ar : m.label_en || m.name_en;
+                  const priceBit = m.is_free
+                    ? isAr
+                      ? 'مجاني'
+                      : 'Free'
+                    : m.sell_price_sar && m.sell_price_sar >= 1
+                      ? `${m.sell_price_sar} SAR`
+                      : isAr
+                        ? 'بانتظار سعر الماستر'
+                        : 'Master price pending';
+                  const lockBit = m.locked
+                    ? isAr
+                      ? 'مقفل'
+                      : 'Locked'
+                    : isAr
+                      ? 'مفتوح'
+                      : 'Open';
                   return (
                     <option key={m.id} value={m.id}>
-                      {isAr ? m.label_ar : m.label_en} · {tierLabel}
+                      {name} · {priceBit} · {lockBit}
                     </option>
                   );
                 })}
               </select>
+              {(() => {
+                const selected = models.find((m) => m.id === model);
+                if (!selected?.locked) return null;
+                return (
+                  <p className="mt-2 text-[11px] font-bold" style={{ color: 'var(--muted)' }}>
+                    {selected.lock_code === 'provider_not_connected'
+                      ? isAr
+                        ? 'هذا النموذج غير متصل بعد. الماستر يربطه أولاً.'
+                        : 'This model is not connected yet. Master connects it first.'
+                      : selected.sell_price_sar && selected.sell_price_sar >= 1
+                        ? isAr
+                          ? `نموذج مدفوع · ${selected.sell_price_sar} ر.س · الدفع بعد موافقة الماستر`
+                          : `Paid model · ${selected.sell_price_sar} SAR · Master unlocks after payment`
+                        : isAr
+                          ? 'الماستر لم يحدد سعر هذا النموذج بعد.'
+                          : 'Master has not set a price for this model yet.'}
+                    {selected.sell_price_sar && selected.sell_price_sar >= 1 && selected.lock_code !== 'provider_not_connected' ? (
+                      <button
+                        type="button"
+                        className="ms-2 underline"
+                        onClick={() => {
+                          void fetchAiSuiteStatus(activeStore.id)
+                            .then((s) => {
+                              setSuitePay(s);
+                              setModelPayOpen(true);
+                            })
+                            .catch(() => onPaymentRequired?.());
+                        }}
+                      >
+                        {isAr ? 'ادفع الآن' : 'Pay now'}
+                      </button>
+                    ) : null}
+                  </p>
+                );
+              })()}
             </div>
 
             {/* Aspect ratio grid */}
@@ -1819,6 +1886,40 @@ export const StoreAiMediaGenerator: React.FC<StoreAiMediaGeneratorProps> = ({
           e.target.value = '';
         }}
       />
+
+      {modelPayOpen && activeStore?.id ? (
+        <StoreAiPaymentModal
+          isOpen={modelPayOpen}
+          onClose={() => setModelPayOpen(false)}
+          isAr={isAr}
+          storeId={activeStore.id}
+          packages={(() => {
+            const selected = models.find((m) => m.id === model);
+            if (!selected?.package_id || !selected.sell_price_sar) return suitePay?.payment_packages || [];
+            return [
+              {
+                id: selected.package_id,
+                level: 'low',
+                label_en: selected.label_en || selected.name_en || selected.id,
+                label_ar: selected.label_ar || selected.name_ar || selected.id,
+                price_sar: selected.sell_price_sar,
+                includes_en: 'Extra model unlock after Master approval',
+                includes_ar: 'فتح النموذج الإضافي بعد موافقة الماستر',
+              },
+            ];
+          })()}
+          bankDetails={suitePay?.bank_transfer_details}
+          onlinePayment={suitePay?.online_payment ?? null}
+          trial={suitePay?.trial ?? null}
+          onPaymentSuccess={() => {
+            setModelPayOpen(false);
+            toast(
+              isAr ? 'تم إرسال طلب الدفع — بانتظار موافقة الماستر' : 'Payment submitted — waiting for Master approval',
+              'success',
+            );
+          }}
+        />
+      ) : null}
 
       {postOpen && previewUrl ? (
         <CanvaSocialPostModal

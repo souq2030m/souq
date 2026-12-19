@@ -14,6 +14,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/store_team_catalog.php';
+
 /** @return list<string> */
 function souq_team_store_role_slugs(): array
 {
@@ -65,7 +67,8 @@ function souq_team_abilities(string $role): array
 
     return match ($n) {
         'super_admin' => array_merge(['stores.read', 'stores.write', '*'], $allStore),
-        'admin', 'manager' => array_merge(['stores.read'], $allStore),
+        'admin' => array_merge(['stores.read'], $allStore),
+        'manager' => array_merge(['stores.read'], array_values(array_diff($allStore, ['team.write']))),
         'developer' => [
             'products.read', 'orders.read', 'customers.read',
             'seo.read', 'seo.write',
@@ -254,18 +257,7 @@ function souq_team_permissions_matrix(array $abilities): array
 /** @return list<array{id: string, label: string, label_ar: string}> */
 function souq_team_module_catalog(): array
 {
-    return [
-        ['id' => 'dashboard', 'label' => 'Dashboard', 'label_ar' => 'لوحة التحكم'],
-        ['id' => 'products', 'label' => 'Products', 'label_ar' => 'المنتجات'],
-        ['id' => 'inventory', 'label' => 'Inventory', 'label_ar' => 'المخزون'],
-        ['id' => 'orders', 'label' => 'Orders', 'label_ar' => 'الطلبات'],
-        ['id' => 'customers', 'label' => 'Customers', 'label_ar' => 'العملاء'],
-        ['id' => 'marketing', 'label' => 'Marketing', 'label_ar' => 'التسويق'],
-        ['id' => 'payments', 'label' => 'Payments', 'label_ar' => 'المدفوعات'],
-        ['id' => 'refunds', 'label' => 'Refunds', 'label_ar' => 'المرتجعات'],
-        ['id' => 'reports', 'label' => 'Reports', 'label_ar' => 'التقارير'],
-        ['id' => 'settings', 'label' => 'Store Settings', 'label_ar' => 'إعدادات المتجر'],
-    ];
+    return souq_team_modules();
 }
 
 function souq_team_new_id(string $prefix): string
@@ -372,6 +364,12 @@ function souq_team_serialize_member(array $row, bool $hasStatus, ?string $lastLo
         'role_label' => souq_team_role_label_en($role),
         'role_label_ar' => souq_team_role_label_ar($role),
         'status' => $status,
+        'locked' => souq_team_normalize_role($role) === 'admin',
+        'permissions' => souq_team_normalize_matrix(
+            isset($row['permissions']) ? (is_string($row['permissions']) ? json_decode($row['permissions'], true) : $row['permissions']) : null,
+            $role
+        ),
+        'approved_at' => $row['approved_at'] ?? null,
         'last_login_at' => $lastLoginAt,
         'joined_at' => $joined ?: null,
         'updated_at' => $updated ?: null,
@@ -397,20 +395,43 @@ function souq_team_resolve_store_id(string $storeId, array $input): string
 
 function souq_store_team_dispatch(PDO $pdo, string $uri, string $method, string $storeId, array $input): bool
 {
-    if ($uri !== '/store/team' && $uri !== '/store/team/roles' && !preg_match('#^/store/team/[^/]+$#', $uri)) {
+    $GLOBALS['souq_pdo'] = $pdo;
+    $isMasterTeam = str_starts_with($uri, '/master/team');
+    if (
+        !$isMasterTeam
+        && $uri !== '/store/team'
+        && $uri !== '/store/team/roles'
+        && $uri !== '/store/team/activity'
+        && !preg_match('#^/store/team/roles/[^/]+$#', $uri)
+        && !preg_match('#^/store/team/[^/]+$#', $uri)
+    ) {
         return false;
     }
 
     $storeId = souq_team_resolve_store_id($storeId, $input);
-    if ($storeId === '') {
+    if (!$isMasterTeam && $storeId === '') {
         http_response_code(422);
         echo json_encode(['message' => 'store_id is required.', 'message_ar' => 'يلزم تحديد المتجر.']);
 
         return true;
     }
 
-    if (function_exists('souq_require_merchant_bearer') && !souq_require_merchant_bearer()) {
+    if ($isMasterTeam) {
+        if (function_exists('souq_require_master_bearer') && !souq_require_master_bearer()) {
+            return true;
+        }
+    } elseif (!souq_require_bound_store_session($pdo, $storeId)) {
         return true;
+    } else {
+        $actor = $GLOBALS['souq_store_session'] ?? [];
+        $actorRole = souq_team_normalize_role((string) ($actor['role'] ?? ''));
+        $isWrite = in_array($method, ['POST', 'PATCH', 'PUT', 'DELETE'], true);
+        if ($isWrite && $actorRole !== 'admin') {
+            http_response_code(403);
+            echo json_encode(['message' => 'Only the store owner can change employees.']);
+
+            return true;
+        }
     }
 
     $tableOk = !function_exists('souq_table_exists') || souq_table_exists($pdo, 'store_users');
@@ -430,7 +451,72 @@ function souq_store_team_dispatch(PDO $pdo, string $uri, string $method, string 
     }
 
     souq_team_ensure_status_column($pdo);
+    souq_team_ensure_schema($pdo);
     $hasStatus = souq_team_has_status_column($pdo);
+
+    if ($uri === '/master/team/pending' && $method === 'GET') {
+        $data = [];
+        try {
+            $st = $pdo->query(
+                "SELECT su.id, su.store_id, su.role, su.status, su.created_at, u.name AS user_name, u.email AS user_email, s.name AS store_name
+                 FROM store_users su
+                 LEFT JOIN users u ON u.id = su.user_id
+                 LEFT JOIN stores s ON s.id = su.store_id
+                 WHERE su.status = 'pending'
+                 ORDER BY su.created_at DESC
+                 LIMIT 200"
+            );
+            while ($row = $st->fetch(PDO::FETCH_ASSOC)) {
+                $data[] = [
+                    'id' => $row['id'],
+                    'store_id' => $row['store_id'],
+                    'store_name' => $row['store_name'],
+                    'name' => $row['user_name'],
+                    'email' => $row['user_email'],
+                    'role' => souq_team_normalize_role((string) $row['role']),
+                    'status' => $row['status'],
+                    'joined_at' => $row['created_at'],
+                ];
+            }
+        } catch (Throwable) {
+            $data = [];
+        }
+        echo json_encode(['data' => $data], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
+    if (preg_match('#^/master/team/([^/]+)/(approve|reject)$#', $uri, $mm) && $method === 'POST') {
+        $id = $mm[1];
+        $action = $mm[2];
+        $st = $pdo->prepare('SELECT su.*, u.email AS user_email, u.name AS user_name FROM store_users su LEFT JOIN users u ON u.id = su.user_id WHERE su.id = ? LIMIT 1');
+        $st->execute([$id]);
+        $member = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$member) {
+            http_response_code(404);
+            echo json_encode(['message' => 'Employee not found.']);
+
+            return true;
+        }
+        if (souq_team_normalize_role((string) $member['role']) === 'admin') {
+            http_response_code(422);
+            echo json_encode(['message' => 'The store owner does not need employee approval.']);
+
+            return true;
+        }
+        $now = date('Y-m-d H:i:s');
+        if ($action === 'approve') {
+            $pdo->prepare('UPDATE store_users SET status = ?, approved_at = ?, approved_by = ?, updated_at = ? WHERE id = ?')
+                ->execute(['active', $now, 'master', $now, $id]);
+            souq_team_record_activity($pdo, (string) $member['store_id'], (string) $member['user_id'], (string) ($member['user_email'] ?? ''), (string) ($member['user_name'] ?? ''), 'employee_approved', $input);
+            souq_team_notify_merchant($pdo, (string) $member['store_id'], 'employee_approved', 'تمت الموافقة على دخول الموظف: ' . ($member['user_email'] ?? ''));
+        } else {
+            $pdo->prepare('UPDATE store_users SET status = ?, updated_at = ? WHERE id = ?')->execute(['suspended', $now, $id]);
+        }
+        echo json_encode(['ok' => true], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
 
     // GET /store/team/roles
     if ($uri === '/store/team/roles' && $method === 'GET') {
@@ -456,8 +542,9 @@ function souq_store_team_dispatch(PDO $pdo, string $uri, string $method, string 
                 'description' => souq_team_role_desc_en($slug),
                 'description_ar' => souq_team_role_desc_ar($slug),
                 'user_count' => (int) ($counts[$slug] ?? $counts[$legacy] ?? 0),
-                'permissions' => souq_team_permissions_matrix($abilities),
+                'permissions' => souq_team_role_permissions($pdo, $storeId, $slug),
                 'system' => true,
+                'locked' => $slug === 'admin',
             ];
         }
 
@@ -466,6 +553,47 @@ function souq_store_team_dispatch(PDO $pdo, string $uri, string $method, string 
             'modules' => souq_team_module_catalog(),
             'store_id' => $storeId,
         ], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
+    if (preg_match('#^/store/team/roles/([^/]+)$#', $uri, $rm) && $method === 'PUT') {
+        $slug = souq_team_normalize_role(urldecode($rm[1]));
+        if ($slug === 'admin' || souq_team_role_portal($slug) !== 'store') {
+            http_response_code(403);
+            echo json_encode(['message' => 'The store owner role is locked and cannot be changed.']);
+
+            return true;
+        }
+        $matrix = souq_team_normalize_matrix(is_array($input['permissions'] ?? null) ? $input['permissions'] : [], $slug);
+        $now = date('Y-m-d H:i:s');
+        try {
+            $pdo->prepare(
+                'INSERT INTO store_role_permissions (id, store_id, role, permissions, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE permissions = VALUES(permissions), updated_at = VALUES(updated_at)'
+            )->execute([souq_team_new_id('srp'), $storeId, $slug, json_encode($matrix), $now, $now]);
+        } catch (Throwable) {
+            http_response_code(500);
+            echo json_encode(['message' => 'Could not save role permissions.']);
+
+            return true;
+        }
+        echo json_encode(['ok' => true, 'role' => $slug, 'permissions' => $matrix, 'store_id' => $storeId], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
+    if ($uri === '/store/team/activity' && $method === 'GET') {
+        $data = [];
+        try {
+            $st = $pdo->prepare('SELECT id, email, name, event, ip, device, location, created_at FROM store_team_activity WHERE store_id = ? ORDER BY created_at DESC LIMIT 100');
+            $st->execute([$storeId]);
+            $data = $st->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        } catch (Throwable) {
+            $data = [];
+        }
+        echo json_encode(['data' => $data, 'store_id' => $storeId], JSON_UNESCAPED_UNICODE);
 
         return true;
     }
@@ -481,6 +609,7 @@ function souq_store_team_dispatch(PDO $pdo, string $uri, string $method, string 
         if ($hasStatus) {
             $sql .= ', su.status';
         }
+        $sql .= ', su.permissions, su.approved_at';
         $sql .= ' FROM store_users su
                   LEFT JOIN users u ON u.id = su.user_id
                   WHERE su.store_id = ?';
@@ -570,18 +699,23 @@ function souq_store_team_dispatch(PDO $pdo, string $uri, string $method, string 
         $roleRaw = (string) ($input['role'] ?? '');
         $role = souq_team_normalize_role($roleRaw);
 
-        if ($name === '' || $email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $emailErr = souq_team_email_guard($email);
+        if ($name === '' || $emailErr) {
             http_response_code(422);
-            echo json_encode(['message' => 'Name and valid email are required.']);
+            echo json_encode(['message' => $emailErr ?: 'Name and valid email are required.']);
 
             return true;
         }
-        if (souq_team_role_portal($role) !== 'store' || $role === 'viewer') {
+        if (!in_array($role, souq_team_assignable_roles(), true)) {
             http_response_code(422);
-            echo json_encode(['message' => 'Invalid store role.']);
+            echo json_encode(['message' => 'New employees stay below the store owner. Choose a staff role.']);
 
             return true;
         }
+        $permJson = json_encode(souq_team_normalize_matrix(
+            is_array($input['permissions'] ?? null) ? $input['permissions'] : souq_team_role_permissions($pdo, $storeId, $role),
+            $role
+        ));
 
         try {
             $st = $pdo->prepare('SELECT id, name, email, created_at FROM users WHERE email = ? LIMIT 1');
@@ -626,10 +760,10 @@ function souq_store_team_dispatch(PDO $pdo, string $uri, string $method, string 
             $now = date('Y-m-d H:i:s');
             if ($hasStatus) {
                 $ins = $pdo->prepare(
-                    'INSERT INTO store_users (id, store_id, user_id, role, status, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?)'
+                    'INSERT INTO store_users (id, store_id, user_id, role, status, permissions, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
                 );
-                $ins->execute([$memberId, $storeId, $userId, $role, 'pending', $now, $now]);
+                $ins->execute([$memberId, $storeId, $userId, $role, 'pending', $permJson, $now, $now]);
             } else {
                 $ins = $pdo->prepare(
                     'INSERT INTO store_users (id, store_id, user_id, role, created_at, updated_at)
@@ -649,7 +783,10 @@ function souq_store_team_dispatch(PDO $pdo, string $uri, string $method, string 
                 'user_name' => $userName,
                 'user_email' => $userEmail,
                 'user_created_at' => $userCreated,
+                'permissions' => $permJson,
             ];
+            souq_team_record_activity($pdo, $storeId, $userId, $userEmail, $userName, 'employee_invited', $input);
+            souq_team_notify_merchant($pdo, $storeId, 'employee_pending_approval', 'موظف جديد بانتظار موافقة المشرف: ' . $userEmail);
 
             http_response_code(201);
             echo json_encode([
@@ -667,7 +804,7 @@ function souq_store_team_dispatch(PDO $pdo, string $uri, string $method, string 
     // PATCH /store/team/{id}
     if (preg_match('#^/store/team/([^/]+)$#', $uri, $m) && $method === 'PATCH') {
         $id = $m[1];
-        if ($id === 'roles') {
+        if ($id === 'roles' || $id === 'activity') {
             return false;
         }
 
@@ -687,12 +824,18 @@ function souq_store_team_dispatch(PDO $pdo, string $uri, string $method, string 
 
             return true;
         }
+        if (souq_team_normalize_role((string) ($member['role'] ?? '')) === 'admin') {
+            http_response_code(403);
+            echo json_encode(['message' => 'The store owner account cannot be changed.']);
+
+            return true;
+        }
 
         $sets = [];
         $params = [];
         if (isset($input['role'])) {
             $role = souq_team_normalize_role((string) $input['role']);
-            if (souq_team_role_portal($role) !== 'store') {
+            if (!in_array($role, souq_team_assignable_roles(), true)) {
                 http_response_code(422);
                 echo json_encode(['message' => 'Invalid store role.']);
 
@@ -713,6 +856,21 @@ function souq_store_team_dispatch(PDO $pdo, string $uri, string $method, string 
             $sets[] = 'status = ?';
             $params[] = $status;
             $member['status'] = $status;
+            if ($status === 'active') {
+                $alreadyApproved = !empty($member['approved_at']);
+                if (!$alreadyApproved) {
+                    http_response_code(403);
+                    echo json_encode(['message' => 'Master admin must approve this employee once before login.']);
+
+                    return true;
+                }
+            }
+        }
+        if (isset($input['permissions']) && is_array($input['permissions'])) {
+            $permJson = json_encode(souq_team_normalize_matrix($input['permissions'], (string) $member['role']));
+            $sets[] = 'permissions = ?';
+            $params[] = $permJson;
+            $member['permissions'] = $permJson;
         }
 
         $now = date('Y-m-d H:i:s');
@@ -749,12 +907,18 @@ function souq_store_team_dispatch(PDO $pdo, string $uri, string $method, string 
             return false;
         }
 
-        $st = $pdo->prepare('SELECT id, user_id FROM store_users WHERE store_id = ? AND id = ? LIMIT 1');
+        $st = $pdo->prepare('SELECT id, user_id, role FROM store_users WHERE store_id = ? AND id = ? LIMIT 1');
         $st->execute([$storeId, $id]);
         $member = $st->fetch(PDO::FETCH_ASSOC);
         if (!$member) {
             http_response_code(404);
             echo json_encode(['message' => 'Employee not found.']);
+
+            return true;
+        }
+        if (souq_team_normalize_role((string) ($member['role'] ?? '')) === 'admin') {
+            http_response_code(403);
+            echo json_encode(['message' => 'The store owner cannot be removed.']);
 
             return true;
         }

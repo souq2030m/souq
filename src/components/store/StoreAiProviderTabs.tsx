@@ -79,7 +79,7 @@ export const StoreAiProviderTabs: React.FC<{
               : 'Balance ended. The Gemini element stays locked until a package or credits are bought.',
         meters: [
           {
-            label: isAr ? 'التجربة المجانية' : 'Free trial',
+            label: isAr ? 'الباقة الأساسية' : 'Basic package',
             value: paid
               ? isAr
                 ? 'الباقة مدفوعة'

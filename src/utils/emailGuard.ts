@@ -52,7 +52,10 @@ export type EmailGuardResult =
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i;
 
 export function normalizeEmail(raw: string): string {
-  return String(raw || '').trim().toLowerCase();
+  return String(raw || '')
+    .replace(/[\u200e\u200f\u202a-\u202e]/g, '')
+    .trim()
+    .toLowerCase();
 }
 
 export function guardStorefrontEmail(raw: string): EmailGuardResult {

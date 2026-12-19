@@ -92,7 +92,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = ({ onNavigateTab 
       const data = await fetchAiSuiteStatus(storeId);
       setSuite(data);
     } catch (e) {
-      // Status 500/timeout: keep hub usable — free trial defaults (not fake paid Connected).
+      // Status 500/timeout: keep hub usable — waiting state, no invented trial.
       setSuite((prev) =>
         prev ?? {
           store_id: storeId,
@@ -101,11 +101,11 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = ({ onNavigateTab 
           openai_key_configured: false,
           gemini_ready: false,
           trial: {
-            limit: 5,
+            limit: 0,
             used: 0,
-            remaining: 5,
-            status: 'active',
-            is_active: true,
+            remaining: 0,
+            status: 'exhausted',
+            is_active: false,
             is_paid: false,
           },
           modules: {
@@ -147,8 +147,8 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = ({ onNavigateTab 
           online_payment: { ready: false, status: 'not_connected', gateway: 'moyasar', methods: [] },
           levels: {},
           master_owned: true,
-          note_en: 'AI status temporarily unavailable. Free trial defaults shown until API recovers.',
-          note_ar: 'حالة الذكاء غير متاحة مؤقتاً. تظهر التجربة المجانية حتى يعود الاتصال.',
+          note_en: 'AI status temporarily unavailable. Waiting for store data until the API recovers.',
+          note_ar: 'حالة الذكاء غير متاحة مؤقتاً. بانتظار بيانات المتجر حتى يعود الاتصال.',
         },
       );
       toast(e instanceof Error ? e.message : String(e), 'error');
@@ -277,8 +277,8 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = ({ onNavigateTab 
           </div>
           <p className="text-xs sm:text-[13px] mt-1.5 font-medium leading-relaxed max-w-3xl" style={{ color: 'var(--muted)' }}>
             {isAr
-              ? 'بيانات حقيقية لهذا المتجر: صور · دردشة · إصلاح · نمو. التجربة المجانية ثم باقات بحدود رصيد. الصوت والفيديو قريباً. إيصالات السداد من صفحة المدفوعات.'
-              : 'Real store data: Images · Chat · Bug fix · Growth. Free trial then paid limited credits. Voice & video Coming Soon. Payment receipts live under Payments.'}
+              ? 'بيانات حقيقية لهذا المتجر: صور · دردشة · إصلاح · نمو. الباقة الأساسية مرة واحدة. المكالمات والفيديو إضافات منفصلة. إيصالات السداد من صفحة المدفوعات.'
+              : 'Real store data: Images · Chat · Bug fix · Growth. Basic once. Calling and video are separate addons. Payment receipts live under Payments.'}
           </p>
         </div>
 

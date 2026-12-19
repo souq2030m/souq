@@ -337,30 +337,15 @@ function souq_openai_usage_unlocked(array $cfg): bool
 }
 
 /**
- * Old flagship merchants (Flowers / Coffee / Bleco) get one-time real AI unlock (comped).
- * New merchants stay on 5 free trial → Basic/Pro/Ultra pay. Never fake Connected.
+ * New + old merchants: one-time AI Basic (images + chat). Calling/video stay addons.
  */
 function souq_openai_ensure_legacy_merchant_ai_free(PDO $pdo, string $storeId): void
 {
-    static $flagships = ['store-1', 'store-coffee', 'store-bleco'];
-    if (!in_array($storeId, $flagships, true)) {
-        return;
+    if (!function_exists('souq_grant_basic_once')) {
+        require_once __DIR__ . '/souq_price_catalog.php';
     }
-    try {
-        souq_openai_image_cfg($pdo, $storeId);
-        souq_openai_text_cfg($pdo, $storeId);
-        souq_openai_auto_cfg($pdo, $storeId);
-        $until = date('Y-m-d H:i:s', strtotime('+365 days'));
-        $pdo->prepare('UPDATE store_openai_image_configs SET enabled=1, usage_unlocked=1, payment_status=?, usage_unlocked_until=?, config_status=?, monthly_image_quota=GREATEST(COALESCE(monthly_image_quota,0),230), updated_at=NOW() WHERE store_id=? AND (usage_unlocked=0 OR payment_status NOT IN (\'paid\',\'comped\'))')
-            ->execute(['comped', $until, 'active', $storeId]);
-        $pdo->prepare('UPDATE store_openai_configs SET enabled=1, usage_unlocked=1, payment_status=?, usage_unlocked_until=?, config_status=?, monthly_token_limit=GREATEST(COALESCE(monthly_token_limit,0),2500000), updated_at=NOW() WHERE store_id=? AND (usage_unlocked=0 OR payment_status NOT IN (\'paid\',\'comped\'))')
-            ->execute(['comped', $until, 'active', $storeId]);
-        $pdo->prepare('UPDATE store_openai_automation_configs SET enabled=1, usage_unlocked=1, payment_status=?, usage_unlocked_until=?, config_status=?, monthly_question_quota=GREATEST(COALESCE(monthly_question_quota,0),100), updated_at=NOW() WHERE store_id=? AND (usage_unlocked=0 OR payment_status NOT IN (\'paid\',\'comped\'))')
-            ->execute(['comped', $until, 'active', $storeId]);
-        $pdo->prepare('UPDATE store_ai_trial_usages SET status=\'paid\', updated_at=NOW() WHERE store_id=? AND status IN (\'active\',\'exhausted\')')
-            ->execute([$storeId]);
-    } catch (Throwable $e) {
-        // ignore — status still returns trial/paid truth
+    if (function_exists('souq_grant_basic_once')) {
+        souq_grant_basic_once($pdo, $storeId);
     }
 }
 

@@ -1,0 +1,39 @@
+---
+description: LIFETIME — koi bhi AI / naya-purana chat hamara done kaam na chhede; unlock sirf Owner named surface
+alwaysApply: true
+---
+
+# Any AI · Done Work · Do Not Touch (LIFETIME)
+
+**Owner order (2026-12-18):** Hamara jitna kaam ho chuka hai — **koi AI na chhede**.  
+Naya ya purana **ChatGPT · Cursor · Cloud agent · Gemini · Claude · koi bhi AI** · **nayi chat · purani chat** — sab pe yeh lock.
+
+**Full doc:** `docs/SOUQ_ANY_AI_DO_NOT_TOUCH_DONE_WORK_LIFETIME_LOCK.md`
+
+## Frozen
+
+Jo commit / push / Owner QA / live / local DONE hai — look, UI, API, data, rules, deploy scripts — **touch / redesign / rewrite / “improve” / cleanup banned**.
+
+Snapshot tip (is lock ke waqt): branch `fix/product-discount-types` @ `8b0fdb1` on `souq`.
+
+## Unlock
+
+Sirf Owner clear words: **kaunsi surface** + **kya change**.  
+Chat history / “next polish” / dusra AI / naya account **≠** ijazat.
+
+## Allowed
+
+- Owner-named naya bug / OPEN backlog row
+- Live probe se **proven regression** → minimal surgical fix + re-probe
+- Docs/status update bina working UI rewrite
+
+## Ban
+
+- Done screen / API / theme / data “while here” edit
+- Purani working files mass cleanup
+- Doosri chat ka DONE kaam undo
+- Claiming unlock bina Owner ask
+
+## Status
+
+Har turn: **Ho gaya** / **Baqi** · done work **untouched** unless Owner unlocked.

@@ -25,6 +25,7 @@ export type AuthSession = {
   storeName?: string | null;
   /** Phase 2.3 — ability list from API (UI hint only). */
   abilities?: string[];
+  permissions?: Record<string, { view?: boolean; create?: boolean; edit?: boolean; delete?: boolean }>;
   isLifetime?: boolean;
   loggedInAt?: number;
 };
@@ -80,7 +81,15 @@ function healAuthSession(session: AuthSession): AuthSession {
 
   const fromRole = abilitiesFor(role);
   let abilities = fromRole;
-  if (abs.includes('*')) {
+  const limitedStaff =
+    session.portal === 'store' &&
+    role !== 'admin' &&
+    role !== 'super_admin' &&
+    Boolean(session.permissions);
+  if (limitedStaff) {
+    // Employee abilities stay on the saved permission matrix — never widen to role defaults.
+    abilities = abs.length > 0 ? abs : fromRole;
+  } else if (abs.includes('*')) {
     abilities = ['*', ...fromRole];
   } else if (abs.includes('store:*') || abs.length === 0) {
     abilities = fromRole;
@@ -224,7 +233,12 @@ function parseSession(raw: string | null): AuthSession | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as AuthSession;
-    if (parsed?.token && parsed?.user?.id && parsed?.portal) return parsed;
+    if (parsed?.token && parsed?.portal && parsed?.user) {
+      if (!parsed.user.id && parsed.user.email) {
+        parsed.user.id = `usr-${String(parsed.user.email).trim().toLowerCase()}`;
+      }
+      if (parsed.user.id) return parsed;
+    }
   } catch {
     /* ignore */
   }

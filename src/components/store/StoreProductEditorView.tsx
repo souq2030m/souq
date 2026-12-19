@@ -68,6 +68,7 @@ import { buildStorefrontBuyUrl } from '../../utils/storefrontLinks';
 import type { ProductEditSectionKey } from './ProductEditDrawer';
 import { CoffeeLearnMoreProductSection } from './CoffeeLearnMoreProductSection';
 import { GroupedProductMembersPanel } from './GroupedProductMembersPanel';
+import { ProductSocialPublishingSection } from './ProductSocialPublishingSection';
 import { MediaUploadField } from '../common/MediaUploadField';
 import {
   ProductDiscountPricingPanel,
@@ -1760,18 +1761,18 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
   };
 
   // Save changes
-  const handleSubmit = (e?: React.FormEvent) => {
+  const handleSubmit = (e?: React.FormEvent, visibility?: 'active' | 'draft'): boolean => {
     if (e) e.preventDefault();
-    if (saveSuccessBusy) return;
+    if (saveSuccessBusy) return false;
 
     if (!name.trim()) {
       toast(isAr ? 'يرجى إدخال اسم المنتج' : 'Please enter product name', 'error');
-      return;
+      return false;
     }
 
     if (!sku.trim()) {
       toast(isAr ? 'يرجى إدخال رمز المنتج' : 'Please enter product SKU', 'error');
-      return;
+      return false;
     }
 
     const regular = Number(price) || 0;
@@ -1793,7 +1794,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
             : 'Duplicate option combinations — remove extras before saving',
           'error',
         );
-        return;
+        return false;
       }
     }
 
@@ -1804,6 +1805,8 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
       saveVariations.length > 0 &&
       saveVariations.every((row) => row.isActive === false || row.unlimitedStock || Number(row.stock) === Number(stock));
     const computedStock = tracksVariantStock && !mirroredStock ? sumVariantStock(saveVariations) : Number(stock);
+    const saveVisibility = visibility || merchantVisibility;
+    if (visibility) setMerchantVisibility(visibility);
     const payload: Partial<Product> = {
       name: (isAr ? nameEn || name : name).trim() || name.trim(),
       nameAr: (nameAr || (isAr ? name : '')).trim() || null,
@@ -1813,10 +1816,10 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
       categories: productCategories,
       brand,
       costPrice: Number(costPrice) || 0,
-      status: merchantVisibility === 'active' ? 'published' : 'draft',
-      isActive: merchantVisibility === 'active',
+      status: saveVisibility === 'active' ? 'published' : 'draft',
+      isActive: saveVisibility === 'active',
       scheduledPublishAt:
-        merchantVisibility === 'scheduled' && scheduledPublishAt ? scheduledPublishAt : null,
+        saveVisibility === 'scheduled' && scheduledPublishAt ? scheduledPublishAt : null,
       subtitle: subtitle.trim() || null,
       subtitleAr: (subtitleAr || (isAr ? subtitle : '')).trim() || null,
       googleTaxonomy: googleTaxonomy.trim() || null,
@@ -1933,6 +1936,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
     };
 
     onSave(payload);
+    return true;
   };
 
   const aiUi = aiChrome(isAr);
@@ -4622,6 +4626,29 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
             </div>
           )}
         </div>
+
+        <ProductSocialPublishingSection
+          isAr={isAr}
+          storeId={storeId || activeStore?.id || ''}
+          storeName={storeName}
+          productName={name}
+          productDescription={description}
+          productImageUrl={String(gallery[selectedImageIndex] || gallery[0] || product.image || '')}
+          productVideoUrl={learnMoreVideoUrl || product.videoUrl || ''}
+          productPageUrl={
+            product.id
+              ? buildStorefrontBuyUrl({ storeSlug, productId: product.id })
+              : undefined
+          }
+          tags={tags}
+          category={category}
+          canMutate={canMutate}
+          saveBusy={saveSuccessBusy}
+          onNavigateTab={onNavigateTab}
+          onPublishProduct={() => handleSubmit(undefined, 'active')}
+          onSaveDraft={() => handleSubmit(undefined, 'draft')}
+          onCancel={onBack}
+        />
       </form>
 
       {/* Fixed bottom Save — create flow only; edit uses the top bar */}

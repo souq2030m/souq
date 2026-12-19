@@ -93,7 +93,9 @@ class MasterPaymentManagementController extends Controller
                 ->first();
 
             $creditsGranted = 0;
-            if ($aiPlan) {
+            if (str_starts_with((string) $payment->package_id, 'model:')) {
+                $creditsGranted = 0;
+            } elseif ($aiPlan) {
                 // Activate AI subscription
                 $aiSub = MerchantAiSubscription::firstOrNew(['store_id' => $payment->store_id]);
                 $aiSub->id = $aiSub->id ?: 'aisub_' . Str::random(16);
@@ -122,13 +124,26 @@ class MasterPaymentManagementController extends Controller
                     'monthly_image_limit' => 3,
                 ]
             );
-            $limit->remaining_credits += $creditsGranted;
+            if ($creditsGranted > 0) {
+                $limit->remaining_credits += $creditsGranted;
+            }
 
             // Security + selling: unlock REAL Gemini/text quotas for this store_id only
             $store = Store::query()->find($payment->store_id);
-            $selectedPkg = StoreAiSuiteAccess::resolvePackageById((string) $payment->package_id);
+            $packageId = (string) $payment->package_id;
+            if (str_starts_with($packageId, 'model:')) {
+                \App\Support\AiModelSellCatalog::unlockStoreModel(
+                    (string) $payment->store_id,
+                    substr($packageId, 6),
+                    (string) $payment->id
+                );
+                $selectedPkg = null;
+                $geminiApplied = 'model_unlock';
+            } else {
+            $selectedPkg = StoreAiSuiteAccess::resolvePackageById($packageId);
             $geminiApplied = null;
-            if ($store) {
+            }
+            if ($store && ! str_starts_with($packageId, 'model:')) {
                 if ($selectedPkg && empty($selectedPkg['is_topup'])) {
                     StoreAiSuiteAccess::applyPaymentUnlock($store, $selectedPkg);
                     $limit->monthly_image_limit = max(

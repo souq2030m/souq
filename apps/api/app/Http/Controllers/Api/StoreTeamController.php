@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\StoreUser;
 use App\Models\User;
 use App\Support\Roles;
+use App\Support\StoreTeamCatalog;
+use App\Support\StoreTeamRuntime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,26 +23,13 @@ class StoreTeamController extends Controller
 {
     use ResolvesStoreId;
 
-    /** @var list<string> */
-    private const MODULES = [
-        'dashboard',
-        'products',
-        'inventory',
-        'orders',
-        'customers',
-        'marketing',
-        'payments',
-        'refunds',
-        'reports',
-        'settings',
-    ];
-
     public function index(Request $request): JsonResponse
     {
         $storeId = $this->requireStoreId($request);
         if ($storeId instanceof JsonResponse) {
             return $storeId;
         }
+        StoreTeamRuntime::ensureSchema(is_string($storeId) ? $storeId : null);
 
         $hasStatus = Schema::hasColumn('store_users', 'status');
         $q = StoreUser::query()
@@ -101,20 +90,36 @@ class StoreTeamController extends Controller
         if ($storeId instanceof JsonResponse) {
             return $storeId;
         }
+        StoreTeamRuntime::ensureSchema(is_string($storeId) ? $storeId : null);
+
+        $actorRole = $this->actorRole($request, $storeId);
+        if (! $this->canManageTeam($actorRole)) {
+            return response()->json(['message' => 'Only the store owner can add employees.'], 403);
+        }
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:190'],
             'role' => ['required', 'string', 'max:64'],
+            'permissions' => ['nullable', 'array'],
         ]);
 
+        $emailErr = StoreTeamCatalog::emailGuard($validated['email']);
+        if ($emailErr) {
+            return response()->json(['message' => $emailErr], 422);
+        }
+
         $role = Roles::normalize($validated['role']);
-        if (Roles::portal($role) !== 'store' || $role === Roles::VIEWER) {
-            return response()->json(['message' => 'Invalid store role.'], 422);
+        if (! StoreTeamCatalog::isAssignableRole($role)) {
+            return response()->json(['message' => 'New employees stay below the store owner. Choose a staff role.'], 422);
         }
 
         $email = strtolower(trim($validated['email']));
         $hasStatus = Schema::hasColumn('store_users', 'status');
+        $permissions = StoreTeamCatalog::normalizeMatrix(
+            is_array($validated['permissions'] ?? null) ? $validated['permissions'] : StoreTeamRuntime::rolePermissions($storeId, $role),
+            $role,
+        );
 
         $existingUser = User::query()->where('email', $email)->first();
         if ($existingUser) {
@@ -147,9 +152,22 @@ class StoreTeamController extends Controller
         if ($hasStatus) {
             $payload['status'] = 'pending';
         }
+        if (Schema::hasColumn('store_users', 'permissions')) {
+            $payload['permissions'] = $permissions;
+        }
 
         $member = StoreUser::query()->create($payload);
         $member->setRelation('user', $user);
+
+        StoreTeamRuntime::recordActivity($storeId, $user->id, $email, $user->name, 'employee_invited', $request, [
+            'role' => $role,
+        ]);
+        StoreTeamRuntime::notifyMerchant(
+            $storeId,
+            'employee_pending_approval',
+            'موظف جديد بانتظار موافقة المشرف: '.$email,
+            ['employee_id' => $member->id, 'email' => $email],
+        );
 
         return response()->json([
             'data' => $this->serializeMember($member, $hasStatus, null),
@@ -163,6 +181,7 @@ class StoreTeamController extends Controller
         if ($storeId instanceof JsonResponse) {
             return $storeId;
         }
+        StoreTeamRuntime::ensureSchema(is_string($storeId) ? $storeId : null);
 
         $member = StoreUser::query()
             ->where('store_id', $storeId)
@@ -174,10 +193,19 @@ class StoreTeamController extends Controller
             return response()->json(['message' => 'Employee not found.'], 404);
         }
 
+        $actorRole = $this->actorRole($request, $storeId);
+        if (StoreTeamCatalog::isOwnerRole((string) $member->role)) {
+            return response()->json(['message' => 'The store owner account cannot be changed.'], 403);
+        }
+        if (! $this->canManageTeam($actorRole) && $actorRole !== Roles::SUPER_ADMIN) {
+            return response()->json(['message' => 'Only the store owner can change employees.'], 403);
+        }
+
         $hasStatus = Schema::hasColumn('store_users', 'status');
         $rules = [
             'name' => ['sometimes', 'string', 'max:120'],
             'role' => ['sometimes', 'string', 'max:64'],
+            'permissions' => ['sometimes', 'array'],
         ];
         if ($hasStatus) {
             $rules['status'] = ['sometimes', Rule::in(['active', 'pending', 'suspended'])];
@@ -187,13 +215,27 @@ class StoreTeamController extends Controller
 
         if (isset($validated['role'])) {
             $role = Roles::normalize($validated['role']);
-            if (Roles::portal($role) !== 'store') {
+            if (! StoreTeamCatalog::isAssignableRole($role)) {
                 return response()->json(['message' => 'Invalid store role.'], 422);
             }
             $member->role = $role;
         }
         if ($hasStatus && isset($validated['status'])) {
-            $member->status = $validated['status'];
+            $next = $validated['status'];
+            if ($next === 'active') {
+                $alreadyApproved = Schema::hasColumn('store_users', 'approved_at') && $member->approved_at;
+                if (! $alreadyApproved) {
+                    return response()->json([
+                        'message' => 'Master admin must approve this employee once before login.',
+                    ], 403);
+                }
+                $member->status = 'active';
+            } else {
+                $member->status = $next;
+            }
+        }
+        if (isset($validated['permissions']) && Schema::hasColumn('store_users', 'permissions')) {
+            $member->permissions = StoreTeamCatalog::normalizeMatrix($validated['permissions'], (string) $member->role);
         }
         $member->save();
 
@@ -216,6 +258,7 @@ class StoreTeamController extends Controller
         if ($storeId instanceof JsonResponse) {
             return $storeId;
         }
+        StoreTeamRuntime::ensureSchema(is_string($storeId) ? $storeId : null);
 
         $member = StoreUser::query()
             ->where('store_id', $storeId)
@@ -224,6 +267,15 @@ class StoreTeamController extends Controller
 
         if (! $member) {
             return response()->json(['message' => 'Employee not found.'], 404);
+        }
+
+        if (StoreTeamCatalog::isOwnerRole((string) $member->role)) {
+            return response()->json(['message' => 'The store owner cannot be removed.'], 403);
+        }
+
+        $actorRole = $this->actorRole($request, $storeId);
+        if ($actorRole === Roles::MANAGER || ! $this->canManageTeam($actorRole)) {
+            return response()->json(['message' => 'Managers cannot delete employees.'], 403);
         }
 
         $actor = $request->user();
@@ -242,6 +294,7 @@ class StoreTeamController extends Controller
         if ($storeId instanceof JsonResponse) {
             return $storeId;
         }
+        StoreTeamRuntime::ensureSchema(is_string($storeId) ? $storeId : null);
 
         $counts = StoreUser::query()
             ->where('store_id', $storeId)
@@ -252,8 +305,6 @@ class StoreTeamController extends Controller
         $roles = [];
         foreach (Roles::listForPortal('store') as $meta) {
             $slug = $meta['slug'];
-            $desc = Roles::describe($slug);
-            $abilities = $desc['abilities'];
             $roles[] = [
                 'slug' => $slug,
                 'label' => $this->roleLabelEn($slug),
@@ -261,16 +312,195 @@ class StoreTeamController extends Controller
                 'description' => $this->roleDescEn($slug),
                 'description_ar' => $this->roleDescAr($slug),
                 'user_count' => (int) ($counts[$slug] ?? $counts[$this->legacyRoleKey($slug)] ?? 0),
-                'permissions' => $this->permissionsMatrix($abilities),
+                'permissions' => StoreTeamRuntime::rolePermissions($storeId, $slug),
                 'system' => true,
+                'locked' => $slug === Roles::ADMIN,
             ];
         }
 
         return response()->json([
             'data' => $roles,
-            'modules' => $this->moduleCatalog(),
+            'modules' => StoreTeamCatalog::modules(),
             'store_id' => $storeId,
         ]);
+    }
+
+    public function saveRolePermissions(Request $request, string $role): JsonResponse
+    {
+        $storeId = $this->requireStoreId($request);
+        if ($storeId instanceof JsonResponse) {
+            return $storeId;
+        }
+        StoreTeamRuntime::ensureSchema(is_string($storeId) ? $storeId : null);
+
+        $actorRole = $this->actorRole($request, $storeId);
+        if (! $this->canManageTeam($actorRole) && $actorRole !== Roles::SUPER_ADMIN) {
+            return response()->json(['message' => 'Only the store owner can save role permissions.'], 403);
+        }
+
+        $slug = Roles::normalize($role);
+        if ($slug === Roles::ADMIN || Roles::portal($slug) !== 'store') {
+            return response()->json(['message' => 'The store owner role is locked and cannot be changed.'], 403);
+        }
+
+        $validated = $request->validate([
+            'permissions' => ['required', 'array'],
+        ]);
+        $matrix = StoreTeamCatalog::normalizeMatrix($validated['permissions'], $slug);
+
+        DB::table('store_role_permissions')->updateOrInsert(
+            ['store_id' => $storeId, 'role' => $slug],
+            [
+                'id' => 'srp_'.Str::lower(Str::random(12)),
+                'permissions' => json_encode($matrix),
+                'updated_at' => now(),
+                'created_at' => now(),
+            ],
+        );
+
+        return response()->json([
+            'ok' => true,
+            'role' => $slug,
+            'permissions' => $matrix,
+            'store_id' => $storeId,
+        ]);
+    }
+
+    public function activity(Request $request): JsonResponse
+    {
+        $storeId = $this->requireStoreId($request);
+        if ($storeId instanceof JsonResponse) {
+            return $storeId;
+        }
+        StoreTeamRuntime::ensureSchema(is_string($storeId) ? $storeId : null);
+
+        $rows = [];
+        if (Schema::hasTable('store_team_activity')) {
+            $rows = DB::table('store_team_activity')
+                ->where('store_id', $storeId)
+                ->orderByDesc('created_at')
+                ->limit(100)
+                ->get()
+                ->map(fn ($r) => [
+                    'id' => $r->id,
+                    'email' => $r->email,
+                    'name' => $r->name,
+                    'event' => $r->event,
+                    'ip' => $r->ip,
+                    'device' => $r->device,
+                    'location' => $r->location,
+                    'created_at' => $r->created_at,
+                ])
+                ->values();
+        }
+
+        return response()->json(['data' => $rows, 'store_id' => $storeId]);
+    }
+
+    public function masterPending(Request $request): JsonResponse
+    {
+        StoreTeamRuntime::ensureSchema();
+        $hasStatus = Schema::hasColumn('store_users', 'status');
+        if (! $hasStatus) {
+            return response()->json(['data' => []]);
+        }
+
+        $rows = StoreUser::query()
+            ->where('status', 'pending')
+            ->with(['user:id,name,email', 'store:id,name'])
+            ->orderByDesc('created_at')
+            ->limit(200)
+            ->get()
+            ->map(function (StoreUser $row) {
+                return [
+                    'id' => $row->id,
+                    'store_id' => $row->store_id,
+                    'store_name' => $row->store?->name,
+                    'name' => $row->user?->name,
+                    'email' => $row->user?->email,
+                    'role' => Roles::normalize((string) $row->role),
+                    'status' => $row->status,
+                    'joined_at' => optional($row->created_at)?->toIso8601String(),
+                ];
+            })
+            ->values();
+
+        return response()->json(['data' => $rows]);
+    }
+
+    public function masterApprove(Request $request, string $id): JsonResponse
+    {
+        StoreTeamRuntime::ensureSchema();
+        $member = StoreUser::query()->where('id', $id)->with('user')->first();
+        if (! $member) {
+            return response()->json(['message' => 'Employee not found.'], 404);
+        }
+        if (StoreTeamCatalog::isOwnerRole((string) $member->role)) {
+            return response()->json(['message' => 'The store owner does not need employee approval.'], 422);
+        }
+        if (Schema::hasColumn('store_users', 'status')) {
+            $member->status = 'active';
+        }
+        if (Schema::hasColumn('store_users', 'approved_at')) {
+            $member->approved_at = now();
+            $member->approved_by = (string) ($request->user()?->email ?: 'master');
+        }
+        $member->save();
+
+        StoreTeamRuntime::recordActivity(
+            (string) $member->store_id,
+            (string) $member->user_id,
+            (string) ($member->user?->email ?? ''),
+            (string) ($member->user?->name ?? ''),
+            'employee_approved',
+            $request,
+            ['by' => 'master'],
+        );
+        StoreTeamRuntime::notifyMerchant(
+            (string) $member->store_id,
+            'employee_approved',
+            'تمت الموافقة على دخول الموظف: '.($member->user?->email ?? ''),
+            ['employee_id' => $member->id],
+        );
+
+        return response()->json(['ok' => true, 'data' => $this->serializeMember($member->fresh(['user']), true, null)]);
+    }
+
+    public function masterReject(Request $request, string $id): JsonResponse
+    {
+        StoreTeamRuntime::ensureSchema();
+        $member = StoreUser::query()->where('id', $id)->first();
+        if (! $member) {
+            return response()->json(['message' => 'Employee not found.'], 404);
+        }
+        if (Schema::hasColumn('store_users', 'status')) {
+            $member->status = 'suspended';
+            $member->save();
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    private function actorRole(Request $request, string $storeId): string
+    {
+        $user = $request->user();
+        if (! $user) {
+            return Roles::VIEWER;
+        }
+        if (Roles::normalize((string) $user->role) === Roles::SUPER_ADMIN) {
+            return Roles::SUPER_ADMIN;
+        }
+        $membership = StoreUser::query()
+            ->where('store_id', $storeId)
+            ->where('user_id', $user->id)
+            ->first();
+
+        return Roles::normalize((string) ($membership?->role ?: $user->role));
+    }
+
+    private function canManageTeam(string $role): bool
+    {
+        return in_array($role, [Roles::ADMIN, Roles::SUPER_ADMIN], true);
     }
 
     /**
@@ -280,7 +510,25 @@ class StoreTeamController extends Controller
     private function lastLoginMap(array $userIds): array
     {
         $userIds = array_values(array_unique(array_filter(array_map('strval', $userIds))));
-        if ($userIds === [] || ! Schema::hasTable('sessions')) {
+        if ($userIds === []) {
+            return [];
+        }
+        if (Schema::hasTable('store_team_activity')) {
+            $rows = DB::table('store_team_activity')
+                ->select('user_id', DB::raw('MAX(created_at) as last_login'))
+                ->whereIn('user_id', $userIds)
+                ->where('event', 'login')
+                ->groupBy('user_id')
+                ->get();
+            $out = [];
+            foreach ($rows as $row) {
+                $out[(string) $row->user_id] = $row->last_login ? date('c', strtotime((string) $row->last_login)) : null;
+            }
+            if ($out !== []) {
+                return $out;
+            }
+        }
+        if (! Schema::hasTable('sessions')) {
             return [];
         }
 
@@ -299,9 +547,6 @@ class StoreTeamController extends Controller
         return $out;
     }
 
-    /**
-     * @param  array<string, int|null>  $lastLoginMap unused when passing single
-     */
     private function serializeMember(StoreUser $row, bool $hasStatus, ?string $lastLoginAt): array
     {
         $user = $row->user;
@@ -310,6 +555,7 @@ class StoreTeamController extends Controller
             : 'active';
 
         $role = Roles::normalize((string) $row->role);
+        $perms = StoreTeamRuntime::membershipPermissions($row);
 
         return [
             'id' => $row->id,
@@ -321,100 +567,13 @@ class StoreTeamController extends Controller
             'role_label' => $this->roleLabelEn($role),
             'role_label_ar' => $this->roleLabelAr($role),
             'status' => $status,
+            'locked' => StoreTeamCatalog::isOwnerRole($role),
+            'permissions' => $perms,
+            'approved_at' => optional($row->approved_at)?->toIso8601String(),
             'last_login_at' => $lastLoginAt,
             'joined_at' => optional($row->created_at)?->toIso8601String()
                 ?? optional($user?->created_at)?->toIso8601String(),
             'updated_at' => optional($row->updated_at)?->toIso8601String(),
-        ];
-    }
-
-    /**
-     * @param  list<string>  $abilities
-     * @return array<string, array{view: bool, create: bool, edit: bool, delete: bool}>
-     */
-    private function permissionsMatrix(array $abilities): array
-    {
-        $hasStar = in_array('*', $abilities, true);
-        $out = [];
-        foreach (self::MODULES as $mod) {
-            $readKey = $this->abilityKey($mod, 'read');
-            $writeKey = $this->abilityKey($mod, 'write');
-            $canRead = $hasStar || in_array($readKey, $abilities, true) || in_array($writeKey, $abilities, true);
-            $canWrite = $hasStar || in_array($writeKey, $abilities, true);
-            // Dashboard / reports are read-centric
-            if ($mod === 'dashboard' || $mod === 'reports') {
-                $canWrite = false;
-            }
-            $out[$mod] = [
-                'view' => $canRead || ($mod === 'dashboard' && ($hasStar || in_array('analytics.read', $abilities, true) || in_array('settings.read', $abilities, true) || $canWrite)),
-                'create' => $canWrite,
-                'edit' => $canWrite,
-                'delete' => $canWrite && in_array($mod, ['products', 'orders', 'customers', 'marketing'], true),
-            ];
-            if ($mod === 'dashboard') {
-                $out[$mod]['view'] = $hasStar
-                    || in_array('analytics.read', $abilities, true)
-                    || in_array('orders.read', $abilities, true)
-                    || in_array('products.read', $abilities, true)
-                    || in_array('settings.read', $abilities, true);
-                $out[$mod]['create'] = false;
-                $out[$mod]['edit'] = false;
-                $out[$mod]['delete'] = false;
-            }
-            if ($mod === 'inventory') {
-                $out[$mod]['view'] = $hasStar || in_array('products.read', $abilities, true) || in_array('products.write', $abilities, true);
-                $out[$mod]['create'] = $hasStar || in_array('products.write', $abilities, true);
-                $out[$mod]['edit'] = $out[$mod]['create'];
-                $out[$mod]['delete'] = $out[$mod]['create'];
-            }
-            if ($mod === 'marketing') {
-                $out[$mod]['view'] = $hasStar || in_array('coupons.read', $abilities, true) || in_array('coupons.write', $abilities, true) || in_array('analytics.read', $abilities, true);
-                $out[$mod]['create'] = $hasStar || in_array('coupons.write', $abilities, true);
-                $out[$mod]['edit'] = $out[$mod]['create'];
-                $out[$mod]['delete'] = $out[$mod]['create'];
-            }
-            if ($mod === 'payments' || $mod === 'refunds') {
-                $out[$mod]['view'] = $hasStar || in_array('settings.read', $abilities, true) || in_array('orders.read', $abilities, true);
-                $out[$mod]['create'] = $hasStar || in_array('settings.write', $abilities, true);
-                $out[$mod]['edit'] = $out[$mod]['create'];
-                $out[$mod]['delete'] = false;
-            }
-            if ($mod === 'reports') {
-                $out[$mod]['view'] = $hasStar || in_array('analytics.read', $abilities, true);
-                $out[$mod]['create'] = false;
-                $out[$mod]['edit'] = false;
-                $out[$mod]['delete'] = false;
-            }
-        }
-
-        return $out;
-    }
-
-    private function abilityKey(string $mod, string $op): string
-    {
-        return match ($mod) {
-            'inventory' => 'products.'.$op,
-            'marketing' => 'coupons.'.$op,
-            'payments', 'refunds' => 'settings.'.$op,
-            'reports', 'dashboard' => 'analytics.'.$op,
-            default => $mod.'.'.$op,
-        };
-    }
-
-    /** @return list<array{id: string, label: string, label_ar: string}> */
-    private function moduleCatalog(): array
-    {
-        return [
-            ['id' => 'dashboard', 'label' => 'Dashboard', 'label_ar' => 'لوحة التحكم'],
-            ['id' => 'products', 'label' => 'Products', 'label_ar' => 'المنتجات'],
-            ['id' => 'inventory', 'label' => 'Inventory', 'label_ar' => 'المخزون'],
-            ['id' => 'orders', 'label' => 'Orders', 'label_ar' => 'الطلبات'],
-            ['id' => 'customers', 'label' => 'Customers', 'label_ar' => 'العملاء'],
-            ['id' => 'marketing', 'label' => 'Marketing', 'label_ar' => 'التسويق'],
-            ['id' => 'payments', 'label' => 'Payments', 'label_ar' => 'المدفوعات'],
-            ['id' => 'refunds', 'label' => 'Refunds', 'label_ar' => 'المرتجعات'],
-            ['id' => 'reports', 'label' => 'Reports', 'label_ar' => 'التقارير'],
-            ['id' => 'settings', 'label' => 'Store Settings', 'label_ar' => 'إعدادات المتجر'],
         ];
     }
 
@@ -462,8 +621,8 @@ class StoreTeamController extends Controller
     private function roleDescEn(string $slug): string
     {
         return match ($slug) {
-            Roles::ADMIN => 'Full ownership of store settings, team, and all modules.',
-            Roles::MANAGER => 'Full management of most store operations',
+            Roles::ADMIN => 'Store owner — locked. Full access. Nobody can change this role.',
+            Roles::MANAGER => 'Runs daily operations. Cannot delete records or change the owner.',
             Roles::DEVELOPER => 'Themes, SEO tech, and settings access for development.',
             Roles::SEO => 'Search visibility and analytics access.',
             Roles::MARKETING => 'Coupons, campaigns, and marketing tools.',
@@ -477,8 +636,8 @@ class StoreTeamController extends Controller
     private function roleDescAr(string $slug): string
     {
         return match ($slug) {
-            Roles::ADMIN => 'ملكية كاملة لإعدادات المتجر والفريق وكل الأقسام.',
-            Roles::MANAGER => 'إدارة كاملة لمعظم عمليات المتجر',
+            Roles::ADMIN => 'مالك المتجر — مقفل. صلاحية كاملة. لا يمكن لأحد تغيير هذا الدور.',
+            Roles::MANAGER => 'يدير العمليات اليومية. لا يمكنه حذف السجلات أو تغيير المالك.',
             Roles::DEVELOPER => 'صلاحيات القوالب وتحسين البحث والإعدادات للتطوير.',
             Roles::SEO => 'صلاحيات الظهور في البحث والتحليلات.',
             Roles::MARKETING => 'الكوبونات والحملات وأدوات التسويق.',
@@ -487,5 +646,10 @@ class StoreTeamController extends Controller
             Roles::SUPPORT => 'التعامل مع استفسارات ودعم العملاء',
             default => 'دور فريق المتجر.',
         };
+    }
+
+    private function newId(string $prefix): string
+    {
+        return $prefix.'-'.Str::lower(Str::random(10));
     }
 }

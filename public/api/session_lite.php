@@ -310,6 +310,11 @@ function souq_lite_maybe_handoff_response(array $payload, bool $wantHandoff): ar
 
 function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, string $storeId, array $input): bool
 {
+    $GLOBALS['souq_pdo'] = $pdo;
+    if (!function_exists('souq_store_session_register')) {
+        require_once __DIR__ . '/store_team_ops.php';
+    }
+
     // POST /auth/store/lookup — Souq Point gate (exists → OTP, else onboarding)
     if ($uri === '/auth/store/lookup' && $method === 'POST') {
         $email = strtolower(trim((string)($input['email'] ?? '')));
@@ -318,9 +323,19 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             echo json_encode(['message' => 'email is required.']);
             return true;
         }
+        $wantStore = trim((string)($input['store_id'] ?? $storeId));
         $row = souq_lite_find_store_by_owner($pdo, $email);
         $exists = is_array($row);
         $active = null;
+        $kind = $exists ? 'owner' : null;
+        $memberStatus = null;
+        $foundStore = $exists ? (string)($row['id'] ?? '') : '';
+        if ($exists && $wantStore !== '' && $foundStore !== $wantStore) {
+            $exists = false;
+            $kind = null;
+            $foundStore = '';
+            $row = null;
+        }
         if ($exists) {
             $storeData = is_array($row['_payload'] ?? null) ? $row['_payload'] : [];
             $active = true;
@@ -329,12 +344,33 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             } elseif (array_key_exists('login_email_active', $storeData)) {
                 $active = (bool)$storeData['login_email_active'];
             }
+        } elseif ($wantStore !== '') {
+            if (!function_exists('souq_team_find_membership_by_email')) {
+                require_once __DIR__ . '/store_team_ops.php';
+            }
+            $emp = souq_team_find_membership_by_email($pdo, $email, $wantStore);
+            if ($emp) {
+                $exists = true;
+                $kind = 'employee';
+                $foundStore = (string)($emp['store_id'] ?? $wantStore);
+                $memberStatus = strtolower((string)($emp['status'] ?? 'active'));
+                $stStore = $pdo->prepare('SELECT * FROM stores WHERE id = ? LIMIT 1');
+                $stStore->execute([$foundStore]);
+                $storeRow = $stStore->fetch(PDO::FETCH_ASSOC) ?: [];
+                $active = true;
+                if (array_key_exists('login_email_active', $storeRow) && $storeRow['login_email_active'] !== null) {
+                    $active = (bool)$storeRow['login_email_active'];
+                }
+            }
         }
         $inactive = $exists && $active === false;
         echo json_encode([
             'ok' => true,
             'exists' => $exists,
             'active' => $active,
+            'store_id' => $foundStore !== '' ? $foundStore : ($wantStore !== '' ? $wantStore : null),
+            'kind' => $kind,
+            'member_status' => $memberStatus,
             'next' => ($exists && !$inactive) ? 'otp' : 'onboarding',
             'reason' => $inactive ? 'inactive' : null,
         ]);
@@ -387,14 +423,33 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
         }
         if ($portal === 'store') {
             $row = souq_lite_find_store_by_owner($pdo, $email);
+            $reqStore = trim((string)($input['store_id'] ?? $storeId));
+            if ($row && $reqStore !== '' && (string)($row['id'] ?? '') !== $reqStore) {
+                $row = null;
+            }
             if (!$row) {
-                echo json_encode([
-                    'ok' => true,
-                    'message' => 'If that email exists, a code was sent.',
-                    'delivery' => 'stubbed',
-                    'expires_in' => 300,
-                ]);
-                return true;
+                if (!function_exists('souq_team_find_membership_by_email')) {
+                    require_once __DIR__ . '/store_team_ops.php';
+                }
+                $emp = souq_team_find_membership_by_email($pdo, $email, $reqStore);
+                $empStatus = strtolower((string)($emp['status'] ?? 'active'));
+                $empRole = function_exists('souq_team_normalize_role')
+                    ? souq_team_normalize_role((string)($emp['role'] ?? 'support'))
+                    : strtolower((string)($emp['role'] ?? 'support'));
+                if (!$emp) {
+                    echo json_encode([
+                        'ok' => true,
+                        'message' => 'If that email exists, a code was sent.',
+                        'delivery' => 'stubbed',
+                        'expires_in' => 300,
+                    ]);
+                    return true;
+                }
+                if ($empRole !== 'admin' && $empStatus === 'suspended') {
+                    http_response_code(403);
+                    echo json_encode(['message' => 'This employee account is suspended.']);
+                    return true;
+                }
             }
         }
 
@@ -499,6 +554,53 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
 
         $row = souq_lite_find_store_by_owner($pdo, $email);
         if (!$row) {
+            if (!function_exists('souq_store_team_dispatch')) {
+                require_once __DIR__ . '/store_team_ops.php';
+            }
+            $emp = souq_team_find_membership_by_email($pdo, $email, trim((string)($input['store_id'] ?? $storeId)));
+            if ($emp) {
+                $role = souq_team_normalize_role((string)($emp['role'] ?? 'support'));
+                $status = strtolower((string)($emp['status'] ?? 'active'));
+                if ($role !== 'admin' && $status === 'pending') {
+                    http_response_code(403);
+                    echo json_encode(['message' => 'This employee account is waiting for one-time Master approval.']);
+                    return true;
+                }
+                if ($role !== 'admin' && $status === 'suspended') {
+                    http_response_code(403);
+                    echo json_encode(['message' => 'This employee account is suspended.']);
+                    return true;
+                }
+                $stStore = $pdo->prepare('SELECT * FROM stores WHERE id = ? LIMIT 1');
+                $stStore->execute([(string)$emp['store_id']]);
+                $storeRow = $stStore->fetch(PDO::FETCH_ASSOC) ?: [];
+                $perms = souq_team_normalize_matrix(
+                    isset($emp['permissions']) ? (is_string($emp['permissions']) ? json_decode($emp['permissions'], true) : $emp['permissions']) : null,
+                    $role
+                );
+                $token = 'lite|' . bin2hex(random_bytes(24));
+                souq_store_session_register($pdo, $token, (string)$emp['store_id'], (string)$emp['user_id'], $email, $role);
+                souq_team_record_activity($pdo, (string)$emp['store_id'], (string)$emp['user_id'], $email, (string)($emp['user_name'] ?? ''), 'login', $input);
+                souq_team_notify_merchant($pdo, (string)$emp['store_id'], 'employee_login', 'تسجيل دخول: ' . (($emp['user_name'] ?? '') ?: $email));
+                $wantHandoff = filter_var($input['handoff'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                echo json_encode(souq_lite_maybe_handoff_response([
+                    'token' => $token,
+                    'portal' => 'store',
+                    'user' => [
+                        'id' => (string)$emp['user_id'],
+                        'name' => (string)($emp['user_name'] ?? $email),
+                        'email' => $email,
+                        'role' => $role,
+                        'role_label' => souq_team_role_label_en($role),
+                        'role_level' => 40,
+                    ],
+                    'abilities' => $role === 'admin' ? souq_team_abilities('admin') : souq_team_abilities_from_matrix($perms),
+                    'permissions' => $perms,
+                    'store_id' => (string)$emp['store_id'],
+                    'store_name' => (string)($storeRow['name'] ?? ''),
+                ], $wantHandoff));
+                return true;
+            }
             http_response_code(403);
             echo json_encode(['message' => 'No store membership for this account.']);
             return true;
@@ -527,6 +629,10 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
         }
 
         $token = 'lite|' . bin2hex(random_bytes(24));
+        if (!function_exists('souq_store_session_register')) {
+            require_once __DIR__ . '/store_team_ops.php';
+        }
+        souq_store_session_register($pdo, $token, (string)$row['id'], null, $email, 'admin');
         $name = (string)($row['name'] ?? 'Store Admin');
         $storeAbilities = [
             'products.read', 'products.write',
@@ -541,6 +647,11 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             'analytics.read',
             'stores.read',
         ];
+        if (!function_exists('souq_store_team_dispatch')) {
+            require_once __DIR__ . '/store_team_ops.php';
+        }
+        souq_team_record_activity($pdo, (string)$row['id'], null, $email, $name, 'login', $input);
+        souq_team_notify_merchant($pdo, (string)$row['id'], 'employee_login', 'تسجيل دخول: ' . $name);
         $wantHandoff = filter_var($input['handoff'] ?? false, FILTER_VALIDATE_BOOLEAN);
         echo json_encode(souq_lite_maybe_handoff_response([
             'token' => $token,
@@ -647,6 +758,52 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             $row = souq_lite_find_store_by_owner($pdo, $email);
         }
         if (!$row) {
+            if (!function_exists('souq_store_team_dispatch')) {
+                require_once __DIR__ . '/store_team_ops.php';
+            }
+            $emp = souq_team_find_membership_by_email($pdo, $email, $reqStore);
+            if ($emp) {
+                $role = souq_team_normalize_role((string)($emp['role'] ?? 'support'));
+                $status = strtolower((string)($emp['status'] ?? 'active'));
+                if ($role !== 'admin' && $status === 'pending') {
+                    http_response_code(403);
+                    echo json_encode(['message' => 'This employee account is waiting for one-time Master approval.']);
+                    return true;
+                }
+                if ($role !== 'admin' && $status === 'suspended') {
+                    http_response_code(403);
+                    echo json_encode(['message' => 'This employee account is suspended.']);
+                    return true;
+                }
+                $stStore = $pdo->prepare('SELECT * FROM stores WHERE id = ? LIMIT 1');
+                $stStore->execute([(string)$emp['store_id']]);
+                $storeRow = $stStore->fetch(PDO::FETCH_ASSOC) ?: [];
+                $perms = souq_team_normalize_matrix(
+                    isset($emp['permissions']) ? (is_string($emp['permissions']) ? json_decode($emp['permissions'], true) : $emp['permissions']) : null,
+                    $role
+                );
+                $token = 'lite|' . bin2hex(random_bytes(24));
+                souq_store_session_register($pdo, $token, (string)$emp['store_id'], (string)$emp['user_id'], $email, $role);
+                souq_team_record_activity($pdo, (string)$emp['store_id'], (string)$emp['user_id'], $email, (string)($emp['user_name'] ?? ''), 'login', $input);
+                souq_team_notify_merchant($pdo, (string)$emp['store_id'], 'employee_login', 'تسجيل دخول: ' . (($emp['user_name'] ?? '') ?: $email));
+                echo json_encode([
+                    'token' => $token,
+                    'portal' => 'store',
+                    'user' => [
+                        'id' => (string)$emp['user_id'],
+                        'name' => (string)($emp['user_name'] ?? $email),
+                        'email' => $email,
+                        'role' => $role,
+                        'role_label' => souq_team_role_label_en($role),
+                        'role_level' => 40,
+                    ],
+                    'abilities' => $role === 'admin' ? souq_team_abilities('admin') : souq_team_abilities_from_matrix($perms),
+                    'permissions' => $perms,
+                    'store_id' => (string)$emp['store_id'],
+                    'store_name' => (string)($storeRow['name'] ?? ''),
+                ]);
+                return true;
+            }
             http_response_code(403);
             echo json_encode(['message' => 'No store membership for this account.']);
             return true;
@@ -677,6 +834,10 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
         }
 
         $token = 'lite|' . bin2hex(random_bytes(24));
+        if (!function_exists('souq_store_session_register')) {
+            require_once __DIR__ . '/store_team_ops.php';
+        }
+        souq_store_session_register($pdo, $token, (string)$row['id'], null, $email, 'admin');
         $name = (string)($row['name'] ?? 'Store Admin');
         // Store owner = full store admin (products/categories write, etc.)
         $storeAbilities = [
@@ -692,6 +853,11 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             'analytics.read',
             'stores.read',
         ];
+        if (!function_exists('souq_store_team_dispatch')) {
+            require_once __DIR__ . '/store_team_ops.php';
+        }
+        souq_team_record_activity($pdo, (string)$row['id'], null, $email, $name, 'login', $input);
+        souq_team_notify_merchant($pdo, (string)$row['id'], 'employee_login', 'تسجيل دخول: ' . $name);
         echo json_encode([
             'token' => $token,
             'portal' => 'store',

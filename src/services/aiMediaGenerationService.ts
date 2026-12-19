@@ -44,7 +44,16 @@ export interface AiMediaModelOption {
   id: AiMediaModelId;
   label_en: string;
   label_ar: string;
+  name_en?: string;
+  name_ar?: string;
   tier: string;
+  provider?: string;
+  is_free?: boolean;
+  locked?: boolean;
+  unlocked?: boolean;
+  sell_price_sar?: number | null;
+  lock_code?: string | null;
+  package_id?: string | null;
 }
 
 export interface AiMediaQuota {
@@ -119,30 +128,65 @@ type EnhanceResponse = {
 };
 type BrandProfileResponse = { data: AiBrandProfile; store_id?: string };
 
+export function normalizeAiMediaModels(rows: AiMediaModelOption[] | undefined | null): AiMediaModelOption[] {
+  const src = rows?.length ? rows : DEFAULT_AI_MODELS;
+  return src.map((m) => {
+    const lite = String(m.id).includes('flash-lite');
+    const isFree = m.is_free ?? lite;
+    const locked = m.locked ?? !isFree;
+    return {
+      ...m,
+      label_en: m.label_en || m.name_en || String(m.id),
+      label_ar: m.label_ar || m.name_ar || String(m.id),
+      is_free: isFree,
+      locked,
+      unlocked: m.unlocked ?? !locked,
+      package_id: m.package_id ?? (isFree ? null : `model:${m.id}`),
+    };
+  });
+}
+
 export const DEFAULT_AI_MODELS: AiMediaModelOption[] = [
   {
-    id: 'gemini-2.5-flash-image',
-    label_en: 'Flash Image (fast)',
-    label_ar: 'فلاش صورة (سريع)',
+    id: 'gemini-3.1-flash-lite-image',
+    label_en: 'Gemini Flash Lite Image',
+    label_ar: 'جيميني فلاش لايت صورة',
     tier: 'standard',
+    is_free: true,
+    locked: false,
   },
   {
-    id: 'gemini-3.1-flash-lite-image',
-    label_en: 'Flash Lite (fastest)',
-    label_ar: 'فلاش لايت (الأسرع)',
+    id: 'gemini-2.5-flash-image',
+    label_en: 'Gemini 2.5 Flash Image',
+    label_ar: 'جيميني ٢٫٥ فلاش صورة',
     tier: 'standard',
+    is_free: false,
+    locked: true,
   },
   {
     id: 'gemini-3.1-flash-image',
-    label_en: 'Flash Image 3.1 (balanced)',
-    label_ar: 'فلاش صورة ٣٫١ (متوازن)',
+    label_en: 'Gemini 3.1 Flash Image',
+    label_ar: 'جيميني ٣٫١ فلاش صورة',
     tier: 'balanced',
+    is_free: false,
+    locked: true,
   },
   {
     id: 'gemini-3-pro-image',
-    label_en: 'Pro Image (highest quality)',
-    label_ar: 'برو صورة (أعلى جودة)',
+    label_en: 'Gemini 3 Pro Image',
+    label_ar: 'جيميني ٣ برو صورة',
     tier: 'pro',
+    is_free: false,
+    locked: true,
+  },
+  {
+    id: 'gpt-image-2.6-flare',
+    label_en: 'ChatGPT Image Flare',
+    label_ar: 'شات جي بي تي صورة فلير',
+    tier: 'pro',
+    is_free: false,
+    locked: true,
+    lock_code: 'provider_not_connected',
   },
 ];
 

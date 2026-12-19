@@ -29,6 +29,8 @@ use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\DesignTemplatesController;
 use App\Http\Controllers\Api\SocialController;
 use App\Http\Controllers\Api\SocialAiAgentController;
+use App\Http\Controllers\Api\BundleSocialController;
+use App\Http\Controllers\Api\MasterBundleSocialController;
 use App\Http\Controllers\Api\TikTokOAuthController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ProductGroupController;
@@ -129,7 +131,7 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 // Phase 2.3–2.7 — auth + store scope + role/plan/subscription enforce
-Route::middleware(['auth:sanctum', 'store.id'])->group(function () {
+Route::middleware(['auth:sanctum', 'store.id', 'store.manager.no-delete'])->group(function () {
     Route::get('/plans/current', [PlanController::class, 'current']);
     Route::get('/design-templates/entitlements', [DesignTemplatesController::class, 'entitlements']);
     Route::get('/design-templates/daily', [DesignTemplatesController::class, 'daily']);
@@ -150,6 +152,25 @@ Route::middleware(['auth:sanctum', 'store.id'])->group(function () {
     Route::post('/social/ai-agents/drafts/{id}/approve', [SocialAiAgentController::class, 'approve'])->middleware('throttle:20,1');
     Route::post('/social/ai-agents/drafts/{id}/reject', [SocialAiAgentController::class, 'reject'])->middleware('throttle:30,1');
     });
+    Route::get('/social/bundle/status', [BundleSocialController::class, 'status']);
+    Route::post('/social/bundle/ensure-team', [BundleSocialController::class, 'ensureTeam']);
+    Route::post('/social/bundle/pay', [BundleSocialController::class, 'pay']);
+    Route::get('/social/bundle/ads', [BundleSocialController::class, 'ads']);
+    Route::get('/social/bundle/accounts', [BundleSocialController::class, 'accounts']);
+    Route::post('/social/bundle/connect', [BundleSocialController::class, 'connect']);
+    Route::post('/social/bundle/disconnect', [BundleSocialController::class, 'disconnect']);
+    Route::get('/social/bundle/posts', [BundleSocialController::class, 'posts']);
+    Route::post('/social/bundle/posts', [BundleSocialController::class, 'createPost']);
+    Route::get('/social/bundle/comments', [BundleSocialController::class, 'comments']);
+    Route::post('/social/bundle/comments/import', [BundleSocialController::class, 'importComments']);
+    Route::post('/social/bundle/comments', [BundleSocialController::class, 'createComment']);
+    Route::get('/social/bundle/analytics', [BundleSocialController::class, 'analytics']);
+    Route::get('/social/bundle/conversations', [BundleSocialController::class, 'conversations']);
+    Route::get('/social/bundle/conversations/{id}/messages', [BundleSocialController::class, 'messages']);
+    Route::post('/social/bundle/conversations/{id}/messages', [BundleSocialController::class, 'sendMessage']);
+    Route::get('/social/bundle/automations', [BundleSocialController::class, 'automations']);
+    Route::post('/social/bundle/automations', [BundleSocialController::class, 'createAutomation']);
+    Route::post('/social/bundle/messaging/enable', [BundleSocialController::class, 'enableMessaging']);
     Route::get('/subscriptions/current', [SubscriptionController::class, 'current']);
     Route::get('/subscriptions', [SubscriptionController::class, 'index']);
     Route::get('/audit-logs', [AuditLogController::class, 'index']);
@@ -287,9 +308,11 @@ Route::middleware(['auth:sanctum', 'store.id'])->group(function () {
     Route::middleware('role.can:team.read')->group(function () {
         Route::get('/store/team', [StoreTeamController::class, 'index']);
         Route::get('/store/team/roles', [StoreTeamController::class, 'roles']);
+        Route::get('/store/team/activity', [StoreTeamController::class, 'activity']);
     });
     Route::middleware(['role.can:team.write', 'subscription.writable'])->group(function () {
         Route::post('/store/team', [StoreTeamController::class, 'store']);
+        Route::put('/store/team/roles/{role}', [StoreTeamController::class, 'saveRolePermissions']);
         Route::patch('/store/team/{id}', [StoreTeamController::class, 'update']);
         Route::delete('/store/team/{id}', [StoreTeamController::class, 'destroy']);
     });
@@ -716,6 +739,7 @@ Route::get('/storefront/resolve-domain', [DomainController::class, 'resolveDomai
 
 // CT-6 / CT-7 — public Souq marketplace (pricing parity with dashboard)
 Route::get('/storefront/marketplace/plans', [SouqMarketplaceController::class, 'publicPlans']);
+Route::get('/storefront/ai-price-list', [SouqMarketplaceController::class, 'publicAiPriceList']);
 Route::get('/storefront/marketplace/themes', [SouqMarketplaceController::class, 'publicThemes']);
 Route::get('/storefront/marketplace/addons', [SouqMarketplaceController::class, 'publicAddOns']);
 Route::get('/storefront/marketplace/bundle', [SouqMarketplaceController::class, 'publicBundle']);
@@ -777,6 +801,23 @@ Route::post('/storefront/payments/bank-transfer-proofs', [BankTransferProofContr
 // Master Admin: Multi-Store Google Integration Ledger
 Route::middleware(['auth:sanctum', 'role.can:stores.read'])->group(function () {
     Route::get('/master/google/integrations', [GoogleIntegrationController::class, 'masterStoreIntegrations']);
+});
+
+Route::middleware(['auth:sanctum', 'role.can:stores.read'])->group(function () {
+    Route::get('/master/bundle-social', [MasterBundleSocialController::class, 'show']);
+    Route::post('/master/bundle-social/key', [MasterBundleSocialController::class, 'saveKey']);
+    Route::post('/master/bundle-social/plan', [MasterBundleSocialController::class, 'savePlan']);
+    Route::post('/master/bundle-social/test', [MasterBundleSocialController::class, 'test']);
+    Route::post('/master/bundle-social/settings', [MasterBundleSocialController::class, 'saveSettings']);
+    Route::post('/master/bundle-social/enabled', [MasterBundleSocialController::class, 'setEnabled']);
+    Route::post('/master/bundle-social/disconnect', [MasterBundleSocialController::class, 'disconnect']);
+    Route::get('/master/bundle-social/logs', [MasterBundleSocialController::class, 'logs']);
+    Route::post('/master/bundle-social/billing', [MasterBundleSocialController::class, 'saveBilling']);
+    Route::post('/master/bundle-social/stores/{storeId}/suspend', [MasterBundleSocialController::class, 'storeAccess'])->defaults('action', 'suspend');
+    Route::post('/master/bundle-social/stores/{storeId}/reactivate', [MasterBundleSocialController::class, 'storeAccess'])->defaults('action', 'reactivate');
+    Route::post('/master/bundle-social/stores/{storeId}/activate', [MasterBundleSocialController::class, 'storeAccess'])->defaults('action', 'activate');
+    Route::post('/master/bundle-social/payments/{id}/approve', [MasterBundleSocialController::class, 'review'])->defaults('action', 'approve');
+    Route::post('/master/bundle-social/payments/{id}/reject', [MasterBundleSocialController::class, 'review'])->defaults('action', 'reject');
 });
 
 // Master Admin: Integration Health Center (payments + shipping)
@@ -848,9 +889,12 @@ Route::middleware(['auth:sanctum', 'role.can:stores.write'])->group(function () 
 Route::middleware(['auth:sanctum', 'role.can:stores.read'])->group(function () {
     Route::get('/master/gemini/settings', [MasterGeminiController::class, 'settings']);
     Route::get('/master/gemini/models', [MasterGeminiController::class, 'models']);
+    Route::get('/master/gemini/model-unlocks', [MasterGeminiController::class, 'modelUnlocks']);
     Route::get('/master/gemini/merchant-limits', [MasterGeminiController::class, 'merchantLimits']);
     Route::get('/master/gemini/pricing', [MasterGeminiController::class, 'pricing']);
     Route::get('/master/gemini/packages', [MasterGeminiController::class, 'packages']);
+    Route::get('/master/gemini/addon-prices', [MasterGeminiController::class, 'addonPrices']);
+    Route::get('/master/gemini/openai-sell', [MasterGeminiController::class, 'openaiSellSettings']);
     Route::get('/master/gemini/store-gates', [MasterGeminiController::class, 'storeGates']);
     Route::get('/master/gemini/analytics', [MasterGeminiController::class, 'analytics']);
     Route::get('/master/gemini/logs', [MasterGeminiController::class, 'logs']);
@@ -862,7 +906,10 @@ Route::middleware(['auth:sanctum', 'role.can:stores.write'])->group(function () 
     Route::post('/master/gemini/api-key', [MasterGeminiController::class, 'updateApiKey'])->middleware('throttle:10,1');
     Route::post('/master/gemini/models/refresh', [MasterGeminiController::class, 'refreshModels'])->middleware('throttle:15,1');
     Route::put('/master/gemini/models/{id}', [MasterGeminiController::class, 'updateModel'])->middleware('throttle:30,1');
+    Route::post('/master/gemini/model-unlocks/{id}/approve', [MasterGeminiController::class, 'approveModelUnlock'])->middleware('throttle:30,1');
     Route::put('/master/gemini/packages/{id}', [MasterGeminiController::class, 'updatePackage'])->middleware('throttle:30,1');
+    Route::put('/master/gemini/addon-prices/{id}', [MasterGeminiController::class, 'updateAddonPrice'])->middleware('throttle:30,1');
+    Route::put('/master/gemini/openai-sell', [MasterGeminiController::class, 'updateOpenaiSellSettings'])->middleware('throttle:30,1');
     Route::post('/master/gemini/store-gates', [MasterGeminiController::class, 'updateStoreGate'])->middleware('throttle:30,1');
     Route::post('/master/gemini/merchant-limits', [MasterGeminiController::class, 'updateMerchantLimits'])->middleware('throttle:30,1');
     Route::post('/master/gemini/merchant-credits/adjust', [MasterGeminiController::class, 'adjustMerchantCredits'])->middleware('throttle:20,1');
@@ -927,6 +974,7 @@ Route::middleware(['auth:sanctum', 'role.can:stores.read'])->group(function () {
 
     // 7b. Merchant KYC queue (Master review)
     Route::get('/master/kyc', [StoreKycController::class, 'masterIndex']);
+    Route::get('/master/team/pending', [StoreTeamController::class, 'masterPending']);
     Route::get('/master/kyc/{idOrStore}', [StoreKycController::class, 'masterShow']);
 
     // 8. Page Visibility Registry
@@ -940,6 +988,9 @@ Route::middleware(['auth:sanctum', 'role.can:stores.read'])->group(function () {
 });
 
 Route::middleware(['auth:sanctum', 'role.can:stores.write'])->group(function () {
+    Route::post('/master/team/{id}/approve', [StoreTeamController::class, 'masterApprove']);
+    Route::post('/master/team/{id}/reject', [StoreTeamController::class, 'masterReject']);
+
     // Global Settings Modification
     Route::patch('/master/control-center/global-settings', [MasterCentralControlController::class, 'updateGlobalSetting']);
 

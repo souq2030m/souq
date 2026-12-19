@@ -730,30 +730,15 @@ function souq_normalize_source(?string $raw, ?array $ctx = null): string
 /** Merchant/master Bearer required for PII list endpoints (orders, customers). */
 function souq_require_merchant_bearer(): bool
 {
-    $auth = trim((string) ($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? ''));
-    if ($auth === '' && function_exists('getallheaders')) {
-        $headers = getallheaders();
-        if (is_array($headers)) {
-            foreach ($headers as $k => $v) {
-                if (strtolower((string) $k) === 'authorization') {
-                    $auth = trim((string) $v);
-                    break;
-                }
-            }
-        }
+    if (!function_exists('souq_require_bound_store_session')) {
+        require_once __DIR__ . '/store_team_catalog.php';
     }
-    if (!preg_match('/^Bearer\s+(\S+)/i', $auth, $m)) {
-        http_response_code(401);
-        echo json_encode(['message' => 'Merchant session required.', 'message_ar' => 'يلزم تسجيل دخول التاجر.']);
-        return false;
+    $storeId = '';
+    if (function_exists('souq_store_request_store_id')) {
+        $storeId = souq_store_request_store_id();
     }
-    $token = trim($m[1]);
-    if ($token === '' || str_starts_with($token, 'mock-') || str_starts_with($token, 'sf|')) {
-        http_response_code(401);
-        echo json_encode(['message' => 'Merchant session required.', 'message_ar' => 'يلزم تسجيل دخول التاجر.']);
-        return false;
-    }
-    return true;
+
+    return souq_require_bound_store_session($GLOBALS['souq_pdo'] ?? null, $storeId);
 }
 
 /** Guest checkout ON by default; merchant may set checkout.allowGuest=false to require login. */
@@ -2683,6 +2668,8 @@ function souq_loyalty_award_for_order(PDO $pdo, string $storeId, array $orderRow
 
 function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $storeId, array $input): bool
 {
+    $GLOBALS['souq_pdo'] = $pdo;
+
     if ($storeId === '' && !in_array($uri, ['/storefront/events'], true)) {
         $needsStore = str_starts_with($uri, '/storefront/') || in_array($uri, [
             '/orders', '/customers', '/coupons', '/seo', '/reports/overview', '/gift-cards',

@@ -272,6 +272,19 @@ export async function updateMyCanvaTemplatePreview(
   return true;
 }
 
+/** Keep IndexedDB row on the MySQL `dsd-` id so local + live Continue see the same design. */
+export async function adoptServerStudioDesignId(
+  storeId: string,
+  localId: string,
+  serverId: string,
+): Promise<void> {
+  if (!storeId || !localId || !serverId || localId === serverId) return;
+  const full = await getMyCanvaTemplate(storeId, localId);
+  if (!full) return;
+  await saveManyMyCanvaTemplates(storeId, [{ ...full, id: serverId }]);
+  await deleteMyCanvaTemplate(storeId, localId);
+}
+
 export async function deleteMyCanvaTemplate(storeId: string, templateId: string): Promise<void> {
   if (!storeId || !templateId) return;
   const db = await openDb();

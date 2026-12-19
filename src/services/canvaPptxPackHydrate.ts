@@ -9,8 +9,12 @@
 
 import type { CanvaTemplateCategory } from '../data/ksaCanvaTemplates';
 import type { ImportedStudioLayer } from './canvaPsdImport';
-import { getStudioDesign, listStudioDesignsPaged } from './storeStudioDesigns';
+import { isApiEnabled } from '../api/client';
+import { getStudioDesign, listStudioDesignsPaged, saveStudioDesign, type StudioEditorType } from './storeStudioDesigns';
 import {
+  adoptServerStudioDesignId,
+  deleteMyCanvaTemplate,
+  getMyCanvaTemplate,
   listMyCanvaTemplates,
   saveMyCanvaTemplate,
   saveManyMyCanvaTemplates,
@@ -311,22 +315,28 @@ async function persistFullPptxTemplate(
       preview = await optimizeHomeThumb(preview).catch(() => preview);
     }
   }
+  const merchantSave =
+    template.source === 'studio' || template.source === 'psd' || template.source === 'image';
   return saveMyCanvaTemplate({
     id: template.id,
     storeId,
     category: template.category,
-    nameEn: resolveDesignTitle(
-      { nameEn: template.nameEn, nameAr: template.nameAr, id: template.id, packKey },
-      false,
-    ),
-    nameAr: resolveDesignTitle(
-      { nameEn: template.nameEn, nameAr: template.nameAr, id: template.id, packKey },
-      true,
-    ),
+    nameEn: merchantSave
+      ? template.nameEn || 'Design'
+      : resolveDesignTitle(
+          { nameEn: template.nameEn, nameAr: template.nameAr, id: template.id, packKey },
+          false,
+        ),
+    nameAr: merchantSave
+      ? template.nameAr || template.nameEn || 'تصميم'
+      : resolveDesignTitle(
+          { nameEn: template.nameEn, nameAr: template.nameAr, id: template.id, packKey },
+          true,
+        ),
     width: w,
     height: h,
-    source: template.source === 'pptx' ? 'pptx' : 'master',
-    fromMaster: true,
+    source: merchantSave ? template.source : template.source === 'pptx' ? 'pptx' : 'master',
+    fromMaster: merchantSave ? Boolean(template.fromMaster) : true,
     layers: layers.map((l, i) => ({ ...l, id: l.id || `el-${template.id}-${i}` })),
     layerCount: layers.length,
     previewDataUrl: preview,
@@ -523,4 +533,121 @@ export async function hydratePptxStudioPackForStore(
     hasMore: api.hasMore,
     page: api.page,
   };
+}
+
+function editorTypeForCategory(category: string | undefined): StudioEditorType {
+  if (category === 'logo') return 'logo';
+  if (category === 'product') return 'product_card';
+  return 'banner';
+}
+
+function studioTwinKey(title: string, width: number, height: number): string {
+  return `${String(title || '').trim().toLowerCase()}|${width}x${height}`;
+}
+
+async function listAllStudioDesignRows(storeId: string) {
+  const rows: Awaited<ReturnType<typeof listStudioDesignsPaged>>['data'] = [];
+  let page = 1;
+  let hasMore = true;
+  while (hasMore && page <= 4) {
+    const result = await withTimeout(
+      listStudioDesignsPaged(storeId, undefined, { page, perPage: 50 }),
+      12_000,
+      'STUDIO_LIST',
+    );
+    rows.push(...result.data);
+    hasMore = Boolean(result.meta.has_more);
+    page += 1;
+  }
+  return rows;
+}
+
+/** Pull MySQL studio saves into this browser so Continue designing matches live Hostinger. */
+export async function hydrateStudioSavesFromApi(storeId: string): Promise<number> {
+  if (!storeId || !isApiEnabled()) return 0;
+  const remote = (await listAllStudioDesignRows(storeId)).filter(
+    (row) => row.store_id === storeId && !isPptxApiRow(row),
+  );
+  if (remote.length === 0) return 0;
+  const existing = await listMyCanvaTemplates(storeId);
+  const byId = new Map(existing.map((row) => [row.id, row]));
+  const inputs = remote.map((row) => {
+    const already = byId.get(row.id);
+    const preview =
+      (typeof row.preview_thumb === 'string' && row.preview_thumb) ||
+      (typeof row.design_json?.previewDataUrl === 'string' ? String(row.design_json.previewDataUrl) : '') ||
+      already?.previewDataUrl;
+    return {
+      id: row.id,
+      storeId,
+      category: asCategory(row.category),
+      nameEn: row.title || already?.nameEn || 'Design',
+      nameAr: row.title || already?.nameAr || 'تصميم',
+      width: row.width || already?.width || 1080,
+      height: row.height || already?.height || 1080,
+      source: 'studio' as const,
+      layers: already?.layers?.length ? already.layers : [],
+      layerCount: row.layer_count || already?.layerCount,
+      previewDataUrl: preview || undefined,
+    };
+  });
+  await saveManyMyCanvaTemplates(storeId, inputs);
+  return inputs.length;
+}
+
+/** Upload IndexedDB-only studio drafts to MySQL, then drop local twins of server rows. */
+export async function syncLocalStudioTemplatesToApi(storeId: string): Promise<number> {
+  if (!storeId || !isApiEnabled()) return 0;
+  const remote = (await listAllStudioDesignRows(storeId)).filter(
+    (row) => row.store_id === storeId && !isPptxApiRow(row),
+  );
+  const remoteIds = new Set(remote.map((row) => row.id));
+  const remoteTwins = new Set(
+    remote.map((row) => studioTwinKey(row.title, row.width, row.height)),
+  );
+  const local = await listMyCanvaTemplates(storeId, 'all', { lean: false });
+  let uploaded = 0;
+  for (const tpl of local) {
+    if (tpl.storeId !== storeId) continue;
+    if (tpl.source === 'pptx' || tpl.source === 'master' || tpl.source === 'psd' || tpl.fromMaster) continue;
+    if (remoteIds.has(tpl.id)) continue;
+    const twin = studioTwinKey(tpl.nameEn || tpl.nameAr, tpl.width, tpl.height);
+    if (String(tpl.id).startsWith('mytpl-') && remoteTwins.has(twin)) {
+      await deleteMyCanvaTemplate(storeId, tpl.id);
+      continue;
+    }
+    const full = (await getMyCanvaTemplate(storeId, tpl.id)) || tpl;
+    if (!full.layers?.length && !full.previewDataUrl) continue;
+    const saved = await saveStudioDesign(storeId, {
+      id: full.id,
+      editor_type: editorTypeForCategory(full.category),
+      category: full.category,
+      title: full.nameEn || full.nameAr || 'Design',
+      width: full.width,
+      height: full.height,
+      design_json: {
+        elements: full.layers || [],
+        layers: full.layers || [],
+        previewDataUrl: full.previewDataUrl || null,
+        source: 'studio',
+        width: full.width,
+        height: full.height,
+      },
+      source: 'studio',
+    });
+    if (saved.id && saved.id !== full.id) {
+      await adoptServerStudioDesignId(storeId, full.id, saved.id);
+    }
+    remoteIds.add(saved.id);
+    remoteTwins.add(twin);
+    uploaded += 1;
+  }
+  return uploaded;
+}
+
+export async function syncStudioSavesWithApi(storeId: string): Promise<void> {
+  if (!storeId) return;
+  await hydrateStudioSavesFromApi(storeId).catch(() => 0);
+  await syncLocalStudioTemplatesToApi(storeId).catch(() => 0);
+  await hydrateStudioSavesFromApi(storeId).catch(() => 0);
 }

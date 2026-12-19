@@ -340,8 +340,8 @@ const StoreLiveChatInbox = lazyWithRetry(() =>
 const StoreTabComingSoon = lazyWithRetry(() =>
   import('./components/store/StoreTabComingSoon').then((m) => ({ default: m.StoreTabComingSoon })),
 );
-const StoreSocialPublisher = lazyWithRetry(() =>
-  import('./components/store/StoreSocialPublisher').then((m) => ({ default: m.StoreSocialPublisher })),
+const StoreSocialWorkspace = lazyWithRetry(() =>
+  import('./components/store/StoreSocialWorkspace').then((m) => ({ default: m.StoreSocialWorkspace })),
 );
 const StoreArticleCommerceTools = lazyWithRetry(() =>
   import('./components/store/blog/StoreArticleCommerceTools').then((m) => ({ default: m.StoreArticleCommerceTools })),
@@ -1636,6 +1636,14 @@ function AdminContent() {
 
       if (!session) {
         switchToStore(targetStoreId);
+      } else if (
+        session.portal === 'store' &&
+        session.storeId &&
+        session.storeId !== targetStoreId
+      ) {
+        switchToStore(session.storeId);
+        navigate(adminDashboardHref(session.storeId), { replace: true });
+        return;
       }
     } else if (session?.portal === 'store' && session?.storeId === targetStoreId) {
       if (activeStore?.id !== targetStoreId) {
@@ -2751,7 +2759,7 @@ function AdminContent() {
                         <StoreLiveChatInbox onNavigateTab={setStoreTab} />
                       </KeepAlivePane>
                       <KeepAlivePane tabId="social" activeTab={storeTab} kept={storeKeptTabs}>
-                        <StoreSocialPublisher onNavigateTab={setStoreTab} />
+                        <StoreSocialWorkspace onNavigateTab={setStoreTab} />
                       </KeepAlivePane>
                       <KeepAlivePane tabId="seo" activeTab={storeTab} kept={storeKeptTabs}>
                         <StoreSEO onNavigateTab={setStoreTab} />

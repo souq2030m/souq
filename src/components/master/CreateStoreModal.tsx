@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTenant } from '../../context/TenantContext';
 import { X, Store as StoreIcon, ShieldCheck, Database, Check } from 'lucide-react';
 import { PlanType } from '../../types';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { useToast } from '../common/ToastProvider';
 import { GlobalModal } from '../common/GlobalModal';
+import { fetchPublicPlanPrices, planPriceMap } from '../../services/souqPriceCatalogApi';
 
 interface CreateStoreModalProps {
   isOpen: boolean;
@@ -45,6 +46,18 @@ export const CreateStoreModal: React.FC<CreateStoreModalProps> = ({ isOpen, onCl
   const [logoEmoji, setLogoEmoji] = useState('flower');
   const [enableEnglish, setEnableEnglish] = useState(true);
   const [enableArabic, setEnableArabic] = useState(true);
+  const [planPrices, setPlanPrices] = useState<Record<string, number | null>>({
+    starter: 100,
+    pro: 300,
+    premium: 600,
+  });
+
+  useEffect(() => {
+    if (!isOpen) return;
+    void fetchPublicPlanPrices()
+      .then((rows) => setPlanPrices((prev) => ({ ...prev, ...planPriceMap(rows) })))
+      .catch(() => undefined);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -195,14 +208,14 @@ export const CreateStoreModal: React.FC<CreateStoreModalProps> = ({ isOpen, onCl
               >
                 <option value="premium">
                   {isAr
-                    ? `المميزة (${money(600)}/شهرياً) — كل القوالب المشتركة + احترافي`
-                    : `Premium (${money(600)} / month) — all common themes + Pro`}
+                    ? `المميزة (${money(Number(planPrices.premium ?? 600))}/شهرياً) — كل القوالب المشتركة + احترافي`
+                    : `Premium (${money(Number(planPrices.premium ?? 600))} / month) — all common themes + Pro`}
                 </option>
                 <option value="pro">
-                  {isAr ? `الاحترافية (${money(300)}/شهرياً)` : `Pro (${money(300)} / month)`}
+                  {isAr ? `الاحترافية (${money(Number(planPrices.pro ?? 300))}/شهرياً)` : `Pro (${money(Number(planPrices.pro ?? 300))} / month)`}
                 </option>
                 <option value="starter">
-                  {isAr ? `الأساسية (${money(100)}/شهرياً)` : `Starter (${money(100)} / month)`}
+                  {isAr ? `الأساسية (${money(Number(planPrices.starter ?? 100))}/شهرياً)` : `Starter (${money(Number(planPrices.starter ?? 100))} / month)`}
                 </option>
                 <option value="free">{isAr ? 'المجانية' : 'Free'}</option>
               </select>

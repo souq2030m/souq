@@ -140,6 +140,7 @@ import {
 } from '../../services/canvaMagicResize';
 import JSZip from 'jszip';
 import {
+  adoptServerStudioDesignId,
   deleteMyCanvaTemplate,
   listMyCanvaTemplates,
   myTemplateToDesignPayload,
@@ -2549,12 +2550,15 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
       return;
     }
     try {
-      const { hydratePptxStudioPackForStore } = await import('../../services/canvaPptxPackHydrate');
+      const { hydratePptxStudioPackForStore, syncStudioSavesWithApi } = await import('../../services/canvaPptxPackHydrate');
       // Lean stubs only — top 10 page, never download full ~200MB pack / every design on open
       if (masterMode) {
         await hydratePptxStudioPackForStore('master-platform', { page: 1, perPage: 10 });
       }
       await hydratePptxStudioPackForStore(activeStore.id, { page: 1, perPage: 10 });
+      if (!masterMode) {
+        await syncStudioSavesWithApi(activeStore.id);
+      }
     } catch {
       /* pack optional */
     }
@@ -2627,7 +2631,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
             : 'banner');
       if (isApiEnabled()) {
         const row = await saveStudioDesign(activeStore.id, {
-          id: savedDesignId || undefined,
+          id: savedDesignId || saved.id || undefined,
           editor_type: editorType,
           category: uploadCategory,
           title: docTitle || 'Design',
@@ -2635,6 +2639,8 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
           height: canvasH,
           design_json: {
             elements,
+            layers,
+            previewDataUrl: preview || null,
             productPos: { x: productPosX, y: productPosY, scale: productScale },
             backdrop: selectedBackdrop,
             customSolidColor,
@@ -2645,9 +2651,14 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
           source: 'studio',
         });
         setSavedDesignId(row.id);
+        if (saved.id && row.id && saved.id !== row.id) {
+          await adoptServerStudioDesignId(activeStore.id, saved.id, row.id);
+        }
+        setSelectedTemplateId(row.id || saved.id);
+      } else {
+        setSelectedTemplateId(saved.id);
       }
       await refreshMyTemplates();
-      setSelectedTemplateId(saved.id);
       toast(
         isAr
           ? 'تم حفظ التصميم في قاعدة بيانات المتجر.'

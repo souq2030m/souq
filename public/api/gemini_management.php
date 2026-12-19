@@ -946,14 +946,28 @@ function souq_gemini_dispatch(PDO $pdo, string $uri, string $method, string $sto
     }
 
     if ($uri === '/master/gemini/models' && $method === 'GET') {
-        $models = souq_gemini_official_models();
-        echo json_encode(['models' => $models, 'count' => count($models)], JSON_UNESCAPED_UNICODE);
+        if (!function_exists('souq_ai_sell_list')) {
+            require_once __DIR__ . '/ai_model_sell.php';
+        }
+        $models = function_exists('souq_ai_sell_list') ? souq_ai_sell_list($pdo) : souq_gemini_official_models();
+        if (!function_exists('souq_openai_sell_settings')) {
+            require_once __DIR__ . '/souq_price_catalog.php';
+        }
+        echo json_encode([
+            'models' => $models,
+            'count' => count($models),
+            'openai_ready' => function_exists('souq_ai_openai_key_ready') ? souq_ai_openai_key_ready() : false,
+            'openai_sell' => function_exists('souq_openai_sell_settings') ? souq_openai_sell_settings($pdo) : ['margin_pct' => null, 'usd_to_sar' => null],
+        ], JSON_UNESCAPED_UNICODE);
 
         return true;
     }
 
     if ($uri === '/master/gemini/models/refresh' && $method === 'POST') {
-        $models = souq_gemini_official_models();
+        if (!function_exists('souq_ai_sell_list')) {
+            require_once __DIR__ . '/ai_model_sell.php';
+        }
+        $models = function_exists('souq_ai_sell_list') ? souq_ai_sell_list($pdo) : souq_gemini_official_models();
         echo json_encode(['ok' => true, 'models' => $models], JSON_UNESCAPED_UNICODE);
 
         return true;
@@ -961,17 +975,10 @@ function souq_gemini_dispatch(PDO $pdo, string $uri, string $method, string $sto
 
     if (preg_match('#^/master/gemini/models/([^/]+)$#', $uri, $mm) && $method === 'PUT') {
         $id = rawurldecode($mm[1]);
-        $models = souq_gemini_official_models();
-        $found = null;
-        foreach ($models as $m) {
-            if ($m['id'] === $id || $m['model_id'] === $id) {
-                $found = array_merge($m, array_intersect_key($input, array_flip([
-                    'is_enabled', 'is_default', 'priority', 'image_generation_price_usd',
-                    'input_token_price_per_1m_usd', 'output_token_price_per_1m_usd',
-                ])));
-                break;
-            }
+        if (!function_exists('souq_ai_sell_update')) {
+            require_once __DIR__ . '/ai_model_sell.php';
         }
+        $found = function_exists('souq_ai_sell_update') ? souq_ai_sell_update($pdo, $id, $input) : null;
         if (!$found) {
             http_response_code(404);
             echo json_encode(['message' => 'Model not found.']);
@@ -979,6 +986,50 @@ function souq_gemini_dispatch(PDO $pdo, string $uri, string $method, string $sto
             return true;
         }
         echo json_encode(['ok' => true, 'model' => $found], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
+    if ($uri === '/master/gemini/model-unlocks' && $method === 'GET') {
+        if (!function_exists('souq_ai_sell_ensure_tables')) {
+            require_once __DIR__ . '/ai_model_sell.php';
+        }
+        souq_ai_sell_ensure_tables($pdo);
+        $rows = [];
+        try {
+            $st = $pdo->query("SELECT * FROM store_ai_payments WHERE package_id LIKE 'model:%' ORDER BY created_at DESC LIMIT 80");
+            $rows = $st ? ($st->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+        } catch (Throwable $e) {
+            $rows = [];
+        }
+        echo json_encode(['ok' => true, 'data' => $rows, 'count' => count($rows)], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
+    if (preg_match('#^/master/gemini/model-unlocks/([^/]+)/approve$#', $uri, $um) && $method === 'POST') {
+        if (!function_exists('souq_ai_unlock_store_model')) {
+            require_once __DIR__ . '/ai_model_sell.php';
+        }
+        $payId = rawurldecode($um[1]);
+        try {
+            $st = $pdo->prepare('SELECT * FROM store_ai_payments WHERE id = ? LIMIT 1');
+            $st->execute([$payId]);
+            $pay = $st->fetch(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            $pay = false;
+        }
+        if (!$pay || !str_starts_with((string) ($pay['package_id'] ?? ''), 'model:')) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'message' => 'Model payment not found.']);
+
+            return true;
+        }
+        $modelId = substr((string) $pay['package_id'], 6);
+        $pdo->prepare("UPDATE store_ai_payments SET status='approved', reviewed_at=NOW(), reviewed_by='Master Admin', notes=COALESCE(notes,'Master approved model unlock') WHERE id=?")
+            ->execute([$payId]);
+        souq_ai_unlock_store_model($pdo, (string) $pay['store_id'], $modelId, $payId);
+        echo json_encode(['ok' => true, 'store_id' => $pay['store_id'], 'model_id' => $modelId], JSON_UNESCAPED_UNICODE);
 
         return true;
     }
@@ -1083,6 +1134,67 @@ function souq_gemini_dispatch(PDO $pdo, string $uri, string $method, string $sto
             'spending_percentage' => 0,
             'packages' => souq_gemini_list_api_packages($pdo),
         ], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
+    if ($uri === '/master/gemini/addon-prices' && $method === 'GET') {
+        if (!function_exists('souq_mp_addons_catalog')) {
+            require_once __DIR__ . '/souq_marketplace.php';
+        }
+        if (!function_exists('souq_addon_catalog_with_prices')) {
+            require_once __DIR__ . '/souq_price_catalog.php';
+        }
+        $GLOBALS['souq_price_pdo'] = $pdo;
+        $addons = [];
+        foreach (souq_addon_catalog_with_prices($pdo, souq_mp_addons_catalog()) as $row) {
+            if (in_array((string) ($row['id'] ?? ''), ['addon-ai-calling', 'addon-ai-video'], true)) {
+                $addons[] = $row;
+            }
+        }
+        echo json_encode(['ok' => true, 'addons' => $addons], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
+    if (preg_match('#^/master/gemini/addon-prices/([^/]+)$#', $uri, $ap) && $method === 'PUT') {
+        $id = rawurldecode($ap[1]);
+        if (!in_array($id, ['addon-ai-calling', 'addon-ai-video'], true)) {
+            http_response_code(422);
+            echo json_encode(['message' => 'Only calling and video addons are priced here.']);
+
+            return true;
+        }
+        if (!function_exists('souq_addon_price_save')) {
+            require_once __DIR__ . '/souq_price_catalog.php';
+        }
+        souq_addon_price_save($pdo, $id, (float) ($input['price_sar'] ?? 0));
+        $uri = '/master/gemini/addon-prices';
+        $method = 'GET';
+
+        return souq_gemini_dispatch($pdo, $uri, $method, $storeId, $input);
+    }
+
+    if ($uri === '/master/gemini/openai-sell' && $method === 'GET') {
+        if (!function_exists('souq_openai_sell_settings')) {
+            require_once __DIR__ . '/souq_price_catalog.php';
+        }
+        echo json_encode(['ok' => true, 'openai_sell' => souq_openai_sell_settings($pdo)], JSON_UNESCAPED_UNICODE);
+
+        return true;
+    }
+
+    if ($uri === '/master/gemini/openai-sell' && $method === 'PUT') {
+        if (!function_exists('souq_openai_sell_settings_save')) {
+            require_once __DIR__ . '/souq_price_catalog.php';
+        }
+        $margin = array_key_exists('margin_pct', $input) && $input['margin_pct'] !== null && $input['margin_pct'] !== ''
+            ? (float) $input['margin_pct']
+            : null;
+        $fx = array_key_exists('usd_to_sar', $input) && $input['usd_to_sar'] !== null && $input['usd_to_sar'] !== ''
+            ? (float) $input['usd_to_sar']
+            : null;
+        echo json_encode(['ok' => true, 'openai_sell' => souq_openai_sell_settings_save($pdo, $margin, $fx)], JSON_UNESCAPED_UNICODE);
 
         return true;
     }

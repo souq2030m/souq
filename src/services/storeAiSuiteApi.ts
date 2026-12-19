@@ -153,6 +153,8 @@ export type AiSuiteStatus = {
     disabled_reason?: string | null;
   };
   addons?: AiAddonPrice[];
+  openai_models?: Array<Record<string, unknown>>;
+  basic_grant?: Record<string, unknown>;
   levels: Record<string, unknown>;
   master_owned: boolean;
   note_en: string;

@@ -28,7 +28,7 @@ final class Plans
      */
     public static function catalog(): array
     {
-        return [
+        $base = [
             'free' => [
                 'id' => 'plan-free',
                 'name' => 'Free',
@@ -109,6 +109,8 @@ final class Plans
                 'features' => ['all'],
             ],
         ];
+
+        return SouqPriceCatalog::overlayPlanCatalog($base);
     }
 
     public static function normalizeCode(?string $code): string

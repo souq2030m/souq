@@ -40,6 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role.can' => EnsureRoleCan::class,
             'plan.feature' => EnsurePlanFeature::class,
             'subscription.writable' => EnsureSubscriptionWritable::class,
+            'store.manager.no-delete' => \App\Http\Middleware\DenyStoreManagerDelete::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
