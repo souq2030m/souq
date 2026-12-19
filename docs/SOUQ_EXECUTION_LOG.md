@@ -10,8 +10,8 @@
 
 | Field | Value |
 |-------|--------|
-| **NOW** | **EMP-05** Employees add/edit modal · Role list · alert + success animation · local coffee QA · live deploy Owner ask |
-| **Branch tip** | `fix/product-discount-types` @ **`8b0fdb1`** (GitHub `souq`) · `main` abhi `e135ba3` |
+| **NOW** | Owner live+push: EMP/AI/BUNDLE live on Central+Flowers · SOCIAL-UI-IMG Owner image UI build pass · Settings image baqi · Owner login QA inner pages |
+| **Branch tip** | `fix/product-discount-types` @ **`3927ab8`** pushed `souq` · SOCIAL-UI-IMG commit this turn |
 | **PRIMARY chat** | Owner “NEXT” chat · LOG is truth |
 | **Other chats** | Do not re-code same P0 id · done kaam mat chhedo |
 | **Do NOT** | Parallel same task · `git add .` · locked look · Gitleaks/ultra-fast reopen · deploy bina ask · koi AI done kaam touch bina Owner ijazat |
@@ -24,19 +24,21 @@
 
 | Task ID | Action | Branch / commit |
 |---------|--------|-----------------|
-| **EMP-05** | Add/Edit Employee is a Holst modal · Role list always shows assignable roles + icons · validation alert popup · success check animation · owner OTP session id no longer empty | uncommitted · local coffee QA desktop+390 · deploy Owner ask |
-| **EMP-04** | Register + OTP verify then login · store-bound session · any store isolated · permission matrix stays limited · employee cannot change team · fake Bearer 401 | uncommitted · deploy Owner ask |
-| **EMP-03** | Employee emails registered at create · owner or same-store staff can request OTP · pending still blocked after OTP until Master approve · existing active coffee staff can login | uncommitted · deploy Owner ask |
-| **EMP-02** | Employees: new staff below owner · manager no delete · Master one-time approve before login · full sidebar/function matrix · real email · activity device/location · local coffee QA | uncommitted · deploy Owner ask |
-| **P0-08ba** | GlobalModal: full-width white panel plate removed; all store/master dialogs use Holst glass instead of hard white; invoice print paper stays white | uncommitted · local coffee QA desktop+390 · deploy Owner ask |
-| **P0-08az** | Product editor Discount Rate `12.5` no longer clipped by spinner · bottom Social Publishing section restored on create/edit | uncommitted · local coffee QA desktop+390 · deploy Owner ask |
-| **P0-08ay** | Canva Continue hydrates Hostinger `store_studio_designs`; save writes MySQL + preview; list API `elements` + capped `data:image` thumb | uncommitted · local coffee QA · deploy Owner ask |
-| **P4-04** | AI model sell: Gemini Flash Lite free/open · other Gemini + ChatGPT Master SAR extra · pay-then-Master unlock · ChatGPT locked until key+wire | uncommitted · local coffee Image Generator QA · live still old catalog until deploy ask |
-| **P4-05** | One-time AI Basic (images+chat) for new+old merchants · calling/video separate Master-priced addons · OpenAI cost+margin separate · Master save drives onboarding + AI lists | uncommitted · PHP lint OK · `npm run build` pass · live still 5-trial / ai-price-list 404 until deploy+migrate ask · local register bounced by coffee session · Master login wall |
-| **BUNDLE-01** | Isolated bundle.social: Master key · per-store team · Free 3 stores · extra/$X unlock $100 + Master approve · 15 channels · posts/schedule/comments/chat/auto-reply/analytics/ads/settings · official hub untouched | uncommitted · local coffee social QA · live `/social/bundle/status` 404 until deploy+key · `npm run build` pass |
-| **BUNDLE-P4** | Master provider settings: encrypted key · masked secrets · enable/disable · webhook HTTPS · real test GET organization/ · latency/logs · dual-path Laravel+PHP · official hub untouched | uncommitted · php -l OK · `npm run build` pass · live 404 until deploy · Phase 5 waits Owner NEXT |
-| **BUNDLE-P5** | Free / trial / paid: official catalog · Free is not trial · SAR vs provider USD split · analytics/DMs/automations gated until provider confirm · Master billing + suspend/activate · dual-path Laravel+PHP · official hub untouched | uncommitted · php -l OK · helper assertions OK · `npm run build` pass · local coffee settings QA · live 404 until deploy · Phase 6 waits Owner NEXT |
-| **BUNDLE-UI** | Prompt UI/UX on merchant social workspace: 14 nav · Holst fonts/tokens · official logos · account cards · composer · day/week/month calendar · 3-pane inbox · AR/EN · official hub untouched | uncommitted · local coffee QA desktop+390 · `npm run build` pass · live 404 until deploy · Phase 6 waits Owner NEXT |
+| **EMP-05** | Add/Edit Employee is a Holst modal · Role list always shows assignable roles + icons · validation alert popup · success check animation · owner OTP session id no longer empty | `6123ae3` · live both hosts · team roles 401 without session |
+| **EMP-04** | Register + OTP verify then login · store-bound session · any store isolated · permission matrix stays limited · employee cannot change team · fake Bearer 401 | `6123ae3` · live both hosts · Owner login QA inner pages |
+| **EMP-03** | Employee emails registered at create · owner or same-store staff can request OTP · pending still blocked after OTP until Master approve · existing active coffee staff can login | `6123ae3` · live both hosts |
+| **EMP-02** | Employees: new staff below owner · manager no delete · Master one-time approve before login · full sidebar/function matrix · real email · activity device/location · local coffee QA | `6123ae3` · live both hosts |
+| **P0-08ba** | GlobalModal: full-width white panel plate removed; all store/master dialogs use Holst glass instead of hard white; invoice print paper stays white | `6123ae3` · live both hosts |
+| **P0-08az** | Product editor Discount Rate `12.5` no longer clipped by spinner · bottom Social Publishing section restored on create/edit | `6123ae3` · live both hosts |
+| **P0-08ay** | Canva Continue hydrates Hostinger `store_studio_designs`; save writes MySQL + preview; list API `elements` + capped `data:image` thumb | `6123ae3` · live both hosts |
+| **P4-04** | AI model sell: Gemini Flash Lite free/open · other Gemini + ChatGPT Master SAR extra · pay-then-Master unlock · ChatGPT locked until key+wire | `6123ae3` · live quota 200 coffee+flowers |
+| **P4-05** | One-time AI Basic (images+chat) for new+old merchants · calling/video separate Master-priced addons · OpenAI cost+margin separate · Master save drives onboarding + AI lists | `6123ae3` · live quota catalog both hosts |
+| **BUNDLE-01** | Isolated bundle.social: Master key · per-store team · Free 3 stores · extra/$X unlock $100 + Master approve · 15 channels · posts/schedule/comments/chat/auto-reply/analytics/ads/settings · official hub untouched | `6123ae3` + hotfix `3927ab8` · live `/social/bundle/status` 401 not 500 |
+| **BUNDLE-P4** | Master provider settings: encrypted key · masked secrets · enable/disable · webhook HTTPS · real test GET organization/ · latency/logs · dual-path Laravel+PHP · official hub untouched | `6123ae3` · live master bundle 401 SuperAdmin session |
+| **BUNDLE-P5** | Free / trial / paid: official catalog · Free is not trial · SAR vs provider USD split · analytics/DMs/automations gated until provider confirm · Master billing + suspend/activate · dual-path Laravel+PHP · official hub untouched | `6123ae3` · live dual-path |
+| **BUNDLE-UI** | Prompt UI/UX on merchant social workspace: 14 nav · Holst fonts/tokens · official logos · account cards · composer · day/week/month calendar · 3-pane inbox · AR/EN · official hub untouched | `6123ae3` · first `deploy:fast` live |
+| **SOCIAL-UI-IMG** | Owner image layout: Overview · Accounts · Create/Product · Posts · Order Tracking · real bundle/catalog/UTM · zero mock KPIs · official hub kept under More · Settings image still pending | `npm run build` pass · commit+push+`deploy:fast` this Owner live ask |
+| **LIVE-HOTFIX** | MariaDB `SHOW COLUMNS` prepare + Gemini package INSERT placeholder count | `3927ab8` · live 401/403 gates restored |
 
 ---
 

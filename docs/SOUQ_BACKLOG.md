@@ -1,6 +1,6 @@
 # Souq SaaS — Prioritized Backlog
 
-**Updated:** 2026-12-19 (BUNDLE-UI prompt social workspace)  
+**Updated:** 2026-12-19 (Owner live+push Central+Flowers · SOCIAL-UI-IMG shipping)  
 **Source:** Autonomous Master Playbook v2 + live probes + dirty-tree / transcript recovery  
 **Rules:** One isolated task · no production deploy without Owner · no fake Connected · no rebuild locked surfaces
 
@@ -146,18 +146,19 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 
 | ID | Task | Status |
 |----|------|--------|
-| **EMP-01** | Employees & Permissions module (Settings submenu + hub 5th card + Employees list + Roles matrix) | **CODE DONE** — UI Holst + layout img-match · API `/store/team` · zero mock · deploy baqi |
-| **EMP-02** | New employee permissions + owner lock + manager no-delete + Master one-time approve + activity log + real email + full sidebar/functions | **CODE DONE** — local coffee employees/roles QA · Master approve gate · deploy baqi |
-| **EMP-03** | Employee real email login + OTP (existing staff + new create) | **CODE DONE** — login gate owner-only hataya · local coffee OTP · live PHP after deploy |
-| **EMP-04** | OTP verify login · isolation · limited permissions · secure session | **CODE DONE** — local coffee token bind + cross-store 403 + fake 401 · live after deploy |
-| **EMP-05** | Employees Role dropdown empty + add/edit modal polish | **CODE DONE** — Role list + icons · GlobalModal · alert · success animation · local coffee QA · live after deploy |
-| **BUNDLE-01** | Isolated bundle.social social workspace (Free 3 · $100 extra/X · Master key · real subpages) | **CODE DONE** — local coffee QA · live 404 until deploy + Master key · official hub lock kept |
-| **BUNDLE-P4** | Master Admin bundle.social provider settings (encrypted key, mask, enable, webhook, real test, logs) | **CODE DONE** — dual-path · official hub untouched · live 404 until deploy |
-| **BUNDLE-P5** | Free / trial / paid entitlements, Master billing, store suspend/activate, analytics+DM gates | **CODE DONE** — dual-path · Free ≠ trial · SAR not invented · official hub untouched · live 404 until deploy · Phase 6 waits Owner NEXT |
-| **BUNDLE-UI** | Prompt merchant social UI/UX: 14 sections, Holst, logos, account cards, calendar views, inbox | **CODE DONE** — local coffee AR/EN + 390 QA · official hub lock kept · live 404 until deploy · Phase 6 waits Owner NEXT |
+| **EMP-01** | Employees & Permissions module (Settings submenu + hub 5th card + Employees list + Roles matrix) | **LIVE** — `6123ae3` · `deploy:fast` both hosts · `/store/team/roles` 401 without merchant session |
+| **EMP-02** | New employee permissions + owner lock + manager no-delete + Master one-time approve + activity log + real email + full sidebar/functions | **LIVE** — `6123ae3` · Owner login QA inner employees |
+| **EMP-03** | Employee real email login + OTP (existing staff + new create) | **LIVE** — `6123ae3` · live PHP both hosts |
+| **EMP-04** | OTP verify login · isolation · limited permissions · secure session | **LIVE** — `6123ae3` · fake/unauth 401 |
+| **EMP-05** | Employees Role dropdown empty + add/edit modal polish | **LIVE** — `6123ae3` · Owner login QA |
+| **BUNDLE-01** | Isolated bundle.social social workspace (Free 3 · $100 extra/X · Master key · real subpages) | **LIVE** — `6123ae3` + hotfix `3927ab8` · `/social/bundle/status` 401 · official hub lock kept |
+| **BUNDLE-P4** | Master Admin bundle.social provider settings (encrypted key, mask, enable, webhook, real test, logs) | **LIVE** — dual-path · Master 401 without SuperAdmin |
+| **BUNDLE-P5** | Free / trial / paid entitlements, Master billing, store suspend/activate, analytics+DM gates | **LIVE** — dual-path · Free ≠ trial |
+| **BUNDLE-UI** | Prompt merchant social UI/UX: 14 sections, Holst, logos, account cards, calendar views, inbox | **LIVE** — first `deploy:fast` · official hub lock kept |
+| **SOCIAL-UI-IMG** | Owner image social UI: Overview, Accounts, Create Post, Posts, Order Tracking | **SHIPPING** — `npm run build` pass · Settings image baqi · Owner live ask this turn |
 
 ## Next automatic task
 
-1. **Deploy ask** — `deploy:api` + `deploy:fast` (EMP-02 team approve/permissions · P0-08ay Canva MySQL Continue · P0-08az product editor social/discount · P4-02 · KYC Laravel · GA/EMP UI).  
+1. **SOCIAL-UI-IMG live** — commit/push `souq` + `deploy:fast` Central+Flowers (Owner asked). Settings image still pending.  
 2. **P0-02 OTP E2E** — Owner real inbox (endpoint alive; code entry + order baqi).  
-3. **P4-01** — keep expire-lock **or** unlock Free-downgrade.
+3. **Owner login QA** — store employees / AI / social inner pages after merchant session.

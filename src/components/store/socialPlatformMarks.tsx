@@ -57,5 +57,8 @@ export function SocialPlatformMark({ type, className = 'w-6 h-6' }: { type: stri
   if (key === 'THREADS') {
     return box(className, '#111111', <path d="M12.1 17.6c-2.7 0-4.6-1.8-4.6-4.6 0-2.7 1.8-4.6 4.5-4.6 2.2 0 3.8 1.2 4.2 3.2h-1.8c-.3-1-1.1-1.6-2.4-1.6-1.7 0-2.7 1.2-2.7 3s1.1 3 2.8 3c1.2 0 2.1-.5 2.5-1.4h-2.3v-1.6h4.3v.8c0 2.4-1.8 4.8-4.5 4.8z" fill="#fff" />);
   }
+  if (key === 'TELEGRAM') {
+    return box(className, '#229ED9', <path d="M17.6 7.2 15.8 16c-.1.6-.5.8-1 .5l-2.8-2.1-1.4 1.3c-.2.2-.3.3-.6.3l.2-2.9 5.3-4.8c.2-.2 0-.3-.3-.1l-6.6 4.1-2.8-.9c-.6-.2-.6-.6.1-.9l11-4.2c.5-.2.9.1.7.9z" fill="#fff" />);
+  }
   return box(className, '#1d8b94', <path d="M8 12h8M14 8l4 4-4 4" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />);
 }
