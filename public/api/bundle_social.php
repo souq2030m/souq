@@ -201,10 +201,15 @@ function souq_bundle_mask(?string $key): array
 
 function souq_bundle_add_column(PDO $pdo, string $table, string $column, string $ddl): void
 {
-    $st = $pdo->prepare('SHOW COLUMNS FROM `' . $table . '` LIKE ?');
-    $st->execute([$column]);
-    if (!$st->fetch()) {
-        $pdo->exec('ALTER TABLE `' . $table . '` ADD COLUMN ' . $ddl);
+    $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', $table) ?: '';
+    $safeColumn = preg_replace('/[^a-zA-Z0-9_]/', '', $column) ?: '';
+    if ($safeTable === '' || $safeColumn === '') {
+        return;
+    }
+    // MariaDB/Hostinger rejects prepared SHOW COLUMNS … LIKE ? (native prepares).
+    $q = $pdo->query('SHOW COLUMNS FROM `' . $safeTable . '` LIKE ' . $pdo->quote($safeColumn));
+    if (!$q || !$q->fetch()) {
+        $pdo->exec('ALTER TABLE `' . $safeTable . '` ADD COLUMN ' . $ddl);
     }
 }
 
