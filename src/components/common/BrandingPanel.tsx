@@ -264,7 +264,6 @@ export const BrandingPanel: React.FC<{
   );
   const [historyOpen, setHistoryOpen] = useState(false);
   const historyMenuRef = useRef<HTMLDivElement | null>(null);
-  const blueBgRestoredRef = useRef(false);
   const [customFontName, setCustomFontName] = useState(brand.customFontFamilyAr || '');
   const [customFontUrl, setCustomFontUrl] = useState(brand.customFontUrlAr || '');
   const [platformBusy, setPlatformBusy] = useState(false);
@@ -562,10 +561,10 @@ export const BrandingPanel: React.FC<{
     });
   };
 
-  const applyCustomAccent = (hex: string) => {
+  const applyCustomAccent = (hex: string, quiet = false) => {
     const normalized = hex.startsWith('#') ? hex : `#${hex}`;
     if (!parseHexColor(normalized)) {
-      toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
+      if (!quiet) toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
       return;
     }
     setCustomHex(normalized);
@@ -575,7 +574,7 @@ export const BrandingPanel: React.FC<{
     } else {
       setBrand({ customAccentHex: normalized });
     }
-    toast(isAr ? 'تم تطبيق لون الزر' : 'Button color applied', 'success');
+    if (!quiet) toast(isAr ? 'تم تطبيق لون الزر' : 'Button color applied', 'success');
   };
 
   const clearCustomAccent = () => {
@@ -589,10 +588,10 @@ export const BrandingPanel: React.FC<{
     toast(isAr ? 'تم إلغاء اللون المخصص' : 'Custom color cleared', 'success');
   };
 
-  const applyScrollbarColor = (hex: string) => {
+  const applyScrollbarColor = (hex: string, quiet = false) => {
     const normalized = hex.startsWith('#') ? hex : `#${hex}`;
     if (!parseHexColor(normalized)) {
-      toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
+      if (!quiet) toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
       return;
     }
     setScrollbarHex(normalized);
@@ -602,7 +601,7 @@ export const BrandingPanel: React.FC<{
     } else {
       setBrand({ customScrollbarHex: normalized });
     }
-    toast(isAr ? 'تم تطبيق لون شريط التمرير' : 'Scrollbar color applied', 'success');
+    if (!quiet) toast(isAr ? 'تم تطبيق لون شريط التمرير' : 'Scrollbar color applied', 'success');
   };
 
   const clearScrollbarColor = () => {
@@ -619,10 +618,10 @@ export const BrandingPanel: React.FC<{
     );
   };
 
-  const applyModalColor = (hex: string) => {
+  const applyModalColor = (hex: string, quiet = false) => {
     const normalized = hex.startsWith('#') ? hex : `#${hex}`;
     if (!parseHexColor(normalized)) {
-      toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
+      if (!quiet) toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
       return;
     }
     setModalHex(normalized);
@@ -633,7 +632,7 @@ export const BrandingPanel: React.FC<{
       document.documentElement.style.setProperty('--surface', normalized);
       document.documentElement.style.setProperty('--modal-surface', normalized);
     }
-    toast(isAr ? 'تم تطبيق لون النافذة' : 'Modal color applied', 'success');
+    if (!quiet) toast(isAr ? 'تم تطبيق لون النافذة' : 'Modal color applied', 'success');
   };
 
   const clearModalColor = () => {
@@ -647,10 +646,10 @@ export const BrandingPanel: React.FC<{
     toast(isAr ? 'النافذة تتبع الافتراضي' : 'Modal follows default surface', 'success');
   };
 
-  const applyModalHeaderColor = (hex: string) => {
+  const applyModalHeaderColor = (hex: string, quiet = false) => {
     const normalized = hex.startsWith('#') ? hex : `#${hex}`;
     if (!parseHexColor(normalized)) {
-      toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
+      if (!quiet) toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
       return;
     }
     setModalHeaderHex(normalized);
@@ -661,7 +660,7 @@ export const BrandingPanel: React.FC<{
     } else {
       setBrand({ customModalHeaderHex: normalized });
     }
-    toast(isAr ? 'تم تطبيق لون رأس النافذة' : 'Modal header color applied', 'success');
+    if (!quiet) toast(isAr ? 'تم تطبيق لون رأس النافذة' : 'Modal header color applied', 'success');
   };
 
   const clearModalHeaderColor = () => {
@@ -679,10 +678,10 @@ export const BrandingPanel: React.FC<{
     );
   };
 
-  const applySidebarColor = (hex: string) => {
+  const applySidebarColor = (hex: string, quiet = false) => {
     const normalized = hex.startsWith('#') ? hex : `#${hex}`;
     if (!parseHexColor(normalized)) {
-      toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
+      if (!quiet) toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
       return;
     }
     setSidebarHex(normalized);
@@ -692,7 +691,7 @@ export const BrandingPanel: React.FC<{
     } else if (typeof document !== 'undefined') {
       document.documentElement.style.setProperty('--chrome-sidebar-bg', normalized);
     }
-    toast(isAr ? 'تم تطبيق لون الشريط الجانبي' : 'Sidebar color applied', 'success');
+    if (!quiet) toast(isAr ? 'تم تطبيق لون الشريط الجانبي' : 'Sidebar color applied', 'success');
   };
 
   const clearSidebarColor = () => {
@@ -706,10 +705,10 @@ export const BrandingPanel: React.FC<{
     toast(isAr ? 'الشريط يتبع الزجاج الافتراضي' : 'Sidebar follows default glass', 'success');
   };
 
-  const applyHoverTextColor = (hex: string) => {
+  const applyHoverTextColor = (hex: string, quiet = false) => {
     const normalized = hex.startsWith('#') ? hex : `#${hex}`;
     if (!parseHexColor(normalized)) {
-      toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
+      if (!quiet) toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
       return;
     }
     setHoverHex(normalized);
@@ -720,7 +719,7 @@ export const BrandingPanel: React.FC<{
       document.documentElement.style.setProperty('--sidebar-idle-hover-text', normalized);
       document.documentElement.style.setProperty('--hover-fg', normalized);
     }
-    toast(isAr ? 'تم تطبيق لون نص التحويم' : 'Hover text color applied', 'success');
+    if (!quiet) toast(isAr ? 'تم تطبيق لون نص التحويم' : 'Hover text color applied', 'success');
   };
 
   const clearHoverTextColor = () => {
@@ -734,10 +733,10 @@ export const BrandingPanel: React.FC<{
     toast(isAr ? 'نص التحويم يتبع الافتراضي' : 'Hover text follows default', 'success');
   };
 
-  const applyBgColor = (hex: string) => {
+  const applyBgColor = (hex: string, quiet = false) => {
     const normalized = hex.startsWith('#') ? hex : `#${hex}`;
     if (!parseHexColor(normalized)) {
-      toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
+      if (!quiet) toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
       return;
     }
     pushPageColorHistory(readPageColorSnap());
@@ -752,7 +751,7 @@ export const BrandingPanel: React.FC<{
     } else {
       setBrand({ customBgHex: normalized });
     }
-    toast(isAr ? 'تم تطبيق لون الخلفية' : 'Background color applied', 'success');
+    if (!quiet) toast(isAr ? 'تم تطبيق لون الخلفية' : 'Background color applied', 'success');
   };
 
   const clearBgColor = () => {
@@ -771,10 +770,10 @@ export const BrandingPanel: React.FC<{
     toast(isAr ? 'الخلفية تتبع الوضع والهوية الآن' : 'Background now follows theme & brand', 'success');
   };
 
-  const applyTextColor = (hex: string) => {
+  const applyTextColor = (hex: string, quiet = false) => {
     const normalized = hex.startsWith('#') ? hex : `#${hex}`;
     if (!parseHexColor(normalized)) {
-      toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
+      if (!quiet) toast(isAr ? 'رمز لون غير صالح' : 'Invalid color code', 'error');
       return;
     }
     const readable = readableTextForTheme(normalized, isDark) || normalized;
@@ -790,15 +789,31 @@ export const BrandingPanel: React.FC<{
       setBrand({ customTextHex: readable });
     }
     if (readable !== normalized) {
-      toast(
-        isAr
-          ? 'الوضع الداكن: تم ضبط لون نص فاتح ليبقى واضحاً'
-          : 'Dark mode: text color lifted for readability',
-        'success',
-      );
+      if (!quiet) {
+        toast(
+          isAr
+            ? 'الوضع الداكن: تم ضبط لون نص فاتح ليبقى واضحاً'
+            : 'Dark mode: text color lifted for readability',
+          'success',
+        );
+      }
       return;
     }
-    toast(isAr ? 'تم تطبيق لون النص' : 'Text color applied', 'success');
+    if (!quiet) toast(isAr ? 'تم تطبيق لون النص' : 'Text color applied', 'success');
+  };
+
+  const applyColorRowLive = (key: string, hex: string) => {
+    if (!storeScoped || locked) return;
+    const normalized = hex.startsWith('#') ? hex : `#${hex}`;
+    if (!parseHexColor(normalized)) return;
+    if (key === 'bg') applyBgColor(normalized, true);
+    else if (key === 'text') applyTextColor(normalized, true);
+    else if (key === 'button') applyCustomAccent(normalized, true);
+    else if (key === 'modal') applyModalColor(normalized, true);
+    else if (key === 'modalHeader') applyModalHeaderColor(normalized, true);
+    else if (key === 'sidebar') applySidebarColor(normalized, true);
+    else if (key === 'scrollbar') applyScrollbarColor(normalized, true);
+    else if (key === 'hover') applyHoverTextColor(normalized, true);
   };
 
   const preloadFontFace = (id: BrandFontId) => {
@@ -1181,37 +1196,6 @@ export const BrandingPanel: React.FC<{
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- lock gate only
   }, [storeScoped, customizeEnabled]);
-
-  // Owner ask: undo accidental bright-blue page BG (#0571ff) → Holst defaults once
-  useEffect(() => {
-    if (blueBgRestoredRef.current) return;
-    const currentBg = (brand.customBgHex || bgHex || '').trim().toLowerCase();
-    if (currentBg !== '#0571ff') return;
-    blueBgRestoredRef.current = true;
-    pushPageColorHistory({
-      bg: '#0571ff',
-      text: (brand.customTextHex || textHex || DEFAULT_PAGE_TEXT).startsWith('#')
-        ? brand.customTextHex || textHex || DEFAULT_PAGE_TEXT
-        : `#${brand.customTextHex || textHex}`,
-      bgOn: true,
-      textOn: Boolean(brand.customTextHex) || storeTextActive,
-      at: Date.now(),
-    });
-    setBgHex(DEFAULT_PAGE_BG);
-    setTextHex(DEFAULT_PAGE_TEXT);
-    if (storeScoped) {
-      setStoreBgActive(false);
-      setStoreTextActive(false);
-      onStoreColorsChange?.({ bg: null, text: null });
-    } else {
-      setBrand({ customBgHex: null, customTextHex: null });
-    }
-    toast(
-      isAr ? 'أُعيد لون الخلفية الأزرق إلى افتراضي هولست' : 'Blue page background restored to Holst default',
-      'success',
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot restore on mount/hydrate
-  }, [brand.customBgHex, bgHex, storeScoped]);
 
   useEffect(() => {
     setColorHistory(readStoredColorHistory(historyScope));
@@ -1600,7 +1584,10 @@ export const BrandingPanel: React.FC<{
                         : `#${row.value}`
                       : row.def
                   }
-                  onChange={(e) => row.set(e.target.value)}
+                  onChange={(e) => {
+                    row.set(e.target.value);
+                    applyColorRowLive(row.key, e.target.value);
+                  }}
                   className="w-10 h-9 rounded-lg border cursor-pointer bg-transparent shrink-0"
                   style={{ borderColor: 'var(--border)' }}
                   aria-label={isAr ? row.labelAr : row.labelEn}
@@ -1608,7 +1595,10 @@ export const BrandingPanel: React.FC<{
                 <input
                   type="text"
                   value={row.value}
-                  onChange={(e) => row.set(e.target.value)}
+                  onChange={(e) => {
+                    row.set(e.target.value);
+                    applyColorRowLive(row.key, e.target.value);
+                  }}
                   placeholder={row.def}
                   dir="ltr"
                   className="flex-1 min-w-0 px-2.5 py-2 text-xs font-mono rounded-xl border"

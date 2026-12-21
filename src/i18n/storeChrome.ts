@@ -667,9 +667,25 @@ export function rememberPendingChrome(storeId: string, chrome: StoreChromeBrand)
   pendingChromeByStore.set(storeId, parseStoreChrome(chrome));
 }
 
+export function readPendingChrome(storeId: string): StoreChromeBrand | null {
+  if (!storeId) return null;
+  return pendingChromeByStore.get(storeId) ?? null;
+}
+
 export function clearPendingChrome(storeId: string): void {
   if (!storeId) return;
   pendingChromeByStore.delete(storeId);
+}
+
+function chromeUrlKey(url: string | undefined): string {
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  try {
+    if (/^https?:\/\//i.test(raw)) return new URL(raw).pathname;
+  } catch {
+    /* keep raw path */
+  }
+  return raw.split('?')[0] || raw;
 }
 
 export function parseStoreChrome(raw: unknown): StoreChromeBrand {
@@ -869,10 +885,27 @@ async function syncChromeImagesToApi(
   let next = { ...chrome };
   const fields: ChromeImageField[] = ['shellWallpaper', 'bgImage'];
   for (const field of fields) {
-    const current = next[field];
+    let current = next[field];
+    if (isEphemeralImageUrl(current) && String(current).startsWith('blob:')) {
+      try {
+        const blob = await fetch(String(current)).then((r) => r.blob());
+        const { putChromeImage } = await import('./storeChromeImageStore');
+        const idbUrl = await putChromeImage(storeId, field, blob);
+        if (idbUrl) {
+          next = { ...next, [field]: idbUrl };
+          current = idbUrl;
+        }
+      } catch {
+        /* keep blob until Save retry */
+      }
+    }
     if (!isChromeIdbUrl(current)) continue;
     try {
-      const blob = await getChromeImageBlob(storeId, field);
+      let blob = await getChromeImageBlob(storeId, field);
+      if (!blob) {
+        await hydrateChromeImageUrl(storeId, field, current);
+        blob = await getChromeImageBlob(storeId, field);
+      }
       if (!blob) continue;
       const ext = (blob.type || '').includes('png') ? 'png' : 'webp';
       const file = new File([blob], `chrome-${field}-${storeId}.${ext}`, {
@@ -1105,8 +1138,9 @@ function applyShellInlineWallpaper(
     shellLuma === 'light'
       ? 'linear-gradient(180deg, rgba(248, 250, 252, 0.42), rgba(241, 245, 249, 0.28))'
       : 'linear-gradient(180deg, rgba(15, 23, 42, 0.45), rgba(15, 23, 42, 0.58))';
+  const pageBg = optionalHex(boundChrome?.pageBgColor) || '';
   document.querySelectorAll<HTMLElement>('.unity-shell[data-portal="store"]').forEach((el) => {
-    el.style.setProperty('background-color', 'transparent', 'important');
+    el.style.setProperty('background-color', pageBg || 'transparent', 'important');
     el.style.setProperty('background-image', scrim, 'important');
     el.style.setProperty('background-size', 'cover', 'important');
     el.style.setProperty('background-position', 'center', 'important');
@@ -1150,11 +1184,9 @@ function paint(root: HTMLElement): void {
   root.style.setProperty('--active-fg', '#ffffff');
   root.style.setProperty('--active-ring', shades.p400);
   root.style.setProperty('--portal-cta', `linear-gradient(90deg, ${shades.p600}, ${shades.p400})`);
-  // Owner custom text/bg (chromeBrand or BrandingPanel data-custom-*) win over palette defaults
-  const ownerText =
-    optionalHex(chrome.pageTextColor) || root.getAttribute('data-custom-text') || '';
-  const ownerBg =
-    optionalHex(chrome.pageBgColor) || root.getAttribute('data-custom-bg') || '';
+  // Owner custom text/bg from this store_id chromeBrand win over palette defaults
+  const ownerText = optionalHex(chrome.pageTextColor) || '';
+  const ownerBg = optionalHex(chrome.pageBgColor) || '';
   const ownerModal = optionalHex(chrome.pageModalColor) || '';
   const ownerModalHeader = optionalHex(chrome.pageModalHeaderColor) || '';
   const ownerSidebar = optionalHex(chrome.pageSidebarColor) || '';
@@ -1203,10 +1235,14 @@ function paint(root: HTMLElement): void {
     root.style.setProperty('--table-border', 'rgba(15, 23, 42, 0.16)');
     root.style.setProperty('--table-border-strong', 'rgba(15, 23, 42, 0.22)');
     if (ownerText) root.setAttribute('data-custom-text', ownerText);
-    else if (!root.getAttribute('data-custom-text')) {
-      /* BrandingPanel may set later */
-    }
+    else root.removeAttribute('data-custom-text');
     if (ownerBg) root.setAttribute('data-custom-bg', ownerBg);
+    else root.removeAttribute('data-custom-bg');
+  } else {
+    if (ownerText) root.setAttribute('data-custom-text', ownerText);
+    else root.removeAttribute('data-custom-text');
+    if (ownerBg) root.setAttribute('data-custom-bg', ownerBg);
+    else root.removeAttribute('data-custom-bg');
   }
   // Keep luxury scrollbar in sync with chrome palette unless a dedicated override is set
   if (!root.hasAttribute('data-custom-scrollbar')) {
@@ -1233,8 +1269,14 @@ function paint(root: HTMLElement): void {
   }
 
   // Glass shell: photo wallpaper OR solid global color when wallpaper cleared.
+  // Merchant page background color must show even while the platform default photo is on.
   const wallpaperUrl = resolveShellWallpaperUrl(chrome);
-  const solidShellOnly = !hasShellWallpaperImage(wallpaperUrl);
+  const merchantWallpaper =
+    hasShellWallpaperImage(wallpaperUrl) && !isDefaultShellWallpaper(wallpaperUrl);
+  if (ownerBg) root.setAttribute('data-merchant-wallpaper', merchantWallpaper ? '1' : '0');
+  else root.removeAttribute('data-merchant-wallpaper');
+  const colorCanvas = Boolean(ownerBg) && !merchantWallpaper;
+  const solidShellOnly = !hasShellWallpaperImage(wallpaperUrl) || colorCanvas;
   if (solidShellOnly) {
     root.setAttribute('data-shell-wallpaper', 'none');
   } else {
@@ -1463,6 +1505,24 @@ function paint(root: HTMLElement): void {
     root.removeAttribute('data-sidebar-luma');
     root.style.removeProperty('--chrome-sidebar-bg');
     root.style.removeProperty('--chrome-header-bg');
+  }
+
+  // Page-color Sidebar must win after fill / glass paint (those paths clear the token).
+  if (ownerSidebar) {
+    root.style.setProperty('--chrome-sidebar-bg', ownerSidebar);
+    root.setAttribute('data-sidebar-luma', isDarkHexColor(ownerSidebar) ? 'dark' : 'light');
+  }
+  if (ownerScrollbar) {
+    root.style.setProperty('--sb-color', ownerScrollbar);
+    root.style.setProperty('--sb-color-deep', ownerScrollbar);
+    root.style.setProperty('--sb-thumb', ownerScrollbar);
+    root.setAttribute('data-custom-scrollbar', ownerScrollbar);
+  } else {
+    root.removeAttribute('data-custom-scrollbar');
+  }
+  if (ownerHoverText) {
+    root.style.setProperty('--sidebar-idle-hover-text', ownerHoverText);
+    root.style.setProperty('--hover-fg', ownerHoverText);
   }
 
   if (!designOwnsColors(chrome)) return;
@@ -1788,6 +1848,7 @@ export async function loadStoreChrome(storeId: string): Promise<StoreChromeBrand
         const apiBody = apiPersistableStoreChrome(stamped, beforeSync);
         // Only persist to MySQL when images are real remote URLs (never stamp empty wipe)
         const safeToPut =
+          !pendingChromeByStore.has(storeId) &&
           !chromeHasLocalOnlyImages(stamped) &&
           (!beforeSync.shellWallpaper || Boolean(apiBody.shellWallpaper) || !stamped.shellWallpaper) &&
           (!beforeSync.bgImage || Boolean(apiBody.bgImage) || !stamped.bgImage);
@@ -1820,8 +1881,11 @@ export async function loadStoreChrome(storeId: string): Promise<StoreChromeBrand
 }
 
 export async function saveStoreChrome(storeId: string, chrome: StoreChromeBrand): Promise<void> {
+  const pending = pendingChromeByStore.get(storeId);
+  const source =
+    pending && (pending.updatedAt || 0) >= (chrome.updatedAt || 0) ? pending : chrome;
   const live = parseStoreChrome({
-    ...ensurePlatformGlassShell(chrome),
+    ...ensurePlatformGlassShell(source),
     updatedAt: Date.now(),
   });
   const next = persistableStoreChrome(live);
@@ -1847,65 +1911,25 @@ export async function saveStoreChrome(storeId: string, chrome: StoreChromeBrand)
 
   bindStoreChrome(storeId, painted);
   pendingChromeByStore.set(storeId, painted);
-
-  // Volatile blob still uploading → local only; IDB sync happens when chrome-idb arrives
-  if (isEphemeralImageUrl(live.shellWallpaper) || isEphemeralImageUrl(live.bgImage)) {
-    const prev = readChromeCache(storeId);
-    writeChromeCache(storeId, {
-      ...next,
-      shellWallpaper: next.shellWallpaper || (isEphemeralImageUrl(live.shellWallpaper) ? prev.shellWallpaper : ''),
-      shellWallpaperPreset:
-        next.shellWallpaper || (isEphemeralImageUrl(live.shellWallpaper) && prev.shellWallpaper)
-          ? 'custom'
-          : next.shellWallpaperPreset,
-      shellWallpaperBlur: live.shellWallpaperBlur,
-      shellWallpaperOpacity: live.shellWallpaperOpacity,
-      bgImage: next.bgImage || (isEphemeralImageUrl(live.bgImage) ? prev.bgImage : ''),
-      fill:
-        live.bgImage || next.bgImage || (isEphemeralImageUrl(live.bgImage) && prev.bgImage)
-          ? 'image'
-          : next.fill === 'image'
-            ? 'palette'
-            : next.fill,
-      updatedAt: painted.updatedAt,
-    });
-    return;
-  }
-
-  writeChromeCache(storeId, painted);
+  writeChromeCache(storeId, persistableStoreChrome(painted));
 
   const apiOpts = chromeApiOpts(storeId);
 
-  // chrome-idb → Hostinger /media, then full chromeBrand to store_settings
-  try {
-    painted = await syncChromeImagesToApi(storeId, painted);
-    painted = { ...painted, updatedAt: Date.now() };
-    bindStoreChrome(storeId, painted);
-    pendingChromeByStore.set(storeId, painted);
-    writeChromeCache(storeId, persistableStoreChrome(painted));
-  } catch {
-    /* keep local */
+  // chrome-idb / blob → Hostinger /media, then full chromeBrand to store_settings
+  painted = await syncChromeImagesToApi(storeId, painted);
+  painted = { ...painted, updatedAt: Date.now() };
+  bindStoreChrome(storeId, painted);
+  pendingChromeByStore.set(storeId, painted);
+  writeChromeCache(storeId, persistableStoreChrome(painted));
+
+  if (chromeHasLocalOnlyImages(painted)) {
+    throw new Error('Could not upload appearance images');
   }
 
   const prevCached = readChromeCache(storeId);
   const apiBody = apiPersistableStoreChrome(painted, prevCached);
-  /*
-   * Never PUT empty image fields while this device still only has chrome-idb/blob.
-   * That stamped '' into live MySQL and a later load wiped center + sidebar BGs.
-   * Intentional clears (empty + not local-only) still reach the API below.
-   */
-  const wouldWipeLocalShell =
-    !apiBody.shellWallpaper &&
-    (isChromeIdbUrl(painted.shellWallpaper) || isEphemeralImageUrl(painted.shellWallpaper));
-  const wouldWipeLocalBg =
-    !apiBody.bgImage &&
-    (isChromeIdbUrl(painted.bgImage) || isEphemeralImageUrl(painted.bgImage));
-  if (wouldWipeLocalShell || wouldWipeLocalBg) {
-    // Local IDB + cache + pending remain source of truth until CDN URL exists
-    return;
-  }
 
-  try {
+  const putAndRead = async (): Promise<StoreChromeBrand | null> => {
     await apiFetch(`/stores/${encodeURIComponent(storeId)}/store-settings`, {
       method: 'PUT',
       storeId,
@@ -1913,17 +1937,178 @@ export async function saveStoreChrome(storeId: string, chrome: StoreChromeBrand)
       timeoutMs: apiOpts.timeoutMs,
       body: { settings: { chromeBrand: apiBody } },
     });
-    // Coffee/bleco primary = mieraf; local Vite proxy often wrote wallpaper to giftshop — clear orphan
+    const res = await apiFetch<{ success?: boolean; data?: Record<string, unknown> }>(
+      `/stores/${encodeURIComponent(storeId)}/store-settings`,
+      { storeId, baseUrl: apiOpts.baseUrl, timeoutMs: 8_000 },
+    );
+    return res?.data?.chromeBrand ? parseStoreChrome(res.data.chromeBrand) : null;
+  };
+
+  const remoteMatches = (remote: StoreChromeBrand | null): boolean => {
+    if (!remote) return false;
+    const sameHex = (a?: string, b?: string) => (a || '').toLowerCase() === (b || '').toLowerCase();
+    if (!sameHex(remote.pageBgColor, apiBody.pageBgColor)) return false;
+    if (!sameHex(remote.pageTextColor, apiBody.pageTextColor)) return false;
+    if (!sameHex(remote.customColor, apiBody.customColor)) return false;
+    if (!sameHex(remote.pageModalColor, apiBody.pageModalColor)) return false;
+    if (!sameHex(remote.pageModalHeaderColor, apiBody.pageModalHeaderColor)) return false;
+    if (!sameHex(remote.pageSidebarColor, apiBody.pageSidebarColor)) return false;
+    if (!sameHex(remote.pageHoverTextColor, apiBody.pageHoverTextColor)) return false;
+    if (!sameHex(remote.pageScrollbarColor, apiBody.pageScrollbarColor)) return false;
+    if ((remote.fontAr || '') !== (apiBody.fontAr || '')) return false;
+    if ((remote.fontWeight || '') !== (apiBody.fontWeight || '')) return false;
+    if ((remote.fontSizePx || 16) !== (apiBody.fontSizePx || 16)) return false;
+    if (chromeUrlKey(remote.shellWallpaper) !== chromeUrlKey(apiBody.shellWallpaper)) return false;
+    if (chromeUrlKey(remote.bgImage) !== chromeUrlKey(apiBody.bgImage)) return false;
+    return true;
+  };
+
+  try {
+    let remote = await putAndRead();
+    if (!remoteMatches(remote)) {
+      remote = await putAndRead();
+    }
+    if (!remoteMatches(remote)) {
+      throw new Error('Appearance save did not persist');
+    }
     if (!apiBody.shellWallpaper || !apiBody.bgImage) {
       await clearOrphanChromeImagesOnAltHost(storeId, apiBody);
     }
-    // Only clear pending after a successful DB write of the full chrome snapshot
-    if (!chromeHasLocalOnlyImages(painted)) {
+    const newerPending = pendingChromeByStore.get(storeId);
+    if (!newerPending || (newerPending.updatedAt || 0) <= (painted.updatedAt || 0)) {
       pendingChromeByStore.delete(storeId);
+      publishStoreChromeSync(storeId, painted);
     }
-  } catch {
-    // Local cache + IDB stay — retry on next load/save
+  } catch (err) {
+    throw err instanceof Error ? err : new Error('Could not save appearance');
   }
+}
+
+export const STORE_CHROME_SYNC_EVENT = 'souq-store-chrome-sync';
+
+type StoreChromeSyncDetail = {
+  storeId: string;
+  chrome: StoreChromeBrand;
+};
+
+function chromeSyncStorageKey(storeId: string): string {
+  return `unityteck_chrome_sync_${storeId}`;
+}
+
+function publishStoreChromeSync(storeId: string, chrome: StoreChromeBrand): void {
+  if (!storeId || typeof window === 'undefined') return;
+  const detail: StoreChromeSyncDetail = {
+    storeId,
+    chrome: persistableStoreChrome(chrome),
+  };
+  try {
+    localStorage.setItem(
+      chromeSyncStorageKey(storeId),
+      JSON.stringify({ updatedAt: chrome.updatedAt || Date.now(), at: Date.now() }),
+    );
+  } catch {
+    /* ignore */
+  }
+  try {
+    const bc = new BroadcastChannel(`souq-chrome-${storeId}`);
+    bc.postMessage(detail);
+    bc.close();
+  } catch {
+    /* BroadcastChannel optional */
+  }
+  window.dispatchEvent(new CustomEvent(STORE_CHROME_SYNC_EVENT, { detail }));
+}
+
+function applyRemoteStoreChrome(storeId: string, chrome: StoreChromeBrand): void {
+  const next = parseStoreChrome(chrome);
+  writeChromeCache(storeId, persistableStoreChrome(next));
+  bindStoreChrome(storeId, next);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(STORE_CHROME_SYNC_EVENT, {
+        detail: { storeId, chrome: next } satisfies StoreChromeSyncDetail,
+      }),
+    );
+  }
+}
+
+async function pullRemoteStoreChrome(storeId: string): Promise<void> {
+  if (!storeId || pendingChromeByStore.has(storeId)) return;
+  const apiOpts = chromeApiOpts(storeId);
+  try {
+    const res = await apiFetch<{ success?: boolean; data?: Record<string, unknown> }>(
+      `/stores/${encodeURIComponent(storeId)}/store-settings`,
+      { storeId, baseUrl: apiOpts.baseUrl, timeoutMs: 8_000 },
+    );
+    if (!res?.data?.chromeBrand) return;
+    const remote = parseStoreChrome(res.data.chromeBrand);
+    const local = readChromeCache(storeId);
+    if ((remote.updatedAt || 0) <= (local.updatedAt || 0)) return;
+    if (pendingChromeByStore.has(storeId)) return;
+    const localShellCustom =
+      hasShellWallpaperImage(local.shellWallpaper) && !isDefaultShellWallpaper(local.shellWallpaper);
+    const remoteShellDefault =
+      !remote.shellWallpaper || isDefaultShellWallpaper(remote.shellWallpaper);
+    if (localShellCustom && remoteShellDefault && (local.updatedAt || 0) >= (remote.updatedAt || 0)) {
+      return;
+    }
+    if (local.bgImage && !remote.bgImage && (local.updatedAt || 0) >= (remote.updatedAt || 0)) {
+      return;
+    }
+    applyRemoteStoreChrome(storeId, remote);
+  } catch {
+    /* keep current paint */
+  }
+}
+
+/** Same store_id, every open admin device: Save on one → others paint within ~1s. */
+export function startStoreChromeLiveSync(storeId: string): () => void {
+  if (!storeId || typeof window === 'undefined') return () => {};
+  let stop = false;
+  let inflight = false;
+
+  const tick = () => {
+    if (stop || inflight) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    inflight = true;
+    void pullRemoteStoreChrome(storeId).finally(() => {
+      inflight = false;
+    });
+  };
+
+  const onVisible = () => {
+    if (document.visibilityState === 'visible') tick();
+  };
+  const onStorage = (ev: StorageEvent) => {
+    if (ev.key === chromeSyncStorageKey(storeId)) tick();
+  };
+
+  let bc: BroadcastChannel | null = null;
+  try {
+    bc = new BroadcastChannel(`souq-chrome-${storeId}`);
+    bc.onmessage = () => {
+      tick();
+    };
+  } catch {
+    bc = null;
+  }
+
+  document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('storage', onStorage);
+  const interval = window.setInterval(tick, 1200);
+  tick();
+
+  return () => {
+    stop = true;
+    window.clearInterval(interval);
+    document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('storage', onStorage);
+    try {
+      bc?.close();
+    } catch {
+      /* ignore */
+    }
+  };
 }
 
 /** Clear empty image fields on the other Hostinger host (stale giftshop coffee wallpaper). */

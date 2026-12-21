@@ -1,11 +1,11 @@
 import React, {
   lazy,
   Suspense,
-  startTransition,
   useState,
   useMemo,
   useEffect,
   useCallback,
+  useRef,
 } from 'react';
 import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
@@ -54,16 +54,17 @@ import {
   flushBindStoreChrome,
   flushCacheStoreChrome,
   isDefaultShellWallpaper,
-  isEphemeralImageUrl,
   loadStoreChrome,
   markChromeImageCleared,
   patchShellWallpaperFx,
   PLATFORM_CHROME_DEFAULTS,
   readChromeCache,
+  readPendingChrome,
   rememberPendingChrome,
   saveStoreChrome,
   scheduleBindStoreChrome,
   scheduleCacheStoreChrome,
+  STORE_CHROME_SYNC_EVENT,
   type StoreChromeBrand,
 } from '../../i18n/storeChrome';
 import { deleteChromeImage } from '../../i18n/storeChromeImageStore';
@@ -110,9 +111,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
   const [chromeSaving, setChromeSaving] = useState(false);
 
   const hydrateStoreTypography = (next: StoreChromeBrand) => {
-    // Accidental bright-blue page BG (#0571ff) → Holst default (empty = follow brand)
-    const pageBg =
-      (next.pageBgColor || '').trim().toLowerCase() === '#0571ff' ? '' : next.pageBgColor || '';
+    const pageBg = next.pageBgColor || '';
     // Always apply this store_id’s fonts + page colors — empty clears previous tenant leak
     setBrand({
       ...(next.fontAr ? { fontAr: next.fontAr, font: next.fontAr } : {}),
@@ -127,18 +126,10 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
 
   useEffect(() => {
     let stop = false;
-    const rawCached = readChromeCache(activeStore.id);
-    // Undo accidental #0571ff page BG → Holst default (empty)
-    const cached =
-      (rawCached.pageBgColor || '').trim().toLowerCase() === '#0571ff'
-        ? { ...rawCached, pageBgColor: '', updatedAt: Date.now() }
-        : rawCached;
+    const cached = readChromeCache(activeStore.id);
     setChrome(cached);
-    setChromeDirty(cached !== rawCached);
+    setChromeDirty(false);
     bindStoreChrome(activeStore.id, cached);
-    if (cached !== rawCached) {
-      scheduleCacheStoreChrome(activeStore.id, cached);
-    }
     hydrateStoreTypography(cached);
     const seen = currentChromeRevision();
     void loadStoreChrome(activeStore.id).then((next) => {
@@ -173,7 +164,20 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
     };
   }, [activeStore.id]);
 
-  /** Preview only — no auto API save (avoids CORS / wipe races). User clicks Save. */
+  useEffect(() => {
+    const onRemote = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ storeId?: string; chrome?: StoreChromeBrand }>).detail;
+      if (!detail?.chrome || detail.storeId !== activeStore.id) return;
+      if (chromeDirty) return;
+      setChrome(detail.chrome);
+      bindStoreChrome(activeStore.id, detail.chrome);
+      hydrateStoreTypography(detail.chrome);
+    };
+    window.addEventListener(STORE_CHROME_SYNC_EVENT, onRemote);
+    return () => window.removeEventListener(STORE_CHROME_SYNC_EVENT, onRemote);
+  }, [activeStore.id, chromeDirty]);
+
+  /** Appearance paints immediately; this store_id then saves so refresh does not revert. */
   const appearanceUnlocked =
     Boolean(activeStore.appearanceCustomize) || isLocalAppearanceHost();
 
@@ -193,8 +197,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
     const pageBgRaw = (next.pageBgColor || '').trim();
     const normalized: StoreChromeBrand = {
       ...next,
-      // Soft-clear accidental #0571ff so Holst default page canvas returns
-      pageBgColor: pageBgRaw.toLowerCase() === '#0571ff' ? '' : pageBgRaw,
+      pageBgColor: pageBgRaw,
       shellWallpaperBlur:
         typeof next.shellWallpaperBlur === 'number' ? next.shellWallpaperBlur : 10,
       shellWallpaperOpacity:
@@ -235,12 +238,10 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
       (normalized.shellWallpaperBlur !== chrome.shellWallpaperBlur ||
         normalized.shellWallpaperOpacity !== chrome.shellWallpaperOpacity);
 
-    startTransition(() => {
-      setChrome(normalized);
-      setChromeDirty(true);
-    });
-    if (normalized.fill === 'custom' && !/^#[0-9a-fA-F]{6}$/.test(normalized.customColor)) return;
+    setChrome(normalized);
+    setChromeDirty(true);
     rememberPendingChrome(activeStore.id, normalized);
+    if (normalized.fill === 'custom' && !/^#[0-9a-fA-F]{6}$/.test(normalized.customColor)) return;
     if (onlyWallpaperFx) {
       patchShellWallpaperFx(normalized.shellWallpaperBlur, normalized.shellWallpaperOpacity);
       scheduleCacheStoreChrome(activeStore.id, normalized);
@@ -258,22 +259,30 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
     }
   };
 
-  const saveChromeAppearance = async () => {
+  const chromeSaveTimer = useRef<number | null>(null);
+
+  const saveChromeAppearance = async (quiet = false) => {
     if (chromeSaving) return;
     setChromeSaving(true);
     try {
       flushBindStoreChrome();
       flushCacheStoreChrome();
-      await saveStoreChrome(activeStore.id, chrome);
+      const latest = readPendingChrome(activeStore.id) || chrome;
+      const startedAt = latest.updatedAt || 0;
+      await saveStoreChrome(activeStore.id, latest);
+      const newer = readPendingChrome(activeStore.id);
+      if (newer && (newer.updatedAt || 0) > startedAt) {
+        setChrome(newer);
+        bindStoreChrome(activeStore.id, newer);
+        setChromeDirty(true);
+        return;
+      }
+      const confirmed = await loadStoreChrome(activeStore.id);
+      setChrome(confirmed);
+      bindStoreChrome(activeStore.id, confirmed);
+      hydrateStoreTypography(confirmed);
       setChromeDirty(false);
-      if (isEphemeralImageUrl(chrome.shellWallpaper) || isEphemeralImageUrl(chrome.bgImage)) {
-        toast(
-          isAr
-            ? 'المعاينة محفوظة محلياً — انتظر اكتمال الرفع ثم احفظ مرة أخرى.'
-            : 'Preview saved on this device — wait for upload to finish, then Save again.',
-          'info',
-        );
-      } else {
+      if (!quiet) {
         toast(isAr ? 'تم حفظ مظهر هذا المتجر' : 'This store appearance was saved', 'success');
       }
     } catch {
@@ -285,6 +294,20 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
       setChromeSaving(false);
     }
   };
+
+  // Color / font / image change persists for this store_id without waiting on Save.
+  useEffect(() => {
+    if (!chromeDirty || !appearanceUnlocked || chromeSaving) return;
+    if (chromeSaveTimer.current) window.clearTimeout(chromeSaveTimer.current);
+    chromeSaveTimer.current = window.setTimeout(() => {
+      chromeSaveTimer.current = null;
+      void saveChromeAppearance(true);
+    }, 700);
+    return () => {
+      if (chromeSaveTimer.current) window.clearTimeout(chromeSaveTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- debounce on dirty chrome stamp
+  }, [chromeDirty, chrome.updatedAt, appearanceUnlocked, activeStore.id]);
 
   // null = settings hub (big buttons); set = open that section
   const [activeTab, setActiveTab] = useState<SettingsTab | null>(null);

@@ -1,6 +1,6 @@
 # Souq SaaS — Prioritized Backlog
 
-**Updated:** 2026-12-21 (LOOK-FLOWERS-CARS live after Owner ultra-fast deploy)  
+**Updated:** 2026-12-21 (PE-HIDE-SOCIAL-CREATE local · Add New Product social block hidden · live deploy baqi)  
 **Source:** Autonomous Master Playbook v2 + live probes + dirty-tree / transcript recovery  
 **Rules:** One isolated task · no production deploy without Owner · no fake Connected · no rebuild locked surfaces
 
@@ -81,6 +81,7 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **P0-08ay** | Canva Continue MySQL persist | **CODE** local Continue hydrates live `store_studio_designs` · save writes MySQL · list thumbs/`elements` dual-path · local coffee QA · live after `deploy:api` + `deploy:fast` | Low | deploy ask |
 | **P0-08az** | Product editor discount clip + social section | **CODE** Discount Rate `12.5` fully visible · Social Publishing restored at bottom of create/edit · local coffee QA desktop+390 · live after `deploy:fast` | Low | deploy ask |
 | **P0-08ba** | GlobalModal white background | **CODE** all GlobalModal popups: white plate gone · Holst glass · invoice print paper stays white · local coffee QA desktop+390 · live after `deploy:fast` | Low | deploy ask |
+| **P0-08bb** | Hide social block on Add New Product | **CODE** Add New Product no longer shows Social Publishing & Marketing · Edit Product keeps the section · Social hub untouched · local admin OTP wall · live after `deploy:fast` | Low | deploy ask |
 | **P0-09** | Flowers vs central same DB name | **DOCUMENTED** — both health → `u393490678_ksa` (see P1-01) | Docs | — |
 
 ## P1 — Production commerce / tenant / parity
@@ -159,9 +160,12 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 
 ## Next automatic task
 
-1. **LOOK-FLOWERS-CARS** — **LIVE** both hosts after Owner `deploy:fast`. Flowers shop heading/counts/nav/images OK. Cars `/bleco` logo/hero/trust + shop **428**. Leftover: Cars generic hero titles · shop EN chrome `2 Columns` / `Editorial List View`.
-2. **CAR-CATALOG-PATH local QA** — Owner open `http://localhost:3011/?store=car` → Products → search `سيفيك` (2 products, images, details). Honda **15** · Civic **2** · `2026-2018` **2**.
-3. **DNS hang `tanjeedmakkah.com`** — Hostinger car storefront still `/bleco` until Owner DNS; public domain still Salla.
-4. **Owner login QA** — store employees / WhatsApp / SMS / Email / social inner pages after merchant OTP session.
-5. **Leftover SOCIAL-UI-IMG rewrite** — uncommitted `StoreSocialWorkspace.tsx` + CSS · Settings image baqi.
-6. **P0-02 OTP E2E** — Owner real inbox (endpoint alive; code entry + order baqi).
+1. **PE-HIDE-SOCIAL-CREATE** — **CODE local**. Add New Product hides Social Publishing & Marketing; Edit Product keeps it. Live JS old until Owner `deploy:fast`. Merchant OTP click QA Owner only.
+2. **APPEARANCE-COLOR-INSTANT** — **LIVE** both hosts after Owner `deploy:fast`. Chunk `storeChrome-CWvlEGgk.js`. Coffee API `#0571ff` + font persist then restore `#e2e8f0`. Merchant click OTP Owner only.
+3. **SF-BLANK-NAV-AR-HERO** — **CODE local**. Live coffee AR hero still text-on-machine; live helper still `https://chunk-c05.php` until Owner `deploy:fast` (UI + PHP). Local Brands/Products switch OK.
+4. **LOOK-FLOWERS-CARS** — **LIVE** both hosts after Owner `deploy:fast`. Flowers shop heading/counts/nav/images OK. Cars `/bleco` logo/hero/trust + shop **428**. Leftover: Cars generic hero titles · shop EN chrome `2 Columns` / `Editorial List View`.
+5. **CAR-CATALOG-PATH local QA** — Owner open `http://localhost:3011/?store=car` → Products → search `سيفيك` (2 products, images, details). Honda **15** · Civic **2** · `2026-2018` **2**.
+6. **DNS hang `tanjeedmakkah.com`** — Hostinger car storefront still `/bleco` until Owner DNS; public domain still Salla.
+7. **Owner login QA** — store employees / WhatsApp / SMS / Email / social inner pages after merchant OTP session.
+8. **Leftover SOCIAL-UI-IMG rewrite** — uncommitted `StoreSocialWorkspace.tsx` + CSS · Settings image baqi.
+9. **P0-02 OTP E2E** — Owner real inbox (endpoint alive; code entry + order baqi).

@@ -25,6 +25,10 @@
   --portal-200: #98d8d0;
   --portal-50: #e2f4f0;
   --portal-cta: linear-gradient(90deg, #1d8b94, #4fb8b4);
+  /* Souq Point logo ink — navy + gold (sidebar dots + brand marks) */
+  --souq-logo-navy: #102848;
+  --souq-logo-cyan: #80c8c8;
+  --souq-logo-gold: #c0a870;
   /* Modal popup header — Holst teal (never black / never inherit slate button) */
   --modal-header: #1d8b94;
   --modal-header-fg: #ffffff;
@@ -5107,6 +5111,21 @@ html[data-custom-bg][data-theme="light"] .unity-shell[data-portal="store"] {
   background-color: var(--bg) !important;
 }
 
+/* Page color wins over the platform default photo so Background is visible immediately. */
+html[data-custom-bg][data-merchant-wallpaper="0"][data-theme="light"][data-portal="store"].unity-shell::before,
+html[data-custom-bg][data-merchant-wallpaper="0"][data-theme="light"] .unity-shell[data-portal="store"]::before,
+html[data-custom-bg][data-merchant-wallpaper="0"][data-theme="light"][data-portal="store"] .unity-shell::before {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+/* Merchant photo stays, faded, so the chosen page color still reads through. */
+html[data-custom-bg][data-merchant-wallpaper="1"][data-theme="light"][data-portal="store"].unity-shell::before,
+html[data-custom-bg][data-merchant-wallpaper="1"][data-theme="light"] .unity-shell[data-portal="store"]::before,
+html[data-custom-bg][data-merchant-wallpaper="1"][data-theme="light"][data-portal="store"] .unity-shell::before {
+  opacity: 0.38 !important;
+}
+
 html[data-shell-luma='light'][data-shell-wallpaper='custom'][data-theme="light"][data-portal="store"] main > .u-page > .flex h1,
 html[data-shell-luma='light'][data-shell-wallpaper='custom'][data-theme="light"][data-portal="store"] main > .u-page > h1,
 html[data-shell-luma='light'][data-shell-wallpaper='custom'][data-theme="light"][data-portal="store"] main > .u-page > .flex h2,
@@ -6461,6 +6480,35 @@ html:not([data-sidebar-luma='dark'])[data-theme="light"] .unity-shell[data-porta
   background: rgba(15, 23, 42, 0.07) !important;
 }
 
+/* Sidebar dots = both Souq Point logo colors (navy/cyan + gold) */
+[data-portal="store"] .unity-aside .store-subnav-dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background-color: var(--souq-logo-navy, #102848) !important;
+  background-image: linear-gradient(
+    135deg,
+    var(--souq-logo-navy, #102848) 0%,
+    var(--souq-logo-navy, #102848) 50%,
+    var(--souq-logo-gold, #c0a870) 50%,
+    var(--souq-logo-gold, #c0a870) 100%
+  ) !important;
+  box-shadow: 0 0 0 1px var(--souq-logo-gold, #c0a870);
+}
+
+html[data-sidebar-luma='dark'][data-portal="store"] .unity-aside .store-subnav-dot,
+[data-theme="dark"][data-portal="store"] .unity-aside .store-subnav-dot {
+  background-color: var(--souq-logo-cyan, #80c8c8) !important;
+  background-image: linear-gradient(
+    135deg,
+    var(--souq-logo-cyan, #80c8c8) 0%,
+    var(--souq-logo-cyan, #80c8c8) 46%,
+    var(--souq-logo-gold, #c0a870) 54%,
+    var(--souq-logo-gold, #c0a870) 100%
+  ) !important;
+}
+
 /* Chevron / badge glyphs outside iOS tiles */
 html[data-sidebar-luma='dark'][data-theme="light"][data-portal="store"] .unity-aside nav button > svg,
 html[data-sidebar-luma='dark'][data-theme="light"][data-portal="store"] .unity-aside nav button .shrink-0 > svg,
@@ -7476,6 +7524,40 @@ html[data-shell-luma='dark'][data-theme="light"] [data-global-modal="backdrop"][
   color: #04222b !important;
   stroke: #04222b !important;
   fill: none;
+}
+
+/* Create-products chooser: body gray → black; header copy follows gradient contrast; buttons readable */
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .u-create-chooser .u-create-chooser-title,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .u-create-chooser .u-create-chooser-desc,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .u-create-chooser .u-create-chooser-hint,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .u-create-chooser .u-create-chooser-card {
+  color: #0f172a !important;
+}
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .u-create-chooser .u-create-chooser-icon,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .u-create-chooser .u-create-chooser-icon * {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .u-create-chooser .u-create-chooser-chevron,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .u-create-chooser .u-create-chooser-chevron * {
+  color: #0f172a !important;
+  stroke: #0f172a !important;
+}
+[data-global-modal="backdrop"][data-portal="store"] .unity-modal-header .u-create-chooser-close {
+  background: #ffffff !important;
+  color: #04222b !important;
+  border-color: #ffffff !important;
+}
+[data-global-modal="backdrop"][data-portal="store"] .unity-modal-header .u-create-chooser-close * {
+  color: #04222b !important;
+  stroke: #04222b !important;
+  fill: none;
+}
+[data-theme="dark"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .u-create-chooser .u-create-chooser-title,
+[data-theme="dark"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .u-create-chooser .u-create-chooser-desc,
+[data-theme="dark"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .u-create-chooser .u-create-chooser-hint,
+[data-theme="dark"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .u-create-chooser .u-create-chooser-card {
+  color: #f8fafc !important;
 }
 
 /* Inputs stay denser / legible over frost — visible rim (not washed glass border) */
