@@ -38,7 +38,7 @@ import {
   normalizeHostname,
   centralSubdomainSlug,
 } from '../services/domainRoutingService';
-import { storeIdFromPublicLocation } from '../utils/storefrontLinks';
+import { storeIdFromPublicLocation, storeSlugFromStorePath } from '../utils/storefrontLinks';
 import { isStorefrontPath } from '../utils/spaNavigationGuard';
 import { adminSlugFromStoreId, storeIdFromAdminSlug } from '../auth/storeTenantSlug';
 import {
@@ -113,7 +113,7 @@ const isLiveApiActive = () => API_MODE && hasLiveApiAuth();
 function purgeHeavyDashboardCaches(): void {
   if (typeof localStorage === 'undefined') return;
   const limits: Record<string, number> = {
-    unityteck_products_map: 480_000,
+    unityteck_products_map: 2_000_000,
     unityteck_customers_map: 480_000,
     unityteck_media_map: 240_000,
     unityteck_orders_map: 80_000,
@@ -870,12 +870,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           return 'store-bleco';
         }
         const host = (window.location.hostname || '').toLowerCase().replace(/^www\./, '');
-        const pathSlugMatchInit = p.match(/^\/store\/([^/]+)\/?$/);
-        const pathSlugInit =
-          pathSlugMatchInit &&
-          !['login', 'register', 'forgot-password', 'reset-password'].includes(pathSlugMatchInit[1])
-            ? pathSlugMatchInit[1]
-            : '';
+        const pathSlugInit = storeSlugFromStorePath(p) || '';
         const storeHint = (s || pathSlugInit).toLowerCase();
 
         // Explicit store query/path wins over apex-host coffee default
@@ -961,12 +956,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       try {
         const q = new URLSearchParams(window.location.search);
         const p = (window.location.pathname || '').toLowerCase();
-        const pathSlugMatch = p.match(/^\/store\/([^/]+)\/?$/);
-        const pathSlug =
-          pathSlugMatch &&
-          !['login', 'register', 'forgot-password', 'reset-password'].includes(pathSlugMatch[1])
-            ? pathSlugMatch[1]
-            : '';
+        const pathSlug = storeSlugFromStorePath(p) || '';
         const s = (
           q.get('store') ||
           q.get('storeId') ||
@@ -1143,7 +1133,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const [productsMap, setProductsMap] = useState<Record<string, Product[]>>(() => {
     if (API_MODE) {
-      return readLeanLocalJson<Record<string, Product[]>>('unityteck_products_map', 480_000) || {};
+      return readLeanLocalJson<Record<string, Product[]>>('unityteck_products_map', 2_000_000) || {};
     }
     try {
       if (typeof localStorage !== 'undefined') {
@@ -1209,7 +1199,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       if (typeof localStorage === 'undefined') return;
       const raw = JSON.stringify(map);
-      if (raw.length > 480_000) {
+      if (raw.length > 2_000_000) {
         localStorage.removeItem('unityteck_products_map');
         return;
       }
@@ -1256,7 +1246,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     let cancelled = false;
     const run = async () => {
       try {
-        const catalog = await tenantApi.fetchStorefrontCatalogPage(activeStoreId, 1, 48);
+        const catalog = await tenantApi.fetchStorefrontCatalogAll(activeStoreId, 100);
         if (cancelled || catalog.data.length === 0) return;
         catalogPageRef.current[activeStoreId] = 1;
         applyProductsFromApi(activeStoreId, catalog.data, catalog.total);
@@ -1675,17 +1665,18 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const liveAuthed = hasLiveApiAuth();
 
       if (runCore) {
-        storeLoadedAtRef.current[storeId] = Date.now();
-
         // Catalog is owned by the dedicated activeStoreId effect (deduped).
         // Dashboard boot loads lean orders + customers. Public storefront must NOT —
         // coffee buy was waiting ~7s on orders+customers while painting PDP.
+        // Do not stamp storeLoadedAt here — that skipped the full catalog hydrate
+        // and left leftover localStorage rows on /bleco.
         if (!API_MODE && !liveAuthed) {
           return;
         }
         if (typeof window !== 'undefined' && isStorefrontPath(window.location.pathname)) {
           return;
         }
+        storeLoadedAtRef.current[storeId] = Date.now();
 
         const ordersPromise = tenantApi
           .fetchOrders(storeId, {
@@ -1834,7 +1825,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             try {
               const recentlyLoaded = Date.now() - (storeLoadedAtRef.current[sid] || 0) < 90_000;
               if (!recentlyLoaded) {
-                const page = await tenantApi.fetchStorefrontCatalogPage(sid, 1, 24);
+                const page = await tenantApi.fetchStorefrontCatalogAll(sid, 100);
                 applyProductsFromApi(sid, page.data, page.total);
                 storeLoadedAtRef.current[sid] = Date.now();
                 await loadStoreScopedData(sid, { tier: 'core' });
@@ -1896,7 +1887,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           try {
             const recentlyLoaded = Date.now() - (storeLoadedAtRef.current[sid] || 0) < 90_000;
             if (!recentlyLoaded) {
-              const page = await tenantApi.fetchStorefrontCatalogPage(sid, 1, 24);
+              const page = await tenantApi.fetchStorefrontCatalogAll(sid, 100);
               applyProductsFromApi(sid, page.data, page.total);
               storeLoadedAtRef.current[sid] = Date.now();
               // Public storefront: catalog only. Admin soft-refresh still hydrates core KPIs.
@@ -1947,8 +1938,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (resource === 'products') {
         let loaded = false;
         try {
-          // One lean page only — dual full-catalog + meta fetch was a major hang.
-          const catalog = await tenantApi.fetchStorefrontCatalogPage(storeId, 1, 48);
+          const catalog = await tenantApi.fetchStorefrontCatalogAll(storeId, 100);
           if (catalog.data.length > 0) {
             applyProductsFromApi(storeId, catalog.data, catalog.total);
             loaded = true;
@@ -2257,7 +2247,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             : ids;
           const only = activeStoreIdRef.current || ordered[0];
           if (only) {
-            const page = await tenantApi.fetchStorefrontCatalogPage(only, 1, 24);
+            const page = await tenantApi.fetchStorefrontCatalogAll(only, 100);
             if (!cancelled && page.data.length > 0) {
               applyProductsFromApi(only, page.data, page.total);
               storeLoadedAtRef.current[only] = Date.now();
@@ -2438,7 +2428,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const sid = activeStoreIdRef.current;
         if (sid && API_MODE) {
           try {
-            const page = await tenantApi.fetchStorefrontCatalogPage(sid, 1, 24);
+            const page = await tenantApi.fetchStorefrontCatalogAll(sid, 100);
             if (!cancelled && page.data.length > 0) {
               applyProductsFromApi(sid, page.data, page.total);
               storeLoadedAtRef.current[sid] = Date.now();
@@ -2479,8 +2469,8 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       // Public storefront / preview: catalog only — never spam orders/customers (buy PDP hang).
       const recentlyLoaded = Date.now() - (storeLoadedAtRef.current[activeStoreId] || 0) < 45_000;
       if (!recentlyLoaded) {
-        tenantApi.fetchStorefrontCatalogPage(activeStoreId, 1, 24).then((page) => {
-          if (!cancelled && Array.isArray(page.data) && page.data.length > 0) {
+        tenantApi.fetchStorefrontCatalogAll(activeStoreId, 100).then((page) => {
+          if (Array.isArray(page.data) && page.data.length > 0) {
             applyProductsFromApi(activeStoreId, page.data, page.total);
             storeLoadedAtRef.current[activeStoreId] = Date.now();
           }
@@ -2496,8 +2486,8 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
 
-    void tenantApi.fetchStorefrontCatalogPage(activeStoreId, 1, 24).then((page) => {
-      if (!cancelled && Array.isArray(page.data) && page.data.length > 0) {
+    void tenantApi.fetchStorefrontCatalogAll(activeStoreId, 100).then((page) => {
+      if (Array.isArray(page.data) && page.data.length > 0) {
         applyProductsFromApi(activeStoreId, page.data, page.total);
         storeLoadedAtRef.current[activeStoreId] = Date.now();
       }
@@ -3653,10 +3643,59 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     // Persist to MySQL. localOnly = hydrate boot only — never overwrite DB from presets.
     // Await so Active badge + storefront match after Install/Activate.
-    if (!opts?.localOnly && isLiveApiActive()) {
-      return tenantApi.updateThemeSettingsApi(storeId, { theme_id: nextId }).then(() => undefined);
+    // Do not gate on hasLiveApiAuth(): a logged-in merchant session must PUT even if
+    // the token helper is momentarily stale, and a failed PUT must throw (no silent local-only switch).
+    if (!opts?.localOnly && API_MODE) {
+      try {
+        sessionStorage.setItem(`unityteck_theme_persist_inflight_${storeId}`, nextId);
+      } catch {
+        /* ignore */
+      }
+      return tenantApi
+        .updateThemeSettingsApi(storeId, { theme_id: nextId })
+        .then(() => {
+          try {
+            sessionStorage.removeItem(`unityteck_theme_persist_inflight_${storeId}`);
+            sessionStorage.setItem(`unityteck_user_switched_theme_${storeId}`, nextId);
+            sessionStorage.setItem(`unityteck_force_theme_${storeId}`, nextId);
+          } catch {
+            /* ignore */
+          }
+        })
+        .catch((err) => {
+          try {
+            sessionStorage.removeItem(`unityteck_theme_persist_inflight_${storeId}`);
+          } catch {
+            /* ignore */
+          }
+          throw err;
+        });
     }
   }, []);
+
+  // Admin Themes page must follow MySQL theme_id — stale localStorage kept Bleco/car on old transport.
+  useEffect(() => {
+    if (!activeStoreId || !API_MODE) return;
+    let cancelled = false;
+    void tenantApi.fetchThemeSettingsApi(activeStoreId).then((row) => {
+      const tid = String(row?.theme_id || '').trim();
+      if (cancelled || !tid) return;
+      try {
+        const inflight = String(
+          sessionStorage.getItem(`unityteck_theme_persist_inflight_${activeStoreId}`) || '',
+        ).trim();
+        // In-flight Activate: do not clobber optimistic UI with the previous MySQL theme_id.
+        if (inflight) return;
+        sessionStorage.removeItem(`unityteck_user_switched_theme_${activeStoreId}`);
+      } catch {
+        /* ignore */
+      }
+      setStoreTheme(activeStoreId, tid, { localOnly: true });
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStoreId, setStoreTheme]);
 
   const setStoreHomepageStyle = (storeId: string, style: string) => {
     setStoreActiveHomepage((prev) => {

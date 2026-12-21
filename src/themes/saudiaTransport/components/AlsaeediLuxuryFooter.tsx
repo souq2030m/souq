@@ -26,7 +26,6 @@ import {
 } from 'lucide-react';
 import { 
   BLECO_STORE_INFO, 
-  BLECO_CATEGORIES, 
   BLECO_BLOG_POSTS,
   BLECO_FAQ 
 } from '../../../data/blecoStoreData';
@@ -286,7 +285,7 @@ const AlsaeediLuxuryFooterComponent: React.FC<AlsaeediLuxuryFooterProps> = ({
   const footerCats =
     categories && categories.length > 0
       ? categories.slice(0, 6)
-      : BLECO_CATEGORIES.slice(0, 4);
+      : [];
 
   const handleNewsletterSubmit = (e: React.FormEvent) => {
     e.preventDefault();

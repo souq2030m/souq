@@ -940,7 +940,7 @@ function buildRawDefaultThemeSettings(fallback: {
         {
           id: 'slide-car-1',
           type: 'image',
-          image: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1920&q=80',
+          image: '/images/bleco_hero_car_luxury_desktop.jpg',
           title: 'Royal 7D Diamond Leather Car Mats',
           titleAr: 'دعاسات وأرضيات السيارات الملكية 7D بالجلد الماسي',
           titleEn: 'Royal 7D Diamond Leather Car Mats',
@@ -963,7 +963,7 @@ function buildRawDefaultThemeSettings(fallback: {
         {
           id: 'slide-car-2',
           type: 'image',
-          image: 'https://images.unsplash.com/photo-1489824904134-891ab64532f1?auto=format&fit=crop&w=1920&q=80',
+          image: '/images/categories/vip-luxury-seat-covers.jpg',
           title: 'Custom Diamond Cabin Upholstery',
           titleAr: 'تنجيد مراتب السيارات الفاخر بالجلد الطبيعي',
           titleEn: 'Custom Diamond Cabin Upholstery',

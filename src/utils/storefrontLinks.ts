@@ -25,10 +25,10 @@ export function getStorefrontSeoLinkSettings(): SeoLinkSettings {
   return cachedSeoLinks;
 }
 
-/** `/store/{slug}` public preview (not auth routes). */
+/** `/store/{slug}` and nested storefront pages (`/store/{slug}/product/{id}`, cart, checkout…). */
 export function storeSlugFromStorePath(path: string): string | null {
   const clean = (path || '').replace(/\/$/, '') || '/';
-  const m = clean.match(/^\/store\/([^/]+)$/i);
+  const m = clean.match(/^\/store\/([^/]+)(?:\/.*)?$/i);
   if (!m) return null;
   const slug = decodeURIComponent(m[1]).trim().toLowerCase();
   if (!slug || RESERVED_STORE_PATH_SEGMENTS.has(slug)) return null;

@@ -100,7 +100,7 @@ import {
   TrustStripTemplateId,
 } from './types/theme';
 import { apiUrl, getLaravelApiBase, isExternalHref, sanitizeSafeHref } from './services/apiClient';
-import { mapSouqCatalogRowToSeliaProduct } from './mapApiProduct';
+import { bindSeliaCatalogToCategories, mapSouqCatalogRowToSeliaProduct } from './mapApiProduct';
 import {
   loadSeliaThemeFromApi,
   publishSeliaToApi,
@@ -113,6 +113,10 @@ import {
 import { adminSlugFromStoreId } from '../../auth/storeTenantSlug';
 import {
   fetchStoreCategoryMedia,
+  fillSeliaCategoryImagesFromProducts,
+  fillSeliaTrustImagesFromProducts,
+  hydrateSeliaPackHeroFromProducts,
+  isSeliaPackPlaceholderBlogItem,
   mergeSeliaFeaturedCategoriesWithCatalog,
 } from '../shared/hydrateThemeCategoryMedia';
 import { getActiveDeviceConfig, SmoothScrollProgress } from './utils/responsiveStyles';
@@ -123,6 +127,7 @@ import {
   COFFEE_AI_PRODUCT_IMAGES,
   isCoffeePlaceholderImage,
 } from './coffeeStorePreset';
+import { applyCarStoreContentPreset, restoreCarHeroTitles } from './carStorePreset';
 
 /** Public storefront URL for Live View — never invent flowers.mieraf (giftshop is truth). */
 function seliaLiveViewUrl(storeId: string): string {
@@ -184,6 +189,45 @@ function isPackDefaultStoreName(en?: string, ar?: string): boolean {
     a === 'متجري' ||
     a.includes('سيليا')
   );
+}
+
+/** Selia pack ships the Souq Point mark. That is not a merchant logo. */
+function isPackDefaultLogo(url?: string | null): boolean {
+  const s = String(url || '').trim().toLowerCase();
+  if (!s) return true;
+  return s.includes('souq-point-logo') || s.includes('souq-placeholder');
+}
+
+function usableMerchantLogo(url?: string | null): string {
+  const s = String(url || '').trim();
+  if (!s || s === 'store' || s.length < 4 || isPackDefaultLogo(s)) return '';
+  if (s.startsWith('http://') || s.startsWith('https://') || s.startsWith('/')) return s;
+  return '';
+}
+
+function isFashionPackAnnouncement(text?: { en?: string; ar?: string } | null): boolean {
+  const blob = `${text?.en || ''} ${text?.ar || ''}`;
+  return /private season preview|handcrafted pieces before general release|معاينة الموسم الخاصة|القطع المطرزة يدوياً/i.test(
+    blob,
+  );
+}
+
+function isFlowersRiyadhPackAnnouncement(storeId: string, text?: { en?: string; ar?: string } | null): boolean {
+  if (storeId !== 'store-1') return false;
+  const blob = `${text?.en || ''} ${text?.ar || ''}`;
+  return /riyadh\s*&\s*gcc|الرياض والخليج/i.test(blob);
+}
+
+function sanitizeTopBarMessages(storeId: string, topBar: ThemeConfig['topBar'] | undefined): ThemeConfig['topBar'] | undefined {
+  if (!topBar || !Array.isArray(topBar.messages)) return topBar;
+  const kept = topBar.messages.filter(
+    (msg) => !isFashionPackAnnouncement(msg?.text) && !isFlowersRiyadhPackAnnouncement(storeId, msg?.text),
+  );
+  if (kept.length === topBar.messages.length) return topBar;
+  return {
+    ...topBar,
+    messages: kept.length > 0 ? kept : DEFAULT_THEME_CONFIG.topBar.messages,
+  };
 }
 
 export function SeliaApp({
@@ -332,6 +376,21 @@ export function SeliaApp({
    * Coffee HiBrew logo stays locked via coffee preset below.
    */
 
+  /** Car store section banners stay car media and remain editable in Customize Themes. */
+  useEffect(() => {
+    if (storeId !== 'store-bleco') return;
+    updateConfig((prev) => applyCarStoreContentPreset(prev, storeId));
+  }, [storeId, updateConfig]);
+
+  /** Drop leftover fashion / wrong-city top-bar lines from saved theme cache on first paint. */
+  useEffect(() => {
+    updateConfig((prev) => {
+      const cleanedTopBar = sanitizeTopBarMessages(storeId, prev.topBar);
+      if (!cleanedTopBar || cleanedTopBar === prev.topBar) return prev;
+      return { ...prev, topBar: cleanedTopBar };
+    });
+  }, [storeId, updateConfig]);
+
   /** Instant Coffee preset + LCP hero preload on first paint (no placeholder flash). */
   useEffect(() => {
     if (storeId !== 'store-coffee') return;
@@ -366,7 +425,7 @@ export function SeliaApp({
       let email = String(merchantEmail || '').trim();
       let accent = String(merchantAccentColor || '').trim();
 
-      if (!en && !ar) {
+      if ((!en && !ar) || !logo) {
         try {
           const host =
             typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
@@ -440,7 +499,11 @@ export function SeliaApp({
         const packPhone = !prev.identity?.phone || /^\+?966\s*50\s*123\s*4567$/.test(
           String(prev.identity?.phone || '').replace(/\s+/g, ' ').trim(),
         );
-        const needsLogo = !prev.identity?.logoUrl && Boolean(logo);
+        const merchantLogo = usableMerchantLogo(logo);
+        const needsLogo =
+          Boolean(merchantLogo) &&
+          isPackDefaultLogo(prev.identity?.logoUrl) &&
+          String(prev.identity?.logoUrl || '').trim() !== merchantLogo;
         const needsWhatsapp = !prev.whatsapp?.phoneNumber && Boolean(phone);
         if (!packBrand && !packFooter && !packEmail && !packPhone && !needsLogo && !needsWhatsapp) {
           return prev;
@@ -452,7 +515,7 @@ export function SeliaApp({
           storeName: packBrand && (nameEn || nameAr)
             ? { en: nameEn, ar: nameAr }
             : prev.identity.storeName,
-          logoUrl: needsLogo ? logo : prev.identity.logoUrl,
+          logoUrl: needsLogo ? merchantLogo : prev.identity.logoUrl,
           logoType: needsLogo ? ('image' as const) : prev.identity.logoType,
           email: packEmail ? email : prev.identity.email,
           phone: packPhone ? phone : prev.identity.phone,
@@ -490,18 +553,25 @@ export function SeliaApp({
     const apex = getLaravelApiBase(storeId);
     void (async () => {
       try {
-        const r = await fetch(
-          `${apex}/storefront/catalog?store_id=${encodeURIComponent(storeId)}&page=1&per_page=100`,
-          { headers: { Accept: 'application/json' }, cache: 'no-store' },
-        );
-        if (!r.ok) {
-          if (!cancelled) {
-            updateConfig((prev) => ({ ...prev, catalog: [] }));
+        const rows: unknown[] = [];
+        let page = 1;
+        let lastPage = 1;
+        do {
+          const r = await fetch(
+            `${apex}/storefront/catalog?store_id=${encodeURIComponent(storeId)}&page=${page}&per_page=100`,
+            { headers: { Accept: 'application/json' }, cache: 'no-store' },
+          );
+          if (!r.ok) {
+            if (!cancelled && page === 1) {
+              updateConfig((prev) => ({ ...prev, catalog: [] }));
+            }
+            return;
           }
-          return;
-        }
-        const j = (await r.json()) as { data?: unknown[] };
-        const rows = Array.isArray(j?.data) ? j.data : [];
+          const j = (await r.json()) as { data?: unknown[]; meta?: { last_page?: number } };
+          if (Array.isArray(j?.data)) rows.push(...j.data);
+          lastPage = Math.max(1, Number(j?.meta?.last_page ?? 1));
+          page += 1;
+        } while (page <= lastPage && page <= 40);
         const mapped = rows
           .filter((row): row is Record<string, unknown> => !!row && typeof row === 'object')
           .map(mapSouqCatalogRowToSeliaProduct)
@@ -523,7 +593,7 @@ export function SeliaApp({
           });
         if (!cancelled) {
           updateConfig((prev) => {
-            let next = { ...prev, catalog: mapped };
+            let next = { ...prev, catalog: bindSeliaCatalogToCategories(mapped, prev.featuredCategories?.items || []) };
             // Placeholder/pack hero → hydrate from this store's own real product images (ALL merchants with catalog; blank new stores stay neutral SVG)
             const slides = Array.isArray(prev.hero?.slides) ? prev.hero.slides : [];
             const isPlaceholderOrPack = (url: string) =>
@@ -559,12 +629,224 @@ export function SeliaApp({
                 },
               };
             }
+            const filledFc = fillSeliaCategoryImagesFromProducts(
+              next.featuredCategories || prev.featuredCategories,
+              next.catalog || mapped,
+            );
+            if (filledFc) {
+              next = {
+                ...next,
+                featuredCategories: filledFc as ThemeConfig['featuredCategories'],
+                catalog: bindSeliaCatalogToCategories(
+                  next.catalog || mapped,
+                  ((filledFc as ThemeConfig['featuredCategories'])?.items || []) as Array<{
+                    id?: string;
+                    slug?: string;
+                    parentId?: string | null;
+                    title?: { en?: string; ar?: string };
+                  }>,
+                ),
+              };
+            }
+            if (imgs.length > 0 && storeId !== 'store-bleco') {
+              const isSlotPlaceholder = (url: string) =>
+                !url || /souq-placeholder|\/images\/souq-selia\//i.test(url);
+              let bi = 0;
+              const offerItems = Array.isArray(next.offerBanners?.items)
+                ? next.offerBanners.items
+                : Array.isArray(prev.offerBanners?.items)
+                  ? prev.offerBanners.items
+                  : [];
+              if (offerItems.some((b) => isSlotPlaceholder(String(b?.image || '')))) {
+                next = {
+                  ...next,
+                  offerBanners: {
+                    ...(next.offerBanners || prev.offerBanners),
+                    items: offerItems.map((b) => {
+                      if (!isSlotPlaceholder(String(b?.image || ''))) return b;
+                      const url = imgs[bi % imgs.length];
+                      bi += 1;
+                      return { ...b, image: url };
+                    }),
+                  },
+                };
+              }
+              let vi = 0;
+              const videoItems = Array.isArray(next.productVideos?.items)
+                ? next.productVideos.items
+                : Array.isArray(prev.productVideos?.items)
+                  ? prev.productVideos.items
+                  : [];
+              if (videoItems.some((v) => isSlotPlaceholder(String(v?.posterImage || '')))) {
+                next = {
+                  ...next,
+                  productVideos: {
+                    ...(next.productVideos || prev.productVideos),
+                    items: videoItems.map((v) => {
+                      const poster = String(v?.posterImage || '');
+                      const productImg = mapped.find((p) => p.id && p.id === v?.productId)?.primaryImage;
+                      if (productImg && isSlotPlaceholder(poster)) {
+                        return { ...v, posterImage: productImg };
+                      }
+                      if (!isSlotPlaceholder(poster)) return v;
+                      const url = imgs[vi % imgs.length];
+                      vi += 1;
+                      return { ...v, posterImage: url };
+                    }),
+                  },
+                };
+              }
+            }
+            const filledTrust = fillSeliaTrustImagesFromProducts(
+              next.trustStrip || prev.trustStrip,
+              mapped,
+            );
+            if (filledTrust) {
+              next = { ...next, trustStrip: filledTrust as ThemeConfig['trustStrip'] };
+            }
+            const filledHero = hydrateSeliaPackHeroFromProducts(next.hero || prev.hero, mapped);
+            if (filledHero) {
+              next = { ...next, hero: filledHero as ThemeConfig['hero'] };
+            }
+            if (storeId === 'store-bleco') {
+              next = applyCarStoreContentPreset(next, storeId);
+              next = restoreCarHeroTitles(
+                next,
+                storeId,
+                mapped.flatMap((p) => [p.title?.ar || '', p.title?.en || '']),
+              );
+            }
+            const blogItems = Array.isArray(next.blog?.items)
+              ? next.blog.items
+              : Array.isArray(prev.blog?.items)
+                ? prev.blog.items
+                : [];
+            if (blogItems.some((item) => isSeliaPackPlaceholderBlogItem(item))) {
+              next = {
+                ...next,
+                blog: {
+                  ...(next.blog || prev.blog),
+                  items: blogItems.filter((item) => !isSeliaPackPlaceholderBlogItem(item)),
+                },
+              };
+            }
             return next;
           });
           if (mapped[0]?.id) setActiveProductId((cur) => cur || mapped[0].id);
         }
       } catch {
         if (!cancelled) updateConfig((prev) => ({ ...prev, catalog: [] }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [storeId, updateConfig]);
+
+  // Live reviews + published blog for this store_id — empty stays empty (no pack fakes).
+  useEffect(() => {
+    let cancelled = false;
+    const apex = getLaravelApiBase(storeId);
+    void (async () => {
+      try {
+        const r = await fetch(`${apex}/stores/${encodeURIComponent(storeId)}/reviews`, {
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+        });
+        if (r.ok) {
+          const j = (await r.json()) as { data?: Array<Record<string, unknown>> };
+          const rows = Array.isArray(j?.data) ? j.data : [];
+          const items = rows
+            .filter((row) => row && (row.isActive !== false && row.is_active !== false && row.active !== false))
+            .map((row) => {
+              const nameAr = String(row.name || row.author || '').trim();
+              const nameEn = String(row.nameEn || row.name_en || nameAr).trim();
+              const cityAr = String(row.role || row.city || '').trim();
+              const cityEn = String(row.roleEn || row.role_en || cityAr).trim();
+              const quoteAr = String(row.comment || row.commentAr || '').trim();
+              const quoteEn = String(row.commentEn || row.comment_en || quoteAr).trim();
+              const image = String(row.avatar || row.image_url || row.image || '').trim();
+              const rating = Math.max(0, Math.min(5, Number(row.rating ?? 0) || 0));
+              const id = String(row.id || '').trim();
+              if (!id || !(quoteAr || quoteEn) || !(nameAr || nameEn)) return null;
+              return {
+                id,
+                author: { en: nameEn || nameAr, ar: nameAr || nameEn },
+                city: { en: cityEn || cityAr, ar: cityAr || cityEn },
+                role: { en: cityEn || 'Verified Buyer', ar: cityAr || 'مشتري موثق' },
+                productId: String(row.productId || row.product_id || ''),
+                productTitle: {
+                  en: String(row.product || row.title || ''),
+                  ar: String(row.product || row.titleAr || row.title || ''),
+                },
+                image,
+                rating,
+                fitRating: { en: '', ar: '' },
+                fabricScore: rating ? `${rating.toFixed(1)} / 5.0` : '',
+                dateLabel: { en: String(row.date || ''), ar: String(row.date || '') },
+                quote: { en: quoteEn || quoteAr, ar: quoteAr || quoteEn },
+                verifiedBadge: {
+                  en: row.verified === false ? '' : 'Verified Order',
+                  ar: row.verified === false ? '' : 'طلب موثق',
+                },
+                enabled: true,
+              };
+            })
+            .filter((x): x is NonNullable<typeof x> => !!x);
+          if (!cancelled) {
+            updateConfig((prev) => ({
+              ...prev,
+              customerReviews: { enabled: true, items },
+            }));
+          }
+        }
+      } catch {
+        /* keep empty reviews */
+      }
+      try {
+        const r = await fetch(
+          `${apex}/stores/${encodeURIComponent(storeId)}/blog/articles?status=published`,
+          { headers: { Accept: 'application/json' }, cache: 'no-store' },
+        );
+        if (!r.ok) return;
+        const j = (await r.json()) as { data?: Array<Record<string, unknown>> };
+        const rows = Array.isArray(j?.data) ? j.data : [];
+        const items = rows
+          .filter((row) => String(row.status || 'published').toLowerCase() === 'published')
+          .map((row) => {
+            const id = String(row.id || '').trim();
+            const title = String(row.title || '').trim();
+            if (!id || !title) return null;
+            const excerpt = String(row.excerpt || '').trim();
+            const content = String(row.content || excerpt).trim();
+            const author =
+              row.author && typeof row.author === 'object'
+                ? String((row.author as { name?: string }).name || '').trim()
+                : String(row.author || '').trim();
+            const category = String(row.category || '').trim();
+            const cover = String(row.thumbnail || row.coverImage || row.cover_image || '').trim();
+            return {
+              id,
+              category: { en: category, ar: category },
+              title: { en: title, ar: title },
+              excerpt: { en: excerpt, ar: excerpt },
+              content: { en: content, ar: content },
+              author: { en: author, ar: author },
+              publishedAt: String(row.published_at || row.publishedAt || '').slice(0, 10),
+              readTimeMinutes: Math.max(1, Math.round(content.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length / 180) || 1),
+              coverImage: cover || '/images/souq-placeholder-blog.svg',
+              enabled: true,
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => !!x);
+        if (!cancelled) {
+          updateConfig((prev) => ({
+            ...prev,
+            blog: { ...prev.blog, items },
+          }));
+        }
+      } catch {
+        /* keep journal empty */
       }
     })();
     return () => {
@@ -677,7 +959,7 @@ export function SeliaApp({
               message: 'Hostinger MySQL',
             },
             payments: {
-              cod: true,
+              cod: false,
               moyasar: false,
               stripe: false,
               tabby: false,
@@ -782,12 +1064,33 @@ export function SeliaApp({
             };
           }
         }
+        // Pack Souq mark is not this store's logo. A merchant Customize upload stays.
+        const savedLogo = usableMerchantLogo(merchantLogoUrl);
+        if (savedLogo && isPackDefaultLogo(nextCfg.identity?.logoUrl)) {
+          nextCfg = {
+            ...nextCfg,
+            identity: {
+              ...(nextCfg.identity || DEFAULT_THEME_CONFIG.identity),
+              logoUrl: savedLogo,
+              logoType: 'image',
+            },
+          };
+        }
+        const cleanedTopBar = sanitizeTopBarMessages(storeId, nextCfg.topBar as ThemeConfig['topBar'] | undefined);
+        if (cleanedTopBar && cleanedTopBar !== nextCfg.topBar) {
+          nextCfg = { ...nextCfg, topBar: cleanedTopBar };
+        }
         replaceConfig(nextCfg);
         if (storeId === 'store-coffee') {
           updateConfig((prev) => applyCoffeeStoreContentPreset(prev));
         }
+        if (storeId === 'store-bleco') {
+          updateConfig((prev) => applyCarStoreContentPreset(prev, storeId));
+        }
       } else if (storeId === 'store-coffee') {
         updateConfig((prev) => applyCoffeeStoreContentPreset(prev));
+      } else if (storeId === 'store-bleco') {
+        updateConfig((prev) => applyCarStoreContentPreset(prev, storeId));
       }
       // ALL merchants: category images from MySQL categories (like products) after theme switch
       try {
@@ -809,10 +1112,26 @@ export function SeliaApp({
         const mergedFc = mergeSeliaFeaturedCategoriesWithCatalog(baseFc, cats);
         if (mergedFc) {
           // updateConfig merge — replaceConfig(partial) used to wipe catalog + sections
-          updateConfig((prev) => ({
-            ...prev,
-            featuredCategories: mergedFc as ThemeConfig['featuredCategories'],
-          }));
+          updateConfig((prev) => {
+            const filled =
+              fillSeliaCategoryImagesFromProducts(
+                mergedFc as ThemeConfig['featuredCategories'],
+                prev.catalog || [],
+              ) || mergedFc;
+            return {
+              ...prev,
+              featuredCategories: filled as ThemeConfig['featuredCategories'],
+              catalog: bindSeliaCatalogToCategories(
+                prev.catalog || [],
+                ((filled as ThemeConfig['featuredCategories'])?.items || []) as Array<{
+                  id?: string;
+                  slug?: string;
+                  parentId?: string | null;
+                  title?: { en?: string; ar?: string };
+                }>,
+              ),
+            };
+          });
         }
       } catch {
         /* catalog empty / offline — keep theme settings */
@@ -822,7 +1141,7 @@ export function SeliaApp({
     return () => {
       active = false;
     };
-  }, [storeId, replaceConfig, updateConfig, merchantNameEn, merchantNameAr]);
+  }, [storeId, replaceConfig, updateConfig, merchantNameEn, merchantNameAr, merchantLogoUrl]);
 
   const tenantAuthHeaders = useCallback((): Record<string, string> => {
     const headers: Record<string, string> = {

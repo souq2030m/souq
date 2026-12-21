@@ -35,7 +35,7 @@ export function absolutizeMediaUrl(raw: string, storeId?: string): string {
   if (/^https?:\/\//i.test(s)) return s;
 
   const path = s.startsWith('/') ? s : `/${s.replace(/^\/+/, '')}`;
-  if (/\/images\/(flowers_|hadaya_)/i.test(path) || /flowers_fl-bq/i.test(path)) {
+  if (/\/images\/(flowers_|hadaya_|gf\/)/i.test(path) || /flowers_fl-bq/i.test(path)) {
     return `${MEDIA_ORIGIN_FLOWERS}${path}`;
   }
 

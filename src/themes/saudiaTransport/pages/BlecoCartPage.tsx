@@ -1,6 +1,7 @@
 import React from 'react';
 import { Minus, Plus, ShoppingBag, ArrowRight, ArrowLeft, Trash2, ShieldCheck } from 'lucide-react';
 import type { BlecoCartItem } from './types';
+import { blecoProductImageSrc, onBlecoProductImageError } from '../blecoProductImage';
 
 type Props = {
   isAr: boolean;
@@ -70,8 +71,9 @@ export const BlecoCartPage: React.FC<Props> = ({
                 className="flex items-center gap-3.5 rounded-2xl border border-[var(--alsaeedi-border)] bg-white p-3.5 sm:p-4"
               >
                 <img
-                  src={item.selectedColor?.image || item.product.image}
+                  src={blecoProductImageSrc(item.selectedColor?.image || item.product.image)}
                   alt=""
+                  onError={onBlecoProductImageError}
                   className="h-16 w-16 shrink-0 rounded-xl border border-[var(--alsaeedi-border)] object-contain bg-[var(--alsaeedi-surface)] p-1 sm:h-20 sm:w-20"
                 />
                 <div className="min-w-0 flex-1">

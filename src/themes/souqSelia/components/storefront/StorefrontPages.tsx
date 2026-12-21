@@ -54,6 +54,7 @@ import {
 import {
   calculateShippingRates,
   createStorefrontOrder,
+  fetchShipping,
 } from '../../../../api/tenantApi';
 import {
   AuthUser,
@@ -74,6 +75,7 @@ import {
   UserRole,
 } from '../../types/theme';
 import { formatCurrency, formatNumerals } from '../../utils/formatters';
+import { productsForCategoryPage } from '../../utils/featuredCategoryRail';
 import { markStorefrontCheckoutReturn } from '../../../../utils/storefrontCheckoutDraft';
 import { BoutiqueLocatorMap } from './BoutiqueLocatorMap';
 import { PaymentAndCarrierBadges, WhatsAppBrandIcon } from './BrandIconsAndClients';
@@ -81,14 +83,10 @@ import type { PopupAlertVariant } from './LuxuryAlertPopups';
 
 const PAGE_EASE = [0.22, 1, 0.36, 1] as const;
 
-const SAUDI_CITIES = [
-  { en: 'Riyadh — Al Olaya', ar: 'الرياض — حي العليا' },
-  { en: 'Riyadh — Diriyah', ar: 'الرياض — الدرعية' },
-  { en: 'Jeddah — Al Shati', ar: 'جدة — حي الشاطئ' },
-  { en: 'Dammam & Khobar', ar: 'الدمام والخبر' },
-  { en: 'Al-Ula & Madinah', ar: 'العلا والمدينة المنورة' },
-  { en: 'Dubai — GCC Express', ar: 'دبي — شحن الخليج السريع' },
-];
+function seliaStoreName(config: ThemeConfig, locale: Locale): string {
+  const raw = String(config.identity?.storeName?.[locale] || config.identity?.storeName?.en || '').trim();
+  return raw || (locale === 'ar' ? 'المتجر' : 'Store');
+}
 
 /* Shared luxury page breadcrumb header */
 function PageHeaderBar({
@@ -172,8 +170,10 @@ export const ShopPage: React.FC<{
   onToggleWishlist,
   onAskWhatsApp,
 }) {
-  const { general, whatsapp, catalog, featuredCategories } = config;
+  const { general, whatsapp, catalog, featuredCategories, identity } = config;
   const shopCfg: ShopPageConfig = { ...DEFAULT_SHOP_CFG, ...config.shopPage };
+  const shopStoreName = seliaStoreName(config, locale);
+  const shopTagline = String(identity?.tagline?.[locale] || identity?.tagline?.en || '').trim();
 
   const catalogMaxPrice = useMemo(
     () => Math.max(500, ...catalog.map((p) => p.priceSar)),
@@ -183,7 +183,8 @@ export const ShopPage: React.FC<{
   const [catSlug, setCatSlug] = useState(initialCategorySlug || 'all');
   const [query, setQuery] = useState('');
   const [selectedColorHex, setSelectedColorHex] = useState<string>('all');
-  const [maxPriceSar, setMaxPriceSar] = useState<number>(catalogMaxPrice);
+  const [maxPriceSar, setMaxPriceSar] = useState<number | null>(null);
+  const priceCeiling = maxPriceSar ?? catalogMaxPrice;
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sortBy, setSortBy] = useState<'featured' | 'price_asc' | 'price_desc' | 'rating'>('featured');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -210,13 +211,16 @@ export const ShopPage: React.FC<{
   const items = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = catalog.filter((p) => {
-      if (shopCfg.showCategoryFilter && catSlug !== 'all' && p.categorySlug !== catSlug) return false;
+      if (shopCfg.showCategoryFilter && catSlug !== 'all') {
+        const allowed = productsForCategoryPage(catalog, featuredCategories.items, catSlug);
+        if (!allowed.some((row) => row.id === p.id)) return false;
+      }
       if (shopCfg.showInStockToggle && inStockOnly && !p.inStock) return false;
       if (shopCfg.showColorFilter && selectedColorHex !== 'all') {
         const hasColor = (p.colors ?? []).some((c) => c.hex.toLowerCase() === selectedColorHex.toLowerCase());
         if (!hasColor) return false;
       }
-      if (shopCfg.showPriceRange && p.priceSar > maxPriceSar) return false;
+      if (shopCfg.showPriceRange && p.priceSar > priceCeiling) return false;
       if (shopCfg.showSearchBox && q) {
         return (
           p.title.en.toLowerCase().includes(q) ||
@@ -234,8 +238,9 @@ export const ShopPage: React.FC<{
   }, [
     catalog,
     catSlug,
+    featuredCategories.items,
     inStockOnly,
-    maxPriceSar,
+    priceCeiling,
     query,
     selectedColorHex,
     shopCfg.showCategoryFilter,
@@ -249,14 +254,14 @@ export const ShopPage: React.FC<{
   const hasActiveFilters =
     catSlug !== 'all' ||
     selectedColorHex !== 'all' ||
-    maxPriceSar < catalogMaxPrice ||
+    (maxPriceSar !== null && maxPriceSar < catalogMaxPrice) ||
     inStockOnly ||
     query.trim().length > 0;
 
   const resetAllFilters = () => {
     setCatSlug('all');
     setSelectedColorHex('all');
-    setMaxPriceSar(catalogMaxPrice);
+    setMaxPriceSar(null);
     setInStockOnly(false);
     setQuery('');
   };
@@ -278,7 +283,7 @@ export const ShopPage: React.FC<{
       {shopCfg.showSearchBox && (
         <div>
           <label className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--theme-text-muted)] mb-2">
-            {locale === 'ar' ? 'بحث في المتجر' : 'Search Catalog'}
+            {locale === 'ar' ? 'بحث في المتجر' : 'Search store'}
           </label>
           <div className="relative">
             <Search
@@ -300,7 +305,7 @@ export const ShopPage: React.FC<{
       {shopCfg.showCategoryFilter && (
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--theme-text-muted)] mb-2.5">
-            {locale === 'ar' ? 'الأقسام' : 'Collections'}
+            {locale === 'ar' ? 'الأقسام' : 'Categories'}
           </p>
           <div className="space-y-1">
             <button
@@ -312,13 +317,13 @@ export const ShopPage: React.FC<{
                   : 'text-[var(--theme-text)] hover:bg-[var(--theme-bg-secondary)]'
               }`}
             >
-              <span>{locale === 'ar' ? 'جميع القطع' : 'All Pieces'}</span>
+              <span>{locale === 'ar' ? 'جميع المنتجات' : 'All products'}</span>
               <span className="font-theme-mono text-[11px] opacity-80 tabular-nums">
                 {formatNumerals(catalog.length, general.useArabicNumerals)}
               </span>
             </button>
             {featuredCategories.items.map((c) => {
-              const count = catalog.filter((p) => p.categorySlug === c.slug).length;
+              const count = productsForCategoryPage(catalog, featuredCategories.items, c.slug || c.id).length;
               return (
                 <button
                   key={c.id}
@@ -391,7 +396,7 @@ export const ShopPage: React.FC<{
               {locale === 'ar' ? 'نطاق السعر' : 'Price Limit'}
             </p>
             <span className="font-theme-mono text-xs font-semibold text-[var(--theme-primary)] tabular-nums">
-              {formatCurrency(maxPriceSar, currency, locale, general.useArabicNumerals)}
+              {formatCurrency(priceCeiling, currency, locale, general.useArabicNumerals)}
             </span>
           </div>
           <input
@@ -399,7 +404,7 @@ export const ShopPage: React.FC<{
             min={250}
             max={catalogMaxPrice}
             step={50}
-            value={maxPriceSar}
+            value={priceCeiling}
             onChange={(e) => setMaxPriceSar(Number(e.target.value))}
             className="w-full accent-[var(--theme-primary)] cursor-pointer"
           />
@@ -441,11 +446,12 @@ export const ShopPage: React.FC<{
     <div className="min-h-[70vh] bg-[var(--theme-bg)]">
       <PageHeaderBar
         locale={locale}
-        title={locale === 'ar' ? 'متجر دار سيليا الكامل' : 'The Complete Maison Collection'}
+        title={shopStoreName}
         subtitle={
-          locale === 'ar'
-            ? 'تصفحي كافة العبايات والفساتين والحقائب والأحذية والإكسسوارات الفاخرة مع توصيل سريع للرياض والخليج.'
-            : 'Browse every handcrafted Saudi abaya, silk dress, calfskin bag, couture heel, and fine accessory.'
+          shopTagline ||
+          (locale === 'ar'
+            ? 'منتجات هذا المتجر من الكتالوج الحقيقي.'
+            : 'Products from this store catalog.')
         }
         onNavigate={onNavigate}
       />
@@ -565,7 +571,7 @@ export const ShopPage: React.FC<{
               <span className="font-theme-mono font-semibold text-[var(--theme-text)] tabular-nums">
                 {formatNumerals(items.length, general.useArabicNumerals)}
               </span>{' '}
-              {locale === 'ar' ? 'قطعة فاخرة' : 'curated pieces'}
+              {locale === 'ar' ? 'منتجات' : 'products'}
             </p>
 
             {/* Quick Inline Search when No-Sidebar */}
@@ -1032,20 +1038,12 @@ export const ProductDetailPage: React.FC<{
   };
 
   const gallery = useMemo(() => {
-    const base = [product.primaryImage, product.hoverImage].filter(Boolean);
-    const sameCategory = catalog
-      .filter((p) => p.id !== product.id && p.categorySlug === product.categorySlug)
-      .map((p) => p.primaryImage);
-    const others = catalog
-      .filter((p) => p.id !== product.id)
-      .map((p) => p.primaryImage);
-    const merged = Array.from(new Set([...base, ...sameCategory, ...others]));
-    const fiveFrames = merged.slice(0, 5);
-    while (fiveFrames.length < 5) {
-      fiveFrames.push(merged[fiveFrames.length % Math.max(1, merged.length)] ?? product.primaryImage);
-    }
-    return fiveFrames;
-  }, [catalog, product.categorySlug, product.hoverImage, product.id, product.primaryImage]);
+    const real = [product.primaryImage, product.hoverImage, ...(product.galleryImages || [])]
+      .map((u) => String(u || '').trim())
+      .filter((u) => u && !/souq-placeholder/i.test(u));
+    const merged = Array.from(new Set(real));
+    return merged.length > 0 ? merged : [product.primaryImage].filter(Boolean);
+  }, [product.galleryImages, product.hoverImage, product.primaryImage]);
 
   const [activeImgIdx, setActiveImgIdx] = useState(0);
   const [selectedColorIdx, setSelectedColorIdx] = useState(0);
@@ -1068,7 +1066,22 @@ export const ProductDetailPage: React.FC<{
   } | null>(null);
 
   // Upsell Bundle State
-  const related = useMemo(() => catalog.filter((p) => p.id !== product.id).slice(0, 4), [catalog, product.id]);
+  const related = useMemo(() => {
+    const same = catalog.filter((p) => {
+      if (p.id === product.id) return false;
+      if (product.categoryId && p.categoryId && p.categoryId === product.categoryId) return true;
+      if (product.categorySlug && p.categorySlug === product.categorySlug) return true;
+      if (
+        product.parentCategorySlug &&
+        (p.parentCategorySlug === product.parentCategorySlug || p.categorySlug === product.parentCategorySlug)
+      ) {
+        return true;
+      }
+      return false;
+    });
+    const pool = same.length > 0 ? same : catalog.filter((p) => p.id !== product.id);
+    return pool.slice(0, 4);
+  }, [catalog, product.categoryId, product.categorySlug, product.id, product.parentCategorySlug]);
   const bundleCandidates = useMemo(() => related.slice(0, 2), [related]);
   const [selectedBundleIds, setSelectedBundleIds] = useState<string[]>(() =>
     bundleCandidates.map((p) => p.id)
@@ -1077,30 +1090,7 @@ export const ProductDetailPage: React.FC<{
   // Local + User Submitted Verified Reviews for this Product
   const [productReviews, setProductReviews] = useState<
     { id: string; author: string; city: { en: string; ar: string }; rating: number; comment: string; date: string }[]
-  >(() => [
-    {
-      id: 'pr_1',
-      author: locale === 'ar' ? 'العنود الدوسري' : 'Al-Anoud Al-Dosari',
-      city: { en: 'Riyadh · Al Olaya', ar: 'الرياض · العليا' },
-      rating: 5,
-      comment:
-        locale === 'ar'
-          ? 'الخامة فاخرة جداً والتفصيل مطابق للمقاسات السعودية بدقة، وصلتني خلال 18 ساعة بتغليف هدايا راقي.'
-          : 'Exquisite Grade-6A silk drape and true-to-measure Saudi tailoring. Arrived in Riyadh within 18 hours in a luxury presentation box.',
-      date: '2026-11-18',
-    },
-    {
-      id: 'pr_2',
-      author: locale === 'ar' ? 'سارة القحطاني' : 'Sara Al-Qahtani',
-      city: { en: 'Jeddah · Al Shati', ar: 'جدة · الشاطئ' },
-      rating: 5,
-      comment:
-        locale === 'ar'
-          ? 'طلبنا 4 قطع لمناسبة عائلية واستفدنا من خصم الطلبات الجماعية والشحن المجاني، جودة استثنائية.'
-          : 'Ordered 4 pieces for our family celebration with the bulk atelier discount and free express courier. Exceptional finish.',
-      date: '2026-11-22',
-    },
-  ]);
+  >(() => []);
   const [newReviewRating, setNewReviewRating] = useState(5);
   const [newReviewText, setNewReviewText] = useState('');
 
@@ -1226,14 +1216,9 @@ export const ProductDetailPage: React.FC<{
       return (
         <div className="space-y-2.5">
           <p className="font-semibold text-[var(--theme-text)]">
-            {locale === 'ar' ? 'نظرة عامة على القطعة الفاخرة' : 'Atelier Craftsmanship Overview'}
+            {locale === 'ar' ? 'تفاصيل المنتج' : 'Product details'}
           </p>
-          <p>{product.description[locale]}</p>
-          <p className="text-xs text-[var(--theme-text-muted)]">
-            {locale === 'ar'
-              ? 'تصل القطعة في صندوق هدايا فاخر من دار سيليا مع شهادة أصالة وتوصيل سريع خلال 24 ساعة داخل الرياض.'
-              : 'Delivered in our signature presentation box with a numbered certificate of authenticity and 24h Riyadh express dispatch.'}
-          </p>
+          <p>{product.description[locale] || product.description.ar || product.description.en}</p>
         </div>
       );
     }
@@ -1503,7 +1488,7 @@ export const ProductDetailPage: React.FC<{
                 type="text"
                 value={couponInput}
                 onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                placeholder={locale === 'ar' ? 'أدخلي الكود (SELIA15)' : 'Coupon code (SELIA15)'}
+                placeholder={locale === 'ar' ? 'كود الخصم' : 'Coupon code'}
                 className="flex-1 min-w-0 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg)] px-3 py-2 font-theme-mono text-xs uppercase focus:border-[var(--theme-primary)] focus:outline-none"
               />
               <button
@@ -2967,6 +2952,17 @@ export const ProductDetailPage: React.FC<{
           </div>
         )}
 
+        {String(product.description?.[locale] || product.description?.ar || product.description?.en || '').trim() ? (
+          <div className="mt-12 pt-10 border-t border-[var(--theme-border)]">
+            <h2 className="font-theme-display text-2xl sm:text-3xl font-semibold text-[var(--theme-text)] mb-4">
+              {locale === 'ar' ? 'تفاصيل المنتج' : 'Product details'}
+            </h2>
+            <p className="text-sm sm:text-base leading-relaxed text-[var(--theme-text)] whitespace-pre-wrap">
+              {String(product.description?.[locale] || product.description?.ar || product.description?.en || '').trim()}
+            </p>
+          </div>
+        ) : null}
+
         {/* ===================================================================
          * PRODUCT CUSTOMER REVIEWS & VERIFIED REVIEW COMPOSER
          * ================================================================= */}
@@ -2985,6 +2981,11 @@ export const ProductDetailPage: React.FC<{
               </div>
 
               <div className="space-y-3">
+                {productReviews.length === 0 ? (
+                  <p className="text-xs sm:text-sm text-[var(--theme-text-muted)]">
+                    {locale === 'ar' ? 'لا توجد تقييمات بعد' : 'No reviews yet'}
+                  </p>
+                ) : null}
                 {productReviews.map((rev) => (
                   <article
                     key={rev.id}
@@ -3193,8 +3194,8 @@ export const CartPage: React.FC<{
         title={locale === 'ar' ? 'حقيبة التسوق' : 'Your Shopping Bag'}
         subtitle={
           locale === 'ar'
-            ? 'راجعي مختاراتك واستخدمي أكواد SELIA15 أو RIYADH20 أو ALULA100 الموثقة من الخادم.'
-            : 'Review your atelier pieces. Validate real server coupons SELIA15, RIYADH20, or ALULA100.'
+            ? 'منتجات سلة التسوق ورمز الخصم من خادم هذا المتجر.'
+            : 'Cart items and coupon codes from this store server.'
         }
         onNavigate={onNavigate}
       />
@@ -3283,7 +3284,7 @@ export const CartPage: React.FC<{
                     type="text"
                     value={promoCode}
                     onChange={(e) => setPromoCode(e.target.value)}
-                    placeholder={locale === 'ar' ? 'كود الخصم (SELIA15)' : 'Promo code (SELIA15)'}
+                    placeholder={locale === 'ar' ? 'كود الخصم' : 'Promo code'}
                     className="flex-1 rounded-xl border border-[var(--theme-border)] bg-transparent px-3 py-2 font-theme-mono text-xs uppercase focus:outline-none focus:border-[var(--theme-primary)]"
                   />
                   <button
@@ -3390,6 +3391,7 @@ export const CheckoutPage: React.FC<{
   const [customerName, setCustomerName] = useState(authUser?.name ?? '');
   const [phone, setPhone] = useState(authUser?.phone ?? '+966 5');
   const [cityIdx, setCityIdx] = useState(0);
+  const [shipCities, setShipCities] = useState<{ en: string; ar: string }[]>([]);
   const [address, setAddress] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('cod');
   const [acceptedTerms, setAcceptedTerms] = useState(true);
@@ -3424,9 +3426,40 @@ export const CheckoutPage: React.FC<{
   const { general } = config;
   const subtotal = items.reduce((s, i) => s + i.priceSar * i.qty, 0);
 
+  useEffect(() => {
+    let cancelled = false;
+    void fetchShipping(storeId)
+      .then((rows) => {
+        if (cancelled) return;
+        const next = (rows || [])
+          .filter((z) => z.status !== 'inactive')
+          .map((z) => {
+            const label = String(z.cityName || '').trim();
+            return { en: label, ar: label };
+          })
+          .filter((z) => z.en);
+        setShipCities(next);
+        setCityIdx(0);
+      })
+      .catch(() => {
+        if (!cancelled) setShipCities([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [storeId]);
+
   // Live zone shipping — Hostinger /shipping/calculate (empty zone = 0, never invent)
   useEffect(() => {
-    const cityObj = SAUDI_CITIES[cityIdx] ?? SAUDI_CITIES[0];
+    const cityObj = shipCities[cityIdx];
+    if (!cityObj) {
+      setShippingQuote({
+        rateSar: 0,
+        carrier: locale === 'ar' ? 'بانتظار بيانات الشحن' : 'Waiting for shipping data',
+        eta: { en: '—', ar: '—' },
+      });
+      return;
+    }
     let cancelled = false;
     void (async () => {
       try {
@@ -3462,7 +3495,7 @@ export const CheckoutPage: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [cityIdx, subtotal, storeId, locale]);
+  }, [cityIdx, shipCities, subtotal, storeId, locale]);
 
   const availablePoints = loyaltyWallet?.points ?? authUser?.loyaltyPoints ?? 0;
   const couponDiscSar = appliedCoupon ? Math.min(appliedCoupon.discountSar, subtotal) : 0;
@@ -3553,7 +3586,7 @@ export const CheckoutPage: React.FC<{
       labelAr: 'الدفع عند الاستلام (مفعل مباشرة داخل السعودية)',
       noteEn: 'Verified order persisted to database — pay courier on arrival',
       noteAr: 'طلب حقيقي محفوظ بقاعدة البيانات — ادفع للمندوب عند الاستلام',
-      ready: true,
+      ready: Boolean(commerceStatus?.payments?.cod),
     },
     {
       id: 'mada',
@@ -3612,7 +3645,16 @@ export const CheckoutPage: React.FC<{
 
     setSubmitting(true);
     try {
-      const cityObj = SAUDI_CITIES[cityIdx] ?? SAUDI_CITIES[0];
+      const cityObj = shipCities[cityIdx];
+      if (!cityObj) {
+        onNotify(
+          'warning',
+          locale === 'ar' ? 'الشحن غير متاح' : 'Shipping unavailable',
+          locale === 'ar' ? 'لا توجد مناطق شحن لهذا المتجر.' : 'This store has no shipping zones.',
+        );
+        setSubmitting(false);
+        return;
+      }
       const payMap: Record<string, string> = {
         cod: 'COD',
         mada: 'Mada',
@@ -3796,11 +3838,17 @@ export const CheckoutPage: React.FC<{
                       onChange={(e) => setCityIdx(Number(e.target.value))}
                       className="w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-header-bg)] px-3.5 py-2.5 text-xs focus:border-[var(--theme-primary)] focus:outline-none cursor-pointer"
                     >
-                      {SAUDI_CITIES.map((c, idx) => (
-                        <option key={c.en} value={idx} className="text-neutral-900">
-                          {c[locale]}
+                      {shipCities.length === 0 ? (
+                        <option value={0} className="text-neutral-900">
+                          {locale === 'ar' ? 'بانتظار مناطق الشحن' : 'Waiting for shipping zones'}
                         </option>
-                      ))}
+                      ) : (
+                        shipCities.map((c, idx) => (
+                          <option key={`${c.en}-${idx}`} value={idx} className="text-neutral-900">
+                            {c[locale]}
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
                   <div>
@@ -3840,7 +3888,12 @@ export const CheckoutPage: React.FC<{
                 </div>
 
                 <div className="space-y-2.5">
-                  {paymentOptions.map((opt) => {
+                  {paymentOptions.filter((opt) => opt.ready).length === 0 ? (
+                    <p className="text-xs text-[var(--theme-text-muted)]">
+                      {locale === 'ar' ? 'لا توجد طريقة دفع متصلة' : 'No connected payment method'}
+                    </p>
+                  ) : null}
+                  {paymentOptions.filter((opt) => opt.ready).map((opt) => {
                     const active = paymentMethod === opt.id;
                     return (
                       <label
@@ -3958,7 +4011,7 @@ export const CheckoutPage: React.FC<{
                       type="text"
                       value={couponInput}
                       onChange={(e) => setCouponInput(e.target.value)}
-                      placeholder={locale === 'ar' ? 'كوبون (SELIA15 / RIYADH20)' : 'Coupon (SELIA15 / RIYADH20)'}
+                      placeholder={locale === 'ar' ? 'كود الخصم' : 'Coupon code'}
                       className="flex-1 rounded-xl border border-[var(--theme-border)] bg-transparent px-3 py-2 font-theme-mono text-xs uppercase focus:border-[var(--theme-primary)] focus:outline-none"
                     />
                     <button
@@ -4123,12 +4176,14 @@ export const ThankYouPage: React.FC<{
           {locale === 'ar' ? 'تم استلام طلبك بنجاح' : 'Order Confirmed'}
         </p>
         <h1 className="font-theme-display text-3xl sm:text-4xl font-semibold text-[var(--theme-text)] mb-3">
-          {locale === 'ar' ? 'شكراً لاختيارك دار سيليا' : 'Thank You for Your Order'}
+          {locale === 'ar'
+            ? `شكراً لاختيارك ${seliaStoreName(config, locale)}`
+            : 'Thank You for Your Order'}
         </h1>
         <p className="text-sm text-[var(--theme-text-muted)] max-w-md mx-auto mb-6">
           {locale === 'ar'
-            ? 'يقوم فريقنا في الرياض بتجهيز وتغليف قطعك الفاخرة الآن. يمكنك تتبع حالة الشحن والدفعات مباشرة.'
-            : 'Our Riyadh atelier is now hand-packing your order in signature luxury boxes. Track delivery and payments anytime.'}
+            ? 'تم استلام طلبك. يمكنك تتبع حالة الشحن والدفع من هذه الصفحة.'
+            : 'Your order was received. Track delivery and payment from this page.'}
         </p>
 
         {order && (
@@ -4796,8 +4851,8 @@ export const PolicyPage: React.FC<{
         {
           h: { en: 'Authenticity & Craftsmanship Guarantee', ar: 'ضمان الأصالة وجودة التصنيع' },
           p: {
-            en: 'Every silk abaya, pleated evening dress, full-grain calfskin bag, and timepiece carries an authenticated boutique serial seal backed by our Riyadh atelier care promise.',
-            ar: 'تأتي كل قطعة حريرية أو حقيبة جلد طبيعي أو ساعة بضمان الأصالة الرسمي من دار سيليا في الرياض.',
+            en: `Products listed on ${storeName} are fulfilled by this store. Contact the store for authenticity or warranty questions on a specific item.`,
+            ar: `المنتجات المعروضة في ${storeName} ينفّذها هذا المتجر. لأي سؤال عن الأصالة أو الضمان تواصل مع المتجر بخصوص المنتج المحدد.`,
           },
         },
       ],

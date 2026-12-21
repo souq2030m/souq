@@ -233,6 +233,7 @@ export interface ProductItem {
   categorySlug: string;
   categoryLabel: LocalizedText;
   categoryId?: string;
+  categoryIds?: string[];
   parentCategorySlug?: string;
   brand?: string;
   isFeatured?: boolean;

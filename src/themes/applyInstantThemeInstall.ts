@@ -3,6 +3,7 @@
  * Awaits MySQL theme_id persist so Active badge matches live storefront.
  */
 import { adminSlugFromStoreId } from '../auth/storeTenantSlug';
+import { fetchThemeSettingsApi } from '../api/tenantApi';
 
 type ApplyArgs = {
   storeId: string;
@@ -60,6 +61,22 @@ export async function applyInstantThemeInstall(args: ApplyArgs): Promise<{ ok: b
     args.onOpenStorefront?.();
     return { ok: true };
   } catch (err: any) {
+    try {
+      const row = await fetchThemeSettingsApi(storeId);
+      const liveId = String(row?.theme_id || '').trim();
+      if (liveId) {
+        await Promise.resolve(args.setStoreTheme(storeId, liveId, { localOnly: true }));
+      }
+    } catch {
+      /* keep toast error from original failure */
+    }
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem(`unityteck_user_switched_theme_${storeId}`);
+      }
+    } catch {
+      /* ignore */
+    }
     const msg = String(err?.message || err || 'theme_switch_failed');
     return { ok: false, error: msg };
   }

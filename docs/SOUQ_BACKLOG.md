@@ -1,6 +1,6 @@
 # Souq SaaS — Prioritized Backlog
 
-**Updated:** 2026-12-19 (Owner live+push · SOCIAL-UI-IMG margin shipping)  
+**Updated:** 2026-12-21 (LOOK-FLOWERS-CARS live after Owner ultra-fast deploy)  
 **Source:** Autonomous Master Playbook v2 + live probes + dirty-tree / transcript recovery  
 **Rules:** One isolated task · no production deploy without Owner · no fake Connected · no rebuild locked surfaces
 
@@ -159,7 +159,9 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 
 ## Next automatic task
 
-1. **Leftover SOCIAL-UI-IMG rewrite** — uncommitted `StoreSocialWorkspace.tsx` + CSS still being edited · live only after complete + Owner live.  
-2. **Owner login QA** — store employees / AI / social inner pages after merchant session.  
-3. **SOCIAL Settings image** — Owner image still pending.  
-4. **P0-02 OTP E2E** — Owner real inbox (endpoint alive; code entry + order baqi).
+1. **LOOK-FLOWERS-CARS** — **LIVE** both hosts after Owner `deploy:fast`. Flowers shop heading/counts/nav/images OK. Cars `/bleco` logo/hero/trust + shop **428**. Leftover: Cars generic hero titles · shop EN chrome `2 Columns` / `Editorial List View`.
+2. **CAR-CATALOG-PATH local QA** — Owner open `http://localhost:3011/?store=car` → Products → search `سيفيك` (2 products, images, details). Honda **15** · Civic **2** · `2026-2018` **2**.
+3. **DNS hang `tanjeedmakkah.com`** — Hostinger car storefront still `/bleco` until Owner DNS; public domain still Salla.
+4. **Owner login QA** — store employees / WhatsApp / SMS / Email / social inner pages after merchant OTP session.
+5. **Leftover SOCIAL-UI-IMG rewrite** — uncommitted `StoreSocialWorkspace.tsx` + CSS · Settings image baqi.
+6. **P0-02 OTP E2E** — Owner real inbox (endpoint alive; code entry + order baqi).

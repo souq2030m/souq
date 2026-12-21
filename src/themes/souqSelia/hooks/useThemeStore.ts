@@ -19,6 +19,19 @@ const STORAGE_KEY_THEME = 'selia_saas_tenant_theme_v9';
 const STORAGE_KEY_ANALYTICS = 'selia_saas_analytics_v9';
 const STORAGE_KEY_ORDERS = 'selia_saas_orders_v9';
 const STORAGE_KEY_CART = 'selia_saas_cart_v9';
+const STORAGE_KEY_LOCALE = 'selia_saas_locale_v9';
+
+function readStoredLocale(scopeId: string): Locale {
+  try {
+    const saved = String(localStorage.getItem(scopedKey(STORAGE_KEY_LOCALE, scopeId)) || '')
+      .trim()
+      .toLowerCase();
+    if (saved === 'en' || saved === 'ar') return saved;
+  } catch {
+    // Fall back to Arabic — KSA storefront default
+  }
+  return 'ar';
+}
 /** HiBrew coffee cart key — bridge when coffee store runs Selia (P0-02b). */
 const coffeeCartKey = (storeId: string) => `unityteck_coffee_cart_${storeId}`;
 
@@ -583,7 +596,7 @@ export function useThemeStore(storeId?: string | null) {
     return DEFAULT_THEME_CONFIG;
   });
 
-  const [locale, setLocale] = useState<Locale>('en');
+  const [locale, setLocale] = useState<Locale>(() => readStoredLocale(scopeId));
   const [currency, setCurrencyState] = useState<CurrencyCode>('SAR');
   const setCurrency = (_next?: CurrencyCode) => setCurrencyState('SAR');
   const [isDark, setIsDark] = useState<boolean>(false);
@@ -740,6 +753,14 @@ export function useThemeStore(storeId?: string | null) {
     }, 250);
     return () => window.clearTimeout(timer);
   }, [cart, scopeId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(scopedKey(STORAGE_KEY_LOCALE, scopeId), locale);
+    } catch {
+      // ignore
+    }
+  }, [locale, scopeId]);
 
   const effectiveDark = config.general?.forceDarkMode ? true : isDark;
 

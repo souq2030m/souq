@@ -149,10 +149,13 @@ export function productsForCategoryPage(
     const catId = String(p.categoryId || '')
       .trim()
       .toLowerCase();
+    const listedIds = (p.categoryIds || []).map((id) => String(id || '').trim().toLowerCase()).filter(Boolean);
     if (slug === targetSlug || parentSlug === targetSlug) return true;
     if (cat?.id && catId === String(cat.id).toLowerCase()) return true;
     if (kids.includes(slug) || kids.includes(parentSlug)) return true;
     if (catId && kidIds.has(catId)) return true;
+    if (cat?.id && listedIds.includes(String(cat.id).toLowerCase())) return true;
+    if (listedIds.some((id) => kidIds.has(id))) return true;
     return false;
   });
 }

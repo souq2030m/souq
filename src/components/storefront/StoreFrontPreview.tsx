@@ -871,7 +871,7 @@ export const StoreFrontPreview: React.FC<StoreFrontPreviewProps> = ({ isAdmin = 
 
   if (!isAdmin) {
     // Keep pack selection by industry, but never remap another tenant onto store-coffee / store-bleco.
-    const effectiveTheme = isCoffeeStore ? 'theme-coffee-artisan' : isCarStore ? 'theme-saudia-transport' : themeId;
+    const effectiveTheme = isCoffeeStore ? 'theme-coffee-artisan' : themeId;
     const effectiveCat =
       activeStore.category ||
       (isCoffeeStore ? 'مكائن ومستلزمات القهوة' : isCarStore ? 'خدمات سيارات' : activeStore.category);
@@ -1099,7 +1099,7 @@ export const StoreFrontPreview: React.FC<StoreFrontPreviewProps> = ({ isAdmin = 
         {true ? (
           <DynamicThemeRenderer
             storeId={activeStore.id}
-            themeId={isCoffeeStore ? 'theme-coffee-artisan' : isCarStore ? 'theme-saudia-transport' : themeId}
+            themeId={isCoffeeStore ? 'theme-coffee-artisan' : themeId}
             category={
               activeStore.category ||
               (isCoffeeStore ? 'مكائن ومستلزمات القهوة' : isCarStore ? 'خدمات سيارات' : activeStore.category)

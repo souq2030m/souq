@@ -572,7 +572,9 @@ export const GiftCardsAndLoyaltySection: React.FC<{
             id="rewards-heading"
             className="font-theme-display text-2xl sm:text-4xl font-semibold text-[var(--theme-text)]"
           >
-            {locale === 'ar' ? 'امتيازات ونادي ولاء دار سيليا' : 'Selia Privé Gift Cards & Points'}
+            {locale === 'ar'
+              ? `بطاقات الإهداء ونقاط الولاء — ${config.identity.storeName.ar || config.identity.storeName.en}`
+              : `Gift cards & loyalty — ${config.identity.storeName.en || config.identity.storeName.ar}`}
           </h2>
         </div>
 
@@ -771,7 +773,11 @@ export const GiftCardsAndLoyaltySection: React.FC<{
               <div className="flex items-center justify-between gap-2 mb-5">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold">
                   <Award className="h-3.5 w-3.5 text-[#F7D794]" aria-hidden="true" />
-                  <span>{locale === 'ar' ? 'نادي سيليا بريفيه' : 'Selia Privé Loyalty'}</span>
+                  <span>
+                    {locale === 'ar'
+                      ? `ولاء ${config.identity.storeName.ar || config.identity.storeName.en}`
+                      : `${config.identity.storeName.en || config.identity.storeName.ar} loyalty`}
+                  </span>
                 </span>
                 <Wallet className="h-5 w-5 text-[#F7D794]" aria-hidden="true" />
               </div>

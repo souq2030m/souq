@@ -10,13 +10,40 @@
 
 | Field | Value |
 |-------|--------|
-| **NOW** | Owner live+push DONE for committed work · leftover SOCIAL-UI-IMG rewrite still uncommitted/being edited · Settings image baqi · Owner login QA |
-| **Branch tip** | `fix/product-discount-types` @ **`6fe10ac`** pushed `souq` · `main` abhi `e135ba3` |
+| **NOW** | LOOK-FLOWERS-CARS live after Owner ultra-fast deploy 2026-12-21. Flowers shop heading/counts/nav/images + giftshop title OK. Cars `/bleco` merchant logo + car hero/trust + 428 shop. Push look slice next if commit lands. |
+| **Branch tip** | `fix/product-discount-types` @ **`498e0b1`** until look commit · `main` abhi `e135ba3` |
 | **PRIMARY chat** | Owner “NEXT” chat · LOG is truth |
 | **Other chats** | Do not re-code same P0 id · done kaam mat chhedo |
 | **Do NOT** | Parallel same task · `git add .` · locked look · Gitleaks/ultra-fast reopen · deploy bina ask · koi AI done kaam touch bina Owner ijazat |
 
 ---
+
+## Session 2026-12-21
+
+### Completed
+
+| Task ID | Action | Branch / commit |
+|---------|--------|-----------------|
+| **LOOK-FLOWERS-CARS** | Live probe: giftshop + central health `active_live_mysql`. Flowers catalog images live. Cars catalog 428 live. Look JS not updated since 2026-12-20. Local: Arabic default, flowers `/images/gf/` absolutize, shop store-name heading + real category counts, car hero/trust/logo, duplicate Shop nav removed, leftover fashion/Riyadh top-bar lines dropped on `store-1`, giftshop SEO fallback title. No deploy. | uncommitted · live JS old |
+| **LOOK-FLOWERS-CARS-DEPLOY** | Owner ask: Gitleaks look slice clean · `gate:predeploy` pass · `deploy:fast` Flowers **374** / Central **374** · JS `index-wzleKmH3.js` · Selia chunk `SouqSeliaThemeView-CoFWJ-VI.js`. Live Flowers: AR, no duplicate Shop, Tabby top bar, shop `زهور مكة الطازجة` **814**, category counts real, `/images/gf/` load, HTML title `زهور مكة الطازجة`. Live `/bleco`: merchant Salla logo, car hero/trust, shop **428**. `/admin` stays login both hosts. Flowers `/master` 302 central. | uncommitted until look commit · live both hosts |
+
+## Session 2026-12-20
+
+### Completed
+
+| Task ID | Action | Branch / commit |
+|---------|--------|-----------------|
+| **DEPLOY-FAST-4** | Owner ask: local test then ultra-fast both hosts. First `deploy:fast` Flowers **390** / Central **390**. Live WA/SMS/Email still 404 because Hostinger `router.php` loads `live_extensions_r2.php` (dispatch missing). Wired r2 + router hard-wire · SMS/Email URI `/api` strip · `deploy:api` both hosts. Selia shop price cap no longer hides items over 500 SAR after empty catalog boot. Second `deploy:fast` Flowers **357** / Central **357** · JS `index-DMkAw1nW.js`. Live: health `active_live_mysql` both · flowers 215 · coffee 16 · bleco **428** · Selia `/bleco/products` **428 curated pieces** · Saudia **428** · WA/SMS/Email center **401** without session · protection **200** · MIME javascript · `/admin` stays login · Master login 200 · Flowers `/master` 302 central. Social chunk `StoreSocialWorkspace-D_y39cg0.js` has no `yTop`. | uncommitted · live both hosts |
+| **CAR-TANJEED-CATALOG** | Real Salla catalog from tanjeedmakkah.com imported to `store-bleco` only: **428** products · **215** live categories · leftover 12 products + 8 cats archived. Live Selia `/bleco/products` **428** + Toyota **115**. Live Saudia **جميع المنتجات (428)**. Public DNS still Salla. Admin OTP not completed. | uncommitted · live after DEPLOY-FAST-4 |
+| **CAR-THEME-YTOP** | Live social overview crashed `yTop is not defined` (`StoreSocialWorkspace-BS2blINb.js`). Local source already uses `yTicks`. Car Themes: admin now hydrates MySQL `theme_id`; car store no longer forced to `theme-saudia-transport` after Selia switch. Live `/bleco` API theme `theme-souq-selia-default`. Live JS crash remains until Owner deploy. Local admin OTP login not completed this turn. | uncommitted · no deploy |
+| **WA-METER-CRASH** | WhatsApp Center no longer crashes on missing `usage`. Local PHP `/whatsapp/protection/status` now returns Laravel-shaped `usage`+`thresholds` from real `store_id` events. Banner guards incomplete payloads. Paid Message Center overview now maps real `metrics`/`categories`. Local coffee QA: banner Hourly 1/30 · Daily 1/100. Live Hostinger still 404 until Owner deploy. | uncommitted · no deploy |
+| **WA-FREE-PHONE** | Free Center local 404 on `/api/whatsapp-center/*` fixed (URI `/api` strip). Parallel GETs on php `:8015` were aborting at 12s so customers/orders stayed empty. DEV sequential load + 30s messaging timeout. Coffee QA: Orders 8 · customers listed · Create Message opened `https://wa.me/966550000013?text=...` with manual Send. Paid compose no longer shows Direct/Free; paid send requires Meta Cloud API. bundle.social billing has no WhatsApp API. Live until Owner deploy. | uncommitted · no deploy |
+| **WA-TPL-PREVIEW** | Paid Templates no longer 500 when API returns `body`. Free + Paid coffee QA: real template «تأكيد الطلب عبر واتساب» lists, Arabic RTL card/preview, sample سارة/#12458. Mockup 6 dummy templates not seeded. Live until Owner deploy. | uncommitted · no deploy |
+| **CAR-SELIA-SWITCH** | Car `store-bleco` Themes: leftover 18 Design Screens pack removed from Installed Themes. Admin hydrates MySQL `theme_id`; Activate PUT no longer skipped on stale `hasLiveApiAuth`. Failed persist reverts. Local Selia `/?store=car`: categories/products/hero/trust from this store catalog; real 3 reviews + 1 published blog; pack fake reviews/blog gone. Preview `?theme=theme-saudia-transport` shows Saudia. MySQL remains `theme-souq-selia-default`. Admin OTP click not completed. Live Hostinger still old bundle until Owner deploy. 52 products still empty image in DB. | uncommitted · no deploy |
+| **CAR-CATALOG-PATH** | Car `store-bleco` products rebound from tanjeedmakkah.com Salla paths: **428/428** remapped · Civic `سيفيك` **2** under Honda + subcategory `2026-2018` · Avalon no longer sits on Dodge `2013-2017`. Local PDP Civic leather: 5 real gallery images, Arabic description, no fake reviews. Catalog still **52** empty images and **38** empty brands where Salla source is empty. Live Hostinger JS/hero still old until Owner deploy. Health central `active_live_mysql`. | uncommitted · no deploy |
+| **CAR-IMG-FIX** | `store-bleco` only. Salla missing-image placeholders removed from catalog. Real gallery photos kept/recovered. **119** products still empty because tanjeed pages only have placeholder + brand logo. Selia hero/trust use local car photos and Customize hero slides read the same config. Saudia slider defaults use the same car photos; empty/failed product images show `/images/souq-placeholder-product.svg` instead of a broken icon. AI image tool failed, so existing car photos were used. Admin Customize visual check needs merchant login. No deploy. | uncommitted · DB image_url live · JS local |
+| **CAR-LOGO-SWITCH** | Selia car header was keeping pack `/images/souq-point-logo.png` because hydrate only filled an empty `logoUrl`. Now pack Souq mark is replaced by `store-bleco` merchant logo; a Customize upload stays. Storefront no longer keeps stale MySQL Selia after Activate in the same tab. Laravel unlocks native `theme-saudia-transport` on `store-bleco`. Local `/?store=car` header logo is the Salla car mark. Simulated Activate showed Saudia without `?theme=`. MySQL remains `theme-souq-selia-default`. Admin Themes is on login. Live GET theme-settings **200**. No deploy. | uncommitted · no deploy |
+| **CAR-SLASH-IMG** | Salla slash “no image” graphic was still saved on car Selia offer banners 1+3 and video posters 1+3. Those slots now use the neutral Souq placeholder so the merchant can upload the real file in Customize. Catalog/products API: **428** products · **119** empty images · **0** slash URLs. Local Selia shop **119** product placeholders · Saudia shop **0** slash. No fake product photos written. No deploy. | uncommitted · no deploy |
 
 ## Session 2026-12-19
 

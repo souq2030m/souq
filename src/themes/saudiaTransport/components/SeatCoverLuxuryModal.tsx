@@ -28,6 +28,7 @@ import {
   Percent
 } from 'lucide-react';
 import { Product } from '../../../types';
+import { blecoProductImageSrc, onBlecoProductImageError } from '../blecoProductImage';
 import { 
   CAR_BRANDS, 
   CAR_MODELS_MAP, 
@@ -395,8 +396,9 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
             <X className="w-6 h-6" />
           </button>
           <img 
-            src={currentImage} 
-            alt="zoom view" 
+            src={blecoProductImageSrc(currentImage)} 
+            alt="zoom view"
+            onError={onBlecoProductImageError}
             className="max-w-full max-h-[90vh] object-contain rounded-2xl" 
           />
         </div>
@@ -453,9 +455,10 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
             {/* Main Interactive Showcase Image */}
             <div className="relative aspect-square rounded-2xl overflow-hidden bg-slate-950 border border-slate-200 shadow-md group">
               <img 
-                src={currentImage} 
+                src={blecoProductImageSrc(currentImage)} 
                 alt={product.name} 
                 className="w-full h-full object-contain transition-all duration-300 group-hover:scale-105"
+                onError={onBlecoProductImageError}
               />
 
               {/* Lightbox expand button */}

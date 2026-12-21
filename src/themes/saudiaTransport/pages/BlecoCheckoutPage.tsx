@@ -24,6 +24,7 @@ import {
 import { useSaudiCityOptions } from '../../../hooks/useSaudiCityOptions';
 import { isValidSaudiMobile } from '../../../utils/phone';
 import type { BlecoCartItem } from './types';
+import { blecoProductImageSrc, onBlecoProductImageError } from '../blecoProductImage';
 
 export type BlecoCheckoutForm = {
   name: string;
@@ -584,8 +585,9 @@ export const BlecoCheckoutPage: React.FC<Props> = ({
                       className="flex items-center gap-3 rounded-xl border border-[var(--alsaeedi-border)] bg-[var(--alsaeedi-surface)] p-2.5"
                     >
                       <img
-                        src={item.selectedColor?.image || item.product.image}
+                        src={blecoProductImageSrc(item.selectedColor?.image || item.product.image)}
                         alt=""
+                        onError={onBlecoProductImageError}
                         className="h-12 w-12 shrink-0 rounded-lg bg-white border border-[var(--alsaeedi-border)] object-contain p-1"
                       />
                       <div className="min-w-0 flex-1">

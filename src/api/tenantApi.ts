@@ -5032,6 +5032,27 @@ export async function fetchStorefrontCatalog(storeId: string): Promise<Product[]
   return page.data;
 }
 
+/** All published catalog pages for one store_id. Caps at API per_page 100. */
+export async function fetchStorefrontCatalogAll(
+  storeId: string,
+  perPage = 100,
+): Promise<{ data: Product[]; total: number }> {
+  const first = await fetchStorefrontCatalogPage(storeId, 1, perPage);
+  const all = [...first.data];
+  const seen = new Set(all.map((row) => row.id));
+  const restPages = [];
+  for (let page = 2; page <= first.lastPage; page += 1) restPages.push(page);
+  const rest = await Promise.all(restPages.map((page) => fetchStorefrontCatalogPage(storeId, page, perPage)));
+  for (const next of rest) {
+    for (const row of next.data) {
+      if (!row?.id || seen.has(row.id)) continue;
+      seen.add(row.id);
+      all.push(row);
+    }
+  }
+  return { data: all, total: first.total || all.length };
+}
+
 export async function fetchStorefrontThemeApi(storeId?: string, slug?: string): Promise<any> {
   const query = new URLSearchParams();
   if (storeId) query.set('store_id', storeId);

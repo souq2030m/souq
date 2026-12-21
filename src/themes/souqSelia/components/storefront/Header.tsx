@@ -86,7 +86,16 @@ export const Header: React.FC<HeaderProps> = React.memo(function Header({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const visibleNav = header.navItems.filter((item) => item.visible);
+  const visibleNav = header.navItems.filter((item) => {
+    if (!item.visible) return false;
+    // Header already renders a Shop button — skip the matching nav row so "Shop / المتجر" is not doubled.
+    const id = String(item.id || '');
+    const en = String(item.label?.en || '').trim().toLowerCase();
+    const ar = String(item.label?.ar || '').trim();
+    if (id === 'nav_shop') return false;
+    if (en === 'shop' || en === 'shop all' || ar === 'المتجر' || ar === 'تصفح المتجر') return false;
+    return true;
+  });
   const maxInline = header.groupExtraCategories
     ? Math.max(3, Math.min(20, header.categoriesBeforeMore))
     : visibleNav.length;

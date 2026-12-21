@@ -3,6 +3,8 @@
  * (storefront home / admin dashboard) instead of exiting to the other portal.
  */
 
+import { storeSlugFromStorePath } from './storefrontLinks';
+
 export type SpaSurface = 'storefront' | 'admin' | 'master';
 
 export function isAdminChromePath(pathname?: string): boolean {
@@ -53,7 +55,8 @@ export function isStorefrontPath(pathname?: string): boolean {
     p === '/checkout' ||
     p === '/blog' ||
     p.startsWith('/blog/') ||
-    p === '/status'
+    p === '/status' ||
+    Boolean(storeSlugFromStorePath(p))
   );
 }
 

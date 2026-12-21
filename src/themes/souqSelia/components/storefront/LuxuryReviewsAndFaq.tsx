@@ -41,63 +41,6 @@ interface LuxuryReview {
   verifiedBadge: { en: string; ar: string };
 }
 
-export const LUXURY_REVIEWS: LuxuryReview[] = [
-  {
-    id: 'rev_1',
-    author: { en: 'Verified Customer 01', ar: 'عميل موثق 01' },
-    city: { en: 'Saudi Arabia', ar: 'المملكة العربية السعودية' },
-    role: { en: 'Verified Shopper', ar: 'مشتري موثق' },
-    productId: '',
-    productTitle: { en: 'Featured Store Item', ar: 'منتج مميز من المتجر' },
-    image: '/images/souq-placeholder-product.svg',
-    rating: 5,
-    fitRating: { en: 'Excellent Quality', ar: 'جودة ممتازة' },
-    fabricScore: '5.0 / 5.0',
-    dateLabel: { en: 'Verified Purchase', ar: 'شراء موثق' },
-    quote: {
-      en: 'Fast delivery, neat packaging, and great product quality from order to doorstep.',
-      ar: 'توصيل سريع وتغليف ممتاز وجودة عالية للمنتج من لحظة الطلب حتى التوصيل.',
-    },
-    verifiedBadge: { en: 'Verified Order', ar: 'طلب موثق' },
-  },
-  {
-    id: 'rev_2',
-    author: { en: 'Verified Customer 02', ar: 'عميل موثق 02' },
-    city: { en: 'Saudi Arabia', ar: 'المملكة العربية السعودية' },
-    role: { en: 'Verified Shopper', ar: 'مشتري موثق' },
-    productId: '',
-    productTitle: { en: 'Popular Store Selection', ar: 'اختيار شائع من المتجر' },
-    image: '/images/souq-placeholder-product.svg',
-    rating: 5,
-    fitRating: { en: 'Smooth Checkout', ar: 'إتمام طلب سلس' },
-    fabricScore: '5.0 / 5.0',
-    dateLabel: { en: 'Verified Purchase', ar: 'شراء موثق' },
-    quote: {
-      en: 'Ordering was simple and customer support answered all my questions promptly. Highly recommended.',
-      ar: 'تجربة الطلب سهلة جداً وفريق خدمة العملاء متعاون وسريع في الرد. أنصح بالتعامل معهم.',
-    },
-    verifiedBadge: { en: 'Verified Order', ar: 'طلب موثق' },
-  },
-  {
-    id: 'rev_3',
-    author: { en: 'Verified Customer 03', ar: 'عميل موثق 03' },
-    city: { en: 'Saudi Arabia', ar: 'المملكة العربية السعودية' },
-    role: { en: 'Verified Shopper', ar: 'مشتري موثق' },
-    productId: '',
-    productTitle: { en: 'New Arrival Highlight', ar: 'أحدث المنتجات' },
-    image: '/images/souq-placeholder-product.svg',
-    rating: 5,
-    fitRating: { en: 'Fast Delivery', ar: 'توصيل سريع' },
-    fabricScore: '5.0 / 5.0',
-    dateLabel: { en: 'Verified Purchase', ar: 'شراء موثق' },
-    quote: {
-      en: 'Everything arrived exactly as described with clear order tracking from dispatch to delivery.',
-      ar: 'وصل الطلب مطابقاً تماماً للوصف مع تتبع واضح للشحنة من التجهيز حتى التوصيل.',
-    },
-    verifiedBadge: { en: 'Verified Order', ar: 'طلب موثق' },
-  },
-];
-
 /* ============================================================================
  * 1. CUSTOMER REVIEWS — SWIPE CARD DECK + 2 MODERN LUXURY 3D FLIP DESIGNS
  * ========================================================================== */
@@ -126,12 +69,19 @@ export const LuxuryReviewsSection: React.FC<LuxuryReviewsSectionProps> = React.m
     const isRtl = locale === 'ar';
 
     const storeReviews = (config.customerReviews?.items || []).filter(
-      (item) => item && item.enabled !== false && item.image,
+      (item) =>
+        item &&
+        item.enabled !== false &&
+        (item.quote?.en || item.quote?.ar) &&
+        (item.author?.en || item.author?.ar),
     ) as LuxuryReview[];
     const reviewList: LuxuryReview[] =
-      config.customerReviews?.enabled !== false && storeReviews.length > 0
-        ? storeReviews
-        : LUXURY_REVIEWS;
+      config.customerReviews?.enabled === false ? [] : storeReviews;
+    const avgRating =
+      reviewList.length > 0
+        ? reviewList.reduce((sum, row) => sum + (Number(row.rating) || 0), 0) / reviewList.length
+        : 0;
+    const avgLabel = avgRating > 0 ? avgRating.toFixed(1) : '0';
 
     const count = reviewList.length;
     const goNext = () => setActiveIdx((prev) => (prev + 1) % Math.max(count, 1));
@@ -175,8 +125,8 @@ export const LuxuryReviewsSection: React.FC<LuxuryReviewsSectionProps> = React.m
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--theme-primary)] mb-1.5">
                 {locale === 'ar'
-                  ? `آراء عملاء ${config.identity?.storeName?.ar || 'المتجر'} الموثّقة · 4.9 / 5.0`
-                  : 'Verified Saudi Client Reviews · 4.9 / 5.0'}
+                  ? `آراء عملاء ${config.identity?.storeName?.ar || 'المتجر'} الموثّقة · ${avgLabel} / 5.0`
+                  : `Verified Client Reviews · ${avgLabel} / 5.0`}
               </p>
               <h2
                 id="luxury-reviews-heading"
@@ -232,7 +182,7 @@ export const LuxuryReviewsSection: React.FC<LuxuryReviewsSectionProps> = React.m
                       <Star key={i} className="h-4 w-4 fill-current" aria-hidden="true" />
                     ))}
                     <span className="ms-2 font-theme-mono text-sm font-bold text-[var(--theme-text)] tabular-nums">
-                      {formatNumerals('4.96', config.general.useArabicNumerals)} / 5
+                      {formatNumerals(avgLabel, config.general.useArabicNumerals)} / 5
                     </span>
                   </div>
                   <p className="text-sm text-[var(--theme-text-muted)] leading-relaxed">
@@ -527,7 +477,7 @@ export const LuxuryReviewsSection: React.FC<LuxuryReviewsSectionProps> = React.m
                     <span>{locale === 'ar' ? 'تقييم عميلات الخليج' : 'GCC Client Satisfaction'}</span>
                   </span>
                   <p className="font-theme-mono text-5xl sm:text-6xl font-bold mt-3 tabular-nums">
-                    {formatNumerals('99.2%', config.general.useArabicNumerals)}
+                    {formatNumerals(`${avgLabel}`, config.general.useArabicNumerals)}
                   </p>
                   <p className="text-xs sm:text-sm text-white/80 mt-2 leading-relaxed">
                     {locale === 'ar'
@@ -538,16 +488,18 @@ export const LuxuryReviewsSection: React.FC<LuxuryReviewsSectionProps> = React.m
 
                 <div className="relative z-10 mt-6 grid grid-cols-3 gap-2 pt-4 border-t border-white/15 text-center">
                   <div>
-                    <p className="font-theme-mono text-lg font-bold tabular-nums">4.96★</p>
+                    <p className="font-theme-mono text-lg font-bold tabular-nums">{avgLabel}★</p>
                     <p className="text-[10px] text-white/70">{locale === 'ar' ? 'التقييم' : 'Rating'}</p>
                   </div>
                   <div>
-                    <p className="font-theme-mono text-lg font-bold tabular-nums">18h</p>
-                    <p className="text-[10px] text-white/70">{locale === 'ar' ? 'متوسط التوصيل' : 'Avg Riyadh'}</p>
+                    <p className="font-theme-mono text-lg font-bold tabular-nums">{reviewList.length}</p>
+                    <p className="text-[10px] text-white/70">{locale === 'ar' ? 'التقييمات' : 'Reviews'}</p>
                   </div>
                   <div>
-                    <p className="font-theme-mono text-lg font-bold tabular-nums">100%</p>
-                    <p className="text-[10px] text-white/70">{locale === 'ar' ? 'أصالة' : 'Authentic'}</p>
+                    <p className="font-theme-mono text-lg font-bold tabular-nums">
+                      {reviewList.filter((row) => row.verifiedBadge?.en || row.verifiedBadge?.ar).length}
+                    </p>
+                    <p className="text-[10px] text-white/70">{locale === 'ar' ? 'موثّق' : 'Verified'}</p>
                   </div>
                 </div>
               </div>

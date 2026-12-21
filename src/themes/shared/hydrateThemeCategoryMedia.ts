@@ -29,7 +29,7 @@ export async function fetchStoreCategoryMedia(
   if (!storeId) return [];
   try {
     const rows = await fetchWidgetCategories(storeId);
-    return (rows || [])
+    const mapped = (rows || [])
       .map((c) => {
         const id = String(c.id || '').trim();
         if (!id) return null;
@@ -49,9 +49,184 @@ export async function fetchStoreCategoryMedia(
         } satisfies HydratedCategoryMediaItem;
       })
       .filter((x): x is HydratedCategoryMediaItem => !!x);
+    return fillMissingCategoryImagesFromDescendants(mapped);
   } catch {
     return [];
   }
+}
+
+/** Parent brand/category with empty image_url → first real child image from this store. */
+export function fillMissingCategoryImagesFromDescendants(
+  catalog: HydratedCategoryMediaItem[],
+): HydratedCategoryMediaItem[] {
+  if (!Array.isArray(catalog) || catalog.length === 0) return catalog;
+  const byParent = new Map<string, HydratedCategoryMediaItem[]>();
+  for (const c of catalog) {
+    const pid = String(c.parentId || '').trim();
+    if (!pid) continue;
+    const list = byParent.get(pid) || [];
+    list.push(c);
+    byParent.set(pid, list);
+  }
+  const findImg = (id: string, depth = 0): string => {
+    if (depth > 6) return '';
+    for (const child of byParent.get(id) || []) {
+      if (usableImage(child.imageUrl)) return child.imageUrl;
+      const nested = findImg(child.id, depth + 1);
+      if (nested) return nested;
+    }
+    return '';
+  };
+  return catalog.map((c) => {
+    if (usableImage(c.imageUrl)) return c;
+    const filled = findImg(c.id);
+    return filled ? { ...c, imageUrl: filled } : c;
+  });
+}
+
+/** Empty Selia category slots → this store's product image in that category (no stock invent). */
+export function fillSeliaCategoryImagesFromProducts<T extends Record<string, any>>(
+  featured: T | null | undefined,
+  products: Array<{
+    categoryId?: string;
+    categorySlug?: string;
+    parentCategorySlug?: string;
+    primaryImage?: string;
+    categoryLabel?: { en?: string; ar?: string };
+  }>,
+): T | null | undefined {
+  if (!featured || typeof featured !== 'object') return featured;
+  const items = Array.isArray((featured as any).items) ? [...(featured as any).items] : [];
+  if (items.length === 0 || !Array.isArray(products) || products.length === 0) return featured;
+  const imgByKey = new Map<string, string>();
+  for (const p of products) {
+    const img = String(p.primaryImage || '').trim();
+    if (!usableImage(img)) continue;
+    for (const key of [
+      p.categoryId,
+      p.categorySlug,
+      p.parentCategorySlug,
+      p.categoryLabel?.en,
+      p.categoryLabel?.ar,
+    ]) {
+      const k = String(key || '').trim().toLowerCase();
+      if (k && !imgByKey.has(k)) imgByKey.set(k, img);
+    }
+  }
+  const next = items.map((item: any) => {
+    const img = String(item?.image || item?.imageUrl || '').trim();
+    if (usableImage(img)) return item;
+    const filled =
+      imgByKey.get(String(item?.id || '').trim().toLowerCase()) ||
+      imgByKey.get(String(item?.slug || '').trim().toLowerCase()) ||
+      imgByKey.get(String(item?.title?.en || item?.nameEn || '').trim().toLowerCase()) ||
+      imgByKey.get(String(item?.title?.ar || item?.nameAr || '').trim().toLowerCase()) ||
+      '';
+    if (!filled) return item;
+    return { ...item, image: filled, imageUrl: filled };
+  });
+  return { ...featured, items: next };
+}
+
+type SeliaCatalogMediaRow = {
+  id?: string;
+  primaryImage?: string;
+  title?: { en?: string; ar?: string };
+  categoryLabel?: { en?: string; ar?: string };
+  subtitle?: { en?: string; ar?: string };
+};
+
+function catalogProductImages(products: SeliaCatalogMediaRow[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const p of products || []) {
+    const img = String(p?.primaryImage || '').trim();
+    if (!usableImage(img) || seen.has(img)) continue;
+    seen.add(img);
+    out.push(img);
+  }
+  return out;
+}
+
+function isPackHeroTitle(en?: string, ar?: string): boolean {
+  const blob = `${en || ''} ${ar || ''}`;
+  return /featured collection|quality essentials|new arrivals|التشكيلة المميزة|جودة عالية وتجربة/i.test(
+    blob,
+  );
+}
+
+/** Empty trust-strip slots → this store's real product images (no stock invent). */
+export function fillSeliaTrustImagesFromProducts<T extends Record<string, any>>(
+  trust: T | null | undefined,
+  products: SeliaCatalogMediaRow[],
+): T | null | undefined {
+  if (!trust || typeof trust !== 'object') return trust;
+  const items = Array.isArray((trust as any).items) ? [...(trust as any).items] : [];
+  const imgs = catalogProductImages(products);
+  if (items.length === 0 || imgs.length === 0) return trust;
+  let i = 0;
+  const next = items.map((item: any) => {
+    const img = String(item?.image || '').trim();
+    if (usableImage(img)) return item;
+    const url = imgs[i % imgs.length];
+    i += 1;
+    return { ...item, image: url };
+  });
+  return { ...trust, items: next };
+}
+
+/** Pack hero titles/images → this store's real catalog names + photos. */
+export function hydrateSeliaPackHeroFromProducts<T extends Record<string, any>>(
+  hero: T | null | undefined,
+  products: SeliaCatalogMediaRow[],
+): T | null | undefined {
+  if (!hero || typeof hero !== 'object') return hero;
+  const slides = Array.isArray((hero as any).slides) ? [...(hero as any).slides] : [];
+  const withImg = (products || []).filter((p) => usableImage(p?.primaryImage));
+  if (slides.length === 0 || withImg.length === 0) return hero;
+  const nextSlides = slides.map((slide: any, idx: number) => {
+    const product = withImg[idx % withImg.length];
+    const titleEn = String(slide?.title?.en || '').trim();
+    const titleAr = String(slide?.title?.ar || '').trim();
+    const img = String(slide?.desktopImage || slide?.mobileImage || '').trim();
+    const packTitle = isPackHeroTitle(titleEn, titleAr);
+    const packImg =
+      !usableImage(img) || /\/images\/souq-selia\/|\/images\/souq-placeholder-hero/i.test(img);
+    if (!packTitle && !packImg) return slide;
+    const nameEn = String(product.title?.en || product.title?.ar || '').trim();
+    const nameAr = String(product.title?.ar || product.title?.en || nameEn).trim();
+    const catEn = String(product.categoryLabel?.en || product.categoryLabel?.ar || '').trim();
+    const catAr = String(product.categoryLabel?.ar || product.categoryLabel?.en || catEn).trim();
+    const patch = { ...slide };
+    if (packImg && usableImage(product.primaryImage)) {
+      patch.desktopImage = product.primaryImage;
+      patch.mobileImage = product.primaryImage;
+    }
+    if (packTitle && (nameEn || nameAr)) {
+      patch.title = { en: nameEn || nameAr, ar: nameAr || nameEn };
+      if (catEn || catAr) {
+        patch.subtitle = { en: catEn || catAr, ar: catAr || catEn };
+      }
+      patch.imageAlt = { en: nameEn || nameAr, ar: nameAr || nameEn };
+    }
+    return patch;
+  });
+  return { ...hero, slides: nextSlides };
+}
+
+/** Pack placeholder journal rows are not store content. */
+export function isSeliaPackPlaceholderBlogItem(item: {
+  id?: string;
+  coverImage?: string;
+  title?: { en?: string; ar?: string };
+} | null | undefined): boolean {
+  if (!item) return true;
+  const id = String(item.id || '');
+  const title = `${item.title?.en || ''} ${item.title?.ar || ''}`;
+  return (
+    id.startsWith('blog_placeholder') ||
+    /welcome to our online store journal|how to choose the best products/i.test(title)
+  );
 }
 
 /** Patch Selia-style featuredCategories.items from live catalog. */

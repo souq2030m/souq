@@ -24,11 +24,12 @@ import {
   MessageCircle,
 } from 'lucide-react';
 import type { BlecoBlogPost, Product } from '../../../data/blecoStoreData';
-import { BLECO_STORE_PRODUCTS, BLECO_BLOG_POSTS } from '../../../data/blecoStoreData';
+import { BLECO_BLOG_POSTS } from '../../../data/blecoStoreData';
 
 interface AutomotiveBlogModalProps {
   post: BlecoBlogPost;
   isAr: boolean;
+  products?: Product[];
   onClose: () => void;
   onSelectProduct?: (product: Product) => void;
   onSelectBlogPost?: (post: BlecoBlogPost) => void;
@@ -45,6 +46,7 @@ const WhatsAppIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' 
 export const AutomotiveBlogModal: React.FC<AutomotiveBlogModalProps> = ({
   post,
   isAr,
+  products = [],
   onClose,
   onSelectProduct,
   onSelectBlogPost,
@@ -96,7 +98,7 @@ export const AutomotiveBlogModal: React.FC<AutomotiveBlogModalProps> = ({
 
   // Find related products mentioned in the article
   const relatedProducts = (post.relatedProductIds || [])
-    .map(id => BLECO_STORE_PRODUCTS.find(p => p.id === id))
+    .map(id => products.find(p => p.id === id))
     .filter((p): p is Product => Boolean(p));
 
   // Find other articles for recommendations

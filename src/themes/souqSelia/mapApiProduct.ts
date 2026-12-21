@@ -6,12 +6,24 @@ import type {
   ProductVariation,
 } from '../../types';
 
+/** Salla "no image" graphic. Not a product photo — merchant uploads the real file. */
+export function isSallaMissingProductImage(url: unknown): boolean {
+  const s = String(url || '');
+  if (!s) return false;
+  return (
+    s.includes('re3CZ64qebIsjBVS2zEErigAfGS1pnOfOHL9cVNU') ||
+    s.includes('b7jn7rEtzd2oA8aUxvNv0TNfSSbvaVUNAhzsn4un') ||
+    s.includes('ffe521c6-0da7-4b44-b0f9-c0e222078299') ||
+    s.includes('a89159af-b5c4-4dd3-8b09-a4504f68db25')
+  );
+}
+
 const MEDIA_ORIGIN_CENTRAL = 'https://mieraf-ksa.com';
 /** Flowers bouquet / hadaya media lives on giftshop Hostinger (not central). */
 const MEDIA_ORIGIN_FLOWERS = 'https://giftshop-sa.com';
 
 function isFlowersHostedPath(pathOrUrl: string): boolean {
-  return /\/images\/(flowers_|hadaya_)/i.test(pathOrUrl) || /flowers_fl-bq/i.test(pathOrUrl);
+  return /\/images\/(flowers_|hadaya_|gf\/)/i.test(pathOrUrl) || /flowers_fl-bq/i.test(pathOrUrl);
 }
 
 /** Absolute media URL so tenant subdomains never break relative /images paths. */
@@ -49,11 +61,10 @@ export function mapSouqCatalogRowToSeliaProduct(row: Record<string, unknown>): P
   const nameAr = String(row.nameAr || row.name_ar || row.name || nameEn);
   const price = Number(row.price ?? row.storefront_price ?? 0) || 0;
   const compare = Number(row.originalPrice ?? row.original_price ?? row.storefront_original_price ?? 0) || 0;
-  const image = absolutizeMediaUrl(
-    String(
-      row.image || row.imageUrl || row.image_url || (Array.isArray(row.images) ? row.images[0] : '') || '',
-    ),
+  const rawImage = String(
+    row.image || row.imageUrl || row.image_url || (Array.isArray(row.images) ? row.images[0] : '') || '',
   );
+  const image = isSallaMissingProductImage(rawImage) ? '' : absolutizeMediaUrl(rawImage);
   const rawGallery: unknown[] = [
     ...(Array.isArray(row.galleryUrls) ? row.galleryUrls : []),
     ...(Array.isArray(row.gallery_urls) ? row.gallery_urls : []),
@@ -65,7 +76,7 @@ export function mapSouqCatalogRowToSeliaProduct(row: Record<string, unknown>): P
     new Set(
       [image, ...rawGallery.map((u) => absolutizeMediaUrl(String(u || '')))]
         .map((u) => u.trim())
-        .filter((u) => Boolean(u) && !/souq-placeholder/i.test(u)),
+        .filter((u) => Boolean(u) && !/souq-placeholder/i.test(u) && !isSallaMissingProductImage(u)),
     ),
   );
   const hover = galleryImages[1] || image;
@@ -75,6 +86,32 @@ export function mapSouqCatalogRowToSeliaProduct(row: Record<string, unknown>): P
   const catAr = String(
     row.categoryNameAr || row.category_name_ar || row.categoryAr || row.category_ar || catEn,
   ).trim();
+  const catList = Array.isArray(row.category_list)
+    ? row.category_list
+    : Array.isArray(row.categoryList)
+      ? row.categoryList
+      : Array.isArray(row.categories)
+        ? row.categories
+        : [];
+  const categoryIds = Array.from(
+    new Set(
+      [
+        String(row.categoryId || row.category_id || '').trim(),
+        ...catList.map((c) =>
+          c && typeof c === 'object' ? String((c as { id?: unknown }).id || '') : String(c || ''),
+        ),
+        ...(Array.isArray(row.salla_category_ids)
+          ? row.salla_category_ids.map((id) => {
+              const raw = String(id || '').trim();
+              return raw.startsWith('salla-cat-') ? raw : raw ? `salla-cat-${raw}` : '';
+            })
+          : []),
+      ]
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  );
+  const catIdFromList = categoryIds.at(-1) || '';
   const cat = String(row.categorySlug || row.category_slug || catEn || 'all');
   const brand = String(row.brand || row.brand_name || '').trim();
   const createdAt = String(row.createdAt || row.created_at || row.updatedAt || row.updated_at || '');
@@ -91,7 +128,8 @@ export function mapSouqCatalogRowToSeliaProduct(row: Record<string, unknown>): P
     sku: String(row.sku || id),
     categorySlug: cat,
     categoryLabel: { en: catEn, ar: catAr },
-    categoryId: String(row.categoryId || row.category_id || ''),
+    categoryId: String(row.categoryId || row.category_id || catIdFromList || ''),
+    categoryIds,
     parentCategorySlug: String(row.parentCategorySlug || row.parent_category_slug || ''),
     brand: brand || undefined,
     isFeatured: Boolean(row.isFeatured || row.is_featured || row.featured || row.isBestSeller || row.is_best_seller),
@@ -137,4 +175,51 @@ export function mapSouqCatalogRowToSeliaProduct(row: Record<string, unknown>): P
       : undefined,
     variations: Array.isArray(variationsRaw) ? (variationsRaw as ProductVariation[]) : undefined,
   };
+}
+
+/** Bind live catalog rows to this store's MySQL category ids/slugs so shop filters count real products. */
+export function bindSeliaCatalogToCategories(
+  catalog: ProductItem[],
+  items: Array<{ id?: string; slug?: string; parentId?: string | null; title?: { en?: string; ar?: string } }>,
+): ProductItem[] {
+  if (!Array.isArray(catalog) || catalog.length === 0 || !Array.isArray(items) || items.length === 0) {
+    return catalog;
+  }
+  const byId = new Map(items.map((c) => [String(c.id || ''), c]).filter(([k]) => !!k));
+  const byTitle = new Map<string, typeof items>();
+  for (const c of items) {
+    for (const raw of [c.title?.ar, c.title?.en, c.slug, c.id]) {
+      const key = String(raw || '').trim().toLowerCase();
+      if (!key) continue;
+      const list = byTitle.get(key) || [];
+      list.push(c);
+      byTitle.set(key, list);
+    }
+  }
+  return catalog.map((p) => {
+    let cat = byId.get(String(p.categoryId || ''));
+    if (!cat) {
+      const label = String(p.categoryLabel?.ar || p.categoryLabel?.en || p.categorySlug || '')
+        .trim()
+        .toLowerCase();
+      const hits = label ? byTitle.get(label) || [] : [];
+      if (hits.length === 1) cat = hits[0];
+    }
+    if (!cat) return p;
+    const parent = cat.parentId ? byId.get(String(cat.parentId)) : undefined;
+    const categoryIds = Array.from(
+      new Set([...(p.categoryIds || []), String(cat.id || ''), String(p.categoryId || '')].map((s) => String(s || '').trim()).filter(Boolean)),
+    );
+    return {
+      ...p,
+      categoryId: String(cat.id || p.categoryId || ''),
+      categoryIds,
+      categorySlug: String(cat.slug || cat.id || p.categorySlug || ''),
+      parentCategorySlug: parent ? String(parent.slug || parent.id || '') : p.parentCategorySlug,
+      categoryLabel: {
+        en: String(cat.title?.en || p.categoryLabel?.en || ''),
+        ar: String(cat.title?.ar || p.categoryLabel?.ar || ''),
+      },
+    };
+  });
 }

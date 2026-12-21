@@ -66,7 +66,6 @@ import {
   SEAT_COLORS, 
   FLOOR_MAT_COLORS,
   FloorMatColorOption,
-  BLECO_CATEGORIES,
   BLECO_STORE_INFO, 
   CarBrandItem, 
   SeatColorOption,
@@ -74,6 +73,7 @@ import {
   getProductColors
 } from '../../data/blecoStoreData';
 import { readAllThemeSettings } from '../settings/themeSettingsStore';
+import { blecoProductImageSrc, onBlecoProductImageError } from './blecoProductImage';
 import { AlsaeediLuxuryFooter } from './components/AlsaeediLuxuryFooter';
 import { AlsaeediServicesBooking } from './components/AlsaeediServicesBooking';
 import { FloorMatLuxuryModal, FloorMatCustomSpecs } from './components/FloorMatLuxuryModal';
@@ -1557,11 +1557,11 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
     setNavDropdownOpen(false);
     setSearchBarOpen(false);
     if (viewMode === 'catalog') {
-      const targetId = kind === 'seats' ? 'cat-clothing' : 'cat-floors';
       const match =
-        liveCategories.find((c) => c.id === targetId) ||
-        BLECO_CATEGORIES.find((c) => c.id === targetId) ||
-        null;
+        liveCategories.find((c) => {
+          const n = `${c.nameAr || ''} ${c.name || ''} ${c.nameEn || ''}`;
+          return kind === 'seats' ? /تلابيس|مقاعد|seat/i.test(n) : /أرضيات|ارضيات|floor|mat/i.test(n);
+        }) || null;
       setActiveCategory(match);
       const topEl = document.getElementById('catalog-view-top');
       if (topEl) topEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2551,7 +2551,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
               <span className="text-[10px] opacity-85">({storeCatalog.length})</span>
             </button>
 
-            {(liveCategories.length > 0 ? liveCategories : BLECO_CATEGORIES.slice(0, 2))
+            {liveCategories
               .filter((cat) => Boolean((isAr ? cat.nameAr || cat.name : cat.nameEn || cat.name)?.trim()))
               .map((cat) => {
                 const label = (isAr ? cat.nameAr || cat.name : cat.nameEn || cat.name).trim();
@@ -2882,20 +2882,12 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
                     }}
                   >
                     <img
-                      src={cardImg}
+                      src={blecoProductImageSrc(cardImg)}
                       alt={liveProd.name}
                       className="w-full h-full object-contain object-center img-zoom transition-all duration-500"
                       loading="lazy"
                       decoding="async"
-                      onError={(e) => {
-                        const el = e.currentTarget;
-                        if (el.dataset.fallbackApplied === '1') {
-                          el.dataset.broken = '1';
-                          return;
-                        }
-                        el.dataset.fallbackApplied = '1';
-                        el.src = '/images/categories/vip-luxury-seat-covers.jpg';
-                      }}
+                      onError={onBlecoProductImageError}
                     />
                     
                     {/* Brand Pill */}
@@ -3137,6 +3129,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
         <AutomotiveBlogModal
           post={selectedBlogPost}
           isAr={isAr}
+          products={storeCatalog}
           onClose={() => setSelectedBlogPost(null)}
           onSelectProduct={(prod) => {
             setSelectedProduct(prod);

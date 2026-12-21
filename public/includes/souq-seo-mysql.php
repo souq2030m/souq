@@ -401,6 +401,25 @@ function souq_seo_resolve(string $host, ?string $path = null, ?array $query = nu
 
     $pdo = souq_seo_pdo();
     if (!$pdo) {
+        // Flowers dedicated host must never fall through to the platform title.
+        if ($host === 'giftshop-sa.com' || str_ends_with($host, '.giftshop-sa.com')) {
+            return [
+                'store_id' => 'store-1',
+                'title' => 'زهور مكة الطازجة',
+                'description' => '',
+                'keywords' => '',
+                'canonical' => 'https://giftshop-sa.com/',
+                'gtm' => null,
+                'ga4' => null,
+                'gsc' => null,
+                'og_image' => '',
+                'favicon' => '',
+                'lang' => 'ar',
+                'dir' => 'rtl',
+                'product_ids' => [],
+                'page_slugs' => [],
+            ];
+        }
         return null;
     }
 

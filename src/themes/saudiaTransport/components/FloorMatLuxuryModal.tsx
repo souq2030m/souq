@@ -27,6 +27,7 @@ import {
   Car
 } from 'lucide-react';
 import { Product } from '../../../types';
+import { blecoProductImageSrc, onBlecoProductImageError } from '../blecoProductImage';
 import { 
   CAR_BRANDS, 
   CAR_MODELS_MAP, 
@@ -473,9 +474,10 @@ export const FloorMatLuxuryModal: React.FC<FloorMatLuxuryModalProps> = ({
                   onClick={() => setIsLightboxOpen(true)}
                 >
                   <img 
-                    src={product.image} 
+                    src={blecoProductImageSrc(product.image)} 
                     alt={product.name}
-                    className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500" 
+                    className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
+                    onError={onBlecoProductImageError}
                   />
 
                   {/* Badges on Image */}
@@ -1536,9 +1538,10 @@ export const FloorMatLuxuryModal: React.FC<FloorMatLuxuryModalProps> = ({
 
             {/* High-Res Image */}
             <img 
-              src={product.image} 
+              src={blecoProductImageSrc(product.image)} 
               alt={product.name}
               className="max-w-full max-h-[80vh] object-contain rounded-2xl shadow-2xl border border-white/10"
+              onError={onBlecoProductImageError}
               onClick={(e) => e.stopPropagation()} 
             />
 

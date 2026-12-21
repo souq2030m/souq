@@ -25,6 +25,7 @@ import { Product } from '../../../types';
 import { SeatColorOption, getProductColors } from '../../../data/blecoStoreData';
 import { AlsaeediSeatGridSkeleton } from './AlsaeediSkeletons';
 import { AlsaeediInfiniteCarousel } from './AlsaeediInfiniteCarousel';
+import { blecoProductImageSrc, onBlecoProductImageError } from '../blecoProductImage';
 
 interface ModernLuxurySeatCoversSectionProps {
   isAr?: boolean;
@@ -342,11 +343,12 @@ const ModernLuxurySeatCoversSectionComponent: React.FC<ModernLuxurySeatCoversSec
                   onClick={() => onSelectProduct(liveProduct, currentImage, activeColor)}
                 >
                   <img
-                    src={currentImage}
+                    src={blecoProductImageSrc(currentImage)}
                     alt={liveProduct.nameAr || liveProduct.name}
                     className="absolute inset-0 h-full w-full object-contain p-2 transition-transform duration-500 group-hover:scale-105"
                     loading="lazy"
                     decoding="async"
+                    onError={onBlecoProductImageError}
                   />
 
                   <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex items-start justify-between gap-2">

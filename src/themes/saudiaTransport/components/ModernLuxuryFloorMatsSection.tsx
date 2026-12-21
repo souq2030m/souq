@@ -9,6 +9,7 @@ import {
 import { Product } from '../../../types';
 import { AlsaeediProductGridSkeleton } from './AlsaeediSkeletons';
 import { AlsaeediInfiniteCarousel } from './AlsaeediInfiniteCarousel';
+import { blecoProductImageSrc, onBlecoProductImageError } from '../blecoProductImage';
 
 interface ModernLuxuryFloorMatsSectionProps {
   isAr?: boolean;
@@ -91,11 +92,12 @@ const ModernLuxuryFloorMatsSectionComponent: React.FC<ModernLuxuryFloorMatsSecti
                   onClick={() => onSelectMat(mat)}
                 >
                   <img 
-                    src={mat.image} 
+                    src={blecoProductImageSrc(mat.image)} 
                     alt={mat.name} 
                     className="w-full h-full object-contain group-hover:scale-106 transition-transform duration-500 ease-out" 
                     loading="lazy"
                     decoding="async"
+                    onError={onBlecoProductImageError}
                   />
 
                   <span className="absolute top-2.5 right-2.5 bg-white/95 border border-[var(--alsaeedi-border)] text-[var(--alsaeedi-accent)] text-[9px] sm:text-[10px] font-black px-2.5 py-0.5 rounded-full flex items-center gap-1 backdrop-blur-xs">

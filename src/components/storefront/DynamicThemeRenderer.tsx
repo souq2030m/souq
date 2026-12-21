@@ -261,6 +261,17 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
       .then((row) => {
         const tid = String(row?.theme_id || '').trim();
         if (cancelled || !tid) return;
+        try {
+          const pending = String(
+            sessionStorage.getItem(`unityteck_theme_persist_inflight_${effectiveStoreId}`) ||
+              sessionStorage.getItem(`unityteck_user_switched_theme_${effectiveStoreId}`) ||
+              '',
+          ).trim();
+          // Stale boot GET must not snap a just-activated theme back to the previous MySQL id.
+          if (pending && pending !== tid) return;
+        } catch {
+          /* ignore */
+        }
         setApiThemeId(tid);
         setStoreTheme(effectiveStoreId, tid, { localOnly: true });
         try {
@@ -287,11 +298,32 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
     typeof window !== 'undefined' && effectiveStoreId
       ? (sessionStorage.getItem(`unityteck_force_theme_${effectiveStoreId}`) || '').trim()
       : '';
+  const pendingSwitchTheme =
+    typeof window !== 'undefined' && effectiveStoreId
+      ? (
+          sessionStorage.getItem(`unityteck_theme_persist_inflight_${effectiveStoreId}`) ||
+          sessionStorage.getItem(`unityteck_user_switched_theme_${effectiveStoreId}`) ||
+          ''
+        ).trim()
+      : '';
 
-  // MySQL apiThemeId beats stale session/local Flora after theme switch (lifetime).
+  useEffect(() => {
+    if (!effectiveStoreId) return;
+    const onThemeIdentity = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ storeId?: string; themeId?: string }>).detail;
+      if (detail?.storeId && detail.storeId !== effectiveStoreId) return;
+      const tid = String(detail?.themeId || '').trim();
+      if (tid) setApiThemeId(tid);
+    };
+    window.addEventListener('unityteck-theme-identity', onThemeIdentity);
+    return () => window.removeEventListener('unityteck-theme-identity', onThemeIdentity);
+  }, [effectiveStoreId]);
+
+  // Activate in this tab wins until MySQL confirms. Boot GET still beats a stale local Flora map.
   const effectiveThemeId =
     themeId ||
     urlThemeParam ||
+    pendingSwitchTheme ||
     apiThemeId ||
     forcedSessionTheme ||
     (effectiveStoreId && storeActiveTheme && storeActiveTheme[effectiveStoreId]) ||

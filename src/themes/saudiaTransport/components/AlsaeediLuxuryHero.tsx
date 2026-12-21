@@ -169,7 +169,8 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
   subheadAr = '',
   subheadEn = '',
 }) => {
-  const customHero = String(heroImageUrl || '').trim();
+  const rawHero = String(heroImageUrl || '').trim();
+  const customHero = /unsplash\.com|souq-placeholder/i.test(rawHero) ? '' : rawHero;
 
   const slides = [
     {
