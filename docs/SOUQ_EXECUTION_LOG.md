@@ -11,7 +11,7 @@
 | Field | Value |
 |-------|--------|
 | **NOW** | LOOK-FLOWERS-CARS live after Owner ultra-fast deploy 2026-12-21. Flowers shop heading/counts/nav/images + giftshop title OK. Cars `/bleco` merchant logo + car hero/trust + 428 shop. Push look slice next if commit lands. |
-| **Branch tip** | `fix/product-discount-types` @ **`498e0b1`** until look commit · `main` abhi `e135ba3` |
+| **Branch tip** | `fix/product-discount-types` @ **`5987a0e`** pushed `souq` · `main` abhi `e135ba3` |
 | **PRIMARY chat** | Owner “NEXT” chat · LOG is truth |
 | **Other chats** | Do not re-code same P0 id · done kaam mat chhedo |
 | **Do NOT** | Parallel same task · `git add .` · locked look · Gitleaks/ultra-fast reopen · deploy bina ask · koi AI done kaam touch bina Owner ijazat |
@@ -25,7 +25,7 @@
 | Task ID | Action | Branch / commit |
 |---------|--------|-----------------|
 | **LOOK-FLOWERS-CARS** | Live probe: giftshop + central health `active_live_mysql`. Flowers catalog images live. Cars catalog 428 live. Look JS not updated since 2026-12-20. Local: Arabic default, flowers `/images/gf/` absolutize, shop store-name heading + real category counts, car hero/trust/logo, duplicate Shop nav removed, leftover fashion/Riyadh top-bar lines dropped on `store-1`, giftshop SEO fallback title. No deploy. | uncommitted · live JS old |
-| **LOOK-FLOWERS-CARS-DEPLOY** | Owner ask: Gitleaks look slice clean · `gate:predeploy` pass · `deploy:fast` Flowers **374** / Central **374** · JS `index-wzleKmH3.js` · Selia chunk `SouqSeliaThemeView-CoFWJ-VI.js`. Live Flowers: AR, no duplicate Shop, Tabby top bar, shop `زهور مكة الطازجة` **814**, category counts real, `/images/gf/` load, HTML title `زهور مكة الطازجة`. Live `/bleco`: merchant Salla logo, car hero/trust, shop **428**. `/admin` stays login both hosts. Flowers `/master` 302 central. | uncommitted until look commit · live both hosts |
+| **LOOK-FLOWERS-CARS-DEPLOY** | Owner ask: Gitleaks look slice clean · `gate:predeploy` pass · `deploy:fast` Flowers **374** / Central **374** · JS `index-wzleKmH3.js` · Selia chunk `SouqSeliaThemeView-CoFWJ-VI.js`. Live Flowers: AR, no duplicate Shop, Tabby top bar, shop `زهور مكة الطازجة` **814**, category counts real, `/images/gf/` load, HTML title `زهور مكة الطازجة`. Live `/bleco`: merchant Salla logo, car hero/trust, shop **428**. `/admin` stays login both hosts. Flowers `/master` 302 central. | `5987a0e` · live both hosts · pushed `souq` |
 
 ## Session 2026-12-20
 
