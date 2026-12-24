@@ -2116,6 +2116,7 @@ function souq_platform_settings_defaults(): array
         'platformTagline' => '',
         'platformTaglineAr' => '',
         'platformLogo' => '/favicon.svg',
+        'loginSideImageUrl' => '',
         'supportEmail' => 'admin@unityteck.sa',
         'timezone' => 'Asia/Riyadh',
         'defaultLocale' => 'ar',
@@ -2242,7 +2243,7 @@ function souq_allocate_invite_token(PDO $pdo, int $length = 8): string
 
 /**
  * Lean onboard provision for PHP gateway (docs/36–38).
- * Installs theme-souq-common-retail + plan entitlements when store is missing / has no theme.
+ * Installs theme-souq-selia-default + plan entitlements when store is missing / has no theme.
  *
  * @param array<string,mixed> $invite
  * @param array<string,mixed> $input
@@ -2250,7 +2251,7 @@ function souq_allocate_invite_token(PDO $pdo, int $length = 8): string
  */
 function souq_provision_onboard_store(PDO $pdo, array $invite, string $storeId, array $input): array
 {
-    $defaultTheme = 'theme-souq-common-retail';
+    $defaultTheme = 'theme-souq-selia-default';
     $existing = souq_store_row($pdo, $storeId);
     $provisioned = false;
 
@@ -2281,7 +2282,7 @@ function souq_provision_onboard_store(PDO $pdo, array $invite, string $storeId, 
         $textDir = (string) ($invite['text_dir'] ?? ($locale === 'ar' ? 'rtl' : 'ltr'));
         $currency = (string) ($invite['currency'] ?? 'SAR');
         $timezone = (string) ($invite['timezone'] ?? 'Asia/Riyadh');
-        $demoDomain = $slug . '.mieraf-ksa.com';
+        $demoDomain = $slug . '.souq-point.com';
         $now = date('Y-m-d H:i:s');
         $owner = trim((string) ($input['owner_name'] ?? ''));
         $email = trim((string) ($input['email'] ?? ''));
@@ -2291,7 +2292,7 @@ function souq_provision_onboard_store(PDO $pdo, array $invite, string $storeId, 
         $grantedPro = in_array($plan, ['pro', 'premium', 'custom'], true) ? 1 : 0;
 
         $cols = ['id', 'name', 'slug', 'status', 'plan', 'currency', 'hosting_mode', 'db_isolation', 'accent_color', 'created_at', 'updated_at'];
-        $vals = [$storeId, $name, $slug, 'active', $plan, $currency, 'shared', 'shared_store_id', '#0f766e', $now, $now];
+        $vals = [$storeId, $name, $slug, 'pending', $plan, $currency, 'shared', 'shared_store_id', '#0f766e', $now, $now];
         $optional = [
             'locale' => $locale,
             'text_direction' => $textDir,
@@ -2304,8 +2305,10 @@ function souq_provision_onboard_store(PDO $pdo, array $invite, string $storeId, 
             'category' => $category !== '' ? $category : 'General',
             'logo' => 'store',
             'master_granted_pro' => $grantedPro,
-            'subscription_status' => 'active',
+            'appearance_customize' => 1,
+            'subscription_status' => 'pending',
             'demo_domain' => $demoDomain,
+            'login_email_active' => 0,
         ];
         foreach ($optional as $col => $val) {
             if (function_exists('souq_table_has_column') && !souq_table_has_column($pdo, 'stores', $col)) {
@@ -2347,6 +2350,7 @@ function souq_provision_onboard_store(PDO $pdo, array $invite, string $storeId, 
         $defs = function_exists('souq_mp_common_themes')
             ? souq_mp_common_themes()
             : [
+                ['id' => 'theme-souq-selia-default', 'included_in_tiers' => ['starter', 'pro', 'premium', 'custom', 'free', 'paid']],
                 ['id' => 'theme-souq-common-retail', 'included_in_tiers' => ['starter', 'pro', 'premium', 'custom', 'free', 'paid']],
                 ['id' => 'theme-souq-common-catalog', 'included_in_tiers' => ['pro', 'premium', 'custom']],
                 ['id' => 'theme-souq-common-services', 'included_in_tiers' => ['pro', 'premium', 'custom']],
@@ -2421,6 +2425,19 @@ function souq_phase1_master_dispatch(PDO $pdo, string $uri, string $method, stri
 {
     souq_ensure_phase1_tables($pdo);
     $portal = strtolower(trim((string) ($_SERVER['HTTP_X_PORTAL'] ?? '')));
+
+    if (!function_exists('souq_session_lite_dispatch')) {
+        require_once __DIR__ . '/session_lite.php';
+    }
+
+    if (preg_match('#^/onboarding/invites/([^/]+)/email-otp$#', $uri, $otpReq) && $method === 'POST') {
+        souq_lite_onboard_otp_request($pdo, (string) $otpReq[1], $input);
+        return true;
+    }
+    if (preg_match('#^/onboarding/invites/([^/]+)/email-otp/verify$#', $uri, $otpVer) && $method === 'POST') {
+        souq_lite_onboard_otp_verify($pdo, (string) $otpVer[1], $input);
+        return true;
+    }
 
     if (preg_match('#^/onboarding/invites/([^/]+)$#', $uri, $om) && $method === 'GET') {
         $token = (string) $om[1];
@@ -2524,8 +2541,28 @@ function souq_phase1_master_dispatch(PDO $pdo, string $uri, string $method, stri
             echo json_encode(['ok' => false, 'reason' => 'expired']);
             return true;
         }
+        $redeemEmail = strtolower(trim((string) ($input['email'] ?? '')));
+        if ($redeemEmail === '' || !str_contains($redeemEmail, '@')) {
+            http_response_code(422);
+            echo json_encode(['ok' => false, 'reason' => 'email_required', 'message' => 'Merchant Gmail is required.'], JSON_UNESCAPED_UNICODE);
+            return true;
+        }
+        if (!function_exists('souq_lite_onboard_email_verified')) {
+            require_once __DIR__ . '/session_lite.php';
+        }
+        if (!souq_lite_onboard_email_verified($token, $redeemEmail)) {
+            http_response_code(422);
+            echo json_encode(['ok' => false, 'reason' => 'otp_required', 'message' => 'Verify the merchant Gmail OTP before registering.'], JSON_UNESCAPED_UNICODE);
+            return true;
+        }
 
         $prov = souq_provision_onboard_store($pdo, $invite, $redeemStoreId, $input);
+        souq_lite_ensure_store_owner(
+            $pdo,
+            $redeemStoreId,
+            $redeemEmail,
+            trim((string) ($input['owner_name'] ?? ''))
+        );
 
         $now = date('Y-m-d H:i:s');
         $pdo->prepare('UPDATE onboarding_invites SET used_at = ?, redeemed_store_id = ? WHERE id = ?')
@@ -2628,6 +2665,16 @@ function souq_phase1_master_dispatch(PDO $pdo, string $uri, string $method, stri
         return true;
     }
 
+    if ($uri === '/platform/login-branding' && $method === 'GET') {
+        $merged = souq_platform_settings_merged($pdo);
+        echo json_encode([
+            'data' => [
+                'loginSideImageUrl' => trim((string) ($merged['loginSideImageUrl'] ?? '')),
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+        return true;
+    }
+
     if ($uri === '/platform/settings' && $method === 'GET') {
         if ($portal === 'master') {
             if (!souq_require_master_bearer()) {
@@ -2664,7 +2711,7 @@ function souq_phase1_master_dispatch(PDO $pdo, string $uri, string $method, stri
         $patch = is_array($input) ? $input : [];
         $allowed = [
             'platformName', 'platformNameAr', 'platformTagline', 'platformTaglineAr',
-            'platformLogo', 'supportEmail', 'timezone', 'defaultLocale', 'defaultCurrency',
+            'platformLogo', 'loginSideImageUrl', 'supportEmail', 'timezone', 'defaultLocale', 'defaultCurrency',
             'whatsappEnabled', 'whatsappNumber', 'maintenanceMode', 'maintenanceMessage',
             'maintenanceMessageAr', 'socialLinks', 'branding', 'seo',
         ];
@@ -3594,6 +3641,38 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
         return true;
     }
 
+    // ── Souq Point Compliant WhatsApp Center (wa.me links · DNC · consent · store_id isolated) ──
+    if (!function_exists('souq_whatsapp_center_dispatch')) {
+        require_once __DIR__ . '/whatsapp_center_ops.php';
+    }
+    if (souq_whatsapp_center_dispatch($pdo, $uri, $method, $storeId, $input)) {
+        return true;
+    }
+
+    // ── Souq Point SMS Center (real provider API · wallet · order rules · campaigns · store_id isolated) ──
+    if (!function_exists('souq_sms_center_dispatch')) {
+        require_once __DIR__ . '/sms_center_ops.php';
+    }
+    if (souq_sms_center_dispatch($pdo, $uri, $method, $storeId, $input)) {
+        return true;
+    }
+
+    // ── Souq Point Email Center (real provider API · order emails · campaigns · automations · webhooks · store_id isolated) ──
+    if (!function_exists('souq_email_center_dispatch')) {
+        require_once __DIR__ . '/email_center_ops.php';
+    }
+    if (souq_email_center_dispatch($pdo, $uri, $method, $storeId, $input)) {
+        return true;
+    }
+
+    // ── Souq Point Paid WhatsApp Manager (/whatsapp/* · real MySQL whatsapp_messages · store_id isolated) ──
+    if (!function_exists('souq_whatsapp_paid_dispatch')) {
+        require_once __DIR__ . '/whatsapp_paid_ops.php';
+    }
+    if (souq_whatsapp_paid_dispatch($pdo, $uri, $method, $storeId, $input)) {
+        return true;
+    }
+
     // ── SOUQ PLUS Phase 2–5 — roles / verification / CS CMS / ops ──
     if (!function_exists('souq_phase2to5_ops_dispatch')) {
         require_once __DIR__ . '/master_phase2to5_ops.php';
@@ -3700,6 +3779,100 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             'canva_categories' => ['product', 'category', 'banner', 'social'],
             'free_default' => 5,
         ]]);
+        return true;
+    }
+
+    // Design Studio · SSRF-safe Google Drive & remote file import proxy
+    if ($uri === '/studio-designs/import-url' && $method === 'POST') {
+        $rawUrl = isset($input['url']) ? trim((string) $input['url']) : '';
+        $parts = parse_url($rawUrl);
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        if (($scheme !== 'https' && $scheme !== 'http') || $host === '') {
+            http_response_code(422);
+            echo json_encode(['code' => 'INVALID_URL', 'message' => 'Invalid URL']);
+            return true;
+        }
+        $ip = @gethostbyname($host);
+        if (
+            $host === 'localhost' ||
+            str_ends_with($host, '.local') ||
+            str_ends_with($host, '.internal') ||
+            ($ip && !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE))
+        ) {
+            http_response_code(422);
+            echo json_encode(['code' => 'INVALID_URL', 'message' => 'Host not allowed']);
+            return true;
+        }
+        $fetchUrl = function (string $target): array {
+            $ch = curl_init($target);
+            $respHeaders = [];
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_MAXREDIRS => 6,
+                CURLOPT_TIMEOUT => 30,
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_USERAGENT => 'Mozilla/5.0 SouqDesignImporter/1.0',
+                CURLOPT_HEADERFUNCTION => function ($chObj, $headerLine) use (&$respHeaders) {
+                    $len = strlen($headerLine);
+                    $pieces = explode(':', $headerLine, 2);
+                    if (count($pieces) === 2) {
+                        $respHeaders[strtolower(trim($pieces[0]))] = trim($pieces[1]);
+                    }
+                    return $len;
+                },
+            ]);
+            $body = curl_exec($ch);
+            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            return ['ok' => $body !== false && $code >= 200 && $code < 300, 'status' => $code, 'body' => (string) $body, 'headers' => $respHeaders];
+        };
+
+        $res = $fetchUrl($rawUrl);
+        $ct = (string) ($res['headers']['content-type'] ?? 'application/octet-stream');
+        if ($res['ok'] && stripos($ct, 'text/html') !== false && (stripos($host, 'drive.google.com') !== false || stripos($host, 'drive.usercontent.google.com') !== false)) {
+            $html = $res['body'];
+            parse_str((string) ($parts['query'] ?? ''), $qParams);
+            $fileId = isset($qParams['id']) ? (string) $qParams['id'] : '';
+            if ($fileId === '' && preg_match('/name="id"\s+value="([^"]+)"/i', $html, $mId)) {
+                $fileId = $mId[1];
+            }
+            $uuid = preg_match('/name="uuid"\s+value="([^"]+)"/i', $html, $mUuid) ? $mUuid[1] : '';
+            $confirm = preg_match('/name="confirm"\s+value="([^"]+)"/i', $html, $mConf) ? $mConf[1] : 't';
+            if ($fileId !== '') {
+                $nextUrl = 'https://drive.usercontent.google.com/download?id=' . rawurlencode($fileId) . '&export=download&confirm=' . rawurlencode($confirm);
+                if ($uuid !== '') {
+                    $nextUrl .= '&uuid=' . rawurlencode($uuid);
+                }
+                $res = $fetchUrl($nextUrl);
+                $ct = (string) ($res['headers']['content-type'] ?? 'application/octet-stream');
+            }
+        }
+
+        if (!$res['ok']) {
+            http_response_code(($res['status'] === 401 || $res['status'] === 403) ? 403 : 502);
+            echo json_encode(['code' => ($res['status'] === 401 || $res['status'] === 403) ? 'DRIVE_LINK_PRIVATE_OR_HTML' : 'REMOTE_FETCH_FAILED']);
+            return true;
+        }
+        if (strlen($res['body']) > 50 * 1024 * 1024) {
+            http_response_code(413);
+            echo json_encode(['code' => 'PPTX_TOO_LARGE', 'message' => 'File exceeds 50 MB']);
+            return true;
+        }
+        $cd = (string) ($res['headers']['content-disposition'] ?? '');
+        $fname = '';
+        if (preg_match("/filename\\*=UTF-8''([^;\\r\\n]+)/i", $cd, $mFn)) {
+            $fname = rawurldecode(trim($mFn[1]));
+        } elseif (preg_match('/filename="?([^";\\r\\n]+)"?/i', $cd, $mFn)) {
+            $fname = trim($mFn[1]);
+        }
+        header('Content-Type: ' . $ct);
+        if ($fname !== '') {
+            header('X-Imported-Filename: ' . str_replace(["\r", "\n"], '', $fname));
+        }
+        header('Cache-Control: no-store');
+        echo $res['body'];
         return true;
     }
 

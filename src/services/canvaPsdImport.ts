@@ -49,19 +49,34 @@ export interface ImportedStudioLayer {
   bgColor?: string;
   isBold?: boolean;
   isItalic?: boolean;
+  fontWeight?: number;
   textAlign?: 'left' | 'center' | 'right';
+  verticalAlign?: 'top' | 'middle' | 'bottom';
+  lineHeight?: number;
+  letterSpacing?: number;
+  rotation?: number;
+  flipX?: boolean;
+  flipY?: boolean;
   opacity?: number;
   imageUrl?: string;
   fontFamily?: string;
   locked?: boolean;
 }
 
+export interface ImportedStudioSlide {
+  title?: string;
+  layers: ImportedStudioLayer[];
+  previewDataUrl?: string;
+  bgColor?: string;
+}
+
 export interface ImportedStudioDesign {
   width: number;
   height: number;
   name: string;
-  source: 'psd' | 'image' | 'pptx';
+  source: 'psd' | 'image' | 'pptx' | 'svg' | 'odp' | 'json';
   layers: ImportedStudioLayer[];
+  slides?: ImportedStudioSlide[];
   previewDataUrl?: string;
   categoryHint?: CanvaTemplateCategory;
 }

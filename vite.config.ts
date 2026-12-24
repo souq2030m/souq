@@ -5,6 +5,109 @@ import path from 'path';
 import {defineConfig, loadEnv, type Plugin} from 'vite';
 import { createDevStoreTeamMiddleware } from './scripts/dev-store-team-middleware.mjs';
 
+/** DEV: SSRF-safe remote & Google Drive design import proxy (/api/studio-designs/import-url). */
+function serveStudioUrlImportProxy(): Plugin {
+  const isBlockedHost = (host: string): boolean => {
+    const h = host.toLowerCase().replace(/^\[|\]$/g, '');
+    if (!h || h === 'localhost' || h === '::1' || h === '0.0.0.0') return true;
+    if (h.endsWith('.local') || h.endsWith('.internal')) return true;
+    if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h)) return true;
+    if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
+    if (/^fc00:|^fd|^fe80:/i.test(h)) return true;
+    return false;
+  };
+  const extractFilename = (cd: string | null): string => {
+    if (!cd) return '';
+    const utf = cd.match(/filename\*=UTF-8''([^;\r\n]+)/i)?.[1];
+    if (utf) {
+      try { return decodeURIComponent(utf.trim()); } catch { /* ignore */ }
+    }
+    const plain = cd.match(/filename="?([^";\r\n]+)"?/i)?.[1];
+    return plain ? plain.trim() : '';
+  };
+  return {
+    name: 'serve-studio-url-import-proxy',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const cleanPath = String(req.url || '').split('?')[0];
+        if (cleanPath !== '/api/studio-designs/import-url' || req.method !== 'POST') return next();
+        try {
+          const chunks: Buffer[] = [];
+          for await (const ch of req) chunks.push(Buffer.isBuffer(ch) ? ch : Buffer.from(ch));
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as { url?: string };
+          const rawUrl = String(body.url || '').trim();
+          let parsed: URL;
+          try {
+            parsed = new URL(rawUrl);
+          } catch {
+            res.statusCode = 422;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ code: 'INVALID_URL', message: 'Invalid URL' }));
+            return;
+          }
+          if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || isBlockedHost(parsed.hostname)) {
+            res.statusCode = 422;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ code: 'INVALID_URL', message: 'URL host not allowed' }));
+            return;
+          }
+
+          const fetchRemote = async (targetUrl: string) =>
+            fetch(targetUrl, {
+              redirect: 'follow',
+              headers: { 'User-Agent': 'Mozilla/5.0 SouqDesignImporter/1.0' },
+              signal: AbortSignal.timeout(30_000),
+            });
+
+          let upstream = await fetchRemote(parsed.toString());
+          let ct = upstream.headers.get('content-type') || 'application/octet-stream';
+          let arrBuf = await upstream.arrayBuffer();
+
+          // Handle Google Drive large-file confirmation HTML automatically
+          if (upstream.ok && /text\/html/i.test(ct) && /drive\.google\.com|drive\.usercontent\.google\.com/i.test(parsed.hostname)) {
+            const html = Buffer.from(arrBuf).toString('utf8');
+            const idMatch = parsed.searchParams.get('id') || html.match(/name="id"\s+value="([^"]+)"/i)?.[1];
+            const uuidMatch = html.match(/name="uuid"\s+value="([^"]+)"/i)?.[1];
+            const confirmMatch = html.match(/name="confirm"\s+value="([^"]+)"/i)?.[1] || 't';
+            if (idMatch) {
+              const confirmUrl = uuidMatch
+                ? `https://drive.usercontent.google.com/download?id=${encodeURIComponent(idMatch)}&export=download&confirm=${encodeURIComponent(confirmMatch)}&uuid=${encodeURIComponent(uuidMatch)}`
+                : `https://drive.usercontent.google.com/download?id=${encodeURIComponent(idMatch)}&export=download&confirm=t`;
+              upstream = await fetchRemote(confirmUrl);
+              ct = upstream.headers.get('content-type') || 'application/octet-stream';
+              arrBuf = await upstream.arrayBuffer();
+            }
+          }
+
+          if (!upstream.ok) {
+            const status = upstream.status === 403 || upstream.status === 401 ? 403 : 502;
+            res.statusCode = status;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ code: status === 403 ? 'DRIVE_LINK_PRIVATE_OR_HTML' : 'REMOTE_FETCH_FAILED' }));
+            return;
+          }
+          if (arrBuf.byteLength > 50 * 1024 * 1024) {
+            res.statusCode = 413;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ code: 'PPTX_TOO_LARGE', message: 'File exceeds 50 MB limit' }));
+            return;
+          }
+          const fn = extractFilename(upstream.headers.get('content-disposition'));
+          res.statusCode = 200;
+          res.setHeader('Content-Type', ct);
+          if (fn) res.setHeader('X-Imported-Filename', fn);
+          res.setHeader('Cache-Control', 'no-store');
+          res.end(Buffer.from(arrBuf));
+        } catch {
+          res.statusCode = 502;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ code: 'REMOTE_FETCH_FAILED', message: 'Could not download remote file' }));
+        }
+      });
+    },
+  };
+}
+
 /** DEV: real MySQL /api/store/team until Hostinger dual-path is deployed. */
 function serveDevStoreTeamApi(): Plugin {
   return {
@@ -30,15 +133,15 @@ function serveFreshPublicImages(): Plugin {
   return {
     name: 'serve-fresh-public-images',
     configureServer(server) {
-      const imagesRoot = path.resolve(import.meta.dirname, 'public', 'images');
+      const publicRoot = path.resolve(import.meta.dirname, 'public');
       server.middlewares.use((req, res, next) => {
         const rawUrl = String(req.url || '');
         const cleanPath = rawUrl.split('?')[0];
-        if (!cleanPath.startsWith('/images/')) return next();
-        const rel = decodeURIComponent(cleanPath.slice('/images/'.length));
+        if (!cleanPath.startsWith('/images/') && !cleanPath.startsWith('/souqdesign-ppt2/')) return next();
+        const rel = decodeURIComponent(cleanPath.replace(/^\/+/, ''));
         if (!rel || rel.includes('..')) return next();
-        const full = path.resolve(imagesRoot, rel);
-        if (!full.startsWith(imagesRoot)) return next();
+        const full = path.resolve(publicRoot, rel);
+        if (!full.startsWith(publicRoot)) return next();
         try {
           if (fs.existsSync(full) && fs.statSync(full).isFile()) {
             const ext = path.extname(full).toLowerCase();
@@ -147,6 +250,7 @@ export default defineConfig(({mode}) => {
       'import.meta.env.VITE_GOOGLE_GEOCODING_API_KEY': JSON.stringify(googleGeocodingApiKey),
     },
     plugins: [
+      serveStudioUrlImportProxy(),
       serveDevStoreTeamApi(),
       serveFreshPublicImages(),
       react(),
@@ -190,6 +294,22 @@ export default defineConfig(({mode}) => {
       // Soft SPA routes (/master/login, /store/login) must serve index.html
       // Proxy /api → live Hostinger (default) or local artisan via VITE_API_PROXY_TARGET
       proxy: {
+        '/api/whatsapp-center': {
+          target: 'http://127.0.0.1:8015',
+          changeOrigin: true,
+        },
+        '/api/sms-center': {
+          target: 'http://127.0.0.1:8015',
+          changeOrigin: true,
+        },
+        '/api/email-center': {
+          target: 'http://127.0.0.1:8015',
+          changeOrigin: true,
+        },
+        '/api/whatsapp': {
+          target: 'http://127.0.0.1:8015',
+          changeOrigin: true,
+        },
         '/api': {
           target: apiProxyTarget,
           changeOrigin: true,
