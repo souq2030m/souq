@@ -96,6 +96,8 @@ export function GlobalModal({
   const modalHeaderFg = rootStyles.getPropertyValue('--modal-header-fg').trim() || '#ffffff';
   const portalCta = rootStyles.getPropertyValue('--portal-cta').trim() || 'linear-gradient(90deg, #1d8b94, #4fb8b4)';
   const accent = rootStyles.getPropertyValue('--accent').trim() || '#1d8b94';
+  const modalInk = themeAttr === 'dark' ? '#f8fafc' : '#0f172a';
+  const modalMuted = themeAttr === 'dark' ? '#e2e8f0' : '#0f172a';
 
   return createPortal(
     <div
@@ -110,6 +112,9 @@ export function GlobalModal({
           ['--portal-cta' as string]: portalCta,
           ['--accent' as string]: accent,
           ['--active-bg' as string]: accent,
+          ['--text' as string]: modalInk,
+          ['--muted' as string]: modalMuted,
+          ['--card-fg' as string]: modalInk,
         } as React.CSSProperties
       }
       onClick={handleBackdropClick}

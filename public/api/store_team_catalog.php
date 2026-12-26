@@ -232,6 +232,18 @@ function souq_team_abilities_from_matrix(array $matrix): array
 
 function souq_team_ensure_schema(PDO $pdo): void
 {
+    static $done = [];
+    $pdoKey = spl_object_id($pdo);
+    if (!empty($done[$pdoKey])) {
+        return;
+    }
+    $isSqlite = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'sqlite';
+    $marker = __DIR__ . '/data/.team_schema_v1';
+    if (!$isSqlite && is_file($marker)) {
+        $done[$pdoKey] = true;
+
+        return;
+    }
     try {
         $pdo->exec("ALTER TABLE `store_users` ADD COLUMN `permissions` JSON NULL");
     } catch (Throwable) {
@@ -291,6 +303,13 @@ function souq_team_ensure_schema(PDO $pdo): void
         )");
     } catch (Throwable) {
     }
+    if (!$isSqlite) {
+        if (!is_dir(__DIR__ . '/data')) {
+            @mkdir(__DIR__ . '/data', 0775, true);
+        }
+        @file_put_contents($marker, (string) time());
+    }
+    $done[$pdoKey] = true;
 }
 
 function souq_team_role_permissions(PDO $pdo, string $storeId, string $role): array
@@ -462,6 +481,86 @@ function souq_store_session_lookup(PDO $pdo, string $token): ?array
         $st->execute([hash('sha256', $token)]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
         if (!$row) {
+            // Fallback: authenticate verified Laravel Sanctum personal_access_tokens (`{id}|{secret}`)
+            if (str_contains($token, '|')) {
+                [$patId, $patSecret] = explode('|', $token, 2);
+                if (ctype_digit($patId) && trim($patSecret) !== '') {
+                    try {
+                        $stPat = $pdo->prepare('SELECT id, tokenable_id, name, token, abilities, expires_at FROM personal_access_tokens WHERE id = ? LIMIT 1');
+                        $stPat->execute([(int) $patId]);
+                        $pat = $stPat->fetch(PDO::FETCH_ASSOC);
+                        if (is_array($pat)) {
+                            $exp = (string) ($pat['expires_at'] ?? '');
+                            $notExpired = $exp === '' || strtotime($exp) > time();
+                            $expectedHash = (string) ($pat['token'] ?? '');
+                            if ($notExpired && $expectedHash !== '' && hash_equals($expectedHash, hash('sha256', $patSecret))) {
+                                $abilities = json_decode((string) ($pat['abilities'] ?? '[]'), true);
+                                $abilities = is_array($abilities) ? array_map('strval', $abilities) : [];
+                                $boundStore = '';
+                                $isMaster = false;
+                                foreach ($abilities as $ab) {
+                                    if ($ab === 'portal:master' || $ab === 'master:*') {
+                                        $isMaster = true;
+                                    } elseif (str_starts_with($ab, 'store:')) {
+                                        $boundStore = substr($ab, 6);
+                                    }
+                                }
+                                $userId = (string) ($pat['tokenable_id'] ?? '');
+                                $userEmail = '';
+                                $userName = '';
+                                $userRole = $isMaster ? 'super_admin' : 'admin';
+                                if ($userId !== '') {
+                                    try {
+                                        $stU = $pdo->prepare('SELECT id, name, email, role FROM users WHERE id = ? LIMIT 1');
+                                        $stU->execute([$userId]);
+                                        $u = $stU->fetch(PDO::FETCH_ASSOC);
+                                        if (is_array($u)) {
+                                            $userEmail = strtolower(trim((string) ($u['email'] ?? '')));
+                                            $userName = trim((string) ($u['name'] ?? ''));
+                                            $rawRole = strtolower(trim((string) ($u['role'] ?? '')));
+                                            if (in_array($rawRole, ['super_admin', 'master_admin', 'superadmin'], true)) {
+                                                $isMaster = true;
+                                                $userRole = 'super_admin';
+                                            } elseif ($rawRole !== '') {
+                                                $userRole = $rawRole;
+                                            }
+                                        }
+                                    } catch (Throwable) {
+                                    }
+                                }
+                                if ($isMaster) {
+                                    return [
+                                        'id' => 'pat_' . $pat['id'],
+                                        'store_id' => '',
+                                        'user_id' => $userId,
+                                        'email' => $userEmail,
+                                        'name' => $userName,
+                                        'role' => 'super_admin',
+                                        'status' => 'active',
+                                    ];
+                                }
+                                if ($boundStore !== '') {
+                                    $member = $userEmail !== '' ? souq_team_find_membership_by_email($pdo, $userEmail, $boundStore) : null;
+                                    $resolvedRole = $member
+                                        ? strtolower(trim((string) ($member['role'] ?? $userRole)))
+                                        : (in_array($userRole, ['store_owner', 'owner', 'store_admin', 'admin'], true) ? 'admin' : $userRole);
+                                    return [
+                                        'id' => 'pat_' . $pat['id'],
+                                        'store_id' => $boundStore,
+                                        'user_id' => (string) ($member['user_id'] ?? $userId),
+                                        'email' => $userEmail,
+                                        'name' => $userName,
+                                        'role' => $resolvedRole,
+                                        'status' => 'active',
+                                    ];
+                                }
+                            }
+                        }
+                    } catch (Throwable) {
+                    }
+                }
+            }
+
             return null;
         }
         $email = strtolower(trim((string) ($row['email'] ?? '')));
@@ -528,7 +627,9 @@ function souq_require_bound_store_session(?PDO $pdo = null, string $storeId = ''
         return false;
     }
     $want = trim($storeId) !== '' ? trim($storeId) : souq_store_request_store_id();
-    if ($want !== '' && (string) $session['store_id'] !== $want) {
+    $sessionRole = strtolower(trim((string) ($session['role'] ?? '')));
+    $isSuperAdmin = in_array($sessionRole, ['super_admin', 'master_admin', 'superadmin'], true);
+    if (!$isSuperAdmin && $want !== '' && (string) ($session['store_id'] ?? '') !== $want) {
         http_response_code(403);
         echo json_encode(['message' => 'This session is isolated to its own store.', 'message_ar' => 'هذه الجلسة لهذا المتجر فقط.']);
 

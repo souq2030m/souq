@@ -138,6 +138,8 @@ export function buildLiveStoreDomains(
  * Normalizes incoming hostname by stripping port, protocol, path, and www.
  */
 export const CENTRAL_HOST = 'mieraf-ksa.com';
+/** New merchant public apex — SPA on separate Hostinger; API stays CENTRAL_HOST. */
+export const MERCHANT_PUBLIC_HOST = 'souq-point.com';
 
 /** Reserved labels under central host — not merchant storefronts. */
 const CENTRAL_RESERVED_SUBS = new Set([
@@ -153,16 +155,34 @@ const CENTRAL_RESERVED_SUBS = new Set([
   'cpanel',
   'webmail',
   'demo',
+  'coffee',
+  'flowers',
+  'car',
+  'bleco',
 ]);
 
 /**
  * `{slug}.mieraf-ksa.com` → slug (null for apex / reserved / unrelated hosts).
  */
 export function centralSubdomainSlug(hostname: string): string | null {
+  return subdomainSlugForHost(hostname, CENTRAL_HOST);
+}
+
+/** `{slug}.souq-point.com` → slug (apex / reserved stay null). */
+export function merchantPublicSubdomainSlug(hostname: string): string | null {
+  return subdomainSlugForHost(hostname, MERCHANT_PUBLIC_HOST);
+}
+
+/** New souq-point subdomain, else legacy mieraf subdomain (existing stores). */
+export function merchantSubdomainSlug(hostname: string): string | null {
+  return merchantPublicSubdomainSlug(hostname) || centralSubdomainSlug(hostname);
+}
+
+function subdomainSlugForHost(hostname: string, apex: string): string | null {
   const clean = normalizeHostname(hostname);
-  if (!clean || clean === CENTRAL_HOST) return null;
-  if (!clean.endsWith(`.${CENTRAL_HOST}`)) return null;
-  const sub = clean.slice(0, -(CENTRAL_HOST.length + 1));
+  if (!clean || clean === apex) return null;
+  if (!clean.endsWith(`.${apex}`)) return null;
+  const sub = clean.slice(0, -(apex.length + 1));
   if (!sub || sub.includes('.') || CENTRAL_RESERVED_SUBS.has(sub)) return null;
   return sub;
 }
@@ -226,6 +246,14 @@ export function resolveDomainLocal(
     };
   }
 
+  if (clean === MERCHANT_PUBLIC_HOST) {
+    return {
+      resolved: false,
+      domain: clean,
+      message: 'Souq Point apex is the platform host, not a merchant storefront',
+    };
+  }
+
   if (clean === CENTRAL_HOST) {
     const coffee = stores.find((s) => s.id === 'store-coffee');
     if (coffee) {
@@ -243,8 +271,8 @@ export function resolveDomainLocal(
     }
   }
 
-  // Central merchant subdomain before generic domain table (souq-default.mieraf-ksa.com)
-  const centralSlug = centralSubdomainSlug(clean);
+  // Merchant subdomain before generic domain table ({slug}.souq-point.com or legacy mieraf)
+  const centralSlug = merchantSubdomainSlug(clean);
   if (centralSlug) {
     const bySlug =
       stores.find(

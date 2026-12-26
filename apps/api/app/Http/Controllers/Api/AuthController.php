@@ -7,6 +7,7 @@ use App\Models\AuthOtp;
 use App\Models\Store;
 use App\Models\StoreUser;
 use App\Models\User;
+use App\Support\OtpBrandMail;
 use App\Support\Roles;
 use App\Support\StoreTeamCatalog;
 use App\Support\StoreTeamRuntime;
@@ -70,6 +71,38 @@ class AuthController extends Controller
                 $active = $store
                     ? (bool) ($store->login_email_active ?? true)
                     : true;
+                if ($store && in_array(strtolower((string) ($store->status ?? '')), ['pending', 'inactive', 'suspended'], true)) {
+                    $active = false;
+                }
+            }
+        }
+
+        // Dual path with Hostinger session_lite aliases (flowers Gmail + flagships).
+        if (! $exists && $this->storeLoginEmailAllowed($email, $wantStore)) {
+            $sid = $wantStore;
+            if ($sid === '') {
+                $storeByEmail = Store::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+                if ($storeByEmail) {
+                    $sid = (string) $storeByEmail->id;
+                } else {
+                    foreach (['store-1', 'store-coffee', 'store-bleco'] as $aliasStore) {
+                        if ($this->storeLoginEmailAllowed($email, $aliasStore)) {
+                            $sid = $aliasStore;
+                            break;
+                        }
+                    }
+                }
+            }
+            $store = $sid !== '' ? Store::query()->find($sid) : null;
+            if ($store) {
+                $exists = true;
+                $foundStore = (string) $store->id;
+                $kind = 'owner';
+                $memberStatus = 'active';
+                $active = (bool) ($store->login_email_active ?? true);
+                if (in_array(strtolower((string) ($store->status ?? '')), ['pending', 'inactive', 'suspended'], true)) {
+                    $active = false;
+                }
             }
         }
 
@@ -83,7 +116,7 @@ class AuthController extends Controller
             'kind' => $kind,
             'member_status' => $memberStatus,
             'next' => ($exists && ! $inactive) ? 'otp' : 'onboarding',
-            'reason' => $inactive ? 'inactive' : null,
+            'reason' => $inactive ? 'waiting' : null,
         ]);
     }
 
@@ -385,27 +418,53 @@ class AuthController extends Controller
     {
         $data = $request->validate([
             'email' => ['required', 'email'],
-            'portal' => ['required', 'in:master,store'],
+            'portal' => ['required', 'in:master,store,customer'],
             'purpose' => ['required', 'in:login,reset'],
+            'store_id' => ['nullable', 'string', 'max:64'],
         ]);
 
         $email = Str::lower($data['email']);
         $user = User::query()->where('email', $email)->first();
-        $userOk = $user && $this->userMatchesPortal($user, $data['portal']);
+        $userOk = $data['portal'] !== 'customer' && $user && $this->userMatchesPortal($user, $data['portal']);
+        if ($data['portal'] === 'master' && $this->isMasterLoginEmail($email)) {
+            $userOk = true;
+        }
+        if ($data['portal'] === 'store' && ! $userOk) {
+            $userOk = $this->storeLoginEmailAllowed($email, trim((string) ($data['store_id'] ?? '')));
+        }
+        if ($data['portal'] === 'customer') {
+            return $this->requestCustomerOtp($email, trim((string) ($data['store_id'] ?? '')));
+        }
+        if ($data['portal'] === 'store' && $userOk) {
+            $pendingStore = $this->resolveStoreForOtp(trim((string) ($data['store_id'] ?? '')), $user, $email);
+            if ($pendingStore && (($pendingStore->login_email_active ?? true) === false
+                || in_array(strtolower((string) ($pendingStore->status ?? '')), ['pending', 'inactive', 'suspended'], true))) {
+                return response()->json([
+                    'message' => 'طلب التسجيل بانتظار موافقة الإدارة. بعد الموافقة سيصل رمز التحقق إلى بريدك.',
+                    'reason' => 'waiting',
+                ], 422);
+            }
+        }
+
+        $ipKey = 'otp_ip:' . sha1((string) $request->ip());
+        $ipHits = (int) Cache::get($ipKey, 0);
+        if ($ipHits >= 12) {
+            return response()->json(['message' => 'محاولات كثيرة. انتظر قليلاً ثم أعد طلب رمز التحقق.', 'retry_after' => 600], 429);
+        }
+        Cache::put($ipKey, $ipHits + 1, now()->addMinutes(10));
 
         $public = [
             'ok' => true,
-            'message' => 'If that email exists, a code was sent.',
+            'message' => 'إذا كان هذا البريد مسجلاً فقد أُرسل رمز التحقق.',
             'delivery' => 'stubbed',
             'expires_in' => self::OTP_TTL_MINUTES * 60,
         ];
 
-        // Reset: do not reveal whether account exists
-        if ($data['purpose'] === 'reset' && ! $userOk) {
+        // Login/reset: do not send or reveal whether the account exists
+        if (! $userOk) {
             return response()->json($public);
         }
 
-        // Login: always create OTP (passwordless / unknown email handled on verify + SPA fallback)
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
 
         AuthOtp::query()
@@ -415,7 +474,7 @@ class AuthController extends Controller
             ->whereNull('consumed_at')
             ->delete();
 
-        AuthOtp::query()->create([
+        $otp = AuthOtp::query()->create([
             'email' => $email,
             'portal' => $data['portal'],
             'purpose' => $data['purpose'],
@@ -423,20 +482,18 @@ class AuthController extends Controller
             'expires_at' => now()->addMinutes(self::OTP_TTL_MINUTES),
         ]);
 
-        $subject = $data['purpose'] === 'reset'
-            ? 'UnityTeck password reset code'
-            : 'UnityTeck login verification code';
-        $html = '<p>Your verification code is <strong style="font-size:20px;letter-spacing:3px">'
-            . e($code)
-            . '</strong>.</p><p>This code expires in '
-            . self::OTP_TTL_MINUTES
-            . ' minute(s). If you did not request it, ignore this email.</p>';
+        $store = null;
+        $wantStore = trim((string) ($data['store_id'] ?? ''));
+        if ($data['portal'] === 'store') {
+            $store = $this->resolveStoreForOtp($wantStore, $user, $email);
+        }
+        $parts = OtpBrandMail::parts($code, $data['portal'], $data['purpose'], $store, self::OTP_TTL_MINUTES);
 
         $delivery = 'failed';
         try {
             $mailer = (string) config('mail.default', 'log');
-            Mail::mailer($mailer)->html($html, function ($message) use ($email, $subject) {
-                $message->to($email)->subject($subject);
+            Mail::mailer($mailer)->html($parts['html'], function ($message) use ($email, $parts) {
+                $message->to($email)->subject($parts['subject']);
             });
             $delivery = in_array($mailer, ['log', 'array'], true) ? 'logged' : 'email';
             Log::info('auth.otp_email_sent', [
@@ -453,17 +510,24 @@ class AuthController extends Controller
             ]);
         }
 
-        $public['delivery'] = $delivery;
-        $public['message'] = $delivery === 'email'
-            ? 'Verification code sent to your email.'
-            : 'SMTP not configured for real inbox — use on-screen / returned code.';
-
-        // Reveal code whenever real SMTP delivery did not happen (or debug)
-        if ($this->shouldRevealStubSecrets() || $delivery !== 'email') {
-            $public['dev_code'] = $code;
+        if ($delivery !== 'email') {
+            $otp->delete();
+            return response()->json([
+                'ok' => false,
+                'code' => 'otp_send_failed',
+                'message' => 'تعذر إرسال رمز التحقق إلى البريد. حاول لاحقاً.',
+                'message_en' => 'Could not send the verification code to email. Try again later.',
+                'message_ar' => 'تعذر إرسال رمز التحقق إلى البريد. حاول لاحقاً.',
+                'delivery' => 'failed',
+            ], 503);
         }
 
-        return response()->json($public);
+        return response()->json([
+            'ok' => true,
+            'message' => 'تم إرسال رمز التحقق إلى بريدك.',
+            'delivery' => 'email',
+            'expires_in' => self::OTP_TTL_MINUTES * 60,
+        ]);
     }
 
     /**
@@ -531,9 +595,10 @@ class AuthController extends Controller
 
         $store = Store::query()->find($membership->store_id);
         // Master SuperAdmin Active/Inactive — Hostinger MySQL (default true when column null).
-        if ($store && $store->getAttribute('login_email_active') === false) {
+        if ($store && ($store->getAttribute('login_email_active') === false
+            || in_array(strtolower((string) ($store->status ?? '')), ['pending', 'inactive', 'suspended'], true))) {
             throw ValidationException::withMessages([
-                'email' => ['This store login email is inactive. Contact platform support.'],
+                'email' => ['This store is waiting for Master approval.'],
             ]);
         }
         $role = $this->resolveStorePortalRole($user, $membership->role);
@@ -562,7 +627,7 @@ class AuthController extends Controller
     {
         $data = $request->validate([
             'email' => ['required', 'email'],
-            'portal' => ['required', 'in:master,store'],
+            'portal' => ['required', 'in:master,store,customer'],
             'purpose' => ['required', 'in:login,reset'],
             'code' => ['required', 'string', 'size:6'],
             'handoff' => ['sometimes', 'boolean'],
@@ -578,6 +643,10 @@ class AuthController extends Controller
 
         $email = Str::lower($data['email']);
         $wantHandoff = (bool) ($data['handoff'] ?? false);
+
+        if ($data['portal'] === 'customer') {
+            return $this->verifyCustomerOtp($email, trim((string) ($data['store_id'] ?? '')), (string) $data['code']);
+        }
 
         $otp = AuthOtp::query()
             ->where('email', $email)
@@ -605,6 +674,32 @@ class AuthController extends Controller
         }
 
         $user = User::query()->where('email', $email)->first();
+        if ((! $user || ! $this->userMatchesPortal($user, $data['portal']))
+            && $data['portal'] === 'master'
+            && $this->isMasterLoginEmail($email)
+        ) {
+            $user = User::query()->where('role', Roles::SUPER_ADMIN)->orderBy('id')->first()
+                ?: User::query()->whereIn('role', ['super_admin', 'master_admin', 'superadmin'])->orderBy('id')->first();
+        }
+        if ((! $user || ! $this->userMatchesPortal($user, $data['portal']))
+            && $data['portal'] === 'store'
+            && $this->storeLoginEmailAllowed($email, trim((string) ($data['store_id'] ?? '')))
+        ) {
+            $sid = trim((string) ($data['store_id'] ?? ''));
+            $store = $sid !== '' ? Store::query()->find($sid) : Store::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+            if (! $store && $sid === '') {
+                foreach (['store-1', 'store-coffee', 'store-bleco'] as $aliasStore) {
+                    if ($this->storeLoginEmailAllowed($email, $aliasStore)) {
+                        $store = Store::query()->find($aliasStore);
+                        break;
+                    }
+                }
+            }
+            $ownerEmail = Str::lower(trim((string) ($store->email ?? '')));
+            if ($ownerEmail !== '') {
+                $user = User::query()->where('email', $ownerEmail)->first();
+            }
+        }
         if (! $user || ! $this->userMatchesPortal($user, $data['portal'])) {
             throw ValidationException::withMessages([
                 'email' => ['No matching account for this portal.'],
@@ -634,9 +729,10 @@ class AuthController extends Controller
         $this->assertEmployeeMayLogin($membership);
 
         $store = Store::query()->find($membership->store_id);
-        if ($store && ($store->login_email_active ?? true) === false) {
+        if ($store && (($store->login_email_active ?? true) === false
+            || in_array(strtolower((string) ($store->status ?? '')), ['pending', 'inactive', 'suspended'], true))) {
             throw ValidationException::withMessages([
-                'email' => ['This store login email is inactive. Contact platform support.'],
+                'email' => ['This store is waiting for Master approval.'],
             ]);
         }
 
@@ -741,6 +837,52 @@ class AuthController extends Controller
         }
 
         return $role !== Roles::SUPER_ADMIN;
+    }
+
+    private function isMasterLoginEmail(string $email): bool
+    {
+        return in_array(Str::lower(trim($email)), [
+            'souq2030m@gmail.com',
+            'info@souq-point.com',
+            'master@unityteck.com',
+            'admin@unityteck.com',
+            'admin@giftshop-sa.com',
+        ], true);
+    }
+
+    private function storeLoginEmailAllowed(string $email, string $storeId): bool
+    {
+        $email = Str::lower(trim($email));
+        $storeQuery = Store::query()->whereRaw('LOWER(email) = ?', [$email]);
+        if ($storeId !== '') {
+            $storeQuery->where('id', $storeId);
+        }
+        if ($storeQuery->exists()) {
+            return true;
+        }
+        $aliases = [
+            'store-1' => ['giftshop2030m@gmail.com', 'p4pakistan098@gmail.com'],
+            'store-coffee' => ['mieraf.sa8@gmail.com'],
+            'store-bleco' => ['support@tanjeedmakkah.com', 'owner@tanjeedmakkah.com'],
+        ];
+        foreach ($aliases as $sid => $emails) {
+            if ($storeId !== '' && $storeId !== $sid) {
+                continue;
+            }
+            if (in_array($email, $emails, true) && Store::query()->where('id', $sid)->exists()) {
+                return true;
+            }
+        }
+        $user = User::query()->where('email', $email)->first();
+        if (! $user || ! $this->userMatchesPortal($user, 'store')) {
+            return false;
+        }
+        $membership = StoreUser::query()->where('user_id', $user->id);
+        if ($storeId !== '') {
+            $membership->where('store_id', $storeId);
+        }
+
+        return $membership->exists();
     }
 
     /**
@@ -868,6 +1010,124 @@ class AuthController extends Controller
         }
 
         return $req;
+    }
+
+    private function requestCustomerOtp(string $email, string $storeId): JsonResponse
+    {
+        if ($storeId === '') {
+            return response()->json(['message' => 'store_id is required.'], 422);
+        }
+        $store = Store::query()->find($storeId);
+        if (! $store) {
+            return response()->json(['message' => 'Store not found.'], 404);
+        }
+        $ipKey = 'otp_ip:' . sha1((string) request()->ip());
+        $ipHits = (int) Cache::get($ipKey, 0);
+        if ($ipHits >= 12) {
+            return response()->json(['message' => 'محاولات كثيرة. انتظر قليلاً ثم أعد طلب رمز التحقق.', 'retry_after' => 600], 429);
+        }
+        Cache::put($ipKey, $ipHits + 1, now()->addMinutes(10));
+        $key = 'sf_otp:' . $storeId . ':' . $email;
+        $prev = Cache::get($key);
+        if (is_array($prev) && (int) ($prev['sent_at'] ?? 0) > time() - 60) {
+            return response()->json(['message' => 'انتظر قليلاً ثم أعد طلب رمز التحقق.', 'retry_after' => 60], 429);
+        }
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        Cache::put($key, [
+            'hash' => Hash::make($code),
+            'attempts' => 0,
+            'sent_at' => time(),
+        ], now()->addMinutes(self::OTP_TTL_MINUTES));
+
+        $parts = OtpBrandMail::parts($code, 'customer', 'login', $store, self::OTP_TTL_MINUTES);
+        $delivery = 'failed';
+        try {
+            $mailer = (string) config('mail.default', 'log');
+            Mail::mailer($mailer)->html($parts['html'], function ($message) use ($email, $parts) {
+                $message->to($email)->subject($parts['subject']);
+            });
+            $delivery = in_array($mailer, ['log', 'array'], true) ? 'logged' : 'email';
+        } catch (\Throwable $e) {
+            $delivery = 'failed';
+            Log::warning('auth.customer_otp_email_failed', [
+                'email' => $email,
+                'store_id' => $storeId,
+                'error' => $e->getMessage(),
+            ]);
+        }
+        if ($delivery !== 'email') {
+            Cache::forget($key);
+            return response()->json([
+                'ok' => false,
+                'code' => 'otp_send_failed',
+                'message' => 'تعذر إرسال رمز التحقق إلى البريد. حاول لاحقاً.',
+                'message_en' => 'Could not send the verification code to email. Try again later.',
+                'message_ar' => 'تعذر إرسال رمز التحقق إلى البريد. حاول لاحقاً.',
+                'delivery' => 'failed',
+            ], 503);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'message' => 'تم إرسال رمز التحقق إلى بريدك.',
+            'delivery' => 'email',
+            'expires_in' => self::OTP_TTL_MINUTES * 60,
+        ]);
+    }
+
+    private function verifyCustomerOtp(string $email, string $storeId, string $code): JsonResponse
+    {
+        if ($storeId === '') {
+            return response()->json(['message' => 'store_id is required.'], 422);
+        }
+        $key = 'sf_otp:' . $storeId . ':' . $email;
+        $row = Cache::get($key);
+        $attempts = is_array($row) ? (int) ($row['attempts'] ?? 0) : 0;
+        if (! is_array($row) || $attempts >= 5 || ! Hash::check($code, (string) ($row['hash'] ?? ''))) {
+            if (is_array($row)) {
+                $row['attempts'] = $attempts + 1;
+                if ((int) $row['attempts'] >= 5) {
+                    Cache::forget($key);
+                } else {
+                    Cache::put($key, $row, now()->addMinutes(self::OTP_TTL_MINUTES));
+                }
+            }
+            throw ValidationException::withMessages([
+                'code' => ['Invalid or expired code.'],
+            ]);
+        }
+        Cache::forget($key);
+        Cache::put('sf_otp_ok:' . $storeId . ':' . $email, 1, now()->addMinutes(10));
+
+        return response()->json([
+            'ok' => true,
+            'verified' => true,
+            'portal' => 'customer',
+            'store_id' => $storeId,
+            'message' => 'تم التحقق من الرمز.',
+        ]);
+    }
+
+    private function resolveStoreForOtp(string $wantStore, ?User $user, string $email): ?Store
+    {
+        if ($wantStore !== '') {
+            $store = Store::query()->find($wantStore);
+            if ($store) {
+                return $store;
+            }
+        }
+        if ($user) {
+            $membershipQuery = StoreUser::query()->where('user_id', $user->id);
+            if ($wantStore !== '') {
+                $membershipQuery->where('store_id', $wantStore);
+            }
+            $membership = $membershipQuery->orderBy('created_at')->first();
+            if ($membership) {
+                return Store::query()->find($membership->store_id);
+            }
+        }
+
+        return Store::query()->where('email', $email)->first();
     }
 
     /** Reveal stub token/code only in local/debug — never assume production mailer. */

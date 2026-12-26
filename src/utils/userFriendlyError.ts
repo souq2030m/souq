@@ -91,6 +91,74 @@ function pick(key: keyof typeof M, locale: FriendlyLocale): string {
   return M[key][locale];
 }
 
+const AUTH_COPY: Array<{ match: RegExp; en: string; ar: string }> = [
+  {
+    match: /تعذر إرسال رمز التحقق|could not send the verification code|failed to send email verification/i,
+    en: 'Could not send the verification code to email. Try again later.',
+    ar: 'تعذر إرسال رمز التحقق إلى البريد. حاول لاحقاً.',
+  },
+  {
+    match: /انتظر قليلاً ثم أعد طلب رمز التحقق|wait a moment.*verification code|retry_after/i,
+    en: 'Please wait a moment, then request a new verification code.',
+    ar: 'انتظر قليلاً ثم أعد طلب رمز التحقق.',
+  },
+  {
+    match: /محاولات كثيرة|too many attempts/i,
+    en: 'Too many attempts. Please wait, then request a new verification code.',
+    ar: 'محاولات كثيرة. انتظر قليلاً ثم أعد طلب رمز التحقق.',
+  },
+  {
+    match: /رمز التحقق غير صحيح|invalid or expired code/i,
+    en: 'Invalid or expired verification code.',
+    ar: 'رمز التحقق غير صحيح أو منتهي.',
+  },
+  {
+    match: /بانتظار موافقة الإدارة|waiting for admin approval/i,
+    en: 'Registration is waiting for admin approval. After approval, the verification code will arrive by email.',
+    ar: 'طلب التسجيل بانتظار موافقة الإدارة. بعد الموافقة سيصل رمز التحقق إلى بريدك.',
+  },
+];
+
+function hasArabicScript(raw: string): boolean {
+  return /[\u0600-\u06FF]/.test(raw);
+}
+
+function hasLatinLetters(raw: string): boolean {
+  return /[A-Za-z]/.test(raw);
+}
+
+/** Chrome copy must follow UI locale — Arabic toast in English UI is a leak. */
+export function messageFitsLocale(raw: string, locale: FriendlyLocale): boolean {
+  if (!raw) return false;
+  if (locale === 'en') return !hasArabicScript(raw);
+  return hasArabicScript(raw) || !hasLatinLetters(raw);
+}
+
+export function localizeAuthApiMessage(
+  raw: string | null | undefined,
+  locale?: FriendlyLocale | string | boolean | null,
+): string | null {
+  const text = String(raw || '').trim();
+  if (!text) return null;
+  const loc = resolveFriendlyLocale(locale);
+  for (const row of AUTH_COPY) {
+    if (row.match.test(text)) return row[loc];
+  }
+  return null;
+}
+
+function localeSafeMessage(
+  raw: string | null | undefined,
+  locale: FriendlyLocale,
+): string | null {
+  const text = String(raw || '').trim();
+  if (!text) return null;
+  const mapped = localizeAuthApiMessage(text, locale);
+  if (mapped) return mapped;
+  if (isSafeUserMessage(text) && messageFitsLocale(text, locale)) return text;
+  return null;
+}
+
 function extractRaw(input: unknown): string {
   if (input == null) return '';
   if (typeof input === 'string') return input.trim();
@@ -334,7 +402,7 @@ export function toUserFriendlyError(
       if (byStatus) {
         // Prefer clean validation field text when present
         if (status === 422 && isSafeUserMessage(raw) && !/^API\s+/i.test(raw)) {
-          return raw;
+          return localeSafeMessage(raw, loc) || byStatus;
         }
         return byStatus;
       }
@@ -363,7 +431,8 @@ export function toUserFriendlyError(
     return softKeys;
   }
 
-  if (isSafeUserMessage(raw)) return raw;
+  const fitted = localeSafeMessage(raw, loc);
+  if (fitted) return fitted;
 
   return softKeys || pick('unknown', loc);
 }
@@ -390,10 +459,13 @@ export function friendlyHttpError(
   locale?: FriendlyLocale | string | boolean | null,
 ): string {
   const loc = resolveFriendlyLocale(locale);
+  const mappedAuth = localizeAuthApiMessage(bodyMessage, loc);
+  if (mappedAuth) return mappedAuth;
   // Prefer clear API business copy over generic status labels (Google OAuth, SEO, AI media, etc.)
   if (
     bodyMessage &&
     isSafeUserMessage(bodyMessage) &&
+    messageFitsLocale(bodyMessage, loc) &&
     (status === 400 ||
       status === 404 ||
       status === 409 ||
@@ -406,7 +478,8 @@ export function friendlyHttpError(
   }
   const byStatus = classifyByStatus(status, loc);
   if (byStatus) return byStatus;
-  if (bodyMessage && isSafeUserMessage(bodyMessage)) return bodyMessage;
+  const fitted = localeSafeMessage(bodyMessage, loc);
+  if (fitted) return fitted;
   if (statusText) {
     const fromText = classifyByText(`${status} ${statusText}`, loc);
     if (fromText) return fromText;

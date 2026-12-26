@@ -449,6 +449,7 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
 
         {/* Foreground Editorial Copy + Buttons */}
         <div
+          dir={isRtl ? 'ltr' : undefined}
           className={`relative z-10 mx-auto w-full max-w-[1380px] ${
             isMobilePreview
               ? 'px-5 pt-24 pb-16'
@@ -463,7 +464,10 @@ export const HeroSlider: React.FC<HeroSliderProps> = React.memo(function HeroSli
               exit={motionEnabled ? { opacity: 0, y: -12 } : undefined}
               transition={{ duration: 0.5, ease: LUXURY_EASE }}
               style={{ color: textColor }}
-              className={isMobilePreview ? 'max-w-full' : 'max-w-xl'}
+              dir={isRtl ? 'rtl' : undefined}
+              className={`${isMobilePreview ? 'max-w-full' : 'max-w-xl'} ${
+                isRtl ? 'max-sm:max-w-[min(100%,18rem)] sm:max-lg:max-w-[min(100%,22rem)]' : ''
+              }`}
             >
               {/* Gold Hairline + Kicker */}
               <div className="mb-4 flex items-center gap-3">

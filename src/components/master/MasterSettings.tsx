@@ -34,6 +34,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { BrandingPanel } from '../common/BrandingPanel';
+import { MediaUploadField } from '../common/MediaUploadField';
 import { SkeletonSettingsCard } from '../common/skeleton';
 import { DbSyncSettingsCard } from '../common/DbSyncSettingsCard';
 import { bumpCacheTag, platformTag } from '../../api/cacheTags';
@@ -260,6 +261,7 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
   const [platformTaglineEn, setPlatformTaglineEn] = useState('');
   const [platformTaglineAr, setPlatformTaglineAr] = useState('');
   const [platformLogo, setPlatformLogo] = useState('/favicon.svg');
+  const [loginSideImageUrl, setLoginSideImageUrl] = useState('');
   const [supportEmail, setSupportEmail] = useState('admin@unityteck.sa');
   const [timezone, setTimezone] = useState('Asia/Riyadh');
 
@@ -292,6 +294,7 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
         if (typeof d.platformTagline === 'string') setPlatformTaglineEn(d.platformTagline);
         if (typeof d.platformTaglineAr === 'string') setPlatformTaglineAr(d.platformTaglineAr);
         if (typeof d.platformLogo === 'string' && d.platformLogo) setPlatformLogo(d.platformLogo);
+        if (typeof d.loginSideImageUrl === 'string') setLoginSideImageUrl(d.loginSideImageUrl);
         if (typeof d.supportEmail === 'string' && d.supportEmail) setSupportEmail(d.supportEmail);
         if (typeof d.timezone === 'string' && d.timezone) setTimezone(d.timezone);
         if (typeof d.whatsappEnabled === 'boolean') setWhatsappEnabled(d.whatsappEnabled);
@@ -336,6 +339,7 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
         platformTagline: platformTaglineEn,
         platformTaglineAr: platformTaglineAr,
         platformLogo,
+        loginSideImageUrl,
         supportEmail,
         timezone,
         defaultLocale: locale,
@@ -1052,6 +1056,42 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
                 : 'Global Platform Branding · Top 15 Colors · Top 15 Fonts · Weights'
             }
           />
+          <div
+            className="p-5 rounded-2xl border space-y-4"
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <h3 className="text-sm font-bold">
+              {isAr ? 'خلفية صفحة تسجيل الدخول' : 'Login page background'}
+            </h3>
+            <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
+              {isAr
+                ? 'مدير المنصة يغيّر خلفية دخول الماستر، وخلفية المتاجر التي لم ترفع صورة خاصة.'
+                : 'Master can change the Master login background, and stores that have no custom login photo.'}
+            </p>
+            <MediaUploadField
+              label={isAr ? 'صورة الخلفية' : 'Background image'}
+              value={loginSideImageUrl}
+              onChange={(url) => setLoginSideImageUrl(url)}
+              recommendedSize="1920 × 1080 px"
+              aspectRatio="banner"
+              initialFolder="branding"
+              showUrlInput
+            />
+            <button
+              type="button"
+              disabled={platformSaving}
+              onClick={() => void handleSavePlatform(undefined, { loginSideImageUrl })}
+              className="unity-btn-primary px-4 py-2 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-60"
+            >
+              {platformSaving
+                ? isAr
+                  ? 'جاري الحفظ…'
+                  : 'Saving…'
+                : isAr
+                  ? 'حفظ خلفية الدخول'
+                  : 'Save login background'}
+            </button>
+          </div>
           <SkeletonSettingsCard />
         </div>
       )}

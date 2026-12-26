@@ -344,7 +344,9 @@ async function uploadTarget(target) {
       // Coffee buy-page custom-field option thumbs (cutouts + isolated)
       /^images\/hibrew_.+\.(png|jpe?g|webp|svg)$/i.test(rel) ||
       // KYC empty-doc placeholders (Store + Master). Delta skip → live 404 → broken <img>.
-      /^images\/kyc-placeholder.+\.svg$/i.test(rel)
+      /^images\/kyc-placeholder.+\.svg$/i.test(rel) ||
+      // SouqDesign imported PPTX layers. Delta skip → Hostinger 404 → broken design images.
+      /^souqdesign-ppt2\//i.test(rel)
     );
   };
 
@@ -833,7 +835,8 @@ function bundleApiIntoDist() {
   if (fs.existsSync(publicApiDir)) {
     fs.mkdirSync(distApiDir, { recursive: true });
     for (const name of fs.readdirSync(publicApiDir)) {
-      if (name.endsWith('.php') || name === '.env') {
+      // Never copy api/.env into dist/snap — local empty MAIL_* would wipe live Hostinger SMTP.
+      if (name.endsWith('.php')) {
         const src = path.join(publicApiDir, name);
         if (fs.existsSync(src)) fs.copyFileSync(src, path.join(distApiDir, name));
       }

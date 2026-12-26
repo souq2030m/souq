@@ -65,6 +65,10 @@ use App\Http\Controllers\Api\BlogController;
 use App\Http\Controllers\Api\NotificationSettingsController;
 use App\Http\Controllers\Api\StoreEmailAgentController;
 use App\Http\Controllers\Api\WhatsAppController;
+use App\Http\Controllers\Api\WhatsAppCenterController;
+use App\Http\Controllers\Api\WhatsAppProtectionController;
+use App\Http\Controllers\Api\SmsCenterController;
+use App\Http\Controllers\Api\EmailCenterController;
 use App\Http\Controllers\Api\AffiliateController;
 use App\Http\Controllers\Api\LoyaltyController;
 use App\Http\Controllers\Api\CashbackController;
@@ -89,9 +93,22 @@ use App\Http\Controllers\Api\MasterAuditLogController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', [HealthController::class, 'show']);
+Route::get('/platform/login-branding', [PlatformSettingsController::class, 'loginBranding']);
+
+// Public SMS Center Delivery Receipt (DLR) webhooks (verified via per-store webhook_secret / Safe Phrase)
+Route::post('/sms-center/webhooks/{provider}', [SmsCenterController::class, 'webhook'])
+    ->middleware('throttle:180,1');
+
+// Public Email Center provider event webhooks & one-click unsubscribe (verified via per-store webhook_secret / HMAC)
+Route::post('/email-center/webhooks/{provider}', [EmailCenterController::class, 'webhook'])
+    ->middleware('throttle:180,1');
+Route::match(['get', 'post'], '/email-center/unsubscribe', [EmailCenterController::class, 'unsubscribe'])
+    ->middleware('throttle:120,1');
 
 Route::middleware('throttle:40,1')->group(function () {
     Route::get('/onboarding/invites/{token}', [OnboardingInviteController::class, 'showPublic']);
+    Route::post('/onboarding/invites/{token}/email-otp', [OnboardingInviteController::class, 'requestEmailOtp']);
+    Route::post('/onboarding/invites/{token}/email-otp/verify', [OnboardingInviteController::class, 'verifyEmailOtp']);
     Route::post('/onboarding/invites/{token}/redeem', [OnboardingInviteController::class, 'redeem']);
 });
 
@@ -600,6 +617,24 @@ Route::middleware(['auth:sanctum', 'store.id', 'store.manager.no-delete'])->grou
     Route::post('/email-agent/connect/verify-otp', [StoreEmailAgentController::class, 'verifyConnectOtp'])->middleware('throttle:20,1');
     Route::post('/email-agent/compose-send', [StoreEmailAgentController::class, 'composeSend'])->middleware('throttle:30,1');
 
+    // WhatsApp Usage Protection & Service Control (store-isolated; always accessible so suspended stores can view notice & contact support)
+    Route::get('/whatsapp/protection/status', [WhatsAppProtectionController::class, 'storeStatus']);
+    Route::post('/whatsapp/protection/track', [WhatsAppProtectionController::class, 'trackUsage'])->middleware('throttle:120,1');
+    Route::post('/whatsapp/protection/prepare-link', [WhatsAppProtectionController::class, 'prepareLink'])->middleware('throttle:120,1');
+    Route::post('/whatsapp/protection/support-request', [WhatsAppProtectionController::class, 'submitSupportRequest'])->middleware('throttle:15,1');
+
+    // Souq Point Compliant Free WhatsApp Center (wa.me links · DNC · consent · store_id isolated)
+    Route::match(['get', 'post', 'put', 'patch', 'delete'], '/whatsapp-center/{any?}', [WhatsAppCenterController::class, 'handle'])
+        ->where('any', '.*');
+
+    // Souq Point SMS Center (real SMS providers · wallet · order triggers · campaigns · store_id isolated)
+    Route::match(['get', 'post', 'put', 'patch', 'delete'], '/sms-center/{any?}', [SmsCenterController::class, 'handle'])
+        ->where('any', '.*');
+
+    // Souq Point Email Center (real email providers · order triggers · campaigns · automations · DNS · store_id isolated)
+    Route::match(['get', 'post', 'put', 'patch', 'delete'], '/email-center/{any?}', [EmailCenterController::class, 'handle'])
+        ->where('any', '.*');
+
     // WhatsApp Store Management (auth + plan)
     Route::middleware('plan.feature:whatsapp')->group(function () {
         Route::get('/whatsapp/overview', [WhatsAppController::class, 'overview']);
@@ -722,6 +757,7 @@ Route::middleware(['auth:sanctum', 'store.id', 'store.manager.no-delete'])->grou
     Route::get('/design-templates/daily', [DesignTemplatesController::class, 'daily']);
     Route::get('/studio-designs', [\App\Http\Controllers\Api\StoreStudioDesignController::class, 'index']);
     Route::post('/studio-designs', [\App\Http\Controllers\Api\StoreStudioDesignController::class, 'store']);
+    Route::get('/studio-designs/{id}/preview', [\App\Http\Controllers\Api\StoreStudioDesignController::class, 'preview']);
     Route::get('/studio-designs/{id}', [\App\Http\Controllers\Api\StoreStudioDesignController::class, 'show']);
     Route::put('/studio-designs/{id}', [\App\Http\Controllers\Api\StoreStudioDesignController::class, 'update']);
     Route::delete('/studio-designs/{id}', [\App\Http\Controllers\Api\StoreStudioDesignController::class, 'destroy']);
@@ -845,9 +881,16 @@ Route::middleware('auth:sanctum')->group(function () {
 // Master Admin: Multi-Store WhatsApp Quotas & Anti-Ban Controls
 Route::middleware(['auth:sanctum', 'role.can:stores.read'])->group(function () {
     Route::get('/master/whatsapp/quotas', [WhatsAppController::class, 'allStoresQuotas']);
+    Route::get('/master/whatsapp/protection/overview', [WhatsAppProtectionController::class, 'masterOverview']);
+    Route::get('/master/whatsapp/protection/audit-logs', [WhatsAppProtectionController::class, 'auditLogs']);
 });
 Route::middleware(['auth:sanctum', 'role.can:stores.write'])->group(function () {
     Route::put('/master/whatsapp/quotas/{storeId}', [WhatsAppController::class, 'updateStoreQuota']);
+    Route::put('/master/whatsapp/protection/global-policy', [WhatsAppProtectionController::class, 'updateGlobalPolicy'])->middleware('throttle:30,1');
+    Route::put('/master/whatsapp/protection/stores/{storeId}/limits', [WhatsAppProtectionController::class, 'updateStoreLimits'])->middleware('throttle:40,1');
+    Route::post('/master/whatsapp/protection/stores/{storeId}/suspend', [WhatsAppProtectionController::class, 'manualSuspend'])->middleware('throttle:30,1');
+    Route::post('/master/whatsapp/protection/stores/{storeId}/reactivate', [WhatsAppProtectionController::class, 'reactivate'])->middleware('throttle:30,1');
+    Route::patch('/master/whatsapp/protection/support-requests/{id}', [WhatsAppProtectionController::class, 'updateSupportRequest'])->middleware('throttle:40,1');
 });
 
 // Master Admin: Phase 3 AI Developer diagnostics (read-only; auto-deploy always forbidden)

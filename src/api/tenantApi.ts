@@ -182,6 +182,29 @@ export type InviteRedeemResult = InvitePublicCheck & {
   provision?: Record<string, unknown> | null;
 };
 
+export async function requestOnboardingEmailOtpApi(
+  token: string,
+  email: string,
+): Promise<{ ok?: boolean; delivery?: string; message?: string }> {
+  return apiFetch(`/onboarding/invites/${encodeURIComponent(token)}/email-otp`, {
+    method: 'POST',
+    skipAuth: true,
+    body: { email },
+  });
+}
+
+export async function verifyOnboardingEmailOtpApi(
+  token: string,
+  email: string,
+  code: string,
+): Promise<{ ok?: boolean; verified?: boolean; message?: string }> {
+  return apiFetch(`/onboarding/invites/${encodeURIComponent(token)}/email-otp/verify`, {
+    method: 'POST',
+    skipAuth: true,
+    body: { email, code },
+  });
+}
+
 export async function redeemOnboardingInviteApi(
   token: string,
   storeId: string,
@@ -214,6 +237,13 @@ export async function redeemOnboardingInviteApi(
 }
 
 export type PlatformSettingsPayload = Record<string, unknown>;
+
+export async function fetchLoginBranding(): Promise<{ loginSideImageUrl: string }> {
+  const res = await apiFetch<{ data?: { loginSideImageUrl?: string } }>('/platform/login-branding', {
+    skipAuth: true,
+  });
+  return { loginSideImageUrl: String(res.data?.loginSideImageUrl || '').trim() };
+}
 
 export async function fetchPlatformSettings(): Promise<{
   data: PlatformSettingsPayload;

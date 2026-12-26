@@ -4,7 +4,8 @@
  * Souq Platform on Hostinger Cloud.
  * LOCKED hosting split (owner):
  * - Flowers (store-1 / giftshop-sa.com) = separate Hostinger account (stay as-is).
- * - Coffee, Bleco, and EVERY new store = central Hostinger + domain/subdomain on mieraf-ksa.com.
+ * - Coffee, Bleco, and EVERY new store = central Hostinger (API/MySQL).
+ * - New merchant public domain = {slug}.souq-point.com (SPA host is a separate Hostinger).
  * Do not force-migrate flowers to central.
  */
 return [
@@ -15,6 +16,7 @@ return [
     'central_repo' => 'https://github.com/hafizfahadilyas/unityteck-saas',
     'package' => 'hostinger_cloud',
     'central_host' => env('SOUQ_CENTRAL_HOST', 'mieraf-ksa.com'),
+    'merchant_public_host' => env('SOUQ_MERCHANT_PUBLIC_HOST', 'souq-point.com'),
     'coffee_store_id' => 'store-coffee',
     'coffee_domain' => env('COFFEE_DOMAIN', 'mieraf-ksa.com'),
     'coffee_login_email' => env('COFFEE_LOGIN_EMAIL', 'mieraf.sa8@gmail.com'),

@@ -3,13 +3,21 @@ import { usePrefs } from '../../../i18n/PrefsContext';
 import { useTenant } from '../../../context/TenantContext';
 import { useToast } from '../../common/ToastProvider';
 import { GlobalModal } from '../../common/GlobalModal';
-import type { WhatsAppTemplateItem } from '../../../types/whatsapp';
+import type { WhatsAppTemplateItem, WhatsAppStoreProtectionStatus } from '../../../types/whatsapp';
 import {
   fetchWhatsAppTemplates,
   sendWhatsAppMessageApi,
   fetchWhatsAppContacts,
   createWhatsAppTemplateApi,
+  fetchWhatsAppProtectionStatus,
 } from '../../../services/whatsappManagerService';
+import { WhatsAppSuspensionNotice } from './WhatsAppSuspensionNotice';
+import { WhatsAppUsageMeterBanner } from './WhatsAppUsageMeterBanner';
+import {
+  WhatsAppMessageTemplatesView,
+  type UnifiedTemplateCategory,
+  type UnifiedWhatsAppTemplate,
+} from './WhatsAppMessageTemplatesView';
 import {
   MessageSquare,
   Send,
@@ -104,8 +112,9 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
   const [orderNumber, setOrderNumber] = useState<string>(initialData?.orderNumber || '');
   const [customPhone, setCustomPhone] = useState<string>('');
 
-  // New Template Modal state
+  // New / Edit Template Modal state
   const [showNewTplModal, setShowNewTplModal] = useState(false);
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
   const [newTplName, setNewTplName] = useState('');
   const [newTplNameAr, setNewTplNameAr] = useState('');
   const [newTplCategory, setNewTplCategory] = useState('utility');
@@ -134,6 +143,22 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
   const [sending, setSending] = useState(false);
   const [copiedVar, setCopiedVar] = useState<string | null>(null);
   const [showSafetyModal, setShowSafetyModal] = useState(false);
+  const [protection, setProtection] = useState<WhatsAppStoreProtectionStatus | null>(null);
+
+  const refreshProtection = async () => {
+    if (!activeStore?.id) return;
+    try {
+      const st = await fetchWhatsAppProtectionStatus(activeStore.id);
+      setProtection(st);
+    } catch {
+      /* keep current state */
+    }
+  };
+
+  useEffect(() => {
+    void refreshProtection();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeStore?.id]);
 
   // Load templates & real customers from real backend API
   useEffect(() => {
@@ -173,7 +198,7 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
   // When a template is clicked from left column
   const handleSelectTemplate = (tpl: WhatsAppTemplateItem) => {
     setSelectedTemplateId(tpl.id);
-    setMessageContent(tpl.content);
+    setMessageContent(tpl.content || tpl.body || '');
     toast(isAr ? `تم اختيار قالب:${tpl.name_ar || tpl.name}` : `Selected template: ${tpl.name}`, 'info');
   };
 
@@ -235,6 +260,69 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
     );
   }, [storeCustomers, customerSearch]);
 
+  const mapPaidCategory = (tpl: WhatsAppTemplateItem): UnifiedTemplateCategory => {
+    const cat = (tpl.category || '').toLowerCase();
+    const idAndName = `${tpl.id || ''} ${tpl.name || ''}`.toLowerCase();
+    if (cat === 'marketing') return 'marketing';
+    if (cat === 'authentication' || cat === 'custom') return 'custom';
+    if (
+      cat === 'customer_follow_ups' ||
+      cat === 'follow_ups' ||
+      cat === 'payment' ||
+      idAndName.includes('payment') ||
+      idAndName.includes('follow') ||
+      idAndName.includes('reminder') ||
+      idAndName.includes('return')
+    ) {
+      return 'customer_follow_ups';
+    }
+    return 'order_updates';
+  };
+
+  const unifiedPaidTemplates = useMemo<UnifiedWhatsAppTemplate[]>(
+    () =>
+      templates.map((tpl) => ({
+        id: tpl.id,
+        title: isAr ? tpl.name_ar || tpl.name : tpl.name,
+        content: tpl.content || tpl.body || '',
+        language: tpl.language === 'en' ? 'en' : tpl.language === 'ar' ? 'ar' : undefined,
+        category: mapPaidCategory(tpl),
+        rawCategory: tpl.category,
+        status: tpl.status,
+      })),
+    [templates, isAr],
+  );
+
+  const openNewTemplateModal = () => {
+    setEditingTemplateId(null);
+    setNewTplName('');
+    setNewTplNameAr('');
+    setNewTplCategory('utility');
+    setNewTplDesc('');
+    setNewTplContent('');
+    setShowNewTplModal(true);
+  };
+
+  const openEditTemplateModal = (tpl: WhatsAppTemplateItem) => {
+    setEditingTemplateId(tpl.id);
+    setNewTplName(tpl.name || '');
+    setNewTplNameAr(tpl.name_ar || tpl.name || '');
+    setNewTplCategory(tpl.category || 'utility');
+    setNewTplDesc(tpl.description || '');
+    setNewTplContent(tpl.content || tpl.body || '');
+    setShowNewTplModal(true);
+  };
+
+  const openDuplicateTemplateModal = (tpl: WhatsAppTemplateItem) => {
+    setEditingTemplateId(null);
+    setNewTplName(`${tpl.name || ''} (Copy)`);
+    setNewTplNameAr(`${tpl.name_ar || tpl.name || ''} (نسخة)`);
+    setNewTplCategory(tpl.category || 'utility');
+    setNewTplDesc(tpl.description || '');
+    setNewTplContent(tpl.content || tpl.body || '');
+    setShowNewTplModal(true);
+  };
+
   const handleCreateNewTemplate = async () => {
     if (!activeStore?.id) return;
     if (!(isAr ? newTplNameAr.trim() : newTplName.trim())) {
@@ -243,6 +331,30 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
     }
     if (!newTplContent.trim()) {
       toast(isAr ? 'يرجى كتابة نص القالب' : 'Please provide template content', 'error');
+      return;
+    }
+
+    if (editingTemplateId) {
+      setTemplates((prev) =>
+        prev.map((t) =>
+          t.id === editingTemplateId
+            ? {
+                ...t,
+                name: newTplName.trim() || newTplNameAr.trim(),
+                name_ar: newTplNameAr.trim() || newTplName.trim(),
+                category: newTplCategory,
+                description: newTplDesc.trim(),
+                content: newTplContent.trim(),
+              }
+            : t,
+        ),
+      );
+      if (selectedTemplateId === editingTemplateId) {
+        setMessageContent(newTplContent.trim());
+      }
+      toast(isAr ? 'تم تحديث القالب بنجاح ✓' : 'Template updated successfully ✓', 'success');
+      setShowNewTplModal(false);
+      setEditingTemplateId(null);
       return;
     }
 
@@ -264,6 +376,7 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
         'success',
       );
       setShowNewTplModal(false);
+      setEditingTemplateId(null);
       setNewTplName('');
       setNewTplNameAr('');
       setNewTplDesc('');
@@ -329,64 +442,7 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
     }
   };
 
-  // 1. 100% Free Lifetime Direct WhatsApp (wa.me)
-  const handleSendDirectWhatsApp = async () => {
-    if (!activeStore?.id) return;
-    const phoneToSend =
-      recipientType === 'custom' ? customPhone : selectedCustomer.phone;
-
-    if (!phoneToSend || phoneToSend.trim().length < 6) {
-      toast(isAr ? 'يرجى إدخال رقم هاتف صالح' : 'Please provide a valid phone number', 'error');
-      return;
-    }
-
-    if (!messageContent.trim()) {
-      toast(isAr ? 'يرجى كتابة نص الرسالة' : 'Message content cannot be empty', 'error');
-      return;
-    }
-
-    // Clean phone number: remove +, dashes, spaces
-    let cleanPhone = phoneToSend.replace(/[^0-9]/g, '');
-    if (cleanPhone.startsWith('00')) cleanPhone = cleanPhone.substring(2);
-    // Normalize Saudi local 05 to 9665
-    if (cleanPhone.startsWith('05') && cleanPhone.length === 10) {
-      cleanPhone = '966' + cleanPhone.substring(1);
-    } else if (cleanPhone.startsWith('5') && cleanPhone.length === 9) {
-      cleanPhone = '966' + cleanPhone;
-    }
-
-    const directUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(previewText)}`;
-
-    try {
-      // Log to database as manual message (does not deduct from API limit)
-      await sendWhatsAppMessageApi(activeStore.id, {
-        phone_number: phoneToSend,
-        customer_name: selectedCustomer.name,
-        customer_id: selectedCustomer.id,
-        order_number: orderNumber || undefined,
-        message_content: previewText,
-        message_type: 'Direct WhatsApp (Manual)',
-        category: 'order',
-        template_name: selectedTemplateId,
-        agent_name: 'Store Admin',
-        agent_initials: 'SA',
-        send_mode: 'direct',
-      });
-    } catch (e) {
-      console.warn('Direct message logged warning:', e);
-    }
-
-    // Open WhatsApp Web or App directly
-    window.open(directUrl, '_blank');
-    toast(
-      isAr
-        ? 'تم فتح تطبيق واتساب للإرسال المباشر مجاناً مدى الحياة ✓'
-        : 'Direct WhatsApp opened (100% Free Lifetime) ✓',
-      'success',
-    );
-  };
-
-  // 2. Real Automated API Call with Anti-Ban Quota Protection
+  // Paid compose sends only through official Meta Cloud API.
   const handleSendMessage = async () => {
     if (!activeStore?.id) return;
     const phoneToSend =
@@ -440,8 +496,24 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
     }
   };
 
+  if (protection?.is_suspended) {
+    return (
+      <div className="w-full space-y-6 pb-12" dir={isAr ? 'rtl' : 'ltr'}>
+        <WhatsAppSuspensionNotice
+          protection={protection}
+          storeName={activeStore?.name}
+          onRefreshStatus={() => void refreshProtection()}
+          onSupportSubmitted={(ticket) =>
+            setProtection((prev) => (prev ? { ...prev, latest_support_request: ticket } : prev))
+          }
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="w-full space-y-6 pb-12 font-sans" dir={isAr ? 'rtl' : 'ltr'}>
+      {protection ? <WhatsAppUsageMeterBanner protection={protection} /> : null}
       {/* 1. Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-start gap-3">
@@ -509,7 +581,38 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
         </button>
       </div>
 
-      {/* 3. Three-Column Workspace Layout (Matching Reference Image 2) */}
+      {/* 3. Active Sub-Tab Content */}
+      {topTab === 'templates' ? (
+        <WhatsAppMessageTemplatesView
+          isAr={isAr}
+          storeName={activeStore?.name}
+          loading={loadingTemplates}
+          templates={unifiedPaidTemplates}
+          onCreateNew={openNewTemplateModal}
+          onEdit={(uTpl) => {
+            const orig = templates.find((t) => t.id === uTpl.id);
+            if (orig) openEditTemplateModal(orig);
+          }}
+          onDuplicate={(uTpl) => {
+            const orig = templates.find((t) => t.id === uTpl.id);
+            if (orig) openDuplicateTemplateModal(orig);
+          }}
+          onDelete={(uTpl) => {
+            setTemplates((prev) => prev.filter((t) => t.id !== uTpl.id));
+            toast(isAr ? 'تم حذف القالب' : 'Template deleted', 'success');
+          }}
+          onCopySuccess={() => {
+            toast(isAr ? 'تم نسخ نص القالب' : 'Template copied to clipboard', 'success');
+          }}
+          onOpenInWhatsApp={(uTpl) => {
+            const orig = templates.find((t) => t.id === uTpl.id);
+            if (orig) {
+              handleSelectTemplate(orig);
+              setTopTab('compose');
+            }
+          }}
+        />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* COLUMN 1: Approved Templates (3.5 cols on desktop) */}
         <div className="lg:col-span-3 xl:col-span-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-sm space-y-3">
@@ -519,7 +622,7 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
             </h2>
             <button
               type="button"
-              onClick={() => setShowNewTplModal(true)}
+              onClick={openNewTemplateModal}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -791,7 +894,7 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
                 <p className="text-[11px] text-amber-800 dark:text-amber-300 leading-normal">
                   {isAr
                     ? 'الحد الآمن اليومي 10 رسائل والشهري 50 رسالة لحماية رقم هاتفك من خوارزميات الحظر. يمكنك استخدام «واتساب مباشر» للإرسال المجاني واللامحدود مدى الحياة.'
-                    : 'Safe limit is 10 messages/day and 50 messages/month to safeguard your phone number from spam bans. Use Direct WhatsApp for unlimited lifetime free messaging.'}
+                    : 'Safe limit is 10 messages/day and 50 messages/month to safeguard your phone number from spam bans. Free wa.me messaging is in WhatsApp Center.'}
                 </p>
               </div>
             </div>
@@ -983,27 +1086,16 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
                 {isAr ? 'رسالة تجريبية' : 'Test Message'}
               </button>
 
-              {/* Direct WhatsApp (100% Free Lifetime) Button */}
-              <button
-                type="button"
-                onClick={handleSendDirectWhatsApp}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
-                title={isAr ? 'إرسال مباشر عبر تطبيق أو ويب واتساب - مجاني 100% مدى الحياة بدون حدود' : 'Open WhatsApp Web/App directly - 100% Free Lifetime & Unlimited'}
-              >
-                <MessageSquare className="w-3.5 h-3.5" />
-                <span>{isAr ? 'واتساب مباشر (مجاني 100%)' : 'Direct WhatsApp (Free Lifetime)'}</span>
-              </button>
-
-              {/* Automated API Send Button (Uses Store Quota) */}
+              {/* Paid Cloud API send only — free wa.me lives in WhatsApp Center */}
               <button
                 type="button"
                 disabled={sending}
                 onClick={handleSendMessage}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-200 text-xs font-bold shadow-xs transition-colors cursor-pointer"
-                title={isAr ? 'إرسال تلقائي عبر واجهة ميتا كلاود (يستهلك من رصيد المتجر)' : 'Automated dispatch via Meta Cloud API'}
+                title={isAr ? 'إرسال عبر واجهة ميتا كلاود الرسمية' : 'Send via official Meta Cloud API'}
               >
                 <Send className="w-3.5 h-3.5 text-emerald-600" />
-                <span>{sending ? (isAr ? 'جارِ الإرسال...' : 'Sending...') : (isAr ? 'إرسال تلقائي' : 'Automated API Send')}</span>
+                <span>{sending ? (isAr ? 'جارِ الإرسال...' : 'Sending...') : (isAr ? 'إرسال عبر الواجهة السحابية' : 'Send via Cloud API')}</span>
               </button>
             </div>
           </div>
@@ -1169,8 +1261,9 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
           </div>
         </div>
       </div>
+      )}
 
-      {/* MODAL 1: Create New Template Modal */}
+      {/* MODAL 1: Create / Edit Template Modal */}
       {showNewTplModal && (
         <GlobalModal
           isOpen
@@ -1186,7 +1279,13 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    {isAr ? 'إنشاء قالب واتساب جديد' : 'Create New WhatsApp Template'}
+                    {editingTemplateId
+                      ? isAr
+                        ? 'تعديل قالب واتساب'
+                        : 'Edit WhatsApp Template'
+                      : isAr
+                      ? 'إنشاء قالب واتساب جديد'
+                      : 'Create New WhatsApp Template'}
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     {isAr
@@ -1298,7 +1397,15 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
                 ) : (
                   <>
                     <Save className="w-3.5 h-3.5" />
-                    <span>{isAr ? 'إرسال للاعتماد والمزامنة' : 'Submit for Approval'}</span>
+                    <span>
+                      {editingTemplateId
+                        ? isAr
+                          ? 'حفظ التغييرات'
+                          : 'Save Changes'
+                        : isAr
+                        ? 'إرسال للاعتماد والمزامنة'
+                        : 'Submit for Approval'}
+                    </span>
                   </>
                 )}
               </button>
@@ -1462,12 +1569,12 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
               <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 space-y-1">
                 <div className="flex items-center gap-1.5 font-bold text-xs text-emerald-800 dark:text-emerald-300">
                   <MessageSquare className="w-4 h-4" />
-                  <span>{isAr ? 'الحل المجاني بالكامل مدى الحياة (واتساب مباشر)' : '100% Free Lifetime Solution (Direct WhatsApp):'}</span>
+                  <span>{isAr ? 'مركز واتساب المجاني' : 'Free WhatsApp Center'}</span>
                 </div>
                 <p className="text-[11px] text-emerald-800 dark:text-emerald-300 leading-relaxed">
                   {isAr
-                    ? 'استخدم زر «واتساب مباشر» لفتح محادثة واتساب على الويب أو التطبيق فوراً. هذه الطريقة مجانية بالكامل مدى الحياة، بلا أي رسوم، وبلا أي حدود يومية، وآمنة تماماً ضد الحظر!'
-                    : 'Use the Direct WhatsApp button to open WhatsApp Web or your phone app directly. This option is 100% free lifetime, has zero quota limits, and zero risk of automated bans!'}
+                    ? 'الرسائل المجانية تتم عبر روابط واتساب الرسمية في مركز واتساب المجاني. هذه الشاشة المدفوعة ترسل عبر واجهة ميتا السحابية فقط.'
+                    : 'Free messages use official WhatsApp links in WhatsApp Center. This paid screen sends only through Meta Cloud API.'}
                 </p>
               </div>
             </div>
@@ -1484,12 +1591,12 @@ export const WhatsAppComposeTemplates: React.FC<Props> = ({
                 type="button"
                 onClick={() => {
                   setShowSafetyModal(false);
-                  handleSendDirectWhatsApp();
+                  void handleSendMessage();
                 }}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors shadow-xs"
               >
-                <MessageSquare className="w-3.5 h-3.5" />
-                <span>{isAr ? 'إرسال عبر واتساب مباشر الآن' : 'Send via Direct WhatsApp Now'}</span>
+                <Send className="w-3.5 h-3.5" />
+                <span>{isAr ? 'إرسال عبر الواجهة السحابية' : 'Send via Cloud API'}</span>
               </button>
             </div>
           </div>

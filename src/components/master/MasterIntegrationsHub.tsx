@@ -7,6 +7,7 @@ import { RefreshCw, Server, Cloud, HardDrive } from 'lucide-react';
 import { MasterLuxePanel, MasterMetaLine, masterGhostBtnClass } from './MasterUiKit';
 import { MasterIntegrationHealthCenter } from './MasterIntegrationHealthCenter';
 import { MasterBundleSocialSettings } from './MasterBundleSocialSettings';
+import { MasterWhatsAppProtectionPanel } from './MasterWhatsAppProtectionPanel';
 
 type ProbeId = 'hostinger' | 'vercel' | 'r2';
 
@@ -241,6 +242,7 @@ export const MasterIntegrationsHub: React.FC = () => {
 
       <MasterIntegrationHealthCenter />
       <MasterBundleSocialSettings />
+      <MasterWhatsAppProtectionPanel />
     </AdminPageShell>
   );
 };

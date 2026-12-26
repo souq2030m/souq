@@ -53,6 +53,9 @@ export function absolutizeMediaUrl(raw: string, storeId?: string): string {
       return `${MEDIA_ORIGIN_CENTRAL}${path}`;
     }
     if (/\.mieraf-ksa\.com$/i.test(host)) return `${MEDIA_ORIGIN_CENTRAL}${path}`;
+    if (host === 'souq-point.com' || host === 'www.souq-point.com' || /\.souq-point\.com$/i.test(host)) {
+      return `${MEDIA_ORIGIN_CENTRAL}${path}`;
+    }
   }
 
   // Local Vite / unknown host — API uploads go to central (see resolveApiBaseForStore).

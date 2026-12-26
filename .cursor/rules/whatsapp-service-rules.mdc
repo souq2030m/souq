@@ -1,0 +1,51 @@
+---
+description: MANDATORY — Souq Point WhatsApp Service Rules (SOUQ_POINT_WHATSAPP_SERVICE_RULES.md). Must be reviewed and enforced before every WhatsApp-related edit or feature.
+alwaysApply: true
+---
+
+# Souq Point – WhatsApp Service Rules (MANDATORY · LIFETIME)
+
+**Source of Truth (Project Root):** `SOUQ_POINT_WHATSAPP_SERVICE_RULES.md`
+**UI Design References:** `designs/Store_Dashboard_UIUX/WhatsApp_Center_UIUX/`
+
+Before inspecting, planning, or modifying **anything** related to WhatsApp in Souq Point, you **MUST** read `SOUQ_POINT_WHATSAPP_SERVICE_RULES.md` in the project root directory and verify zero conflict with all 10 sections.
+
+## Non-Negotiable Rules Summary
+
+1. **Integration Method (`https://wa.me/` + Owner-Approved Official `whatsapp://send` App Deep Link ONLY)**
+   - Use official `https://wa.me/` links (or official `whatsapp://send?phone=...&text=...` deep links derived strictly from a verified `https://wa.me/` URL when the merchant uses WhatsApp App Mode to avoid WhatsApp Web reloads) with pre-filled text only; the merchant must manually press **Send**.
+   - **STRICTLY PROHIBITED:** automatic/background sending, WhatsApp Web automation, unofficial WhatsApp APIs/libraries, app simulation, or bypassing WhatsApp security.
+
+2. **Merchant Account Protection**
+   - Never request/store WhatsApp passwords, login sessions, or cookies.
+   - Never send without manual merchant action; never guarantee against account bans.
+
+3. **Customer Protection**
+   - Marketing messages require prior customer consent + opt-out option.
+   - Strictly honor **Do Not Contact (Suppression) List** requests; ban purchased/unauthorized lists, spam, misleading/abusive content, and inappropriate repeated marketing messages.
+
+4. **Usage Controls & Honest Tracking**
+   - Log WhatsApp link openings and message preparation activities.
+   - Detect repeated messaging attempts and show warnings; alert on unusual usage patterns; provide a Do Not Contact list.
+   - **NEVER** claim a message was "sent" or "read" just because a `wa.me` link was opened.
+
+5. **Multi-Store Isolation**
+   - Independent settings, templates, customers, suppression lists, reminders, and activity logs per `store_id`.
+   - Enforce user permissions and tenant isolation at both server and database levels; zero cross-store access.
+
+6. **Message Management**
+   - Editable merchant templates with dynamic variables (`Customer Name`, `Order Number`, `Order Total`, `Tracking URL`, `Product Name`, `Product URL`).
+   - Validate phone numbers before generating links; properly URL-encode Arabic and English text; never put sensitive info in shared URLs.
+
+7. **Free Service Scope & Limits**
+   - Allowed: message prep, opening `wa.me` chats, sharing products/links, QR codes, template management, merchant follow-up reminders, and activity logging inside Souq Point.
+   - **DO NOT** build an inbox claiming to directly send/receive WhatsApp messages inside Souq Point unless an officially supported integration is explicitly implemented.
+
+8. **Development Discipline**
+   - Inspect existing code first; never delete/replace existing working functionality; review DB impact before any schema change; stay within WhatsApp scope; preserve compatibility across all stores; validate inputs; never commit secrets.
+
+9. **Mandatory Testing Before Approval**
+   - Verify: `wa.me` link generation, AR/EN URL encoding, phone validation, `store_id` isolation, permissions, duplicate/repeated attempt warnings, Do Not Contact enforcement, and zero regression to existing features.
+
+10. **Conflict Policy**
+    - If any requested feature conflicts with `SOUQ_POINT_WHATSAPP_SERVICE_RULES.md`, **STOP** immediately and ask the project owner for explicit approval before implementing.

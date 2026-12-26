@@ -118,8 +118,10 @@ class StoreController extends Controller
         // LOCKED: new stores → central Hostinger. Flowers (store-1) stays dedicated/separate.
         $data = HostingerCloud::applyHostingDefaults($data, (string) $data['id']);
         $data['master_granted_pro'] = (bool) ($data['master_granted_pro'] ?? false);
-        // Default OFF — Holst look until Master enables Appearance customize for this store
-        $data['appearance_customize'] = (bool) ($data['appearance_customize'] ?? false);
+        // New + old merchants can customize Appearance; Master can still turn OFF per store.
+        $data['appearance_customize'] = array_key_exists('appearance_customize', $data)
+            ? (bool) $data['appearance_customize']
+            : true;
         $data['accent_color'] = $data['accent_color'] ?? '#0f766e';
         // Login email Active by default (Master can deactivate later).
         if (Schema::hasColumn('stores', 'login_email_active') && ! array_key_exists('login_email_active', $data)) {
@@ -244,6 +246,16 @@ class StoreController extends Controller
         $previousEmail = Str::lower(trim((string) $store->email));
         // Hosting split is policy-locked (flowers dedicated; everyone else central shared).
         $data = HostingerCloud::applyHostingDefaults($data, $store->id);
+        if (($data['status'] ?? null) === 'active' && (string) $store->status !== 'active'
+            && Schema::hasColumn('stores', 'login_email_active')
+            && ! array_key_exists('login_email_active', $data)) {
+            $data['login_email_active'] = true;
+        }
+        if (($data['status'] ?? null) === 'active' && (string) $store->status !== 'active'
+            && ! array_key_exists('subscription_status', $data)
+            && strtolower((string) ($store->subscription_status ?? '')) === 'pending') {
+            $data['subscription_status'] = 'active';
+        }
         $store->fill($data)->save();
 
         if ($statusChanging || $loginChanging || array_key_exists('email', $data)) {

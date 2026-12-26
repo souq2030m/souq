@@ -19,7 +19,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import type { Store } from '../../types';
-import type { StoreStudioDesignRow } from '../../services/storeStudioDesigns';
+import { savedDesignThumb, type StoreStudioDesignRow } from '../../services/storeStudioDesigns';
 import type { EditorOpenOptions, Lang } from './types';
 import type { ImportModalTab } from './SouqDesignImportModal';
 import { PPT2_IMPORTED_DESIGNS, type ImportedPpt2Design } from './ppt2Designs';
@@ -276,11 +276,11 @@ const SouqDesignHome: React.FC<Props> = React.memo(function SouqDesignHome({
   );
 
   const renderSavedCard = (row: StoreStudioDesignRow) => {
-    const thumb =
-      row.preview_thumb ||
-      (typeof row.design_json?.previewDataUrl === 'string' ? String(row.design_json.previewDataUrl) : '');
+    const thumb = savedDesignThumb(store.id, row);
+    const boxW = Number(row.width) > 0 ? Number(row.width) : 1080;
+    const boxH = Number(row.height) > 0 ? Number(row.height) : 1349;
     const dt = formatShortDate(row.updated_at || row.created_at, ar);
-    const dims = `${row.width || 1080}×${row.height || 1349}${dt ? ` · ${dt}` : ''}`;
+    const dims = `${boxW}×${boxH}${dt ? ` · ${dt}` : ''}`;
     const isMenuOpen = openCardMenu === row.id;
     const savedGrad = Array.isArray(row.design_json?.gradient)
       ? (row.design_json.gradient as [string, string])
@@ -328,6 +328,7 @@ const SouqDesignHome: React.FC<Props> = React.memo(function SouqDesignHome({
         <button
           type="button"
           className={`sd-saved-stage${!thumb && hydratingThumbs ? ' sd-skel-box' : ''}`}
+          style={{ aspectRatio: `${boxW} / ${boxH}` }}
           onClick={() => onOpenDesign(row)}
           aria-label={row.title}
         >
@@ -338,22 +339,27 @@ const SouqDesignHome: React.FC<Props> = React.memo(function SouqDesignHome({
               loading="lazy"
               decoding="async"
               onLoad={(e) => e.currentTarget.classList.add('is-loaded')}
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+                const ph = e.currentTarget.nextElementSibling;
+                if (ph instanceof HTMLElement) ph.hidden = false;
+              }}
             />
-          ) : (
-            <span
-              className="sd-saved-placeholder"
-              style={
-                savedGrad
-                  ? { background: `linear-gradient(150deg, ${savedGrad[0]}, ${savedGrad[1]})`, color: '#ffffff' }
-                  : undefined
-              }
-            >
-              <span className="sd-saved-ph-badge">{`${row.width || 1080}×${row.height || 1349}`}</span>
-              <strong>{savedHeadline}</strong>
-            </span>
-          )}
+          ) : null}
+          <span
+            className="sd-saved-placeholder"
+            hidden={Boolean(thumb)}
+            style={
+              savedGrad
+                ? { background: `linear-gradient(150deg, ${savedGrad[0]}, ${savedGrad[1]})`, color: '#ffffff' }
+                : undefined
+            }
+          >
+            <span className="sd-saved-ph-badge">{`${boxW}×${boxH}`}</span>
+            <strong dir="auto">{savedHeadline}</strong>
+          </span>
         </button>
-        <span className="sd-saved-title">{row.title}</span>
+        <span className="sd-saved-title" dir="auto">{row.title}</span>
         <span className="sd-saved-meta">{dims}</span>
       </article>
     );
@@ -709,7 +715,7 @@ const SouqDesignHome: React.FC<Props> = React.memo(function SouqDesignHome({
                   {loading ? (
                     renderSkeletonCards(4)
                   ) : (
-                    <div className="sd-continue-grid">{designs.slice(0, 12).map(renderSavedCard)}</div>
+                    <div className="sd-continue-grid">{designs.map(renderSavedCard)}</div>
                   )}
                 </section>
               )}

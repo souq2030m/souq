@@ -33,7 +33,7 @@
 | Central / Coffee + Master + **all new stores** | `https://mieraf-ksa.com` | Coffee `store-coffee` · Bleco · new tenants · Master **only** here · DB `u393490678_ksa` |
 | Master login | `https://mieraf-ksa.com/master/login` | SuperAdmin · email Master-owned |
 | Flowers Master | **Banned** | giftshop pe `/master*` → central login bounce |
-| New store domain | `{slug}.mieraf-ksa.com` (+ custom) | `ProvisionNewStoreService` + `HostingerCloud` — always central |
+| New store domain | `{slug}.souq-point.com` (+ custom buy/DNS) | Hosting/API = Cloud central · public domain = souq-point.com |
 
 **Isolation:** har commerce row = `store_id`. Store A ≠ Store B. No `|| 'store-1'` / Flora fallback for other tenants.
 
@@ -85,6 +85,7 @@ Full stack: `docs/02-tech-stack-no-vps.md`
 | Page builder / theme steps | `page-builder-theme-customizer.mdc` · `docs/31` |
 | Store login email = Master only | `store-login-email-master.mdc` |
 | Customers never get `/admin` | `customer-storefront-no-dashboard.mdc` |
+| **WhatsApp Service mandatory rules (wa.me only · no automation · DNC · store isolation)** | **`SOUQ_POINT_WHATSAPP_SERVICE_RULES.md`** · `.cursor/rules/whatsapp-service-rules.mdc` |
 | Status summaries | Roman Urdu **Ho gaya** / **Baqi** (`coffee-status-roman-urdu.mdc`) |
 
 ---
@@ -144,6 +145,7 @@ Against the host user cares about:
 | Roman Urdu handbook (broad) | `docs/27-ai-and-developer-master-handbook-roman.md` |
 | Full AI handoff (this pack) | `docs/00-AI-HANDOFF.md` |
 | Status / changelog | `docs/PROJECT_STATUS_AND_CHANGELOG.md` |
+| **WhatsApp Service Rules (mandatory)** | **`SOUQ_POINT_WHATSAPP_SERVICE_RULES.md`** · `designs/Store_Dashboard_UIUX/WhatsApp_Center_UIUX/` |
 | Pixel designs | `designs/Store_Dashboard_UIUX/` · `designs/Master_Admin_UIUX/` · `designs/Login_UIUX/` |
 
 Feature specs: `docs/requirements/` (if present) + `designs/**/*.docx`.

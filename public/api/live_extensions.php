@@ -11,9 +11,11 @@ function souq_load_root_env(): array
     static $mtimeSig = null;
     $candidates = [
         __DIR__ . '/.env',
+        dirname(__DIR__) . '/public_html/api/.env',
         dirname(__DIR__) . '/.env',
         dirname(__DIR__, 2) . '/.env',
         dirname(__DIR__, 2) . '/apps/api/.env',
+        dirname(__DIR__, 2) . '/public_html/api/.env',
     ];
     // Lifetime: reload when any .env mtime changes (password rotate must not stick forever).
     $sigParts = [];
@@ -30,6 +32,7 @@ function souq_load_root_env(): array
         if (!is_readable($path)) {
             continue;
         }
+        $parsed = [];
         foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
             $line = trim($line);
             if ($line === '' || str_starts_with($line, '#') || !str_contains($line, '=')) {
@@ -39,9 +42,23 @@ function souq_load_root_env(): array
             if ($k === '') {
                 continue;
             }
+            $parsed[$k] = trim($v, " \t\"'");
+        }
+        $mailUser = trim((string) ($parsed['MAIL_USERNAME'] ?? ''));
+        $mailPass = trim((string) ($parsed['MAIL_PASSWORD'] ?? ''));
+        $mailIncomplete = $mailUser === '' || strcasecmp($mailUser, 'null') === 0
+            || $mailPass === '' || strcasecmp($mailPass, 'null') === 0;
+        foreach ($parsed as $k => $val) {
+            // Incomplete SMTP in this file must not pin empty/wrong MAIL_* over a later real mailbox.
+            if ($mailIncomplete && str_starts_with((string) $k, 'MAIL_')) {
+                continue;
+            }
+            if (($k === 'MAIL_USERNAME' || $k === 'MAIL_PASSWORD') && ($val === '' || strcasecmp($val, 'null') === 0)) {
+                continue;
+            }
             // Later files fill missing keys only — first readable file wins per key
             if (!array_key_exists($k, $vars)) {
-                $vars[$k] = trim($v, " \t\"'");
+                $vars[$k] = $val;
             }
         }
     }
@@ -3909,6 +3926,8 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                           COALESCE(JSON_LENGTH(JSON_EXTRACT(design_json, '$.layers')), 0),
                           COALESCE(JSON_LENGTH(JSON_EXTRACT(design_json, '$.elements')), 0)
                         ) AS layer_count,
+                        CHAR_LENGTH(JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl'))) AS preview_len,
+                        CHAR_LENGTH(JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.imageUrl'))) AS image_len,
                         CASE
                           WHEN JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl')) LIKE '/%'
                             OR JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl')) LIKE 'http%'
@@ -3936,6 +3955,12 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                 $previewThumb = isset($row['preview_thumb']) && is_string($row['preview_thumb']) && $row['preview_thumb'] !== '' && $row['preview_thumb'] !== 'null'
                     ? (string) $row['preview_thumb']
                     : null;
+                $previewLen = max(0, (int) ($row['preview_len'] ?? 0));
+                $imageLen = max(0, (int) ($row['image_len'] ?? 0));
+                if ($previewThumb === null && ($previewLen > 20 || $imageLen > 20 || $layerCount > 0)) {
+                    $previewThumb = '/studio-designs/' . rawurlencode($id) . '/preview?store_id=' . rawurlencode($storeId)
+                        . '&v=' . rawurlencode((string) ($row['updated_at'] ?? ''));
+                }
                 $lean = [
                     'fromPptxPack' => $fromPptx,
                     'packKey' => $packKey,
@@ -3980,6 +4005,67 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
         } catch (Throwable $e) {
             http_response_code(500);
             echo json_encode(['message' => 'studio_designs_list_failed', 'error' => $e->getMessage()]);
+        }
+        return true;
+    }
+
+    if (preg_match('#^/studio-designs/([^/]+)/preview$#', $uri, $mStudioPreview) && $method === 'GET') {
+        if ($storeId === '') {
+            http_response_code(422);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['message' => 'store_id is required.']);
+            return true;
+        }
+        $designId = (string) $mStudioPreview[1];
+        try {
+            $st = $pdo->prepare(
+                'SELECT design_json FROM store_studio_designs WHERE store_id = ? AND id = ? LIMIT 1'
+            );
+            $st->execute([$storeId, $designId]);
+            $row = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$row) {
+                http_response_code(404);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['message' => 'Design not found.']);
+                return true;
+            }
+            $dj = json_decode((string) ($row['design_json'] ?? '{}'), true);
+            if (!is_array($dj)) {
+                $dj = [];
+            }
+            $src = '';
+            foreach (['previewDataUrl', 'imageUrl', 'previewUrl'] as $previewKey) {
+                if (isset($dj[$previewKey]) && is_string($dj[$previewKey]) && $dj[$previewKey] !== '') {
+                    $src = $dj[$previewKey];
+                    break;
+                }
+            }
+            if ($src === '' && isset($dj['pages'][0]) && is_array($dj['pages'][0])) {
+                foreach (['previewDataUrl', 'imageUrl'] as $previewKey) {
+                    if (isset($dj['pages'][0][$previewKey]) && is_string($dj['pages'][0][$previewKey]) && $dj['pages'][0][$previewKey] !== '') {
+                        $src = $dj['pages'][0][$previewKey];
+                        break;
+                    }
+                }
+            }
+            if (preg_match('#^data:(image/(?:jpeg|jpg|png|webp|gif));base64,(.+)$#s', $src, $previewMatch)) {
+                $bin = base64_decode($previewMatch[2], true);
+                if (is_string($bin) && $bin !== '') {
+                    $mime = $previewMatch[1] === 'image/jpg' ? 'image/jpeg' : $previewMatch[1];
+                    header('Content-Type: ' . $mime);
+                    header('Cache-Control: private, max-age=120');
+                    header('X-Content-Type-Options: nosniff');
+                    echo $bin;
+                    return true;
+                }
+            }
+            http_response_code(404);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['message' => 'Preview not found.']);
+        } catch (Throwable $e) {
+            http_response_code(500);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['message' => 'studio_designs_preview_failed']);
         }
         return true;
     }

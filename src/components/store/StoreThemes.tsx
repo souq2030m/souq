@@ -5,7 +5,6 @@ import { ExternalLink, Globe, LayoutTemplate, Lock, Sparkles } from 'lucide-reac
 import { planHasFullThemes, planInfoForStore } from '../../auth/plans';
 import { getDefaultStoreTheme } from '../../auth/defaultTheme';
 import { useToast } from '../common/ToastProvider';
-import { ThemeSettingsMaster } from './themeSettings/ThemeSettingsMaster';
 import { SouqGlobalColorFontsPanel } from './themeSettings/SouqGlobalColorFontsPanel';
 import { preloadVisualThemeBuilder } from './visualBuilder/preloadVisualBuilder';
 import { ThemeBuilderLoadingShell } from './visualBuilder/ThemeBuilderLoadingShell';
@@ -580,13 +579,6 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
       </div>
 
       {installedThemesGrid}
-
-      {/* Coffee: header CTAs only — hub KPIs / editable-sections list removed from this page. */}
-      <ThemeSettingsMaster
-        onOpenStorefront={onOpenStorefront}
-        onOpenThemeCustomizer={hideDashboardThemeBuilder ? undefined : onOpenThemeCustomizer}
-        onOpenPageBuilder={hideDashboardThemeBuilder ? undefined : () => openVisualBuilder()}
-      />
 
       {!hideDashboardThemeBuilder && !onCustomizeTheme && isVisualBuilderOpen && (
         <React.Suspense fallback={<ThemeBuilderLoadingShell />}>

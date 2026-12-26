@@ -9,6 +9,8 @@ import {
   createOnboardingInviteApi,
   fetchOnboardingInvites,
   redeemOnboardingInviteApi,
+  requestOnboardingEmailOtpApi,
+  verifyOnboardingEmailOtpApi,
 } from '../api/tenantApi';
 
 export type OnboardingInvitePlan =
@@ -128,6 +130,26 @@ export async function checkInviteToken(
     return { ok: false, reason };
   }
   return { ok: true, invite: mapRow(res.invite) };
+}
+
+export async function requestInviteEmailOtp(token: string, email: string): Promise<void> {
+  if (!isApiEnabled()) {
+    throw new Error('Onboarding OTP requires live API.');
+  }
+  const res = await requestOnboardingEmailOtpApi(token, email);
+  if (!res.ok || res.delivery !== 'email') {
+    throw new Error(res.message || 'OTP email failed');
+  }
+}
+
+export async function verifyInviteEmailOtp(token: string, email: string, code: string): Promise<void> {
+  if (!isApiEnabled()) {
+    throw new Error('Onboarding OTP requires live API.');
+  }
+  const res = await verifyOnboardingEmailOtpApi(token, email, code);
+  if (!res.ok || !res.verified) {
+    throw new Error(res.message || 'Invalid or expired code.');
+  }
 }
 
 export async function redeemInviteToken(

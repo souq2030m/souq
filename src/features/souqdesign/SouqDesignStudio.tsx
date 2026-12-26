@@ -116,49 +116,65 @@ export const SouqDesignStudio: React.FC<Props> = ({ onNavigateTab, initialImageU
         setDesigns([]);
         setDesignsError(isAr ? 'واجهة البرمجة غير مفعّلة.' : 'API is not enabled.');
       } else {
-        const page = await listStudioDesignsPaged(storeId, undefined, { page: 1, perPage: 24 });
-        const rows = page.data.filter((row) => row.store_id === storeId);
+        const rows: StoreStudioDesignRow[] = [];
+        let pageNo = 1;
+        let hasMore = true;
+        while (hasMore && pageNo <= 20) {
+          const page = await listStudioDesignsPaged(storeId, undefined, { page: pageNo, perPage: 50 });
+          rows.push(...page.data.filter((row) => row.store_id === storeId));
+          hasMore = Boolean(page.meta.has_more);
+          pageNo += 1;
+        }
         setDesigns(rows);
         setLoading(false);
-        const needHydrate = rows.slice(0, 8).some((row) => !row.preview_thumb);
+        const needHydrate = rows.some((row) => !row.preview_thumb);
         if (needHydrate) {
           setHydratingThumbs(true);
-          const hydrated = await Promise.all(
-            rows.slice(0, 8).map(async (row) => {
-              if (row.preview_thumb) return row;
-              const full = await getStudioDesign(storeId, row.id);
-              const json = full?.design_json || {};
-              const rowLayers = Array.isArray(json.layers) ? json.layers : [];
-              const composed =
-                rowLayers.length > 0
-                  ? await renderLayersToCompositeThumb(
-                      rowLayers as Array<{
-                        type?: string;
-                        text?: string;
-                        imageUrl?: string;
-                        x?: number;
-                        y?: number;
-                        width?: number;
-                        height?: number;
-                        fontSize?: number;
-                        fontColor?: string;
-                        bgColor?: string;
-                      }>,
-                      Number(full?.width || row.width) || 1080,
-                      Number(full?.height || row.height) || 1349,
-                      360,
-                    )
-                  : '';
-              const thumb =
-                composed ||
-                (typeof json.previewDataUrl === 'string' && json.previewDataUrl) ||
-                (typeof json.imageUrl === 'string' && json.imageUrl) ||
-                (typeof json.previewUrl === 'string' && json.previewUrl) ||
-                '';
-              return thumb ? { ...row, preview_thumb: thumb } : row;
-            }),
-          );
-          setDesigns([...hydrated, ...rows.slice(8)]);
+          const hydrated = [...rows];
+          const missing = hydrated
+            .map((row, index) => ({ row, index }))
+            .filter(({ row }) => !row.preview_thumb);
+          for (let i = 0; i < missing.length; i += 2) {
+            const batch = missing.slice(i, i + 2);
+            await Promise.all(
+              batch.map(async ({ row, index }) => {
+                const full = await getStudioDesign(storeId, row.id);
+                const json = full?.design_json || {};
+                const saved =
+                  (typeof json.previewDataUrl === 'string' && json.previewDataUrl) ||
+                  (typeof json.imageUrl === 'string' && json.imageUrl) ||
+                  (typeof json.previewUrl === 'string' && json.previewUrl) ||
+                  '';
+                if (saved) {
+                  hydrated[index] = { ...row, preview_thumb: saved };
+                  return;
+                }
+                const rowLayers = Array.isArray(json.layers) ? json.layers : [];
+                const composed =
+                  rowLayers.length > 0
+                    ? await renderLayersToCompositeThumb(
+                        rowLayers as Array<{
+                          type?: string;
+                          text?: string;
+                          imageUrl?: string;
+                          x?: number;
+                          y?: number;
+                          width?: number;
+                          height?: number;
+                          fontSize?: number;
+                          fontColor?: string;
+                          bgColor?: string;
+                        }>,
+                        Number(full?.width || row.width) || 1080,
+                        Number(full?.height || row.height) || 1349,
+                        360,
+                      )
+                    : '';
+                if (composed) hydrated[index] = { ...row, preview_thumb: composed };
+              }),
+            );
+            setDesigns([...hydrated]);
+          }
           setHydratingThumbs(false);
         }
       }

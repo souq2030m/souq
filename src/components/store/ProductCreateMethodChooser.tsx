@@ -62,7 +62,7 @@ export const ProductCreateMethodChooser: React.FC<Props> = ({
       contentClassName="w-[min(94vw,800px)]"
     >
       <div
-        className="rounded-3xl border overflow-hidden"
+        className="u-create-chooser rounded-3xl border overflow-hidden"
         style={{
           background: 'var(--surface)',
           borderColor: 'var(--border)',
@@ -85,10 +85,10 @@ export const ProductCreateMethodChooser: React.FC<Props> = ({
             aria-hidden="true"
           />
           <div className="relative min-w-0 pe-2">
-            <h2 className="text-base sm:text-lg font-bold tracking-tight" style={{ color: '#ffffff' }}>
+            <h2 className="text-base sm:text-lg font-bold tracking-tight" style={{ color: 'var(--modal-header-fg, #ffffff)' }}>
               {isAr ? 'اختر طريقة إنشاء المنتج' : 'Choose how to create products'}
             </h2>
-            <p className="mt-1 text-xs sm:text-sm leading-relaxed" style={{ color: '#e2e8f0' }}>
+            <p className="mt-1 text-xs sm:text-sm leading-relaxed font-medium" style={{ color: 'var(--modal-header-fg, #ffffff)' }}>
               {isAr
                 ? 'اختر الطريقة الأنسب ثم تابع التفاصيل.'
                 : 'Pick the option that fits, then continue with the details.'}
@@ -117,39 +117,39 @@ export const ProductCreateMethodChooser: React.FC<Props> = ({
                 key={card.id}
                 type="button"
                 onClick={() => onSelect(card.id)}
-                className="group text-start rounded-2xl border p-4 sm:p-5 min-h-[168px] shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-lg hover:border-[var(--accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                className="u-create-chooser-card group text-start rounded-2xl border p-4 sm:p-5 min-h-[168px] shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-lg hover:border-[var(--accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                 style={{
                   background: 'var(--surface)',
                   borderColor: 'var(--border)',
-                  color: 'var(--text)',
+                  color: '#0f172a',
                 }}
               >
                 <div className="flex items-start justify-between gap-2 mb-3">
                   <div
-                    className="w-12 h-12 rounded-2xl flex items-center justify-center text-white shadow-md transition-transform duration-200 group-hover:scale-105"
-                    style={{ background: 'var(--portal-cta)' }}
+                    className="u-create-chooser-icon w-12 h-12 rounded-2xl flex items-center justify-center shadow-md transition-transform duration-200 group-hover:scale-105"
+                    style={{ background: 'var(--portal-cta)', color: '#ffffff' }}
                   >
                     {card.icon}
                   </div>
                   <span
-                    className="inline-flex items-center justify-center w-8 h-8 rounded-full opacity-70 group-hover:opacity-100"
+                    className="u-create-chooser-chevron inline-flex items-center justify-center w-8 h-8 rounded-full"
                     style={{
-                      background: 'var(--icon-box-bg)',
-                      color: 'var(--accent)',
+                      background: 'color-mix(in srgb, var(--souq-logo-navy, #102848) 10%, #ffffff)',
+                      color: '#0f172a',
                     }}
                     aria-hidden="true"
                   >
-                    <ChevronRight className="w-4 h-4 rtl:rotate-180" />
+                    <ChevronRight className="w-4 h-4 rtl:rotate-180" strokeWidth={2.5} />
                   </span>
                 </div>
-                <div className="text-sm font-bold mb-1.5" style={{ color: 'var(--text)' }}>{card.title}</div>
-                <div className="text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+                <div className="u-create-chooser-title text-sm font-bold mb-1.5" style={{ color: '#0f172a' }}>{card.title}</div>
+                <div className="u-create-chooser-desc text-xs leading-relaxed font-medium" style={{ color: '#0f172a' }}>
                   {card.desc}
                 </div>
               </button>
             ))}
           </div>
-          <p className="mt-4 text-center text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
+          <p className="u-create-chooser-hint mt-4 text-center text-[11px] leading-relaxed font-medium" style={{ color: '#0f172a' }}>
             {isAr
               ? 'للإغلاق اضغط زر الإغلاق أو مفتاح Esc أو خارج النافذة.'
               : 'To close, use the Close button, Esc, or click outside this window.'}

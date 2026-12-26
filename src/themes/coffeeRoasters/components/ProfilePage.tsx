@@ -4,10 +4,12 @@ import { isClerkConfigured } from '../../../auth/clerkSession';
 import {
   rememberPendingCustomer,
   saveStorefrontCustomer,
-  sendClerkEmailCode,
   startClerkGoogle,
-  verifyClerkEmailCode,
 } from '../../../auth/storefrontCustomer';
+import {
+  requestStorefrontCustomerOtp,
+  verifyStorefrontCustomerOtp,
+} from '../../../auth/storefrontOtp';
 import {
   getStoredGoogleClientId,
   hasRealGoogleClientId,
@@ -90,7 +92,6 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
   const { activeStore } = useTenant();
 
   const [emailInput, setEmailInput] = useState('');
-  const [emailMode, setEmailMode] = useState<'signIn' | 'signUp'>('signIn');
   const [otpStep, setOtpStep] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -246,24 +247,19 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
         return;
       }
     }
-    if (!clerk?.signIn || !clerk.signUp) {
+    if (!storeId) {
       setAuthErrorCode('EMAIL_NOT_READY');
       return;
     }
     setIsSubmitting(true);
     setAuthErrorCode('');
     try {
-      const mode = await sendClerkEmailCode(clerk.signIn, clerk.signUp, email);
-      setEmailMode(mode);
+      await requestStorefrontCustomerOtp(storeId, email);
       setOtpStep(true);
       showToast(
-        mode === 'signIn'
-          ? isAr
-            ? 'حسابك مسجّل — تم إرسال رمز التحقق لتسجيل الدخول.'
-            : 'Account found — verification code sent to sign in.'
-          : isAr
-            ? 'تم إرسال رمز التحقق لإنشاء الحساب.'
-            : 'Verification code sent to create your account.',
+        isAr
+          ? 'تم إرسال رمز التحقق إلى بريدك. راجع الوارد.'
+          : 'Verification code sent to your email. Check the inbox.',
       );
     } catch {
       setAuthErrorCode('EMAIL_SEND_FAILED');
@@ -279,7 +275,6 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!clerk?.signIn || !clerk.signUp || !clerk.setActive || !clerk.setSignUpActive) return;
     const email = emailInput.trim().toLowerCase();
     const storeId = activeStore?.id || '';
     if (storeId) {
@@ -293,18 +288,11 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
     setIsSubmitting(true);
     setAuthErrorCode('');
     try {
-      await verifyClerkEmailCode(
-        emailMode,
-        otpCode.trim(),
-        clerk.signIn,
-        clerk.signUp,
-        clerk.setActive,
-        clerk.setSignUpActive,
-      );
       if (!activeStore?.id) {
         setAuthErrorCode('CODE_WRONG');
         return;
       }
+      await verifyStorefrontCustomerOtp(activeStore.id, email, otpCode.trim());
       await saveStorefrontCustomer({
         storeId: activeStore.id,
         name: '',
@@ -328,7 +316,7 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
             : 'Signed in — track orders from your profile.',
       );
       navigateTo(backToCheckout ? 'checkout' : 'profile');
-      void clerk.signOut({ redirectUrl: undefined }).catch(() => undefined);
+      void clerk?.signOut({ redirectUrl: undefined }).catch(() => undefined);
     } catch {
       if (storeId) {
         const next = bumpAuthAttempt(storeId, email);
@@ -669,10 +657,10 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
                 <button
                   type="button"
                   onClick={() => {
-                    if (!clerk?.signIn || !clerk.signUp) return;
-                    void sendClerkEmailCode(clerk.signIn, clerk.signUp, emailInput.trim())
-                      .then((mode) => {
-                        setEmailMode(mode);
+                    const sid = activeStore?.id || '';
+                    if (!sid) return;
+                    void requestStorefrontCustomerOtp(sid, emailInput.trim())
+                      .then(() => {
                         showToast(language === 'AR' ? 'أُعيد إرسال رمز التحقق.' : 'Verification code sent again.');
                       })
                       .catch(() => setAuthErrorCode('RESEND_FAILED'));

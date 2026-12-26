@@ -7,6 +7,7 @@ use App\Models\NotificationDelivery;
 use App\Models\Store;
 use App\Services\Notification\Channels\EmailChannel;
 use App\Services\Notification\NotificationService;
+use App\Support\OtpBrandMail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -55,18 +56,14 @@ class StoreEmailAgentController extends Controller
             'store_id' => $storeId,
         ], now()->addMinutes(self::OTP_TTL_MINUTES));
 
-        $subject = 'Souq Platform — verify store email';
-        $html = '<p>Your email verification code is <strong style="font-size:20px;letter-spacing:3px">'
-            . e($code)
-            . '</strong>.</p><p>This code expires in '
-            . self::OTP_TTL_MINUTES
-            . ' minute(s). Use it only in your store Email Agent. If you did not request this, ignore this message.</p>';
+        $store = Store::query()->find($storeId);
+        $parts = OtpBrandMail::parts($code, 'store', 'email_agent', $store, self::OTP_TTL_MINUTES);
 
         $delivery = 'failed';
         try {
             $mailer = (string) config('mail.default', 'log');
-            Mail::mailer($mailer)->html($html, function ($message) use ($email, $subject) {
-                $message->to($email)->subject($subject);
+            Mail::mailer($mailer)->html($parts['html'], function ($message) use ($email, $parts) {
+                $message->to($email)->subject($parts['subject']);
             });
             $delivery = in_array($mailer, ['log', 'array'], true) ? 'logged' : 'email';
         } catch (\Throwable $e) {
@@ -78,22 +75,25 @@ class StoreEmailAgentController extends Controller
             $delivery = 'failed';
         }
 
-        $public = [
+        if ($delivery !== 'email') {
+            Cache::forget($cacheKey);
+            return response()->json([
+                'success' => false,
+                'ok' => false,
+                'store_id' => $storeId,
+                'delivery' => 'failed',
+                'message' => 'تعذر إرسال رمز التحقق إلى البريد. حاول لاحقاً.',
+            ], 503);
+        }
+
+        return response()->json([
             'success' => true,
             'ok' => true,
             'store_id' => $storeId,
-            'delivery' => $delivery,
+            'delivery' => 'email',
             'expires_in' => self::OTP_TTL_MINUTES * 60,
-            'message' => $delivery === 'email'
-                ? 'Verification code sent to your email.'
-                : 'SMTP not sending real mail — use the on-screen code.',
-        ];
-
-        if ($delivery !== 'email' || (bool) config('app.debug')) {
-            $public['dev_code'] = $code;
-        }
-
-        return response()->json($public);
+            'message' => 'تم إرسال رمز التحقق إلى بريدك.',
+        ]);
     }
 
     /**

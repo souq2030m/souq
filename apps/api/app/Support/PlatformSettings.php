@@ -18,6 +18,7 @@ final class PlatformSettings
             'platformTagline' => '',
             'platformTaglineAr' => '',
             'platformLogo' => '/favicon.svg',
+            'loginSideImageUrl' => '',
             'supportEmail' => 'admin@unityteck.sa',
             'timezone' => 'Asia/Riyadh',
             'defaultLocale' => 'ar',

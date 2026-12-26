@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import type { DomainRecord, Store } from '../../types';
 import { createDomainApi, fetchDomainsApi, verifyDomainDnsApi } from '../../api/tenantApi';
-import { CENTRAL_HOST } from '../../services/domainRoutingService';
+import { CENTRAL_HOST, MERCHANT_PUBLIC_HOST } from '../../services/domainRoutingService';
 import { PageDocsGuideModal } from '../common/PageDocsGuideModal';
 import { GlobalModal } from '../common/GlobalModal';
 
@@ -38,8 +38,8 @@ function platformDnsTarget(store: Store): string {
   if (store.id === 'store-coffee') return custom || domain || CENTRAL_HOST;
   const demo = cleanHost(store.demo_domain);
   if (demo) return demo;
-  if (store.slug) return `${store.slug}.${CENTRAL_HOST}`;
-  return CENTRAL_HOST;
+  if (store.slug) return `${store.slug}.${MERCHANT_PUBLIC_HOST}`;
+  return MERCHANT_PUBLIC_HOST;
 }
 
 function liveStorefrontUrl(store: Store): string {
@@ -101,7 +101,7 @@ export const StoreHostingDomain: React.FC = () => {
     cleanHost(activeStore.custom_domain) ||
     cleanHost(activeStore.domain) ||
     cleanHost(primary?.domainName);
-  const demoHost = cleanHost(activeStore.demo_domain) || (activeStore.slug ? `${activeStore.slug}.${CENTRAL_HOST}` : '');
+  const demoHost = cleanHost(activeStore.demo_domain) || (activeStore.slug ? `${activeStore.slug}.${MERCHANT_PUBLIC_HOST}` : '');
   const liveUrl = liveStorefrontUrl(activeStore);
   const dnsTarget = platformDnsTarget(activeStore);
   const serverIp = String(primary?.serverIp || '').trim();
@@ -301,7 +301,6 @@ export const StoreHostingDomain: React.FC = () => {
         ) : null}
       </div>
 
-      {false && (
       <div
         className="p-5 rounded-2xl border space-y-4"
         style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
@@ -407,7 +406,6 @@ export const StoreHostingDomain: React.FC = () => {
             : 'Buying a custom domain requires Master Admin approval first, then you can complete the purchase.'}
         </p>
       </div>
-      )}
 
       <div
         className="p-5 rounded-2xl border space-y-4"
@@ -546,15 +544,36 @@ export const StoreHostingDomain: React.FC = () => {
                 <td className="py-2 px-2">{dnsTarget}</td>
                 <td className="py-2 px-2">{dnsText}</td>
               </tr>
-              <tr>
+              <tr className="border-b" style={{ borderColor: 'var(--border)' }}>
                 <td className="py-2 px-2">A</td>
                 <td className="py-2 px-2">@</td>
                 <td className="py-2 px-2">{serverIp || (isAr ? 'بانتظار البيانات' : 'Waiting for Data')}</td>
                 <td className="py-2 px-2">{dnsText}</td>
               </tr>
+              <tr className="border-b" style={{ borderColor: 'var(--border)' }}>
+                <td className="py-2 px-2">CNAME</td>
+                <td className="py-2 px-2">{isAr ? 'النطاق الفرعي' : 'www'}</td>
+                <td className="py-2 px-2">{dnsTarget}</td>
+                <td className="py-2 px-2">{isAr ? 'بروكسي مفعّل' : 'Proxy ON'}</td>
+              </tr>
+              <tr>
+                <td className="py-2 px-2">NS</td>
+                <td className="py-2 px-2">{isAr ? 'كلاودفلير' : 'Cloudflare'}</td>
+                <td className="py-2 px-2">
+                  {isAr
+                    ? 'أسماء الخوادم من لوحة كلاودفلير — لا تُخترع هنا'
+                    : 'Copy nameservers from the Cloudflare dashboard — none invented here'}
+                </td>
+                <td className="py-2 px-2">{dnsText}</td>
+              </tr>
             </tbody>
           </table>
         </div>
+        <p className="text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
+          {isAr
+            ? `الاستضافة على هوستنجر Cloud. النطاق الفرعي الافتراضي ${demoHost || `{slug}.${MERCHANT_PUBLIC_HOST}`}. يمكن شراء نطاق مخصص أو ربط نطاق تملكه عبر DNS هوستنجر أو كلاودفلير.`
+            : `Hosting stays on Hostinger Cloud. Default subdomain is ${demoHost || `{slug}.${MERCHANT_PUBLIC_HOST}`}. Buy a custom domain or connect one you already own via Hostinger or Cloudflare DNS.`}
+        </p>
         <p className="text-[11px] inline-flex items-center gap-1.5" style={{ color: 'var(--muted)' }}>
           <Lock className="w-3.5 h-3.5" />
           <span>

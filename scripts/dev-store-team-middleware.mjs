@@ -227,10 +227,18 @@ async function findStoreLogin(conn, email, storeId) {
   const store = stores[0];
   if (!store) return null;
   const loginActive = store.login_email_active == null ? true : Boolean(Number(store.login_email_active));
-  if (cleanEmail(store.email || '') === clean) {
+  const ownerAliases = {
+    'store-1': ['giftshop2030m@gmail.com', 'p4pakistan098@gmail.com'],
+    'store-coffee': ['mieraf.sa8@gmail.com', 'rayan@specialtycoffee.sa'],
+    'store-bleco': ['support@tanjeedmakkah.com', 'admin@bleco.sa', 'alsaeedi@tanjeedmakkah.com', 'owner@tanjeedmakkah.com'],
+  };
+  const storeEmail = cleanEmail(store.email || '');
+  const aliasHit = (ownerAliases[storeId] || []).includes(clean);
+  if (storeEmail === clean || aliasHit) {
+    const lookupEmail = storeEmail || clean;
     const [ownerUsers] = await conn.query(
       'SELECT id, name FROM users WHERE LOWER(TRIM(email)) = ? LIMIT 1',
-      [clean],
+      [lookupEmail],
     );
     const ownerUser = ownerUsers[0];
     return {
@@ -240,7 +248,7 @@ async function findStoreLogin(conn, email, storeId) {
       active: loginActive,
       member_status: 'active',
       role: 'admin',
-      user_id: String(ownerUser?.id || `usr-${clean}`),
+      user_id: String(ownerUser?.id || `usr-${lookupEmail}`),
       user_name: String(ownerUser?.name || store.name || 'Store Owner'),
       permissions: defaultMatrix('admin'),
     };
@@ -366,10 +374,9 @@ export function createDevStoreTeamMiddleware() {
   return async function devStoreTeamMiddleware(req, res, next) {
     try {
       const rawUrl = String(req.url || '');
-      const isAuthLogin =
-        rawUrl.startsWith('/api/auth/store/lookup') ||
-        rawUrl.startsWith('/api/auth/otp/request') ||
-        rawUrl.startsWith('/api/auth/otp/verify');
+      const isAuthLogin = rawUrl.startsWith('/api/auth/store/lookup');
+      // OTP request/verify must reach Hostinger SMTP (merchant / master / customer). Never stub or show codes here.
+      if (rawUrl.startsWith('/api/auth/otp/')) return next();
       if (!isAuthLogin && !rawUrl.startsWith('/api/store/team') && !rawUrl.startsWith('/api/master/team')) return next();
 
       const url = new URL(rawUrl, 'http://localhost');
@@ -425,12 +432,10 @@ export function createDevStoreTeamMiddleware() {
             expires: Date.now() + 300_000,
             storeId,
           });
-          return json(res, 200, {
-            ok: true,
-            message: 'Verification code sent — also shown on screen.',
-            delivery: 'logged',
-            expires_in: 300,
-            dev_code: code,
+          return json(res, 503, {
+            ok: false,
+            message: 'تعذر إرسال رمز التحقق إلى البريد. حاول لاحقاً.',
+            delivery: 'failed',
           });
         }
 

@@ -140,6 +140,8 @@ function seliaLiveViewUrl(storeId: string): string {
       !onLocal &&
       host !== 'mieraf-ksa.com' &&
       host !== 'www.mieraf-ksa.com' &&
+      host !== 'souq-point.com' &&
+      host !== 'www.souq-point.com' &&
       !host.includes('hstgr')
     ) {
       return `${window.location.origin}/`;
@@ -160,7 +162,7 @@ function seliaLiveViewUrl(storeId: string): string {
     return 'https://mieraf-ksa.com/?store=car';
   }
   const slug = adminSlugFromStoreId(sid) || 'ahadstore';
-  return `https://${slug}.mieraf-ksa.com/`;
+  return `https://${slug}.souq-point.com/`;
 }
 
 export type SeliaAppProps = {

@@ -8,7 +8,6 @@ use App\Models\Store;
 use App\Models\StoreSetting;
 use App\Models\StoreTheme;
 use App\Support\HostingerCloud;
-use App\Support\Plans;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -64,6 +63,15 @@ class DomainController extends Controller
             if ($store) {
                 $domainType = 'primary';
             }
+        }
+
+        $merchantApex = strtolower((string) config('souq.merchant_public_host', 'souq-point.com'));
+        if (! $store && ($cleanDomain === $merchantApex || $cleanDomain === 'www.'.$merchantApex)) {
+            return response()->json([
+                'resolved' => false,
+                'domain' => $cleanDomain,
+                'message' => 'Souq Point apex is the platform host, not a merchant storefront.',
+            ], 404);
         }
 
         if (! $store && $domainRecord) {
@@ -236,12 +244,7 @@ class DomainController extends Controller
 
         $cleanDomain = $this->normalizeDomain($data['domain_name']);
         $targetStore = Store::query()->findOrFail($targetStoreId);
-        if (! Plans::hasFeature($targetStore, 'custom_domain') && HostingerCloud::domainPolicy($targetStoreId)['domain_source'] !== 'included_free') {
-            return response()->json([
-                'message' => 'Custom domain is included on Pro and Premium.',
-                'plan' => $targetStore->plan,
-            ], 403);
-        }
+        // Every merchant may bind a domain they already own via DNS. Buying a domain SKU stays Master-gated.
         $policy = HostingerCloud::domainPolicy($targetStoreId);
 
         $domain = Domain::query()->create([
@@ -406,6 +409,15 @@ class DomainController extends Controller
         }
         if (str_starts_with($p, '/store/souq-default')) {
             return 'store-souq-default';
+        }
+        if (preg_match('#^/store/([a-z0-9][a-z0-9-]{0,62})(?:/|$)#', $p, $m)) {
+            $slug = $m[1];
+            if (! in_array($slug, ['login', 'register', 'forgot-password', 'reset-password'], true)) {
+                $bySlug = Store::query()->where('slug', $slug)->orWhere('id', 'store-'.$slug)->value('id');
+                if (is_string($bySlug) && $bySlug !== '') {
+                    return $bySlug;
+                }
+            }
         }
 
         return null;

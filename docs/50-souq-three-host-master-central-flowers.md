@@ -42,7 +42,7 @@
 | API | `https://mieraf-ksa.com/api` |
 | Health | `GET /api/health` → `active_live_mysql` |
 | DB | Hostinger MySQL (`store_id` isolation) |
-| Stores | `store-coffee`, `store-bleco`, `store-souq-default`, new `{slug}.mieraf-ksa.com` |
+| Stores | `store-coffee`, `store-bleco`, `store-souq-default`; new merchants `{slug}.souq-point.com` on Cloud hosting |
 | FTP | `FTP_CENTRAL_*` in local `.env` |
 | Deploy | `npm run deploy:fast:central` / `deploy:api` (Owner ask only) |
 

@@ -4627,28 +4627,30 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
           )}
         </div>
 
-        <ProductSocialPublishingSection
-          isAr={isAr}
-          storeId={storeId || activeStore?.id || ''}
-          storeName={storeName}
-          productName={name}
-          productDescription={description}
-          productImageUrl={String(gallery[selectedImageIndex] || gallery[0] || product.image || '')}
-          productVideoUrl={learnMoreVideoUrl || product.videoUrl || ''}
-          productPageUrl={
-            product.id
-              ? buildStorefrontBuyUrl({ storeSlug, productId: product.id })
-              : undefined
-          }
-          tags={tags}
-          category={category}
-          canMutate={canMutate}
-          saveBusy={saveSuccessBusy}
-          onNavigateTab={onNavigateTab}
-          onPublishProduct={() => handleSubmit(undefined, 'active')}
-          onSaveDraft={() => handleSubmit(undefined, 'draft')}
-          onCancel={onBack}
-        />
+        {!isCreateMode && (
+          <ProductSocialPublishingSection
+            isAr={isAr}
+            storeId={storeId || activeStore?.id || ''}
+            storeName={storeName}
+            productName={name}
+            productDescription={description}
+            productImageUrl={String(gallery[selectedImageIndex] || gallery[0] || product.image || '')}
+            productVideoUrl={learnMoreVideoUrl || product.videoUrl || ''}
+            productPageUrl={
+              product.id
+                ? buildStorefrontBuyUrl({ storeSlug, productId: product.id })
+                : undefined
+            }
+            tags={tags}
+            category={category}
+            canMutate={canMutate}
+            saveBusy={saveSuccessBusy}
+            onNavigateTab={onNavigateTab}
+            onPublishProduct={() => handleSubmit(undefined, 'active')}
+            onSaveDraft={() => handleSubmit(undefined, 'draft')}
+            onCancel={onBack}
+          />
+        )}
       </form>
 
       {/* Fixed bottom Save — create flow only; edit uses the top bar */}

@@ -171,6 +171,8 @@ export const StoreChromeFields: React.FC<{
                 ...chrome,
                 shellWallpaperPreset: 'custom',
                 shellWallpaper: trimmed,
+                shellWallpaperBlur: chrome.shellWallpaperBlur ?? PLATFORM_CHROME_DEFAULTS.shellWallpaperBlur,
+                shellWallpaperOpacity: chrome.shellWallpaperOpacity ?? PLATFORM_CHROME_DEFAULTS.shellWallpaperOpacity,
               });
             }}
             aspectRatio="banner"

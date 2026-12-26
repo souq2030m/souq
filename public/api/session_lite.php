@@ -5,6 +5,8 @@
  */
 declare(strict_types=1);
 
+require_once __DIR__ . '/otp_brand_mail.php';
+
 function souq_lite_b64url_decode(string $data): string
 {
     $remainder = strlen($data) % 4;
@@ -73,15 +75,329 @@ function souq_lite_find_store_by_owner(PDO $pdo, string $email): ?array
     return null;
 }
 
+function souq_lite_find_store_by_id(PDO $pdo, string $storeId): ?array
+{
+    $storeId = trim($storeId);
+    if ($storeId === '') {
+        return null;
+    }
+    $st = $pdo->prepare('SELECT * FROM stores WHERE id = ? LIMIT 1');
+    $st->execute([$storeId]);
+    $row = $st->fetch();
+    if (!is_array($row)) {
+        return null;
+    }
+    $data = function_exists('souq_store_payload')
+        ? souq_store_payload($row)
+        : (json_decode((string) ($row['data'] ?? '{}'), true) ?: []);
+    $row['_payload'] = is_array($data) ? $data : [];
+    return $row;
+}
+
+function souq_lite_store_is_waiting(array $row): bool
+{
+    $status = strtolower(trim((string) ($row['status'] ?? '')));
+    $payload = is_array($row['_payload'] ?? null) ? $row['_payload'] : [];
+    if ($status === '') {
+        $status = strtolower(trim((string) ($payload['status'] ?? '')));
+    }
+    if (in_array($status, ['pending', 'inactive', 'suspended'], true)) {
+        return true;
+    }
+    if (array_key_exists('login_email_active', $row) && $row['login_email_active'] !== null) {
+        return !(bool) $row['login_email_active'];
+    }
+    if (array_key_exists('login_email_active', $payload)) {
+        return !(bool) $payload['login_email_active'];
+    }
+
+    return false;
+}
+
+function souq_lite_onboard_ok_path(): string
+{
+    $dir = __DIR__ . '/data';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0775, true);
+    }
+
+    return $dir . '/onboard_otp_ok.json';
+}
+
+/** @return array<string, int> */
+function souq_lite_onboard_ok_read(): array
+{
+    $path = souq_lite_onboard_ok_path();
+    if (!is_file($path)) {
+        return [];
+    }
+    $raw = json_decode((string) @file_get_contents($path), true);
+
+    return is_array($raw) ? $raw : [];
+}
+
+function souq_lite_onboard_email_verified(string $token, string $email): bool
+{
+    $key = strtolower(trim($token)) . ':' . strtolower(trim($email));
+    $map = souq_lite_onboard_ok_read();
+    $exp = (int) ($map[$key] ?? 0);
+
+    return $exp > time();
+}
+
+function souq_lite_onboard_mark_verified(string $token, string $email): void
+{
+    $key = strtolower(trim($token)) . ':' . strtolower(trim($email));
+    $map = souq_lite_onboard_ok_read();
+    foreach ($map as $k => $exp) {
+        if ((int) $exp < time()) {
+            unset($map[$k]);
+        }
+    }
+    $map[$key] = time() + 1800;
+    @file_put_contents(souq_lite_onboard_ok_path(), json_encode($map, JSON_UNESCAPED_UNICODE));
+}
+
+function souq_lite_ensure_store_owner(PDO $pdo, string $storeId, string $email, string $name): void
+{
+    $email = strtolower(trim($email));
+    if ($storeId === '' || $email === '' || !str_contains($email, '@')) {
+        return;
+    }
+    $st = $pdo->prepare('SELECT id FROM users WHERE LOWER(TRIM(email)) = ? LIMIT 1');
+    $st->execute([$email]);
+    $userId = (string) ($st->fetchColumn() ?: '');
+    $now = date('Y-m-d H:i:s');
+    if ($userId === '') {
+        $userId = 'usr-' . bin2hex(random_bytes(6));
+        $pdo->prepare(
+            'INSERT INTO users (id, name, email, password, role, email_verified_at, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([
+            $userId,
+            $name !== '' ? $name : $email,
+            $email,
+            password_hash(bin2hex(random_bytes(20)), PASSWORD_BCRYPT),
+            'manager',
+            $now,
+            $now,
+            $now,
+        ]);
+    }
+    $dup = $pdo->prepare('SELECT id FROM store_users WHERE store_id = ? AND user_id = ? LIMIT 1');
+    $dup->execute([$storeId, $userId]);
+    if ($dup->fetchColumn()) {
+        return;
+    }
+    $memberId = 'su-' . bin2hex(random_bytes(6));
+    $hasStatus = false;
+    try {
+        $cols = $pdo->query("SHOW COLUMNS FROM store_users LIKE 'status'");
+        $hasStatus = $cols && $cols->fetch();
+    } catch (Throwable $e) {
+        $hasStatus = false;
+    }
+    if ($hasStatus) {
+        $pdo->prepare(
+            'INSERT INTO store_users (id, store_id, user_id, role, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$memberId, $storeId, $userId, 'admin', 'active', $now, $now]);
+    } else {
+        $pdo->prepare(
+            'INSERT INTO store_users (id, store_id, user_id, role, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?)'
+        )->execute([$memberId, $storeId, $userId, 'admin', $now, $now]);
+    }
+}
+
+/** @return array<string, mixed>|null */
+function souq_lite_open_invite(PDO $pdo, string $token): ?array
+{
+    $token = trim($token);
+    if ($token === '') {
+        return null;
+    }
+    try {
+        $st = $pdo->prepare('SELECT * FROM onboarding_invites WHERE token = ? LIMIT 1');
+        $st->execute([$token]);
+        $invite = $st->fetch(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        return null;
+    }
+    if (!is_array($invite) || !empty($invite['used_at'])) {
+        return null;
+    }
+    if (!empty($invite['expires_at']) && strtotime((string) $invite['expires_at']) < time()) {
+        return null;
+    }
+
+    return $invite;
+}
+
+function souq_lite_onboard_otp_request(PDO $pdo, string $token, array $input): void
+{
+    $email = strtolower(trim((string) ($input['email'] ?? '')));
+    if ($email === '' || !str_contains($email, '@')) {
+        http_response_code(422);
+        echo json_encode(['ok' => false, 'message' => 'email is required.']);
+        return;
+    }
+    if (souq_lite_otp_ip_limited()) {
+        http_response_code(429);
+        echo json_encode(['ok' => false, 'message' => 'محاولات كثيرة. انتظر قليلاً ثم أعد طلب رمز التحقق.', 'retry_after' => 600], JSON_UNESCAPED_UNICODE);
+        return;
+    }
+    if (!souq_lite_open_invite($pdo, $token)) {
+        http_response_code(404);
+        echo json_encode(['ok' => false, 'reason' => 'invalid']);
+        return;
+    }
+    $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    $key = 'onboard:register:' . strtolower(trim($token)) . ':' . $email;
+    $map = souq_lite_otp_read();
+    $prev = is_array($map[$key] ?? null) ? $map[$key] : null;
+    if (is_array($prev) && (int) ($prev['sent_at'] ?? 0) > time() - 60) {
+        http_response_code(429);
+        echo json_encode(['ok' => false, 'message' => 'انتظر قليلاً ثم أعد طلب رمز التحقق.', 'retry_after' => 60], JSON_UNESCAPED_UNICODE);
+        return;
+    }
+    $map[$key] = [
+        'hash' => password_hash($code, PASSWORD_DEFAULT),
+        'expires' => time() + 300,
+        'portal' => 'store',
+        'purpose' => 'register',
+        'attempts' => 0,
+        'sent_at' => time(),
+    ];
+    souq_lite_otp_write($map);
+    $env = function_exists('souq_load_root_env') ? souq_load_root_env() : [];
+    $mail = souq_lite_send_otp_mail($email, $code, is_array($env) ? $env : [], [
+        'portal' => 'store',
+        'purpose' => 'register',
+        'ttl_min' => 5,
+        'store' => null,
+    ]);
+    if (($mail['delivery'] ?? '') !== 'email') {
+        unset($map[$key]);
+        souq_lite_otp_write($map);
+        http_response_code(503);
+        echo json_encode([
+            'ok' => false,
+            'code' => 'otp_send_failed',
+            'message' => 'تعذر إرسال رمز التحقق إلى البريد. حاول لاحقاً.',
+            'message_en' => 'Could not send the verification code to email. Try again later.',
+            'message_ar' => 'تعذر إرسال رمز التحقق إلى البريد. حاول لاحقاً.',
+            'delivery' => 'failed',
+        ], JSON_UNESCAPED_UNICODE);
+        return;
+    }
+    echo json_encode([
+        'ok' => true,
+        'message' => 'تم إرسال رمز التحقق إلى بريدك.',
+        'delivery' => 'email',
+        'expires_in' => 300,
+    ], JSON_UNESCAPED_UNICODE);
+}
+
+function souq_lite_onboard_otp_verify(PDO $pdo, string $token, array $input): void
+{
+    $email = strtolower(trim((string) ($input['email'] ?? '')));
+    $code = trim((string) ($input['code'] ?? ''));
+    if ($email === '' || !preg_match('/^\d{6}$/', $code)) {
+        http_response_code(422);
+        echo json_encode(['ok' => false, 'message' => 'email and 6-digit code are required.']);
+        return;
+    }
+    if (!souq_lite_open_invite($pdo, $token)) {
+        http_response_code(404);
+        echo json_encode(['ok' => false, 'reason' => 'invalid']);
+        return;
+    }
+    $key = 'onboard:register:' . strtolower(trim($token)) . ':' . $email;
+    $map = souq_lite_otp_read();
+    $row = is_array($map[$key] ?? null) ? $map[$key] : null;
+    if (!$row || (int) ($row['expires'] ?? 0) < time() || !password_verify($code, (string) ($row['hash'] ?? ''))) {
+        if (is_array($row)) {
+            $map[$key]['attempts'] = (int) ($row['attempts'] ?? 0) + 1;
+            if ((int) $map[$key]['attempts'] >= 5) {
+                unset($map[$key]);
+            }
+            souq_lite_otp_write($map);
+        }
+        http_response_code(422);
+        echo json_encode(['ok' => false, 'message' => 'Invalid or expired code.']);
+        return;
+    }
+    unset($map[$key]);
+    souq_lite_otp_write($map);
+    souq_lite_onboard_mark_verified($token, $email);
+    echo json_encode(['ok' => true, 'verified' => true]);
+}
+
 function souq_lite_is_master_email(string $email): bool
 {
     $email = strtolower(trim($email));
     $masters = [
+        'souq2030m@gmail.com',
+        'info@souq-point.com',
         'master@unityteck.com',
         'admin@unityteck.com',
         'admin@giftshop-sa.com',
     ];
     return in_array($email, $masters, true);
+}
+
+function souq_lite_client_ip(): string
+{
+    $ip = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+    return $ip !== '' ? $ip : 'unknown';
+}
+
+/** Soft bot brake: 12 OTP requests / 10 minutes per IP. */
+function souq_lite_otp_ip_limited(): bool
+{
+    $dir = __DIR__ . '/data';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0775, true);
+    }
+    $path = $dir . '/otp_ip_rl.json';
+    $now = time();
+    $map = [];
+    if (is_file($path)) {
+        $decoded = json_decode((string) @file_get_contents($path), true);
+        if (is_array($decoded)) {
+            $map = $decoded;
+        }
+    }
+    $ip = souq_lite_client_ip();
+    $hits = [];
+    foreach ((array) ($map[$ip] ?? []) as $ts) {
+        if ((int) $ts > $now - 600) {
+            $hits[] = (int) $ts;
+        }
+    }
+    if (count($hits) >= 12) {
+        $map[$ip] = $hits;
+        @file_put_contents($path, json_encode($map));
+        return true;
+    }
+    $hits[] = $now;
+    $map[$ip] = $hits;
+    foreach ($map as $key => $list) {
+        $keep = [];
+        foreach ((array) $list as $ts) {
+            if ((int) $ts > $now - 600) {
+                $keep[] = (int) $ts;
+            }
+        }
+        if ($keep === []) {
+            unset($map[$key]);
+        } else {
+            $map[$key] = $keep;
+        }
+    }
+    @file_put_contents($path, json_encode($map));
+    return false;
 }
 
 function souq_lite_otp_path(): string
@@ -111,38 +427,43 @@ function souq_lite_otp_write(array $map): void
 }
 
 /**
- * Send OTP via Hostinger/Resend/Brevo SMTP when configured; otherwise PHP mail(); else logged.
- * Only SMTP 250 after AUTH counts as delivery=email. PHP mail() often returns true on
- * Hostinger without inbox delivery — never treat it as real email (keeps on-screen OTP).
+ * Send branded Arabic OTP via Hostinger/Resend/Brevo SMTP.
+ * Only SMTP 250 after AUTH counts as delivery=email. PHP mail() is never treated as inbox delivery.
+ * Never returns the plaintext code.
  * @param array<string, string> $env
+ * @param array<string, mixed> $meta
  * @return array{delivery:string,ok:bool}
  */
-function souq_lite_send_otp_mail(string $to, string $code, array $env): array
+function souq_lite_send_otp_mail(string $to, string $code, array $env, array $meta = []): array
 {
-    $subject = 'UnityTeck login verification code';
-    $body = "Your verification code is {$code}. It expires in 5 minutes.";
-    $from = trim((string)($env['MAIL_FROM_ADDRESS'] ?? 'noreply@giftshop-sa.com'));
-    $fromName = trim((string)($env['MAIL_FROM_NAME'] ?? 'UnityTeck'));
+    if (!function_exists('souq_otp_brand_parts')) {
+        require_once __DIR__ . '/otp_brand_mail.php';
+    }
+    $portal = strtolower(trim((string) ($meta['portal'] ?? 'store')));
+    $purpose = strtolower(trim((string) ($meta['purpose'] ?? 'login')));
+    $ttlMin = (int) ($meta['ttl_min'] ?? 5);
+    $storeRow = is_array($meta['store'] ?? null) ? $meta['store'] : null;
+    $ctx = souq_otp_brand_context($portal, $purpose, $env, $storeRow, $ttlMin);
+    $parts = souq_otp_brand_parts($code, $ctx);
+    $subject = $parts['subject'];
+    $text = $parts['text'];
+    $html = $parts['html'];
+    $from = trim((string)($env['MAIL_FROM_ADDRESS'] ?? 'noreply@mieraf-ksa.com'));
+    $fromName = trim((string)($env['MAIL_FROM_NAME'] ?? ''));
+    if ($fromName === '' || strcasecmp($fromName, 'UnityTeck') === 0) {
+        $fromName = 'سوق بوينت';
+    }
     $host = trim((string)($env['MAIL_HOST'] ?? ''));
     $user = trim((string)($env['MAIL_USERNAME'] ?? ''));
     $pass = (string)($env['MAIL_PASSWORD'] ?? '');
     $port = (int)($env['MAIL_PORT'] ?? 465);
-    $mailer = strtolower(trim((string)($env['MAIL_MAILER'] ?? 'smtp')));
 
-    if ($mailer !== 'log' && $host !== '' && $user !== '' && $pass !== '' && $pass !== 'null') {
-        $sent = souq_lite_smtp_send($host, $port, $user, $pass, $from, $fromName, $to, $subject, $body);
+    if (souq_otp_smtp_ready($env)) {
+        $sent = souq_lite_smtp_send($host, $port, $user, $pass, $from, $fromName, $to, $subject, $text, $html);
         if ($sent) {
             return ['delivery' => 'email', 'ok' => true];
         }
     }
-
-    // Best-effort local MTA — do not claim inbox delivery (no on-screen OTP otherwise).
-    $headers = [
-        'MIME-Version: 1.0',
-        'Content-type: text/plain; charset=UTF-8',
-        'From: ' . $fromName . ' <' . $from . '>',
-    ];
-    @mail($to, $subject, $body, implode("\r\n", $headers));
 
     return ['delivery' => 'logged', 'ok' => false];
 }
@@ -156,7 +477,34 @@ function souq_lite_smtp_send(
     string $fromName,
     string $to,
     string $subject,
-    string $body
+    string $body,
+    string $html = ''
+): bool {
+    $ports = [$port > 0 ? $port : 465];
+    if ($ports[0] === 465) {
+        $ports[] = 587;
+    } elseif ($ports[0] === 587) {
+        $ports[] = 465;
+    }
+    foreach ($ports as $tryPort) {
+        if (souq_lite_smtp_send_once($host, (int) $tryPort, $user, $pass, $from, $fromName, $to, $subject, $body, $html)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function souq_lite_smtp_send_once(
+    string $host,
+    int $port,
+    string $user,
+    string $pass,
+    string $from,
+    string $fromName,
+    string $to,
+    string $subject,
+    string $body,
+    string $html = ''
 ): bool {
     $errno = 0;
     $errstr = '';
@@ -226,12 +574,36 @@ function souq_lite_smtp_send(
         fclose($fp);
         return false;
     }
-    $payload = 'From: ' . $fromName . ' <' . $from . ">\r\n"
-        . 'To: <' . $to . ">\r\n"
-        . 'Subject: ' . $subject . "\r\n"
-        . "MIME-Version: 1.0\r\n"
-        . "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
-        . $body . "\r\n.";
+    $encSubject = souq_otp_rfc2047($subject);
+    $encFrom = souq_otp_rfc2047($fromName);
+    $plain = preg_replace('/^\./m', '..', str_replace(["\r\n", "\r"], "\n", $body)) ?? $body;
+    $plain = str_replace("\n", "\r\n", $plain);
+    if ($html !== '') {
+        $boundary = 'souqotp' . bin2hex(random_bytes(8));
+        $htmlSafe = preg_replace('/^\./m', '..', str_replace(["\r\n", "\r"], "\n", $html)) ?? $html;
+        $htmlSafe = str_replace("\n", "\r\n", $htmlSafe);
+        $payload = 'From: ' . $encFrom . ' <' . $from . ">\r\n"
+            . 'To: <' . $to . ">\r\n"
+            . 'Subject: ' . $encSubject . "\r\n"
+            . "MIME-Version: 1.0\r\n"
+            . 'Content-Type: multipart/alternative; boundary="' . $boundary . "\"\r\n\r\n"
+            . '--' . $boundary . "\r\n"
+            . "Content-Type: text/plain; charset=UTF-8\r\n"
+            . "Content-Transfer-Encoding: 8bit\r\n\r\n"
+            . $plain . "\r\n"
+            . '--' . $boundary . "\r\n"
+            . "Content-Type: text/html; charset=UTF-8\r\n"
+            . "Content-Transfer-Encoding: 8bit\r\n\r\n"
+            . $htmlSafe . "\r\n"
+            . '--' . $boundary . "--\r\n.";
+    } else {
+        $payload = 'From: ' . $encFrom . ' <' . $from . ">\r\n"
+            . 'To: <' . $to . ">\r\n"
+            . 'Subject: ' . $encSubject . "\r\n"
+            . "MIME-Version: 1.0\r\n"
+            . "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
+            . $plain . "\r\n.";
+    }
     $write($payload);
     $dataResp = $read();
     $write('QUIT');
@@ -341,8 +713,11 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             $active = true;
             if (array_key_exists('login_email_active', $row) && $row['login_email_active'] !== null) {
                 $active = (bool)$row['login_email_active'];
-            } elseif (array_key_exists('login_email_active', $storeData)) {
+            } else            if (array_key_exists('login_email_active', $storeData)) {
                 $active = (bool)$storeData['login_email_active'];
+            }
+            if (souq_lite_store_is_waiting($row)) {
+                $active = false;
             }
         } elseif ($wantStore !== '') {
             if (!function_exists('souq_team_find_membership_by_email')) {
@@ -372,7 +747,7 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             'kind' => $kind,
             'member_status' => $memberStatus,
             'next' => ($exists && !$inactive) ? 'otp' : 'onboarding',
-            'reason' => $inactive ? 'inactive' : null,
+            'reason' => $inactive ? (souq_lite_store_is_waiting($row ?? []) ? 'waiting' : 'inactive') : null,
         ]);
         return true;
     }
@@ -403,29 +778,60 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
         $email = strtolower(trim((string)($input['email'] ?? '')));
         $portal = strtolower(trim((string)($input['portal'] ?? 'store')));
         $purpose = strtolower(trim((string)($input['purpose'] ?? 'login')));
-        if ($email === '' || !str_contains($email, '@') || !in_array($portal, ['master', 'store'], true)) {
+        if ($email === '' || !str_contains($email, '@') || !in_array($portal, ['master', 'store', 'customer'], true)) {
             http_response_code(422);
             echo json_encode(['message' => 'email and portal are required.']);
             return true;
         }
+        if (souq_lite_otp_ip_limited()) {
+            http_response_code(429);
+            echo json_encode(['message' => 'محاولات كثيرة. انتظر قليلاً ثم أعد طلب رمز التحقق.', 'retry_after' => 600]);
+            return true;
+        }
         if (!in_array($purpose, ['login', 'reset'], true)) {
+            $purpose = 'login';
+        }
+        if ($portal === 'customer') {
             $purpose = 'login';
         }
 
         if ($portal === 'master' && !souq_lite_is_master_email($email)) {
             echo json_encode([
                 'ok' => true,
-                'message' => 'If that email exists, a code was sent.',
+                'message' => 'إذا كان هذا البريد مسجلاً فقد أُرسل رمز التحقق.',
                 'delivery' => 'stubbed',
                 'expires_in' => 300,
             ]);
             return true;
         }
+        $brandStore = null;
+        $reqStore = trim((string)($input['store_id'] ?? $storeId));
+        if ($portal === 'customer') {
+            if ($reqStore === '') {
+                http_response_code(422);
+                echo json_encode(['message' => 'store_id is required.']);
+                return true;
+            }
+            $brandStore = souq_lite_find_store_by_id($pdo, $reqStore);
+            if (!$brandStore) {
+                http_response_code(404);
+                echo json_encode(['message' => 'Store not found.']);
+                return true;
+            }
+        }
         if ($portal === 'store') {
             $row = souq_lite_find_store_by_owner($pdo, $email);
-            $reqStore = trim((string)($input['store_id'] ?? $storeId));
             if ($row && $reqStore !== '' && (string)($row['id'] ?? '') !== $reqStore) {
                 $row = null;
+            }
+            $brandStore = $row;
+            if ($row && souq_lite_store_is_waiting($row)) {
+                http_response_code(422);
+                echo json_encode([
+                    'message' => 'طلب التسجيل بانتظار موافقة الإدارة. بعد الموافقة سيصل رمز التحقق إلى بريدك.',
+                    'reason' => 'waiting',
+                ], JSON_UNESCAPED_UNICODE);
+                return true;
             }
             if (!$row) {
                 if (!function_exists('souq_team_find_membership_by_email')) {
@@ -439,7 +845,7 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
                 if (!$emp) {
                     echo json_encode([
                         'ok' => true,
-                        'message' => 'If that email exists, a code was sent.',
+                        'message' => 'إذا كان هذا البريد مسجلاً فقد أُرسل رمز التحقق.',
                         'delivery' => 'stubbed',
                         'expires_in' => 300,
                     ]);
@@ -450,17 +856,28 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
                     echo json_encode(['message' => 'This employee account is suspended.']);
                     return true;
                 }
+                $brandStore = souq_lite_find_store_by_id($pdo, (string) ($emp['store_id'] ?? $reqStore));
             }
         }
 
         $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        $key = $portal . ':' . $purpose . ':' . $email;
+        $key = $portal === 'customer'
+            ? ('customer:' . $purpose . ':' . $reqStore . ':' . $email)
+            : ($portal . ':' . $purpose . ':' . $email);
         $map = souq_lite_otp_read();
+        $prev = is_array($map[$key] ?? null) ? $map[$key] : null;
+        if (is_array($prev) && (int) ($prev['sent_at'] ?? 0) > time() - 60) {
+            http_response_code(429);
+            echo json_encode(['message' => 'انتظر قليلاً ثم أعد طلب رمز التحقق.', 'retry_after' => 60]);
+            return true;
+        }
         $map[$key] = [
             'hash' => password_hash($code, PASSWORD_DEFAULT),
             'expires' => time() + 300,
             'portal' => $portal,
             'purpose' => $purpose,
+            'attempts' => 0,
+            'sent_at' => time(),
         ];
         souq_lite_otp_write($map);
 
@@ -468,24 +885,32 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
         if (!is_array($env)) {
             $env = [];
         }
-        $mail = souq_lite_send_otp_mail($email, $code, $env);
-        $alwaysReveal = filter_var((string)($env['AUTH_STUB_REVEAL'] ?? ''), FILTER_VALIDATE_BOOLEAN)
-            || filter_var((string)($env['OTP_ALWAYS_REVEAL'] ?? '1'), FILTER_VALIDATE_BOOLEAN);
-        $public = [
-            'ok' => true,
-            'message' => $mail['delivery'] === 'email'
-                ? ($alwaysReveal
-                    ? 'Verification code sent — also shown on screen.'
-                    : 'Verification code sent to your email.')
-                : 'SMTP not configured for real inbox — use on-screen / returned code.',
-            'delivery' => $mail['delivery'],
-            'expires_in' => 300,
-        ];
-        // Merchant login: reveal unless real SMTP succeeded AND reveal flags are off.
-        if ($mail['delivery'] !== 'email' || $alwaysReveal) {
-            $public['dev_code'] = $code;
+        $mail = souq_lite_send_otp_mail($email, $code, $env, [
+            'portal' => $portal,
+            'purpose' => $purpose,
+            'ttl_min' => 5,
+            'store' => $brandStore,
+        ]);
+        if (($mail['delivery'] ?? '') !== 'email') {
+            unset($map[$key]);
+            souq_lite_otp_write($map);
+            http_response_code(503);
+            echo json_encode([
+                'ok' => false,
+                'code' => 'otp_send_failed',
+                'message' => 'تعذر إرسال رمز التحقق إلى البريد. حاول لاحقاً.',
+                'message_en' => 'Could not send the verification code to email. Try again later.',
+                'message_ar' => 'تعذر إرسال رمز التحقق إلى البريد. حاول لاحقاً.',
+                'delivery' => 'failed',
+            ], JSON_UNESCAPED_UNICODE);
+            return true;
         }
-        echo json_encode($public);
+        echo json_encode([
+            'ok' => true,
+            'message' => 'تم إرسال رمز التحقق إلى بريدك.',
+            'delivery' => 'email',
+            'expires_in' => 300,
+        ]);
         return true;
     }
 
@@ -495,22 +920,61 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
         $portal = strtolower(trim((string)($input['portal'] ?? 'store')));
         $purpose = strtolower(trim((string)($input['purpose'] ?? 'login')));
         $code = trim((string)($input['code'] ?? ''));
-        if ($email === '' || $code === '' || !in_array($portal, ['master', 'store'], true)) {
+        if ($email === '' || $code === '' || !in_array($portal, ['master', 'store', 'customer'], true)) {
             http_response_code(422);
             echo json_encode(['message' => 'email, portal, and code are required.']);
             return true;
         }
+        $reqStore = trim((string)($input['store_id'] ?? $storeId));
+        if ($portal === 'customer' && $reqStore === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'store_id is required.']);
+            return true;
+        }
+        if ($portal === 'customer') {
+            $purpose = 'login';
+        }
 
-        $key = $portal . ':' . $purpose . ':' . $email;
+        $key = $portal === 'customer'
+            ? ('customer:' . $purpose . ':' . $reqStore . ':' . $email)
+            : ($portal . ':' . $purpose . ':' . $email);
         $map = souq_lite_otp_read();
         $rowOtp = $map[$key] ?? null;
-        if (!is_array($rowOtp) || (int)($rowOtp['expires'] ?? 0) < time() || !password_verify($code, (string)($rowOtp['hash'] ?? ''))) {
+        $attempts = is_array($rowOtp) ? (int) ($rowOtp['attempts'] ?? 0) : 0;
+        if (!is_array($rowOtp) || (int)($rowOtp['expires'] ?? 0) < time() || $attempts >= 5 || !password_verify($code, (string)($rowOtp['hash'] ?? ''))) {
+            if (is_array($rowOtp)) {
+                $rowOtp['attempts'] = $attempts + 1;
+                if ((int) $rowOtp['attempts'] >= 5) {
+                    unset($map[$key]);
+                } else {
+                    $map[$key] = $rowOtp;
+                }
+                souq_lite_otp_write($map);
+            }
             http_response_code(422);
-            echo json_encode(['message' => 'Invalid or expired code.', 'errors' => ['code' => ['Invalid or expired code.']]]);
+            echo json_encode(['message' => 'رمز غير صالح أو منتهي.', 'errors' => ['code' => ['رمز غير صالح أو منتهي.']]]);
             return true;
         }
         unset($map[$key]);
+        if ($portal === 'customer') {
+            $map['ok:customer:' . $reqStore . ':' . $email] = [
+                'expires' => time() + 600,
+                'portal' => 'customer',
+                'store_id' => $reqStore,
+            ];
+        }
         souq_lite_otp_write($map);
+
+        if ($portal === 'customer') {
+            echo json_encode([
+                'ok' => true,
+                'verified' => true,
+                'portal' => 'customer',
+                'store_id' => $reqStore,
+                'message' => 'تم التحقق من الرمز.',
+            ]);
+            return true;
+        }
 
         if ($purpose !== 'login') {
             echo json_encode(['ok' => true, 'verified' => true, 'message' => 'Code verified.']);
@@ -619,12 +1083,13 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
         } elseif (array_key_exists('login_email_active', $storeData)) {
             $loginActive = (bool)$storeData['login_email_active'];
         }
-        if ($loginActive === false) {
+        if ($loginActive === false || souq_lite_store_is_waiting($row)) {
             http_response_code(422);
             echo json_encode([
-                'message' => 'This store login email is inactive. Contact platform support.',
-                'errors' => ['email' => ['This store login email is inactive.']],
-            ]);
+                'message' => 'طلب التسجيل بانتظار موافقة الإدارة. بعد الموافقة سيصل رمز التحقق إلى بريدك.',
+                'reason' => 'waiting',
+                'errors' => ['email' => ['This store is waiting for Master approval.']],
+            ], JSON_UNESCAPED_UNICODE);
             return true;
         }
 
@@ -824,12 +1289,13 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
         } elseif (array_key_exists('login_email_active', $storeData)) {
             $loginActive = (bool) $storeData['login_email_active'];
         }
-        if ($loginActive === false) {
+        if ($loginActive === false || souq_lite_store_is_waiting($row)) {
             http_response_code(422);
             echo json_encode([
-                'message' => 'This store login email is inactive. Contact platform support.',
-                'errors' => ['email' => ['This store login email is inactive.']],
-            ]);
+                'message' => 'طلب التسجيل بانتظار موافقة الإدارة. بعد الموافقة سيصل رمز التحقق إلى بريدك.',
+                'reason' => 'waiting',
+                'errors' => ['email' => ['This store is waiting for Master approval.']],
+            ], JSON_UNESCAPED_UNICODE);
             return true;
         }
 
@@ -994,6 +1460,7 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             'timezone',
             'text_direction',
             'master_granted_pro',
+            'appearance_customize',
             'db_isolation',
         ] as $k) {
             if (array_key_exists($k, $input)) {
@@ -1005,6 +1472,11 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             $data['master_granted_pro'] = $granted === null ? (bool) $input['master_granted_pro'] : $granted;
             $data['masterGrantedPro'] = $data['master_granted_pro'];
         }
+        if (array_key_exists('appearance_customize', $input)) {
+            $appearance = filter_var($input['appearance_customize'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            $data['appearance_customize'] = $appearance === null ? (bool) $input['appearance_customize'] : $appearance;
+            $data['appearanceCustomize'] = $data['appearance_customize'];
+        }
         if (array_key_exists('status', $input)) {
             $stIn = strtolower(trim((string) $input['status']));
             if (!in_array($stIn, ['active', 'pending', 'suspended', 'maintenance'], true)) {
@@ -1014,6 +1486,15 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             }
             $input['status'] = $stIn;
             $data['status'] = $stIn;
+            if ($stIn === 'active' && $prevStatus !== 'active') {
+                $loginActive = true;
+                $data['login_email_active'] = true;
+                $prevSub = strtolower(trim((string) ($row['subscription_status'] ?? ($data['subscription_status'] ?? ''))));
+                if ($prevSub === 'pending' && !array_key_exists('subscription_status', $input)) {
+                    $data['subscription_status'] = 'active';
+                    $input['subscription_status'] = 'active';
+                }
+            }
         }
         if (array_key_exists('subscription_status', $input)) {
             $subIn = strtolower(trim((string) $input['subscription_status']));
@@ -1085,6 +1566,10 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             if (array_key_exists('master_granted_pro', $data) && function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'stores', 'master_granted_pro')) {
                 $sets[] = 'master_granted_pro = ?';
                 $params[] = !empty($data['master_granted_pro']) ? 1 : 0;
+            }
+            if (array_key_exists('appearance_customize', $data) && function_exists('souq_table_has_column') && souq_table_has_column($pdo, 'stores', 'appearance_customize')) {
+                $sets[] = 'appearance_customize = ?';
+                $params[] = !empty($data['appearance_customize']) ? 1 : 0;
             }
             // Persist bilingual names into JSON `data` when column exists (MySQL shared path).
             if ($hasDataCol) {

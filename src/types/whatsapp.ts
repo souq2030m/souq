@@ -103,6 +103,10 @@ export interface WhatsAppTemplateItem {
   status: 'approved' | 'pending' | 'rejected';
   description: string;
   content: string;
+  /** Paid PHP path may return `body` instead of `content`. */
+  body?: string;
+  language?: 'ar' | 'en' | string;
+  title?: string;
 }
 
 export interface SendWhatsAppPayload {
@@ -279,6 +283,141 @@ export interface WhatsAppAutoReplyTestResult {
   direct_url?: string;
   message_id?: string;
   error_message?: string;
+}
+
+// =============================================================================
+// WhatsApp Usage Protection & Service Control Types
+// =============================================================================
+
+export interface WhatsAppProtectionThresholds {
+  source: 'platform_default' | 'store_override';
+  hourly_link_limit: number;
+  daily_link_limit: number;
+  daily_prep_limit: number;
+  burst_window_minutes: number;
+  burst_threshold: number;
+  duplicate_recipient_window_minutes: number;
+  duplicate_recipient_threshold: number;
+  auto_suspend_enabled: boolean;
+  updated_at?: string | null;
+}
+
+export interface WhatsAppProtectionUsageStats {
+  hourly_link_opens: number;
+  daily_link_opens: number;
+  daily_message_preps: number;
+  burst_window_events: number;
+  blocked_attempts_today: number;
+  warnings_today: number;
+  total_monitored_events: number;
+  hourly_link_remaining: number;
+  daily_link_remaining: number;
+  daily_prep_remaining: number;
+  daily_link_utilization_pct: number;
+  hourly_link_utilization_pct: number;
+  daily_prep_utilization_pct: number;
+  last_event_at: string | null;
+}
+
+export interface WhatsAppSuspensionNoticePayload {
+  title: string;
+  message: string;
+  title_ar: string;
+  message_ar: string;
+}
+
+export interface WhatsAppSupportRequestItem {
+  id: string;
+  store_id: string;
+  store_name: string;
+  merchant_user_id?: string | null;
+  merchant_email?: string | null;
+  merchant_note?: string | null;
+  suspension_code?: string | null;
+  suspension_reason?: string | null;
+  suspended_at?: string | null;
+  usage_stats: Partial<WhatsAppProtectionUsageStats> & Record<string, unknown>;
+  status: 'open' | 'in_review' | 'resolved' | 'rejected';
+  admin_notified_at?: string | null;
+  resolved_by_admin_id?: string | null;
+  resolved_at?: string | null;
+  admin_resolution_note?: string | null;
+  created_at?: string | null;
+}
+
+export interface WhatsAppStoreProtectionStatus {
+  store_id: string;
+  status: 'active' | 'suspended';
+  is_suspended: boolean;
+  suspended_at: string | null;
+  suspension_code: string | null;
+  suspension_reason: string | null;
+  suspended_by: string | null;
+  reactivated_at: string | null;
+  thresholds: WhatsAppProtectionThresholds;
+  usage: WhatsAppProtectionUsageStats;
+  notice: WhatsAppSuspensionNoticePayload | null;
+  latest_support_request: WhatsAppSupportRequestItem | null;
+}
+
+export interface MasterWhatsAppStoreProtectionRow {
+  store_id: string;
+  store_name: string;
+  store_name_ar: string;
+  slug: string;
+  plan: string;
+  status: 'active' | 'suspended';
+  is_suspended: boolean;
+  suspended_at: string | null;
+  suspension_code: string | null;
+  suspension_reason: string | null;
+  suspended_by: string | null;
+  reactivated_at: string | null;
+  reactivated_by: string | null;
+  has_custom_limits: boolean;
+  thresholds: WhatsAppProtectionThresholds;
+  usage: WhatsAppProtectionUsageStats;
+  open_support_requests: number;
+}
+
+export interface WhatsAppProtectionAuditItem {
+  id: string;
+  store_id: string | null;
+  action: string;
+  actor_type: 'system' | 'master_admin' | 'merchant';
+  actor_id: string | null;
+  actor_email: string | null;
+  reason: string | null;
+  before_state: Record<string, unknown> | null;
+  after_state: Record<string, unknown> | null;
+  ip_address: string | null;
+  created_at: string | null;
+}
+
+export interface MasterWhatsAppProtectionOverview {
+  summary: {
+    total_stores: number;
+    active_stores: number;
+    suspended_stores: number;
+    open_support_requests: number;
+    today_monitored_events: number;
+  };
+  global_policy: WhatsAppProtectionThresholds;
+  stores: MasterWhatsAppStoreProtectionRow[];
+  support_requests: WhatsAppSupportRequestItem[];
+  audit_logs: WhatsAppProtectionAuditItem[];
+}
+
+export interface WhatsAppPolicyUpdatePayload {
+  hourly_link_limit: number;
+  daily_link_limit: number;
+  daily_prep_limit: number;
+  burst_window_minutes: number;
+  burst_threshold: number;
+  duplicate_recipient_window_minutes: number;
+  duplicate_recipient_threshold: number;
+  auto_suspend_enabled: boolean;
+  reason?: string;
 }
 
 

@@ -75,7 +75,6 @@ export const StoreEmailAgent: React.FC<Props> = ({ onNavigateTab }) => {
   const [fromEmail, setFromEmail] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
-  const [devCode, setDevCode] = useState<string | null>(null);
   const [otpBusy, setOtpBusy] = useState(false);
   const [smtpHost, setSmtpHost] = useState('');
   const [smtpPort, setSmtpPort] = useState('465');
@@ -260,19 +259,16 @@ export const StoreEmailAgent: React.FC<Props> = ({ onNavigateTab }) => {
       return;
     }
     setOtpBusy(true);
-    setDevCode(null);
     try {
       const res = await requestEmailAgentConnectOtpApi(storeId, fromEmail.trim());
+      if (res?.delivery !== 'email') {
+        throw new Error(
+          isAr ? 'تعذر إرسال رمز التحقق إلى البريد' : 'Could not send the verification email',
+        );
+      }
       setOtpSent(true);
-      if (res?.dev_code) setDevCode(String(res.dev_code));
       toast(
-        res?.delivery === 'email'
-          ? isAr
-            ? 'تم إرسال رمز التحقق إلى بريدك'
-            : 'Verification code sent to your email'
-          : isAr
-            ? 'رمز التحقق جاهز (SMTP غير مفعّل للإرسال الحقيقي)'
-            : 'Code ready (real SMTP not sending — use on-screen code)',
+        isAr ? 'تم إرسال رمز التحقق إلى بريدك' : 'Verification code sent to your email',
         'success',
       );
     } catch (e: any) {
@@ -298,7 +294,6 @@ export const StoreEmailAgent: React.FC<Props> = ({ onNavigateTab }) => {
       setConnected(Boolean(res?.data?.connected));
       setOtpSent(false);
       setOtpCode('');
-      setDevCode(null);
       toast(isAr ? 'تم التحقق من البريد لهذا المتجر' : 'Email verified for this store', 'success');
       await loadSettings();
     } catch (e: any) {
@@ -680,7 +675,7 @@ BODY:
               {otpBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
               {isAr ? 'إرسال رمز التحقق' : 'Send OTP'}
             </button>
-            {otpSent || devCode ? (
+            {otpSent ? (
               <>
                 <input
                   type="text"
@@ -705,11 +700,6 @@ BODY:
               </>
             ) : null}
           </div>
-          {devCode ? (
-            <p className="text-xs font-mono font-bold text-amber-700 dark:text-amber-300">
-              {isAr ? 'رمز على الشاشة (SMTP غير مرسل):' : 'On-screen code (SMTP not delivering):'} {devCode}
-            </p>
-          ) : null}
 
           <div className="border-t pt-4 space-y-4" style={{ borderColor: 'var(--border)' }}>
             <p className="text-xs font-semibold" style={{ color: 'var(--muted)' }}>

@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\Store;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
@@ -79,6 +80,13 @@ class StorefrontCustomerController extends Controller
         RateLimiter::hit($key, 60);
 
         $source = ($data['source'] ?? 'email') === 'google' ? 'Google' : 'Direct';
+        $otpOkKey = 'sf_otp_ok:' . $storeId . ':' . $email;
+        if ($source !== 'Google' && ! Cache::get($otpOkKey)) {
+            return response()->json([
+                'message' => 'Email OTP verification is required.',
+                'code' => 'OTP_REQUIRED',
+            ], 401);
+        }
 
         $customer = Customer::query()
             ->where('store_id', $storeId)
@@ -135,6 +143,10 @@ class StorefrontCustomerController extends Controller
                 'total_spend' => 0,
                 'avg_order_value' => 0,
             ]);
+        }
+
+        if ($source !== 'Google') {
+            Cache::forget($otpOkKey);
         }
 
         return response()->json([

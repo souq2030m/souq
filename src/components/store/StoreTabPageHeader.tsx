@@ -189,6 +189,14 @@ const TAB_META: Record<string, TabMeta> = {
     subtitleEn: 'Connect store email with OTP, AI draft, merchant send.',
     subtitleAr: 'ربط بريد المتجر برمز التحقق، مسودة ذكاء، وإرسال من التاجر.',
   },
+  'email-center': {
+    icon: Mail,
+    navId: 'email-center',
+    titleEn: 'Email Center',
+    titleAr: 'مركز البريد الإلكتروني',
+    subtitleEn: 'Manage transactional order emails, customer communication, campaigns, and automations.',
+    subtitleAr: 'إدارة رسائل الطلبات والتواصل مع العملاء والحملات التسويقية والأتمتة.',
+  },
   'live-chat': {
     icon: MessageCircle,
     navId: 'live-chat',

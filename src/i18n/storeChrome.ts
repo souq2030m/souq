@@ -1,6 +1,7 @@
 /**
  * Per-store dashboard chrome: palette, gradient, custom color, background image.
  * Saved on store_settings.settings.chromeBrand (store_id). Never copied across stores.
+ * ALL merchants (flowers / coffee / bleco / ahad / souq-default / new stores) share this path.
  */
 import {
   apiFetch,
@@ -958,8 +959,16 @@ function apiPersistableStoreChrome(
   chrome: StoreChromeBrand,
   previousRemote?: StoreChromeBrand,
 ): StoreChromeBrand {
-  let shellWallpaper = apiSafeImage(chrome.shellWallpaper);
-  let bgImage = apiSafeImage(chrome.bgImage);
+  const keepRemoteImage = (value: unknown): string => {
+    const safe = apiSafeImage(value);
+    if (safe) return safe;
+    if (typeof value !== 'string') return '';
+    const raw = value.trim();
+    if (!raw || isChromeIdbUrl(raw) || isEphemeralImageUrl(raw)) return '';
+    return isPersistableChromeImageUrl(raw) ? raw : '';
+  };
+  let shellWallpaper = keepRemoteImage(chrome.shellWallpaper);
+  let bgImage = keepRemoteImage(chrome.bgImage);
   const shellPendingLocal =
     isChromeIdbUrl(chrome.shellWallpaper) || isEphemeralImageUrl(chrome.shellWallpaper);
   const bgPendingLocal = isChromeIdbUrl(chrome.bgImage) || isEphemeralImageUrl(chrome.bgImage);
@@ -1507,8 +1516,8 @@ function paint(root: HTMLElement): void {
     root.style.removeProperty('--chrome-header-bg');
   }
 
-  // Page-color Sidebar must win after fill / glass paint (those paths clear the token).
-  if (ownerSidebar) {
+  // Solid sidebar color only when this store has no sidebar photo.
+  if (ownerSidebar && !(chrome.fill === 'image' && chrome.bgImage)) {
     root.style.setProperty('--chrome-sidebar-bg', ownerSidebar);
     root.setAttribute('data-sidebar-luma', isDarkHexColor(ownerSidebar) ? 'dark' : 'light');
   }
@@ -1762,7 +1771,7 @@ export async function loadStoreChrome(storeId: string): Promise<StoreChromeBrand
     }
 
     const hasPending = pendingChromeByStore.has(storeId);
-    const shellCleared = isChromeImageCleared(storeId, 'shellWallpaper');
+    let shellCleared = isChromeImageCleared(storeId, 'shellWallpaper');
     const bgCleared = isChromeImageCleared(storeId, 'bgImage');
     // Newer local cache / pending must win — stops "settings change after loading"
     let merged = hasPending
@@ -1790,14 +1799,32 @@ export async function loadStoreChrome(storeId: string): Promise<StoreChromeBrand
     }
 
     // Honor intentional remove — local/pending intent wins ('' = solid; default URL = mountain)
+    // Re-upload after color-only MUST keep the new custom URL. A stale clear flag
+    // previously forced '' and the dashboard snapped back to solid color.
     const resolveClearedShell = (): string => {
-      const pendingShell = pendingChromeByStore.get(storeId)?.shellWallpaper;
-      const intent = resolveShellWallpaperUrl(
-        typeof pendingShell === 'string' ? pendingShell : cached.shellWallpaper ?? merged.shellWallpaper,
+      const pending = pendingChromeByStore.get(storeId);
+      const pendingShell = pending?.shellWallpaper;
+      const localIntent = resolveShellWallpaperUrl(
+        typeof pendingShell === 'string' ? pendingShell : cached.shellWallpaper ?? '',
       );
-      if (!hasShellWallpaperImage(intent)) return '';
-      if (isDefaultShellWallpaper(intent)) return DEFAULT_SHELL_WALLPAPER_URL;
-      return ''; // cleared flag blocks custom IDB resurrect
+      if (hasShellWallpaperImage(localIntent) && !isDefaultShellWallpaper(localIntent)) {
+        markChromeImageCleared(storeId, 'shellWallpaper', false);
+        return localIntent;
+      }
+      if (isDefaultShellWallpaper(localIntent)) return DEFAULT_SHELL_WALLPAPER_URL;
+      // Intentional clear in flight — never resurrect the previous photo from MySQL/IDB.
+      if (pending && !hasShellWallpaperImage(pending.shellWallpaper)) return '';
+      const remoteCustom =
+        hasShellWallpaperImage(merged.shellWallpaper) &&
+        !isDefaultShellWallpaper(merged.shellWallpaper);
+      const clearStamp = readClearFlags(storeId).shellWallpaper || 0;
+      const remoteTs = merged.updatedAt || remote.updatedAt || 0;
+      // Cache wiped empty after a successful custom save: MySQL newer than the clear wins.
+      if (remoteCustom && remoteTs > clearStamp) {
+        markChromeImageCleared(storeId, 'shellWallpaper', false);
+        return merged.shellWallpaper;
+      }
+      return '';
     };
     if (shellCleared) {
       merged = {
@@ -1805,19 +1832,46 @@ export async function loadStoreChrome(storeId: string): Promise<StoreChromeBrand
         shellWallpaper: resolveClearedShell(),
         shellWallpaperPreset: 'custom',
       };
+      shellCleared = isChromeImageCleared(storeId, 'shellWallpaper');
     }
-    if (bgCleared) {
+    const resolveClearedBg = (): string => {
+      const pending = pendingChromeByStore.get(storeId);
+      // Pending wins, including an intentional empty clear. Do not fall back to stale cache.
+      if (pending && typeof pending.bgImage === 'string') {
+        const pendingBg = pending.bgImage.trim();
+        if (pendingBg) {
+          markChromeImageCleared(storeId, 'bgImage', false);
+          return pendingBg;
+        }
+        return '';
+      }
+      const cachedBg = (cached.bgImage || '').trim();
+      if (cachedBg) {
+        markChromeImageCleared(storeId, 'bgImage', false);
+        return cachedBg;
+      }
+      const clearStamp = readClearFlags(storeId).bgImage || 0;
+      const remoteTs = merged.updatedAt || remote.updatedAt || 0;
+      if (merged.bgImage && remoteTs > clearStamp) {
+        markChromeImageCleared(storeId, 'bgImage', false);
+        return merged.bgImage;
+      }
+      return '';
+    };
+    let bgClearedNow = bgCleared;
+    if (bgClearedNow) {
       merged = {
         ...merged,
-        bgImage: '',
-        fill: merged.fill === 'image' ? 'palette' : merged.fill,
+        bgImage: resolveClearedBg(),
+        fill: merged.bgImage ? 'image' : merged.fill === 'image' ? 'palette' : merged.fill,
       };
+      bgClearedNow = isChromeImageCleared(storeId, 'bgImage');
     }
 
     // Restore durable IDB art when cache/API empty (look-pack wipe race) — skip if merchant cleared
     merged = await withHydratedImages(storeId, merged, {
       restoreEmptyShellFromIdb: !hasPending && !shellCleared,
-      restoreEmptyBgFromIdb: !hasPending && !bgCleared,
+      restoreEmptyBgFromIdb: !hasPending && !bgClearedNow,
     });
     if (shellCleared) {
       merged = {
@@ -1825,9 +1879,15 @@ export async function loadStoreChrome(storeId: string): Promise<StoreChromeBrand
         shellWallpaper: resolveClearedShell(),
         shellWallpaperPreset: 'custom',
       };
+      shellCleared = isChromeImageCleared(storeId, 'shellWallpaper');
     }
-    if (bgCleared) {
-      merged = { ...merged, bgImage: '', fill: merged.fill === 'image' ? 'palette' : merged.fill };
+    if (bgClearedNow) {
+      merged = {
+        ...merged,
+        bgImage: resolveClearedBg(),
+        fill: merged.bgImage ? 'image' : merged.fill === 'image' ? 'palette' : merged.fill,
+      };
+      bgClearedNow = isChromeImageCleared(storeId, 'bgImage');
     }
     merged = {
       ...merged,
@@ -1884,6 +1944,10 @@ export async function saveStoreChrome(storeId: string, chrome: StoreChromeBrand)
   const pending = pendingChromeByStore.get(storeId);
   const source =
     pending && (pending.updatedAt || 0) >= (chrome.updatedAt || 0) ? pending : chrome;
+  const intendedBg = String(source.bgImage || '').trim();
+  const intendedShell = String(source.shellWallpaper || '').trim();
+  const intendedCustomShell =
+    hasShellWallpaperImage(intendedShell) && !isDefaultShellWallpaper(intendedShell);
   const live = parseStoreChrome({
     ...ensurePlatformGlassShell(source),
     updatedAt: Date.now(),
@@ -1901,12 +1965,12 @@ export async function saveStoreChrome(storeId: string, chrome: StoreChromeBrand)
     updatedAt: live.updatedAt || Date.now(),
   };
   // Empty solid OR platform default → block IDB custom resurrect
-  if (!hasShellWallpaperImage(painted.shellWallpaper) || isDefaultShellWallpaper(painted.shellWallpaper)) {
+  if (!intendedCustomShell) {
     markChromeImageCleared(storeId, 'shellWallpaper', true);
   } else {
     markChromeImageCleared(storeId, 'shellWallpaper', false);
   }
-  if (!painted.bgImage) markChromeImageCleared(storeId, 'bgImage', true);
+  if (!intendedBg) markChromeImageCleared(storeId, 'bgImage', true);
   else markChromeImageCleared(storeId, 'bgImage', false);
 
   bindStoreChrome(storeId, painted);
@@ -1928,6 +1992,16 @@ export async function saveStoreChrome(storeId: string, chrome: StoreChromeBrand)
 
   const prevCached = readChromeCache(storeId);
   const apiBody = apiPersistableStoreChrome(painted, prevCached);
+  // Never persist a silent wipe after the merchant picked a sidebar/wallpaper photo.
+  if (intendedBg && !apiBody.bgImage) {
+    throw new Error('Could not upload appearance images');
+  }
+  if (
+    intendedCustomShell &&
+    (!apiBody.shellWallpaper || isDefaultShellWallpaper(apiBody.shellWallpaper))
+  ) {
+    throw new Error('Could not upload appearance images');
+  }
 
   const putAndRead = async (): Promise<StoreChromeBrand | null> => {
     await apiFetch(`/stores/${encodeURIComponent(storeId)}/store-settings`, {

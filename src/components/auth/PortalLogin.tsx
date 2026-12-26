@@ -32,12 +32,16 @@ import {
   type RateLimitStatus,
 } from '../../auth/security';
 import { useToast } from '../common/ToastProvider';
+import { localizeAuthApiMessage } from '../../utils/userFriendlyError';
 import { PrefsSwitcher } from '../common/PrefsSwitcher';
 import { usePrefs } from '../../i18n/PrefsContext';
 import {
   DEFAULT_LOGIN_SIDE_IMAGE,
+  isDefaultLoginSideImage,
   resolveLoginSideImageUrl,
 } from '../../themes/settings/storeIdentity';
+import { fetchLoginBranding } from '../../api/tenantApi';
+import { absolutizeMediaUrl } from '../../utils/mediaUrl';
 import { applyPortalHead } from '../../utils/portalHead';
 import { SOUQ_POINT_BRAND } from '../../brand/souqPointBrand';
 
@@ -115,7 +119,6 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
   const [otpCode, setOtpCode] = useState('');
   const [otpStep, setOtpStep] = useState<OtpStep>('email');
   const [otpExpiresIn, setOtpExpiresIn] = useState(0);
-  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const verifyGenRef = useRef(0);
   const employeeOtpLocalRef = useRef(false);
@@ -128,18 +131,45 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
   });
 
   useEffect(() => {
+    let cancelled = false;
+    const applyPlatformOrDefault = (storeUrl?: string) => {
+      const local = String(storeUrl || '').trim();
+      if (local && !isDefaultLoginSideImage(local)) {
+        setLoginSideImageUrl(absolutizeMediaUrl(local, resolvedStoreId || undefined) || local);
+        return;
+      }
+      void fetchLoginBranding()
+        .then((brand) => {
+          if (cancelled) return;
+          const platformUrl = String(brand.loginSideImageUrl || '').trim();
+          if (platformUrl && !isDefaultLoginSideImage(platformUrl)) {
+            setLoginSideImageUrl(absolutizeMediaUrl(platformUrl) || platformUrl);
+            return;
+          }
+          setLoginSideImageUrl(DEFAULT_LOGIN_SIDE_IMAGE);
+        })
+        .catch(() => {
+          if (!cancelled) setLoginSideImageUrl(DEFAULT_LOGIN_SIDE_IMAGE);
+        });
+    };
+
     if (isMaster || !resolvedStoreId) {
-      setLoginSideImageUrl(DEFAULT_LOGIN_SIDE_IMAGE);
-      return;
+      applyPlatformOrDefault();
+      return () => {
+        cancelled = true;
+      };
     }
-    setLoginSideImageUrl(resolveLoginSideImageUrl(resolvedStoreId));
+    applyPlatformOrDefault(resolveLoginSideImageUrl(resolvedStoreId));
     const onIdentity = (e: Event) => {
       const detail = (e as CustomEvent<{ storeId?: string }>).detail;
       if (detail?.storeId && detail.storeId !== resolvedStoreId) return;
-      setLoginSideImageUrl(resolveLoginSideImageUrl(resolvedStoreId));
+      applyPlatformOrDefault(resolveLoginSideImageUrl(resolvedStoreId));
     };
     window.addEventListener('unityteck-theme-identity', onIdentity);
-    return () => window.removeEventListener('unityteck-theme-identity', onIdentity);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('unityteck-theme-identity', onIdentity);
+    };
   }, [isMaster, resolvedStoreId]);
 
   // Login chrome stays generic — never show coffee / flowers / Bleco store brand names.
@@ -163,10 +193,10 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
   }, [isMaster, isAr]);
 
   const expectedLoginHint = useMemo(() => {
-    if (isMaster) return 'master@unityteck.com';
+    if (isMaster) return 'souq2030m@gmail.com';
     if (isCoffee) return 'mieraf.sa8@gmail.com';
     if (isFlowers) return 'p4pakistan098@gmail.com';
-    if (isBleco) return 'admin@bleco.sa';
+    if (isBleco) return 'support@tanjeedmakkah.com';
     if (isSouqDefault) return 'default@souq.mieraf-ksa.com';
     if (isAhadStore) return 'ahadstore@mieraf-ksa.com';
     return '';
@@ -218,7 +248,6 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     setIdentifier('');
     setOtpCode('');
     setOtpStep('email');
-    setDevOtpHint(null);
     setSecurityWarning(null);
   }, [portal]);
 
@@ -337,8 +366,8 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
         if (look.exists && look.active === false) {
           throw new Error(
             isAr
-              ? 'بريد الدخول لهذا المتجر غير نشط حالياً. يرجى تفعيله من لوحة تحكم الماستر أدمن.'
-              : 'This store login email is inactive. Ask Master Admin to activate it.',
+              ? 'طلب التسجيل بانتظار موافقة الإدارة. بعد الموافقة سيصل رمز التحقق إلى بريدك.'
+              : 'Registration is waiting for Master approval. After approval the OTP will arrive in your email.',
           );
         }
       } catch (lookErr) {
@@ -419,31 +448,27 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     setBusy(true);
     setSecurityWarning(null);
     try {
-      const res = await requestOtp(portal, email, 'login', resolvedStoreId, {
+      await requestOtp(portal, email, 'login', resolvedStoreId, {
         localApi: employeeOtpLocalRef.current,
       });
-      const hint = String(res.dev_code || '').trim();
-      setDevOtpHint(hint || null);
       setOtpStep('otp');
-      setOtpCode(hint || '');
+      setOtpCode('');
       setOtpExpiresIn(OTP_LOCK_SECONDS);
       toast(
-        hint
-          ? isAr
-            ? `رمز التحقق جاهز: ${hint}`
-            : `Verification code ready: ${hint}`
-          : isAr
-            ? 'تم إرسال رمز التحقق إلى بريدك — تحقق من صندوق الوارد'
-            : 'Verification code sent to your email — check your inbox',
+        isAr
+          ? 'تم إرسال رمز التحقق إلى بريدك — تحقق من صندوق الوارد'
+          : 'Verification code sent to your email — check your inbox',
         'success',
       );
     } catch (err) {
+      const raw = err instanceof Error ? err.message : '';
       toast(
-        err instanceof Error
-          ? err.message
-          : isAr
-            ? 'فشل إرسال رمز التحقق إلى البريد'
-            : 'Failed to send email verification code',
+        localizeAuthApiMessage(raw, isAr ? 'ar' : 'en') ||
+          (raw && ((isAr && /[\u0600-\u06FF]/.test(raw)) || (!isAr && !/[\u0600-\u06FF]/.test(raw)))
+            ? raw
+            : isAr
+              ? 'فشل إرسال رمز التحقق إلى البريد'
+              : 'Failed to send email verification code'),
         'error',
       );
     } finally {
@@ -492,12 +517,14 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
       if (gen !== verifyGenRef.current) return;
       const nextRate = recordFailedAttempt(email);
       setRateLimit(nextRate);
+      const raw = err instanceof Error ? err.message : '';
       toast(
-        err instanceof Error
-          ? err.message
-          : isAr
-            ? 'رمز التحقق غير صحيح أو منتهٍ.'
-            : 'Incorrect or expired verification code.',
+        localizeAuthApiMessage(raw, isAr ? 'ar' : 'en') ||
+          (raw && ((isAr && /[\u0600-\u06FF]/.test(raw)) || (!isAr && !/[\u0600-\u06FF]/.test(raw)))
+            ? raw
+            : isAr
+              ? 'رمز التحقق غير صحيح أو منتهٍ.'
+              : 'Incorrect or expired verification code.'),
         'error',
       );
     } finally {
@@ -667,8 +694,8 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
                         ? 'أدخل بريد مالك المتجر أو بريد موظف مسجّل لهذا المتجر — بريد متجر آخر لن يفتح تسجيل الدخول.'
                         : 'Enter the store owner email or a registered employee email for this store — another store’s email will not open login.'
                     : isAr
-                      ? 'أدخل رمز التحقق المرسل إلى بريدك (أو الظاهر هنا إن لم يُضبط البريد بعد).'
-                      : 'Enter the verification code from email (or shown here if SMTP is not configured yet).'}
+                      ? 'أدخل رمز التحقق المرسل إلى بريدك.'
+                      : 'Enter the verification code sent to your email.'}
                 </p>
               </div>
               <div
@@ -764,7 +791,6 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
                       onClick={() => {
                         setOtpStep('email');
                         setOtpCode('');
-                        setDevOtpHint(null);
                       }}
                       className="text-[11px] font-bold hover:underline shrink-0 cursor-pointer"
                       style={{ color: 'var(--accent)' }}
@@ -802,13 +828,9 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
                     />
                   </div>
                   <p className="mt-2 text-[11px]" style={{ color: 'var(--muted)' }}>
-                    {devOtpHint
-                      ? isAr
-                        ? `رمز التحقق: ${devOtpHint} — اضغط تسجيل الدخول`
-                        : `Code: ${devOtpHint} — tap sign in`
-                      : isAr
-                        ? 'الرمز يُرسل إلى بريدك عبر خادم البريد.'
-                        : 'The code is emailed via your SMTP provider.'}
+                    {isAr
+                      ? 'الرمز وصلك على بريدك. لا تشارك الرمز مع أي شخص.'
+                      : 'The code was sent to your email. Do not share it with anyone.'}
                   </p>
                 </div>
 

@@ -25,9 +25,17 @@ function souq_seo_live_domain(array $store): string
     if ($domain !== '') {
         return preg_replace('#^https?://#i', '', $domain) ?: $domain;
     }
+    $custom = trim((string) ($store['custom_domain'] ?? ''));
+    if ($custom !== '') {
+        return preg_replace('#^https?://#i', '', $custom) ?: $custom;
+    }
+    $demo = trim((string) ($store['demo_domain'] ?? ''));
+    if ($demo !== '') {
+        return preg_replace('#^https?://#i', '', $demo) ?: $demo;
+    }
     $slug = trim((string) ($store['slug'] ?? ''));
     if ($slug !== '') {
-        return $slug . '.mieraf-ksa.com';
+        return $slug . '.souq-point.com';
     }
 
     return '';

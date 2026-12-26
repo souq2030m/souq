@@ -331,6 +331,12 @@ const StorefrontBlogPage = lazyWithRetry(() =>
 const StoreWhatsAppManager = lazyWithRetry(() =>
   import('./components/store/whatsapp/StoreWhatsAppManager').then((m) => ({ default: m.StoreWhatsAppManager })),
 );
+const SmsCenterShell = lazyWithRetry(() =>
+  import('./components/store/sms/SmsCenterShell').then((m) => ({ default: m.SmsCenterShell })),
+);
+const EmailCenterShell = lazyWithRetry(() =>
+  import('./components/store/email-center/EmailCenterShell').then((m) => ({ default: m.EmailCenterShell })),
+);
 const StoreEmailAgent = lazyWithRetry(() =>
   import('./components/store/email/StoreEmailAgent').then((m) => ({ default: m.StoreEmailAgent })),
 );
@@ -1969,14 +1975,10 @@ function AdminContent() {
 
   const handleRegisterSuccess = useCallback(
     (storeId: string) => {
-      const next = readAuthSession();
-      setSession(next);
       document.documentElement.setAttribute('data-portal', 'store');
-      switchToStore(storeId);
-      setStoreTab('dashboard');
-      navigate(adminDashboardHref(storeId), { replace: true });
+      navigate(`/store/login?store=${encodeURIComponent(storeId)}`, { replace: true });
     },
-    [navigate, setStoreTab, switchToStore],
+    [navigate],
   );
 
   const handleSwitchLoginPortal = useCallback(
@@ -2595,6 +2597,11 @@ function AdminContent() {
                   !isThemeCustomizerOpen &&
                   storeTab &&
                   storeTab !== 'dashboard' &&
+                  storeTab !== 'canva' &&
+                  storeTab !== 'canva-studio' &&
+                  storeTab !== 'canva-banner' &&
+                  storeTab !== 'canva-logo' &&
+                  storeTab !== 'canva-product-card' &&
                   !MARKETING_PAGES_WITHOUT_TAB_HEADER.has(storeTab)
                     ? '1'
                     : undefined
@@ -2604,6 +2611,11 @@ function AdminContent() {
                 {!isThemeCustomizerOpen &&
                 storeTab &&
                 storeTab !== 'dashboard' &&
+                storeTab !== 'canva' &&
+                storeTab !== 'canva-studio' &&
+                storeTab !== 'canva-banner' &&
+                storeTab !== 'canva-logo' &&
+                storeTab !== 'canva-product-card' &&
                 !MARKETING_PAGES_WITHOUT_TAB_HEADER.has(storeTab) ? (
                   <div
                     className="px-3 sm:px-5 lg:px-6 pt-3 sm:pt-5 lg:pt-6 max-w-[1650px] mx-auto w-full min-w-0"
@@ -2751,6 +2763,16 @@ function AdminContent() {
                       </KeepAlivePane>
                       <KeepAlivePane tabId="whatsapp" activeTab={storeTab} kept={storeKeptTabs}>
                         <StoreWhatsAppManager onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="sms" activeTab={storeTab} kept={storeKeptTabs}>
+                        <div className="u-page w-full p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto min-w-0">
+                          <SmsCenterShell onBack={() => setStoreTab('whatsapp')} />
+                        </div>
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="email-center" activeTab={storeTab} kept={storeKeptTabs}>
+                        <div className="u-page w-full p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto min-w-0">
+                          <EmailCenterShell onBack={() => setStoreTab('whatsapp')} />
+                        </div>
                       </KeepAlivePane>
                       <KeepAlivePane tabId="email" activeTab={storeTab} kept={storeKeptTabs}>
                         <StoreEmailAgent onNavigateTab={setStoreTab} />

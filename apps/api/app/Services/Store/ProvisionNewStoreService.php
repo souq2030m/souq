@@ -42,6 +42,8 @@ final class ProvisionNewStoreService
 
     public const CENTRAL_HOST = 'mieraf-ksa.com';
 
+    public const MERCHANT_PUBLIC_HOST = 'souq-point.com';
+
     /** Flagships — never overwrite with common pack. */
     private const FLAGSHIP_IDS = ['store-1', 'store-coffee', 'store-bleco'];
 
@@ -262,7 +264,7 @@ final class ProvisionNewStoreService
     }
 
     /**
-     * Central Hostinger subdomain: {slug}.mieraf-ksa.com — flowers never uses this path.
+     * New merchant subdomain: {slug}.souq-point.com — API stays on central Hostinger; flowers never uses this path.
      */
     public function assignCentralDomain(Store $store): void
     {
@@ -274,7 +276,7 @@ final class ProvisionNewStoreService
         if ($slug === '') {
             $slug = Str::slug((string) $store->id) ?: 'store';
         }
-        $host = HostingerCloud::centralHost();
+        $host = HostingerCloud::merchantPublicHost();
         $demo = strtolower($slug).'.'.$host;
 
         $forced = HostingerCloud::applyHostingDefaults([], $store->id);

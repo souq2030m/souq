@@ -12,7 +12,11 @@ return [
         explode(',', env('CORS_ALLOWED_ORIGINS', 'http://localhost:3000'))
     ))),
 
-    'allowed_origins_patterns' => [],
+    'allowed_origins_patterns' => [
+        '#^https://([a-z0-9-]+\.)?souq-point\.com$#',
+        '#^https://([a-z0-9-]+\.)?mieraf-ksa\.com$#',
+        '#^https://(www\.)?giftshop-sa\.com$#',
+    ],
 
     'allowed_headers' => ['*'],
 

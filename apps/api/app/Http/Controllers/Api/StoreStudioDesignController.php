@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\StoreStudioDesign;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 
 class StoreStudioDesignController extends Controller
@@ -41,6 +42,8 @@ class StoreStudioDesignController extends Controller
             ])
             ->selectRaw("JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.packKey')) as pack_key")
             ->selectRaw('GREATEST(COALESCE(JSON_LENGTH(JSON_EXTRACT(design_json, \'$.layers\')), 0), COALESCE(JSON_LENGTH(JSON_EXTRACT(design_json, \'$.elements\')), 0)) as layer_count')
+            ->selectRaw("CHAR_LENGTH(JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl'))) as preview_len")
+            ->selectRaw("CHAR_LENGTH(JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.imageUrl'))) as image_len")
             ->selectRaw(
                 "CASE
                     WHEN JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl')) LIKE '/%'
@@ -73,6 +76,12 @@ class StoreStudioDesignController extends Controller
             $previewThumb = is_string($row->preview_thumb ?? null) && $row->preview_thumb !== '' && $row->preview_thumb !== 'null'
                 ? (string) $row->preview_thumb
                 : null;
+            $previewLen = max(0, (int) ($row->preview_len ?? 0));
+            $imageLen = max(0, (int) ($row->image_len ?? 0));
+            if ($previewThumb === null && ($previewLen > 20 || $imageLen > 20 || $layerCount > 0)) {
+                $previewThumb = '/studio-designs/' . rawurlencode($id) . '/preview?store_id=' . rawurlencode((string) $row->store_id)
+                    . '&v=' . rawurlencode((string) ($row->updated_at ?? ''));
+            }
 
             return [
                 'id' => $row->id,
@@ -134,6 +143,55 @@ class StoreStudioDesignController extends Controller
         }
 
         return response()->json(['data' => $row]);
+    }
+
+    public function preview(Request $request, string $id): Response|JsonResponse
+    {
+        $storeId = $this->requireStoreId($request);
+        if ($storeId instanceof JsonResponse) {
+            return $storeId;
+        }
+
+        $row = StoreStudioDesign::query()
+            ->where('store_id', $storeId)
+            ->where('id', $id)
+            ->first();
+
+        if (! $row) {
+            return response()->json(['message' => 'Design not found.'], 404);
+        }
+
+        $dj = is_array($row->design_json) ? $row->design_json : [];
+        $src = '';
+        foreach (['previewDataUrl', 'imageUrl', 'previewUrl'] as $key) {
+            if (isset($dj[$key]) && is_string($dj[$key]) && $dj[$key] !== '') {
+                $src = $dj[$key];
+                break;
+            }
+        }
+        if ($src === '' && isset($dj['pages'][0]) && is_array($dj['pages'][0])) {
+            foreach (['previewDataUrl', 'imageUrl'] as $key) {
+                if (isset($dj['pages'][0][$key]) && is_string($dj['pages'][0][$key]) && $dj['pages'][0][$key] !== '') {
+                    $src = $dj['pages'][0][$key];
+                    break;
+                }
+            }
+        }
+
+        if (preg_match('#^data:(image/(?:jpeg|jpg|png|webp|gif));base64,(.+)$#s', $src, $match)) {
+            $bin = base64_decode($match[2], true);
+            if (is_string($bin) && $bin !== '') {
+                $mime = $match[1] === 'image/jpg' ? 'image/jpeg' : $match[1];
+
+                return response($bin, 200, [
+                    'Content-Type' => $mime,
+                    'Cache-Control' => 'private, max-age=120',
+                    'X-Content-Type-Options' => 'nosniff',
+                ]);
+            }
+        }
+
+        return response()->json(['message' => 'Preview not found.'], 404);
     }
 
     public function store(Request $request): JsonResponse

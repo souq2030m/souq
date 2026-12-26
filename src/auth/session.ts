@@ -151,6 +151,9 @@ function authCookieDomainAttr(): string {
     if (host === 'mieraf-ksa.com' || host.endsWith('.mieraf-ksa.com')) {
       return '; Domain=.mieraf-ksa.com';
     }
+    if (host === 'souq-point.com' || host.endsWith('.souq-point.com')) {
+      return '; Domain=.souq-point.com';
+    }
   } catch {
     /* ignore */
   }

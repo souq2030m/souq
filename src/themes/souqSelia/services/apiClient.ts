@@ -11,6 +11,9 @@ export function getLaravelApiBase(storeId?: string): string {
     if (/\.mieraf-ksa\.com$/.test(h) && h !== 'www.mieraf-ksa.com' && h !== 'mieraf-ksa.com') {
       return 'https://mieraf-ksa.com/api';
     }
+    if (h === 'souq-point.com' || h === 'www.souq-point.com' || /\.souq-point\.com$/.test(h)) {
+      return 'https://mieraf-ksa.com/api';
+    }
   }
   const env = (import.meta.env.VITE_LARAVEL_API_URL || '').trim().replace(/\/+$/, '');
   if (env) return env;

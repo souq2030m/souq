@@ -17,8 +17,10 @@ import {
   forgotPassword,
   requestOtp,
   resetPassword,
+  resolveStoreIdFromLoginParam,
   verifyOtp,
 } from '../../auth/api';
+import { resolveTenantSlugFromHostname } from '../../auth/storeTenantSlug';
 import type { AuthPortal } from '../../auth/session';
 import { useToast } from '../common/ToastProvider';
 import { PrefsSwitcher } from '../common/PrefsSwitcher';
@@ -40,6 +42,15 @@ function readQuery(): { email: string; token: string } {
     email: q.get('email') ?? '',
     token: q.get('token') ?? '',
   };
+}
+
+function resolveResetStoreId(portal: AuthPortal): string {
+  if (portal !== 'store' || typeof window === 'undefined') return '';
+  const q = new URLSearchParams(window.location.search);
+  const fromUrl = (q.get('store') || q.get('demo') || '').trim();
+  if (fromUrl) return resolveStoreIdFromLoginParam(fromUrl) || fromUrl;
+  const slug = resolveTenantSlugFromHostname(window.location.hostname);
+  return slug ? resolveStoreIdFromLoginParam(slug) || '' : '';
 }
 
 /** Phase 2.2 — Holst forgot / reset (same shell as PortalLogin; no invent). */
@@ -116,9 +127,8 @@ export const PortalPasswordReset: React.FC<PortalPasswordResetProps> = ({
     if (otpBusy) return;
     setOtpBusy(true);
     try {
-      const res = await requestOtp(portal, email.trim(), 'reset');
+      await requestOtp(portal, email.trim(), 'reset', resolveResetStoreId(portal) || undefined);
       toast(t('otpSent'), 'success');
-      if (res.dev_code) setOtpCode(res.dev_code);
     } catch (err) {
       toast(err instanceof Error ? err.message : t('otpFailed'), 'error');
     } finally {

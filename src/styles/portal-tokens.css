@@ -5119,11 +5119,12 @@ html[data-custom-bg][data-merchant-wallpaper="0"][data-theme="light"][data-porta
   visibility: hidden !important;
 }
 
-/* Merchant photo stays, faded, so the chosen page color still reads through. */
+/* Merchant re-upload after solid color: photo must show (slider opacity), not snap back to color-only. */
 html[data-custom-bg][data-merchant-wallpaper="1"][data-theme="light"][data-portal="store"].unity-shell::before,
 html[data-custom-bg][data-merchant-wallpaper="1"][data-theme="light"] .unity-shell[data-portal="store"]::before,
 html[data-custom-bg][data-merchant-wallpaper="1"][data-theme="light"][data-portal="store"] .unity-shell::before {
-  opacity: 0.38 !important;
+  opacity: var(--store-shell-wallpaper-opacity, 0.92) !important;
+  visibility: visible !important;
 }
 
 html[data-shell-luma='light'][data-shell-wallpaper='custom'][data-theme="light"][data-portal="store"] main > .u-page > .flex h1,
@@ -7261,7 +7262,7 @@ html:not([data-shell-luma='dark'])[data-theme="light"][data-portal="store"] main
 [data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] > *,
 [data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] > * {
   --text: #0f172a;
-  --muted: #334155;
+  --muted: #0f172a;
   --card-fg: #0f172a;
   --surface: var(--modal-surface, var(--glass-fill, rgba(255, 255, 255, 0.72)));
   --input-bg: color-mix(
@@ -7356,8 +7357,12 @@ html:not([data-shell-luma='dark'])[data-theme="light"][data-portal="store"] main
 [data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .text-slate-400,
 [data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .text-slate-500,
 [data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .text-gray-400,
-[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .text-gray-500 {
-  color: #475569 !important;
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .text-gray-500,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] .text-slate-400,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] .text-slate-500,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] .text-gray-400,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] .text-gray-500 {
+  color: #0f172a !important;
 }
 
 [data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .text-slate-600,
@@ -7425,7 +7430,8 @@ html:not([data-shell-luma='dark'])[data-theme="light"][data-portal="store"] main
 }
 
 /* Modal buttons / chips — readable, not washed */
-[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] button:not(.unity-btn-primary):not(.unity-modal-header button) {
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] button:not(.unity-btn-primary):not(.unity-modal-header button),
+[data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] button:not(.unity-btn-primary):not(.unity-modal-header button) {
   color: #0f172a;
 }
 
@@ -7514,9 +7520,16 @@ html[data-shell-luma='dark'][data-theme="light"] [data-global-modal="backdrop"][
 [data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .unity-modal-header h4,
 [data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .unity-modal-header p,
 [data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .unity-modal-header span,
-[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .unity-modal-header svg {
+[data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .unity-modal-header svg,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] .unity-modal-header h2,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] .unity-modal-header h3,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] .unity-modal-header h4,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] .unity-modal-header p,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] .unity-modal-header span,
+[data-theme="light"][data-global-modal="backdrop"][data-portal="master"] [data-global-modal="panel"] .unity-modal-header svg {
   color: var(--modal-header-fg, #ffffff) !important;
   stroke: var(--modal-header-fg, #ffffff) !important;
+  opacity: 1 !important;
 }
 /* Close chip on light header stays dark ink for contrast on white pill */
 [data-theme="light"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .unity-modal-header .u-create-chooser-close,
@@ -7558,6 +7571,61 @@ html[data-shell-luma='dark'][data-theme="light"] [data-global-modal="backdrop"][
 [data-theme="dark"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .u-create-chooser .u-create-chooser-hint,
 [data-theme="dark"][data-global-modal="backdrop"][data-portal="store"] [data-global-modal="panel"] .u-create-chooser .u-create-chooser-card {
   color: #f8fafc !important;
+}
+
+/* ALL store + master GlobalModals: light body gray → near-black; header/buttons stay readable */
+[data-theme="light"][data-global-modal="backdrop"] {
+  --text: #0f172a;
+  --muted: #0f172a;
+  --card-fg: #0f172a;
+}
+[data-theme="light"][data-global-modal="backdrop"] [data-global-modal="panel"] {
+  --text: #0f172a;
+  --muted: #0f172a;
+  --card-fg: #0f172a;
+}
+[data-theme="light"][data-global-modal="backdrop"] [data-global-modal="panel"] .text-slate-400,
+[data-theme="light"][data-global-modal="backdrop"] [data-global-modal="panel"] .text-slate-500,
+[data-theme="light"][data-global-modal="backdrop"] [data-global-modal="panel"] .text-gray-400,
+[data-theme="light"][data-global-modal="backdrop"] [data-global-modal="panel"] .text-gray-500,
+[data-theme="light"][data-global-modal="backdrop"] [data-global-modal="panel"] .text-slate-600 {
+  color: #0f172a !important;
+}
+[data-global-modal="backdrop"] .unity-modal-header,
+[data-global-modal="backdrop"] .unity-modal-header h2,
+[data-global-modal="backdrop"] .unity-modal-header h3,
+[data-global-modal="backdrop"] .unity-modal-header h4,
+[data-global-modal="backdrop"] .unity-modal-header p,
+[data-global-modal="backdrop"] .unity-modal-header span,
+[data-global-modal="backdrop"] .unity-modal-header button:not(.u-create-chooser-close):not([class*="bg-white"]),
+[data-global-modal="backdrop"] .unity-modal-header svg {
+  opacity: 1 !important;
+}
+[data-global-modal="backdrop"] .unity-modal-header button:not(.u-create-chooser-close):not([class*="bg-white"]),
+[data-global-modal="backdrop"] .unity-modal-header button:not(.u-create-chooser-close):not([class*="bg-white"]) * {
+  color: var(--modal-header-fg, #ffffff) !important;
+  stroke: var(--modal-header-fg, #ffffff) !important;
+}
+[data-global-modal="backdrop"] .unity-modal-header button.bg-white,
+[data-global-modal="backdrop"] .unity-modal-header button.bg-white *,
+[data-global-modal="backdrop"] .unity-modal-header button[style*="#fff"],
+[data-global-modal="backdrop"] .unity-modal-header button[style*="#fff"] *,
+[data-global-modal="backdrop"] .unity-modal-header button[style*="#ffffff"],
+[data-global-modal="backdrop"] .unity-modal-header button[style*="#ffffff"] *,
+[data-global-modal="backdrop"] .unity-modal-header button[style*="255, 255, 255"],
+[data-global-modal="backdrop"] .unity-modal-header button[style*="255, 255, 255"] *,
+[data-global-modal="backdrop"] .unity-modal-header .u-create-chooser-close,
+[data-global-modal="backdrop"] .unity-modal-header .u-create-chooser-close * {
+  color: #04222b !important;
+  stroke: #04222b !important;
+  fill: none;
+}
+[data-theme="light"][data-global-modal="backdrop"] [data-global-modal="panel"] button.unity-btn-primary,
+[data-theme="light"][data-global-modal="backdrop"] [data-global-modal="panel"] button.unity-btn-primary *,
+[data-theme="light"][data-global-modal="backdrop"] [data-global-modal="panel"] .unity-btn-secondary,
+[data-theme="light"][data-global-modal="backdrop"] [data-global-modal="panel"] .unity-btn-secondary * {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
 }
 
 /* Inputs stay denser / legible over frost — visible rim (not washed glass border) */

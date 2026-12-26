@@ -11,8 +11,9 @@ import {
 } from '../../api/tenantApi';
 import { RefreshCw } from 'lucide-react';
 import { MasterLuxePanel, MasterMetaLine, MasterTabPills, masterGhostBtnClass } from './MasterUiKit';
+import { MasterWhatsAppProtectionPanel } from './MasterWhatsAppProtectionPanel';
 
-type Tab = 'channels' | 'templates' | 'deliveries';
+type Tab = 'channels' | 'templates' | 'deliveries' | 'whatsapp-protection';
 
 /** SOUQ PLUS Phase 7 — templates + honest channel status + delivery log. */
 export const MasterMessagingHub: React.FC = () => {
@@ -137,6 +138,10 @@ export const MasterMessagingHub: React.FC = () => {
           { id: 'channels', label: isAr ? 'القنوات' : 'Channels' },
           { id: 'templates', label: isAr ? 'القوالب' : 'Templates' },
           { id: 'deliveries', label: isAr ? 'سجل التسليم' : 'Delivery log' },
+          {
+            id: 'whatsapp-protection',
+            label: isAr ? 'حماية استخدام واتساب' : 'WhatsApp Protection',
+          },
         ]}
       />
 
@@ -357,6 +362,7 @@ export const MasterMessagingHub: React.FC = () => {
           )}
         </MasterLuxePanel>
       ) : null}
+      {tab === 'whatsapp-protection' ? <MasterWhatsAppProtectionPanel /> : null}
     </AdminPageShell>
   );
 };

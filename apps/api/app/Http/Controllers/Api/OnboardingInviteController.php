@@ -3,11 +3,19 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuthOtp;
 use App\Models\OnboardingInvite;
 use App\Models\Plan;
 use App\Models\Store;
 use App\Models\StoreTheme;
+use App\Models\StoreUser;
 use App\Models\Subscription;
+use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use App\Services\Store\ProvisionNewStoreService;
 use App\Support\Audit;
 use App\Support\DefaultTheme;
@@ -134,7 +142,9 @@ class OnboardingInviteController extends Controller
             'name' => ['nullable', 'string', 'max:191'],
             'slug' => ['nullable', 'string', 'max:191'],
             'owner_name' => ['nullable', 'string', 'max:191'],
-            'email' => ['nullable', 'email', 'max:191'],
+            'email' => ['required', 'email', 'max:191'],
+            'accept_terms' => ['sometimes', 'boolean'],
+            'accept_privacy' => ['sometimes', 'boolean'],
             'category' => ['nullable', 'string', 'max:191'],
             'phone' => ['nullable', 'string', 'max:32'],
             'city' => ['nullable', 'string', 'max:100'],
@@ -171,6 +181,21 @@ class OnboardingInviteController extends Controller
             return response()->json(['ok' => false, 'reason' => 'expired'], 410);
         }
 
+        $acceptedTerms = ! empty($data['accept_terms']) || $request->boolean('accepted_terms') || $request->boolean('terms_accepted');
+        $acceptedPrivacy = ! empty($data['accept_privacy']) || $request->boolean('accepted_privacy') || $request->boolean('privacy_accepted');
+        if (! $acceptedTerms || ! $acceptedPrivacy) {
+            return response()->json([
+                'ok' => false,
+                'reason' => 'terms_required',
+                'message' => 'Merchant must accept Terms & Conditions and Privacy Policy before onboarding.',
+            ], 422);
+        }
+
+        $email = Str::lower(trim((string) $data['email']));
+        if (! Cache::get($this->onboardVerifiedKey($token, $email))) {
+            return response()->json(['ok' => false, 'reason' => 'otp_required'], 422);
+        }
+
         // New merchants start with blank catalog + Selia general placeholder theme (unless explicitly opted in).
         $seedCatalog = array_key_exists('seed_starter_catalog', $data)
             ? (bool) $data['seed_starter_catalog']
@@ -195,7 +220,7 @@ class OnboardingInviteController extends Controller
                 'id' => $storeId,
                 'name' => $name,
                 'slug' => $slug,
-                'status' => 'active',
+                'status' => 'pending',
                 'plan' => $invite->plan ?: 'premium',
                 'master_granted_pro' => in_array($invite->plan, ['pro', 'premium', 'custom'], true),
                 'currency' => $invite->currency ?: 'SAR',
@@ -210,7 +235,8 @@ class OnboardingInviteController extends Controller
                 'category' => $data['category'] ?? 'General',
                 'logo' => 'store',
                 'accent_color' => DefaultTheme::PREVIEW_COLOR,
-                'subscription_status' => 'active',
+                'subscription_status' => 'pending',
+                'login_email_active' => false,
             ], $storeId);
 
             $store = Store::query()->create($payload);
@@ -229,9 +255,12 @@ class OnboardingInviteController extends Controller
             }
         }
 
+        $this->ensureOwnerLogin($store, $email, trim((string) ($data['owner_name'] ?? '')));
+
         $invite->used_at = now();
         $invite->redeemed_store_id = $storeId;
         $invite->save();
+        Cache::forget($this->onboardVerifiedKey($token, $email));
 
         Audit::record(
             $storeId,
@@ -255,6 +284,157 @@ class OnboardingInviteController extends Controller
             'provision' => $provision,
             'hosting' => HostingerCloud::domainPolicy($storeId),
         ]);
+    }
+
+    public function requestEmailOtp(Request $request, string $token): JsonResponse
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:191'],
+        ]);
+        $invite = $this->openInvite($token);
+        if (! $invite) {
+            return response()->json(['ok' => false, 'reason' => 'invalid'], 404);
+        }
+        $email = Str::lower(trim($data['email']));
+        $ipKey = 'onboard_otp_ip:'.sha1((string) $request->ip());
+        $ipHits = (int) Cache::get($ipKey, 0);
+        if ($ipHits >= 12) {
+            return response()->json(['ok' => false, 'message' => 'محاولات كثيرة. انتظر قليلاً ثم أعد طلب رمز التحقق.', 'retry_after' => 600], 429);
+        }
+        $resendKey = 'onboard_otp_resend:'.sha1(strtolower(trim($token)).'|'.$email);
+        if (Cache::get($resendKey)) {
+            return response()->json(['ok' => false, 'message' => 'انتظر قليلاً ثم أعد طلب رمز التحقق.', 'retry_after' => 45], 429);
+        }
+        Cache::put($ipKey, $ipHits + 1, now()->addMinutes(10));
+        Cache::put($resendKey, true, now()->addSeconds(45));
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        AuthOtp::query()
+            ->where('email', $email)
+            ->where('portal', 'store')
+            ->where('purpose', 'register')
+            ->whereNull('consumed_at')
+            ->delete();
+        $otp = AuthOtp::query()->create([
+            'email' => $email,
+            'portal' => 'store',
+            'purpose' => 'register',
+            'code_hash' => Hash::make($code),
+            'expires_at' => now()->addMinutes(5),
+        ]);
+        $parts = \App\Support\OtpBrandMail::parts($code, 'store', 'register', null, 5);
+        try {
+            $mailer = (string) config('mail.default', 'log');
+            Mail::mailer($mailer)->html($parts['html'], function ($message) use ($email, $parts) {
+                $message->to($email)->subject($parts['subject']);
+            });
+            $delivery = in_array($mailer, ['log', 'array'], true) ? 'logged' : 'email';
+        } catch (\Throwable $e) {
+            $delivery = 'failed';
+            Log::warning('onboard.otp_email_failed', ['error' => $e->getMessage()]);
+        }
+        if ($delivery !== 'email') {
+            $otp->delete();
+
+            return response()->json([
+                'ok' => false,
+                'code' => 'otp_send_failed',
+                'message' => 'تعذر إرسال رمز التحقق إلى البريد. حاول لاحقاً.',
+                'message_en' => 'Could not send the verification code to email. Try again later.',
+                'message_ar' => 'تعذر إرسال رمز التحقق إلى البريد. حاول لاحقاً.',
+                'delivery' => 'failed',
+            ], 503);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'delivery' => 'email',
+            'expires_in' => 300,
+        ]);
+    }
+
+    public function verifyEmailOtp(Request $request, string $token): JsonResponse
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:191'],
+            'code' => ['required', 'string', 'size:6'],
+        ]);
+        if (! $this->openInvite($token)) {
+            return response()->json(['ok' => false, 'reason' => 'invalid'], 404);
+        }
+        $email = Str::lower(trim($data['email']));
+        $otp = AuthOtp::query()
+            ->where('email', $email)
+            ->where('portal', 'store')
+            ->where('purpose', 'register')
+            ->whereNull('consumed_at')
+            ->orderByDesc('id')
+            ->first();
+        $failKey = 'onboard_otp_fail:'.sha1(strtolower(trim($token)).'|'.$email);
+        $fails = (int) Cache::get($failKey, 0);
+        if ($fails >= 5) {
+            return response()->json(['ok' => false, 'message' => 'Invalid or expired code.'], 422);
+        }
+        if (! $otp || $otp->expires_at->isPast() || ! Hash::check($data['code'], $otp->code_hash)) {
+            Cache::put($failKey, $fails + 1, now()->addMinutes(5));
+
+            return response()->json(['ok' => false, 'message' => 'Invalid or expired code.'], 422);
+        }
+        Cache::forget($failKey);
+        $otp->consumed_at = now();
+        $otp->save();
+        Cache::put($this->onboardVerifiedKey($token, $email), true, now()->addMinutes(30));
+
+        return response()->json(['ok' => true, 'verified' => true]);
+    }
+
+    private function openInvite(string $token): ?OnboardingInvite
+    {
+        $invite = OnboardingInvite::query()->where('token', $token)->first();
+        if (! $invite || $invite->isUsed() || $invite->isExpired()) {
+            return null;
+        }
+
+        return $invite;
+    }
+
+    private function onboardVerifiedKey(string $token, string $email): string
+    {
+        return 'onboard_otp_ok:'.sha1(strtolower(trim($token)).'|'.strtolower(trim($email)));
+    }
+
+    private function ensureOwnerLogin(?Store $store, string $email, string $name): void
+    {
+        if (! $store || $email === '') {
+            return;
+        }
+        $user = User::query()->where('email', $email)->first();
+        if (! $user) {
+            $payload = [
+                'id' => 'usr-'.Str::lower(Str::random(12)),
+                'name' => $name !== '' ? $name : $email,
+                'email' => $email,
+                'password' => Hash::make(Str::random(32)),
+                'role' => 'manager',
+            ];
+            if (Schema::hasColumn('users', 'portal')) {
+                $payload['portal'] = 'store';
+            }
+            $user = User::query()->create($payload);
+        }
+        $exists = StoreUser::query()->where('store_id', $store->id)->where('user_id', $user->id)->exists();
+        if ($exists) {
+            return;
+        }
+        $member = [
+            'id' => 'su-'.Str::lower(Str::random(12)),
+            'store_id' => $store->id,
+            'user_id' => $user->id,
+            'role' => 'admin',
+        ];
+        if (Schema::hasColumn('store_users', 'status')) {
+            $member['status'] = 'active';
+        }
+        StoreUser::query()->create($member);
     }
 
     private function uniqueSlug(string $base): string
@@ -285,7 +465,7 @@ class OnboardingInviteController extends Controller
         if ($existingSub) {
             $existingSub->fill([
                 'plan_id' => $planId,
-                'status' => 'active',
+                'status' => 'pending',
                 'billing_interval' => 'monthly',
             ])->save();
 
@@ -296,7 +476,7 @@ class OnboardingInviteController extends Controller
             'id' => 'sub-'.Str::lower(Str::random(10)),
             'store_id' => $store->id,
             'plan_id' => $planId,
-            'status' => 'active',
+            'status' => 'pending',
             'billing_interval' => 'monthly',
             'starts_at' => now(),
             'ends_at' => now()->addMonth(),

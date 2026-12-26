@@ -154,6 +154,9 @@ export const MediaUploadField: React.FC<MediaUploadFieldProps> = ({
         }
 
         if (durableUrl) {
+          void import('../../i18n/storeChrome').then(({ markChromeImageCleared }) =>
+            markChromeImageCleared(storeId, chromeImageField, false),
+          );
           onChange(durableUrl);
           // Revoke blob only after chrome-idb object URL is live (else center/sidebar BG vanishes)
           const tryRevoke = () => {

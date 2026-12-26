@@ -6,10 +6,12 @@ import { isClerkConfigured } from '../../../auth/clerkSession';
 import {
   rememberPendingCustomer,
   saveStorefrontCustomer,
-  sendClerkEmailCode,
   startClerkGoogle,
-  verifyClerkEmailCode,
 } from '../../../auth/storefrontCustomer';
+import {
+  requestStorefrontCustomerOtp,
+  verifyStorefrontCustomerOtp,
+} from '../../../auth/storefrontOtp';
 import {
   X,
   CheckCircle,
@@ -91,7 +93,6 @@ function AuthModalBody({
   const [emailInput, setEmailInput] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
-  const [emailMode, setEmailMode] = useState<'signIn' | 'signUp'>('signIn');
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState(false);
@@ -143,15 +144,9 @@ function AuthModalBody({
       setFeedback(isAr ? 'الاسم ورقم الجوال والمدينة والبريد مطلوبة.' : 'Name, mobile, city, and email are required.');
       return;
     }
-    if (!clerk?.isLoaded || !clerk.signIn || !clerk.signUp) {
-      setFeedbackError(true);
-      setFeedback(isAr ? 'إرسال رمز التحقق غير جاهز.' : 'Email verification is not ready.');
-      return;
-    }
     setLoading(true);
     try {
-      const mode = await sendClerkEmailCode(clerk.signIn, clerk.signUp, emailInput.trim());
-      setEmailMode(mode);
+      await requestStorefrontCustomerOtp(storeId, emailInput.trim());
       setOtpSent(true);
       setFeedback(isAr ? 'تم إرسال رمز التحقق إلى بريدك. راجع الوارد.' : 'Verification code sent to your email. Check the inbox.');
     } catch {
@@ -164,11 +159,11 @@ function AuthModalBody({
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!otpCode.trim() || !clerk?.signIn || !clerk.signUp || !clerk.setActive || !clerk.setSignUpActive) return;
+    if (!otpCode.trim() || !storeId) return;
     setLoading(true);
     setFeedbackError(false);
     try {
-      await verifyClerkEmailCode(emailMode, otpCode.trim(), clerk.signIn, clerk.signUp, clerk.setActive, clerk.setSignUpActive);
+      await verifyStorefrontCustomerOtp(storeId, emailInput.trim(), otpCode.trim());
       const saved = await saveStorefrontCustomer({
         storeId,
         name: nameInput.trim(),
@@ -180,7 +175,7 @@ function AuthModalBody({
       loginWithGoogle(saved.email, saved.name, undefined, saved.phone, saved.city);
       onClose();
       setCurrentPage('crm');
-      void clerk.signOut({ redirectUrl: window.location.href }).catch(() => undefined);
+      void clerk?.signOut({ redirectUrl: window.location.href }).catch(() => undefined);
     } catch {
       setFeedbackError(true);
       setFeedback(isAr ? 'الرمز غير صحيح أو تعذر حفظ بيانات العميل.' : 'The code is wrong, or the customer could not be saved.');

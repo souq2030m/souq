@@ -7,16 +7,25 @@ import type {
   WhatsAppMessageItem,
   WhatsAppPaginationInfo,
   WhatsAppFilterParams,
+  WhatsAppStoreProtectionStatus,
 } from '../../../types/whatsapp';
 import {
   fetchWhatsAppOverview,
   fetchWhatsAppMessages,
+  fetchWhatsAppProtectionStatus,
+  prepareProtectedWhatsAppLinkApi,
 } from '../../../services/whatsappManagerService';
+import { WhatsAppSuspensionNotice } from './WhatsAppSuspensionNotice';
+import { WhatsAppUsageMeterBanner } from './WhatsAppUsageMeterBanner';
 import { readStoreIdentity } from '../../../themes/settings/storeIdentity';
 import {
   getCustomerDisplayName,
   getLocalizedWhatsAppMessage,
 } from '../../../utils/storeLocalization';
+import {
+  getStoredWhatsAppLaunchMode,
+  openOfficialWhatsAppUrl,
+} from '../../../utils/whatsappLink';
 import {
   MessageSquare,
   Send,
@@ -56,6 +65,7 @@ export const WhatsAppMessageCenter: React.FC<Props> = ({ onNavigateSubView }) =>
 
   // Real overview data from API (no dummy fallback)
   const [overview, setOverview] = useState<WhatsAppOverviewData | null>(null);
+  const [protection, setProtection] = useState<WhatsAppStoreProtectionStatus | null>(null);
 
   // Active category tab
   const [activeCategory, setActiveCategory] = useState<'all' | 'order' | 'marketing' | 'custom'>('all');
@@ -81,19 +91,72 @@ export const WhatsAppMessageCenter: React.FC<Props> = ({ onNavigateSubView }) =>
   const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
   const [activeActionMenuId, setActiveActionMenuId] = useState<string | null>(null);
 
-  // 1. Fetch Overview Metrics
+  // 1. Fetch Overview Metrics & Usage Protection Status
+  const loadProtection = useCallback(async () => {
+    if (!activeStore?.id) return;
+    try {
+      const status = await fetchWhatsAppProtectionStatus(activeStore.id);
+      setProtection(status);
+    } catch {
+      /* non-fatal */
+    }
+  }, [activeStore?.id]);
+
   const loadOverview = useCallback(async () => {
     if (!activeStore?.id) return;
     try {
       setLoadingOverview(true);
-      const data = await fetchWhatsAppOverview(activeStore.id);
+      const data: any = await fetchWhatsAppOverview(activeStore.id);
       setOverview(data);
+      if (data?.protection?.usage && data?.protection?.thresholds) {
+        setProtection(data.protection);
+      } else {
+        void loadProtection();
+      }
     } catch (err: any) {
       console.error('Failed to load WhatsApp overview:', err);
+      void loadProtection();
     } finally {
       setLoadingOverview(false);
     }
-  }, [activeStore?.id]);
+  }, [activeStore?.id, loadProtection]);
+
+  const handleOpenProtectedWhatsApp = useCallback(
+    async (phoneNumber: string, customerName?: string) => {
+      if (!activeStore?.id) return;
+      if (protection?.is_suspended) {
+        toast(
+          isAr
+            ? 'خدمة واتساب معلّقة مؤقتاً لهذا المتجر. يرجى التواصل مع الدعم الفني.'
+            : 'WhatsApp Service Temporarily Suspended for this store. Please contact Souq Point Support.',
+          'error',
+        );
+        return;
+      }
+      try {
+        const res = await prepareProtectedWhatsAppLinkApi(activeStore.id, {
+          phone_number: phoneNumber,
+          source_screen: 'whatsapp_message_center',
+          metadata: { customer_name: customerName || '' },
+        });
+        if (res.data?.usage && res.data?.thresholds) setProtection(res.data);
+        if (res.warning) toast(res.warning, 'warning');
+        if (res.direct_url) {
+          openOfficialWhatsAppUrl(res.direct_url, getStoredWhatsAppLaunchMode(activeStore.id));
+        }
+      } catch (err: any) {
+        await loadProtection();
+        toast(
+          err?.message ||
+            (isAr
+              ? 'تم منع فتح رابط واتساب بسبب تعليق الخدمة أو تجاوز حدود الاستخدام.'
+              : 'WhatsApp link blocked due to service suspension or usage limits.'),
+          'error',
+        );
+      }
+    },
+    [activeStore?.id, protection?.is_suspended, isAr, toast, loadProtection],
+  );
 
   // 2. Fetch Messages List
   const loadMessages = useCallback(async () => {
@@ -306,8 +369,24 @@ export const WhatsAppMessageCenter: React.FC<Props> = ({ onNavigateSubView }) =>
   const dailyLimit = overview?.usage.daily_limit ?? 20;
   const usagePercentage = Math.min(100, Math.round((dailyUsed / Math.max(1, dailyLimit)) * 100));
 
+  if (protection?.is_suspended) {
+    return (
+      <div className="w-full space-y-6 pb-12" dir={isAr ? 'rtl' : 'ltr'}>
+        <WhatsAppSuspensionNotice
+          protection={protection}
+          storeName={activeStore?.name}
+          onRefreshStatus={() => void loadProtection()}
+          onSupportSubmitted={(ticket) =>
+            setProtection((prev) => (prev ? { ...prev, latest_support_request: ticket } : prev))
+          }
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="w-full space-y-6 pb-12 font-sans" dir={isAr ? 'rtl' : 'ltr'}>
+      {protection ? <WhatsAppUsageMeterBanner protection={protection} /> : null}
       {/* 1. Header with Title & Date Range */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-start gap-3">
@@ -459,11 +538,11 @@ export const WhatsAppMessageCenter: React.FC<Props> = ({ onNavigateSubView }) =>
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-2xl font-black text-slate-950 dark:text-white">
-                {overview?.metrics.total_messages?.toLocaleString() ?? 0}
+                {overview?.metrics?.total_messages?.toLocaleString() ?? 0}
               </span>
             </div>
             <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-0.5 whitespace-nowrap">
-              {overview?.metrics.total_trend ? (
+              {overview?.metrics?.total_trend ? (
                 <>
                   <ArrowUpRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span className="text-emerald-700 dark:text-emerald-400">
@@ -488,14 +567,14 @@ export const WhatsAppMessageCenter: React.FC<Props> = ({ onNavigateSubView }) =>
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-2xl font-black text-slate-950 dark:text-white">
-                {overview?.metrics.delivered?.toLocaleString() ?? 0}
+                {overview?.metrics?.delivered?.toLocaleString() ?? 0}
               </span>
               <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                {overview?.metrics.delivered_rate ?? 0}%
+                {overview?.metrics?.delivered_rate ?? 0}%
               </span>
             </div>
             <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-0.5 whitespace-nowrap">
-              {overview?.metrics.delivered_trend ? (
+              {overview?.metrics?.delivered_trend ? (
                 <>
                   <ArrowUpRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span className="text-emerald-700 dark:text-emerald-400">{overview.metrics.delivered_trend}</span>
@@ -518,14 +597,14 @@ export const WhatsAppMessageCenter: React.FC<Props> = ({ onNavigateSubView }) =>
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-2xl font-black text-slate-950 dark:text-white">
-                {overview?.metrics.read?.toLocaleString() ?? 0}
+                {overview?.metrics?.read?.toLocaleString() ?? 0}
               </span>
               <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                {overview?.metrics.read_rate ?? 0}%
+                {overview?.metrics?.read_rate ?? 0}%
               </span>
             </div>
             <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-0.5 whitespace-nowrap">
-              {overview?.metrics.read_trend ? (
+              {overview?.metrics?.read_trend ? (
                 <>
                   <ArrowUpRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span className="text-emerald-700 dark:text-emerald-400">{overview.metrics.read_trend}</span>
@@ -548,14 +627,14 @@ export const WhatsAppMessageCenter: React.FC<Props> = ({ onNavigateSubView }) =>
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-2xl font-black text-slate-950 dark:text-white">
-                {overview?.metrics.failed?.toLocaleString() ?? 0}
+                {overview?.metrics?.failed?.toLocaleString() ?? 0}
               </span>
               <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                {overview?.metrics.failed_rate ?? 0}%
+                {overview?.metrics?.failed_rate ?? 0}%
               </span>
             </div>
             <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mt-1 flex items-center gap-0.5 whitespace-nowrap">
-              {overview?.metrics.failed_trend ? (
+              {overview?.metrics?.failed_trend ? (
                 <>
                   <ArrowDownRight className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
                   <span className="text-rose-700 dark:text-rose-400">{overview.metrics.failed_trend}</span>
@@ -583,7 +662,7 @@ export const WhatsAppMessageCenter: React.FC<Props> = ({ onNavigateSubView }) =>
                 : 'text-slate-800 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 font-bold'
             }`}
           >
-            {isAr ? 'كافة الرسائل' : 'All Messages'} ({overview?.categories.all ?? 0})
+            {isAr ? 'كافة الرسائل' : 'All Messages'} ({overview?.categories?.all ?? 0})
           </button>
 
           <button
@@ -598,7 +677,7 @@ export const WhatsAppMessageCenter: React.FC<Props> = ({ onNavigateSubView }) =>
                 : 'text-slate-800 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 font-bold'
             }`}
           >
-            {isAr ? 'رسائل الطلبات' : 'Order Messages'} ({overview?.categories.order ?? 0})
+            {isAr ? 'رسائل الطلبات' : 'Order Messages'} ({overview?.categories?.order ?? 0})
           </button>
 
           <button
@@ -613,7 +692,7 @@ export const WhatsAppMessageCenter: React.FC<Props> = ({ onNavigateSubView }) =>
                 : 'text-slate-800 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 font-bold'
             }`}
           >
-            {isAr ? 'رسائل تسويقية' : 'Marketing Messages'} ({overview?.categories.marketing ?? 0})
+            {isAr ? 'رسائل تسويقية' : 'Marketing Messages'} ({overview?.categories?.marketing ?? 0})
           </button>
 
           <button
@@ -628,7 +707,7 @@ export const WhatsAppMessageCenter: React.FC<Props> = ({ onNavigateSubView }) =>
                 : 'text-slate-800 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 font-bold'
             }`}
           >
-            {isAr ? 'رسائل مخصصة' : 'Custom Messages'} ({overview?.categories.custom ?? 0})
+            {isAr ? 'رسائل مخصصة' : 'Custom Messages'} ({overview?.categories?.custom ?? 0})
           </button>
         </div>
 
@@ -835,15 +914,14 @@ export const WhatsAppMessageCenter: React.FC<Props> = ({ onNavigateSubView }) =>
                             <span className="font-mono dir-ltr inline-block tracking-wider" dir="ltr">
                               {item.phone_number}
                             </span>
-                            <a
-                              href={`https://wa.me/${item.phone_number.replace(/[^0-9]/g, '')}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="p-1 rounded-md text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 hover:text-emerald-700 transition-colors inline-flex items-center"
+                            <button
+                              type="button"
+                              onClick={() => void handleOpenProtectedWhatsApp(item.phone_number, localizedCustomerName)}
+                              className="p-1 rounded-md text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 hover:text-emerald-700 transition-colors inline-flex items-center cursor-pointer"
                               title={isAr ? 'محادثة فورية عبر واتساب' : 'Direct WhatsApp Chat'}
                             >
                               <MessageSquare className="w-3.5 h-3.5" />
-                            </a>
+                            </button>
                           </div>
                         </td>
 
@@ -991,15 +1069,14 @@ export const WhatsAppMessageCenter: React.FC<Props> = ({ onNavigateSubView }) =>
                       </div>
                       <div className="flex items-center gap-1 text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-300" dir="ltr">
                         <span dir="ltr">{item.phone_number}</span>
-                        <a
-                          href={`https://wa.me/${item.phone_number.replace(/[^0-9]/g, '')}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="p-1 rounded-md text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 inline-flex items-center"
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenProtectedWhatsApp(item.phone_number, localizedCustomerName)}
+                          className="p-1 rounded-md text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 inline-flex items-center cursor-pointer"
                           title={isAr ? 'محادثة فورية عبر واتساب' : 'Direct WhatsApp Chat'}
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
-                        </a>
+                        </button>
                       </div>
                     </div>
 

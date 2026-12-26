@@ -72,6 +72,11 @@ final class ThemeEntitlementService
                 || $tid === 'theme-hibrew-3d-showcase';
         }
 
+        // Car flagship: Saudia transport stays free on store-bleco after a Selia switch.
+        if ($sid === 'store-bleco') {
+            return $tid === 'theme-saudia-transport' || $tid === 'theme-transport';
+        }
+
         return false;
     }
 

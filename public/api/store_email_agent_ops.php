@@ -71,35 +71,50 @@ function souq_store_email_agent_dispatch(PDO $pdo, string $uri, string $method, 
         ];
         souq_email_agent_otp_save($map);
 
-        $env = [];
-        if (is_file(__DIR__ . '/.env')) {
-            foreach (file(__DIR__ . '/.env', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
-                $line = trim($line);
-                if ($line === '' || str_starts_with($line, '#') || !str_contains($line, '=')) {
-                    continue;
-                }
-                [$k, $v] = array_pad(explode('=', $line, 2), 2, '');
-                $env[trim($k)] = trim($v, " \t\"'");
-            }
+        $env = function_exists('souq_load_root_env') ? souq_load_root_env() : [];
+        if (!is_array($env)) {
+            $env = [];
+        }
+        $storeRow = null;
+        try {
+            $st = $pdo->prepare('SELECT * FROM stores WHERE id = ? LIMIT 1');
+            $st->execute([$storeId]);
+            $found = $st->fetch();
+            $storeRow = is_array($found) ? $found : null;
+        } catch (Throwable $e) {
+            $storeRow = null;
         }
 
-        $sent = souq_lite_send_otp_mail($email, $code, $env);
-        $delivery = !empty($sent['ok']) && ($sent['delivery'] ?? '') === 'email' ? 'email' : (string) ($sent['delivery'] ?? 'logged');
+        $sent = souq_lite_send_otp_mail($email, $code, $env, [
+            'portal' => 'store',
+            'purpose' => 'email_agent',
+            'ttl_min' => 10,
+            'store' => $storeRow,
+        ]);
+        $delivery = !empty($sent['ok']) && ($sent['delivery'] ?? '') === 'email' ? 'email' : 'failed';
+        if ($delivery !== 'email') {
+            $map = souq_email_agent_otp_load();
+            unset($map[souq_email_agent_otp_key($storeId, $email)]);
+            souq_email_agent_otp_save($map);
+            http_response_code(503);
+            echo json_encode([
+                'success' => false,
+                'ok' => false,
+                'store_id' => $storeId,
+                'delivery' => 'failed',
+                'message' => 'تعذر إرسال رمز التحقق إلى البريد. حاول لاحقاً.',
+            ]);
+            return true;
+        }
 
-        $out = [
+        echo json_encode([
             'success' => true,
             'ok' => true,
             'store_id' => $storeId,
-            'delivery' => $delivery,
+            'delivery' => 'email',
             'expires_in' => 600,
-            'message' => $delivery === 'email'
-                ? 'Verification code sent to your email.'
-                : 'SMTP not sending real mail — use the on-screen code.',
-        ];
-        if ($delivery !== 'email') {
-            $out['dev_code'] = $code;
-        }
-        echo json_encode($out);
+            'message' => 'تم إرسال رمز التحقق إلى بريدك.',
+        ]);
         return true;
     }
 

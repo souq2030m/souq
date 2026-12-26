@@ -29,6 +29,10 @@ import {
   emailGuardMessage,
   guardStorefrontEmail,
 } from '../../../../utils/emailGuard';
+import {
+  requestStorefrontCustomerOtp,
+  verifyStorefrontCustomerOtp,
+} from '../../../../auth/storefrontOtp';
 
 /* ============================================================================
  * 1. STOREFRONT CUSTOMER SIGN IN / CREATE ACCOUNT MODAL (Live Hostinger MySQL)
@@ -59,6 +63,8 @@ export const LuxuryAuthModal: React.FC<{
   const [phone, setPhone] = useState('+966 5');
   const [city, setCity] = useState('Riyadh');
   const [submitting, setSubmitting] = useState(false);
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
 
   if (!open) return null;
 
@@ -98,6 +104,19 @@ export const LuxuryAuthModal: React.FC<{
     }
     setSubmitting(true);
     try {
+      if (!otpStep) {
+        await requestStorefrontCustomerOtp(storeId, cleanEmail);
+        setOtpStep(true);
+        onNotify(
+          'success',
+          locale === 'ar' ? 'رمز التحقق' : 'Verification code',
+          locale === 'ar'
+            ? 'تم إرسال رمز التحقق إلى بريدك. راجع الوارد.'
+            : 'Verification code sent to your email. Check the inbox.',
+        );
+        return;
+      }
+      await verifyStorefrontCustomerOtp(storeId, cleanEmail, otpCode);
       const apiBase = getLaravelApiBase(storeId);
       const resp = await fetch(`${apiBase}/storefront/customers`, {
         method: 'POST',
@@ -204,13 +223,15 @@ export const LuxuryAuthModal: React.FC<{
           : `Welcome ${user.name} — your account, orders & tracking are now synced.`,
       );
       onClose();
-    } catch {
+    } catch (err) {
       onNotify(
         'error',
-        locale === 'ar' ? 'خطأ في الاتصال' : 'Connection Error',
-        locale === 'ar'
-          ? 'تعذر الوصول للخادم. يرجى المحاولة مجدداً.'
-          : 'Unable to reach the store server. Please try again.',
+        locale === 'ar' ? 'تعذر التحقق' : 'Verification failed',
+        err instanceof Error && err.message
+          ? err.message
+          : locale === 'ar'
+            ? 'تعذر الوصول للخادم. يرجى المحاولة مجدداً.'
+            : 'Unable to reach the store server. Please try again.',
       );
     } finally {
       setSubmitting(false);
@@ -364,10 +385,40 @@ export const LuxuryAuthModal: React.FC<{
             </div>
           </div>
 
+          {otpStep ? (
+            <div>
+              <label className="block text-xs font-medium text-[var(--theme-text-muted)] mb-1">
+                {locale === 'ar' ? 'رمز التحقق من البريد' : 'Email verification code'}
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D+/g, '').slice(0, 6))}
+                placeholder="••••••"
+                className="w-full rounded-xl border border-[var(--theme-border)] bg-transparent px-3 py-2.5 text-center text-base font-theme-mono tracking-widest focus:border-[var(--theme-primary)] focus:outline-none"
+                dir="ltr"
+                autoFocus
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setOtpStep(false);
+                  setOtpCode('');
+                }}
+                className="mt-2 text-[11px] text-[var(--theme-text-muted)] hover:underline cursor-pointer"
+              >
+                {locale === 'ar' ? 'تعديل البيانات' : 'Edit details'}
+              </button>
+            </div>
+          ) : null}
+
           <p className="text-[11px] text-[var(--theme-text-muted)] leading-relaxed rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-secondary)]/50 px-3 py-2">
             {locale === 'ar'
-              ? 'الدخول عبر البريد والجوال المسجّلين فقط — بدون كلمة مرور وهمية. البريد المؤقت مرفوض.'
-              : 'Sign in with your registered email and mobile only — no fake password field. Temporary emails are rejected.'}
+              ? 'رمز التحقق يصلك على بريدك. البريد المؤقت مرفوض.'
+              : 'A verification code is sent to your email. Temporary emails are rejected.'}
           </p>
 
           <button
@@ -381,13 +432,13 @@ export const LuxuryAuthModal: React.FC<{
                 ? locale === 'ar'
                   ? 'جارٍ التحقق الآمن...'
                   : 'Verifying securely...'
-                : mode === 'login'
+                : otpStep
                   ? locale === 'ar'
-                    ? 'تسجيل الدخول'
-                    : 'Sign In Securely'
+                    ? 'تأكيد الرمز'
+                    : 'Verify code'
                   : locale === 'ar'
-                    ? 'إنشاء الحساب وتفعيل الطلبات'
-                    : 'Create Verified Account'}
+                    ? 'إرسال رمز التحقق'
+                    : 'Send verification code'}
             </span>
           </button>
         </form>

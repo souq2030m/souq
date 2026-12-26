@@ -14,6 +14,9 @@ function souqMedia(path: string): string {
   if (/\.mieraf-ksa\.com$/.test(h) && h !== 'mieraf-ksa.com' && h !== 'www.mieraf-ksa.com') {
     return `https://mieraf-ksa.com${rel}`;
   }
+  if (h === 'souq-point.com' || h === 'www.souq-point.com' || /\.souq-point\.com$/.test(h)) {
+    return `https://mieraf-ksa.com${rel}`;
+  }
   return rel;
 }
 

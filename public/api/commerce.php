@@ -1461,6 +1461,34 @@ function souq_record_customer_order_notification(PDO $pdo, string $storeId, arra
     } catch (Throwable) {
         /* never block order mutations */
     }
+    // SMS Center Order Notifications — real provider dispatch only when store enables SMS Center
+    try {
+        if (!function_exists('souq_sms_center_dispatch_order_event')) {
+            $smsOps = __DIR__ . '/sms_center_ops.php';
+            if (is_file($smsOps)) {
+                require_once $smsOps;
+            }
+        }
+        if (function_exists('souq_sms_center_dispatch_order_event')) {
+            souq_sms_center_dispatch_order_event($pdo, $storeId, $order, $event);
+        }
+    } catch (Throwable) {
+        /* never block order mutations */
+    }
+    // Email Center Order Emails — real provider dispatch only when store enables Email Center
+    try {
+        if (!function_exists('souq_email_center_dispatch_order_event')) {
+            $emailOps = __DIR__ . '/email_center_ops.php';
+            if (is_file($emailOps)) {
+                require_once $emailOps;
+            }
+        }
+        if (function_exists('souq_email_center_dispatch_order_event')) {
+            souq_email_center_dispatch_order_event($pdo, $storeId, $order, $event);
+        }
+    } catch (Throwable) {
+        /* never block order mutations */
+    }
 }
 
 function souq_order_event_from_status(string $status): string
@@ -1615,14 +1643,17 @@ function souq_host_store(string $host): string
     if ($mapped !== '') {
         return $mapped;
     }
-    if (str_ends_with($host, '.mieraf-ksa.com') && $host !== 'www.mieraf-ksa.com') {
-        $sub = substr($host, 0, -strlen('.mieraf-ksa.com'));
-        $reserved = ['www', 'souq', 'api', 'app', 'admin', 'master', 'mail', 'smtp', 'ftp', 'cpanel', 'webmail'];
-        if ($sub === 'souq-default') {
-            return 'store-souq-default';
-        }
-        if ($sub !== '' && !in_array($sub, $reserved, true)) {
-            return '';
+    $publicSuffixes = ['.souq-point.com', '.mieraf-ksa.com'];
+    foreach ($publicSuffixes as $suffix) {
+        if (str_ends_with($host, $suffix) && $host !== 'www' . $suffix && $host !== ltrim($suffix, '.')) {
+            $sub = substr($host, 0, -strlen($suffix));
+            $reserved = ['www', 'souq', 'api', 'app', 'admin', 'master', 'mail', 'smtp', 'ftp', 'cpanel', 'webmail'];
+            if ($sub === 'souq-default') {
+                return 'store-souq-default';
+            }
+            if ($sub !== '' && !in_array($sub, $reserved, true) && !str_contains($sub, '.')) {
+                return '';
+            }
         }
     }
 
@@ -3197,6 +3228,23 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         $city = trim((string) ($input['city'] ?? ''));
         $sourceRaw = strtolower(trim((string) ($input['source'] ?? 'email')));
         $source = $sourceRaw === 'google' ? 'Google' : 'Direct';
+        $needEmailOtp = $source !== 'Google';
+        $proofKey = 'ok:customer:' . $storeId . ':' . $email;
+        if ($needEmailOtp) {
+            if (!function_exists('souq_lite_otp_read')) {
+                require_once __DIR__ . '/session_lite.php';
+            }
+            $proofMap = souq_lite_otp_read();
+            $proof = $proofMap[$proofKey] ?? null;
+            if (!is_array($proof) || (int) ($proof['expires'] ?? 0) < time() || (string) ($proof['store_id'] ?? '') !== $storeId) {
+                http_response_code(401);
+                echo json_encode([
+                    'message' => 'Email OTP verification is required.',
+                    'code' => 'OTP_REQUIRED',
+                ]);
+                return true;
+            }
+        }
         $st = $pdo->prepare('SELECT * FROM customers WHERE store_id = ? AND LOWER(TRIM(email)) = ? LIMIT 1');
         $st->execute([$storeId, $email]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
@@ -3307,6 +3355,11 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         // Hide placeholder phone from clients (never treat "-" as real mobile)
         if (is_array($row) && isset($row['phone']) && trim((string) $row['phone']) === '-') {
             $row['phone'] = '';
+        }
+        if ($needEmailOtp) {
+            $proofMap = souq_lite_otp_read();
+            unset($proofMap[$proofKey]);
+            souq_lite_otp_write($proofMap);
         }
         echo json_encode([
             'data' => souq_customer_row($row),
@@ -3917,6 +3970,7 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
             // Auto WhatsApp: paid → payment+invoice; unpaid → pending reminder (customer + store admin)
             if (is_array($row) && $row) {
                 souq_notify_order_whatsapp($pdo, $storeId, $row, 'created');
+                souq_record_customer_order_notification($pdo, $storeId, $row, 'order_placed');
             }
             // Real loyalty when admin creates already completed/delivered
             $loyaltyPts = 0;

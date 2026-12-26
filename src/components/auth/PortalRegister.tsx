@@ -23,6 +23,8 @@ import {
   checkInviteToken,
   readInviteFromLocation,
   redeemInviteToken,
+  requestInviteEmailOtp,
+  verifyInviteEmailOtp,
 } from '../../auth/invites';
 import type { PlanType } from '../../types';
 import { useToast } from '../common/ToastProvider';
@@ -30,7 +32,7 @@ import { PrefsSwitcher } from '../common/PrefsSwitcher';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { useTenant } from '../../context/TenantContext';
 import { GlobalModal } from '../common/GlobalModal';
-import { CENTRAL_HOST } from '../../services/domainRoutingService';
+import { MERCHANT_PUBLIC_HOST } from '../../services/domainRoutingService';
 import { fetchPublicAiPriceList, fetchPublicPlanPrices, planPriceMap } from '../../services/souqPriceCatalogApi';
 
 type PortalRegisterProps = {
@@ -172,6 +174,9 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
   // STEP 1 — empty by default (zero mock / no fake prefill)
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [emailOtp, setEmailOtp] = useState('');
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [emailOtpVerified, setEmailOtpVerified] = useState(false);
   const [phone, setPhone] = useState('');
   const [businessName, setBusinessName] = useState('');
   const [brandName, setBrandName] = useState('');
@@ -260,8 +265,8 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
     return raw.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'my-store';
   }, [storeName, businessName]);
 
-  const demoSubdomain = `${storeSlug}.${CENTRAL_HOST}`;
-  const dashboardUrl = `https://${CENTRAL_HOST}/admin?store=${encodeURIComponent(installedStoreId || storeSlug)}`;
+  const demoSubdomain = `${storeSlug}.${MERCHANT_PUBLIC_HOST}`;
+  const dashboardUrl = `https://${demoSubdomain}/admin`;
   const publicStorefrontUrl =
     hostingOption === 'custom' && customDomainInput.trim()
       ? `https://${customDomainInput.toLowerCase().trim()}`
@@ -271,7 +276,7 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
   const planLockedByInvite = inviteCheck.ok;
   const selectedPlanMeta = livePlans.find((p) => p.id === plan) || livePlans[0];
   const dueToday = periodTotal(selectedPlanMeta.priceSar, billingMonths);
-  const planPaymentAuthorized = plan === 'free' || inviteAuthorizesPlan;
+  const planPaymentAuthorized = inviteAuthorizesPlan;
 
   const validateStep1 = (): boolean => {
     const errors: FieldErrors = {};
@@ -330,7 +335,27 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
   };
 
   const handleNextFromStep1 = () => {
+    if (!inviteCheck.ok) {
+      showAlert(
+        'error',
+        isAr ? 'دعوة المدير مطلوبة' : 'Master invite required',
+        isAr
+          ? 'التسجيل يتم فقط بعد الدفع ودعوة المدير. بدون ذلك يبقى الطلب معلّقاً ولن تُفتح لوحة التحكم.'
+          : 'Registration needs payment and a Master invite. Without that the request stays waiting and the dashboard stays closed.',
+      );
+      return;
+    }
     if (!validateStep1()) return;
+    if (!emailOtpVerified) {
+      showAlert(
+        'error',
+        isAr ? 'تحقق البريد مطلوب' : 'Email verification required',
+        isAr
+          ? 'أرسل رمز التحقق إلى بريدك ثم أدخله قبل المتابعة.'
+          : 'Send the OTP to your email and enter it before continuing.',
+      );
+      return;
+    }
     goStep(1);
   };
 
@@ -417,6 +442,13 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
     setCompletedAnimationSteps([1]);
 
     try {
+      if (!inviteToken || !inviteCheck.ok || !emailOtpVerified) {
+        throw new Error(
+          isAr
+            ? 'التسجيل يحتاج دعوة المدير والتحقق من البريد.'
+            : 'Registration needs a Master invite and verified email OTP.',
+        );
+      }
       const reservedStoreId = inviteCheck.ok ? inviteCheck.invite.storeId : undefined;
       const business = (storeName || businessName).trim();
       const invitePlan: PlanType = inviteCheck.ok
@@ -505,7 +537,7 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
         setShowSuccessPopup(true);
         setBusy(false);
         toast(
-          isAr ? 'مبروك! تم تثبيت متجرك وهو جاهز الآن' : 'Congratulations! Your store is ready',
+          isAr ? 'تم حفظ الطلب وهو بانتظار موافقة الإدارة' : 'Request saved and waiting for Master approval',
           'success',
         );
       }, 3600);
@@ -639,6 +671,13 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
             {isAr ? 'جاري التحقق من رابط الدعوة…' : 'Checking invite link…'}
           </div>
         )}
+        {!inviteLoading && !inviteCheck.ok && (
+          <div className="px-6 py-3 text-xs" style={{ color: 'var(--text)' }}>
+            {isAr
+              ? 'تسجيل تاجر جديد يتم فقط بعد الدفع ودعوة المدير. أي طلب بدون موافقة يبقى في الانتظار ولن تُفتح لوحة التحكم.'
+              : 'New merchant registration needs payment and a Master invite. Without approval the request stays waiting and the dashboard stays closed.'}
+          </div>
+        )}
 
         {/* Body */}
         <div className="p-4 sm:p-6 lg:p-8" key={stepAnimKey}>
@@ -696,6 +735,94 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
                       dir="ltr"
                     />
                   </Field>
+
+                  <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
+                    <Field
+                      label={isAr ? 'رمز التحقق من البريد' : 'Email OTP'}
+                      required
+                    >
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        placeholder="••••••"
+                        value={emailOtp}
+                        onChange={(e) => {
+                          setEmailOtp(e.target.value.replace(/\D/g, '').slice(0, 6));
+                          setEmailOtpVerified(false);
+                        }}
+                        className={inputClass(false)}
+                        style={inputStyle}
+                        dir="ltr"
+                      />
+                    </Field>
+                    <div className="flex items-end gap-2">
+                      <button
+                        type="button"
+                        disabled={busy || !inviteCheck.ok || !EMAIL_RE.test(email.trim())}
+                        onClick={() => {
+                          if (!inviteToken || !inviteCheck.ok) return;
+                          setBusy(true);
+                          void requestInviteEmailOtp(inviteToken, email.trim())
+                            .then(() => {
+                              setEmailOtpSent(true);
+                              toast(
+                                isAr ? 'تم إرسال رمز التحقق إلى بريدك' : 'OTP sent to your email',
+                                'success',
+                              );
+                            })
+                            .catch((err) => {
+                              showAlert(
+                                'error',
+                                isAr ? 'تعذر إرسال الرمز' : 'Could not send OTP',
+                                err instanceof Error ? err.message : 'OTP failed',
+                              );
+                            })
+                            .finally(() => setBusy(false));
+                        }}
+                        className="px-3 py-2 rounded-xl text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                        style={{ background: 'var(--portal-cta)' }}
+                      >
+                        {isAr ? 'إرسال الرمز' : 'Send OTP'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy || !emailOtpSent || emailOtp.length !== 6}
+                        onClick={() => {
+                          if (!inviteToken) return;
+                          setBusy(true);
+                          void verifyInviteEmailOtp(inviteToken, email.trim(), emailOtp)
+                            .then(() => {
+                              setEmailOtpVerified(true);
+                              toast(
+                                isAr ? 'تم التحقق من البريد' : 'Email verified',
+                                'success',
+                              );
+                            })
+                            .catch((err) => {
+                              setEmailOtpVerified(false);
+                              showAlert(
+                                'error',
+                                isAr ? 'رمز غير صحيح' : 'Invalid code',
+                                err instanceof Error ? err.message : 'Invalid code',
+                              );
+                            })
+                            .finally(() => setBusy(false));
+                        }}
+                        className="px-3 py-2 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50 border"
+                        style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                      >
+                        {emailOtpVerified
+                          ? isAr
+                            ? 'تم التحقق'
+                            : 'Verified'
+                          : isAr
+                            ? 'تحقق'
+                            : 'Verify'}
+                      </button>
+                    </div>
+                  </div>
 
                   <Field
                     label={isAr ? 'الجوال / واتساب' : 'Phone / WhatsApp'}
@@ -1389,13 +1516,13 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
                     className="text-2xl sm:text-3xl font-black flex items-center justify-center gap-2 flex-wrap"
                     style={{ color: 'var(--text)' }}
                   >
-                    <span>{isAr ? 'متجرك جاهز الآن' : 'YOUR STORE IS READY'}</span>
+                    <span>{isAr ? 'طلبك قيد الانتظار' : 'YOUR REQUEST IS WAITING'}</span>
                     <CheckCircle2 className="w-6 h-6 text-emerald-500" />
                   </h2>
                   <p className="text-xs sm:text-sm mt-1 max-w-lg mx-auto" style={{ color: 'var(--muted)' }}>
                     {isAr
-                      ? 'تم تثبيت متجرك بنجاح على الاستضافة المشتركة مع الروابط المباشرة.'
-                      : 'Your store is installed on shared hosting with live links ready.'}
+                      ? 'تم حفظ التسجيل. لوحة التحكم تُفتح بعد موافقة الإدارة، ثم يصلك رمز الدخول على بريدك.'
+                      : 'Registration is saved. The dashboard opens after Master approval, then the login OTP arrives in your email.'}
                   </p>
                 </div>
 
@@ -1485,7 +1612,7 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
                     style={{ background: 'var(--portal-cta)' }}
                   >
                     <Store className="w-4 h-4" />
-                    <span>{isAr ? 'الدخول إلى لوحة تحكم المتجر' : 'Go to Store Dashboard'}</span>
+                    <span>{isAr ? 'الذهاب لتسجيل الدخول' : 'Go to login'}</span>
                   </button>
                   <a
                     href={publicStorefrontUrl}
@@ -1679,8 +1806,8 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
           </h3>
           <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
             {isAr
-              ? 'متجرك جاهز. يمكنك فتح لوحة التحكم أو زيارة الواجهة العامة.'
-              : 'Your store is ready. Open the dashboard or visit the public storefront.'}
+          ? 'طلبك بانتظار موافقة الإدارة. بعد الموافقة سجّل الدخول برمز التحقق على بريدك.'
+          : 'Your request is waiting for Master approval. After approval, sign in with the OTP sent to your email.'}
           </p>
           <button
             type="button"

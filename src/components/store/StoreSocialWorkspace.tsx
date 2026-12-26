@@ -1,28 +1,63 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlignCenter,
+  AlignLeft,
+  ArrowLeft,
+  ArrowRight,
   BarChart3,
+  Bold,
+  Bookmark,
   CalendarDays,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Circle,
+  Copy,
+  CreditCard,
+  Crown,
+  ExternalLink,
   Eye,
+  FileText,
+  Hash,
   Heart,
+  ImagePlus,
+  Italic,
+  Layers,
   LayoutGrid,
   Link2,
+  List,
+  Lock,
+  MessageCircle,
+  MoreHorizontal,
   MousePointerClick,
+  Package,
   PenSquare,
   Plus,
+  RefreshCw,
   Search,
   Send,
+  Settings,
   Settings2,
   Share2,
+  ShieldCheck,
+  SlidersHorizontal,
+  Smile,
+  Sparkles,
   ShoppingBag,
   Target,
+  Underline,
+  Unlink,
+  UploadCloud,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { useToast } from '../common/ToastProvider';
 import { GlobalModal } from '../common/GlobalModal';
-import { StoreSocialPublisher } from './StoreSocialPublisher';
+import { ModernSegmentedTabs } from '../common/ModernSegmentedTabs';
 import { SocialAiAgentsPanel } from './SocialAiAgentsPanel';
 import { SocialPlatformMark } from './socialPlatformMarks';
 import { ApiRequestError } from '../../api/client';
@@ -44,7 +79,6 @@ import {
   enableBundleMessaging,
   ensureBundleTeam,
   fetchBundleAccounts,
-  fetchBundleAds,
   fetchBundleAnalytics,
   fetchBundleAutomations,
   fetchBundleComments,
@@ -68,34 +102,28 @@ type PageId =
   | 'posts'
   | 'analytics'
   | 'tracking'
-  | 'settings'
-  | 'inbox'
-  | 'chat'
   | 'comments'
-  | 'ai'
+  | 'inbox'
   | 'automation'
-  | 'official'
-  | 'ads';
+  | 'ai'
+  | 'settings';
 
 const PRIMARY: Array<{ id: PageId; en: string; ar: string; icon: typeof Share2 }> = [
   { id: 'overview', en: 'Overview', ar: 'نظرة عامة', icon: LayoutGrid },
   { id: 'accounts', en: 'Accounts', ar: 'الحسابات', icon: Users },
   { id: 'create', en: 'Create Post', ar: 'إنشاء منشور', icon: PenSquare },
   { id: 'calendar', en: 'Calendar', ar: 'التقويم', icon: CalendarDays },
-  { id: 'posts', en: 'Posts', ar: 'المنشورات', icon: Send },
+  { id: 'posts', en: 'Posts', ar: 'المنشورات', icon: FileText },
   { id: 'analytics', en: 'Analytics', ar: 'التحليلات', icon: BarChart3 },
   { id: 'tracking', en: 'Order Tracking', ar: 'تتبع الطلبات', icon: Link2 },
 ];
 
-const MORE: Array<{ id: PageId; en: string; ar: string }> = [
-  { id: 'settings', en: 'Settings', ar: 'الإعدادات' },
-  { id: 'inbox', en: 'Inbox', ar: 'صندوق الوارد' },
-  { id: 'chat', en: 'Live Chat', ar: 'المحادثة المباشرة' },
+const MORE: Array<{ id: PageId; en: string; ar: string; pro?: boolean }> = [
   { id: 'comments', en: 'Comments', ar: 'التعليقات' },
-  { id: 'ai', en: 'AI Assistant', ar: 'المساعد' },
-  { id: 'automation', en: 'Automation', ar: 'الأتمتة' },
-  { id: 'official', en: 'Official hub', ar: 'المركز الرسمي' },
-  { id: 'ads', en: 'Ads', ar: 'الإعلانات' },
+  { id: 'inbox', en: 'Inbox', ar: 'صندوق الوارد', pro: true },
+  { id: 'automation', en: 'Automation', ar: 'الأتمتة', pro: true },
+  { id: 'ai', en: 'AI Assistant', ar: 'المساعد الذكي' },
+  { id: 'settings', en: 'Settings', ar: 'الإعدادات' },
 ];
 
 const SHOWCASE = [
@@ -111,7 +139,21 @@ const SHOWCASE = [
   'TELEGRAM',
 ] as const;
 
-const DONUT = ['#14b8a6', '#111827', '#1877F2', '#0f172a', '#facc15', '#ef4444', '#64748b'];
+const COMPOSER_PLATFORMS = [
+  'INSTAGRAM',
+  'TIKTOK',
+  'FACEBOOK',
+  'TWITTER',
+  'SNAPCHAT',
+  'YOUTUBE',
+  'LINKEDIN',
+] as const;
+
+const PREVIEW_PLATFORMS = ['INSTAGRAM', 'TIKTOK', 'FACEBOOK', 'TWITTER', 'SNAPCHAT'] as const;
+
+const QUICK_EMOJIS = ['✨', '🔥', '🎉', '🛍️', '💎', '🚀', '❤️', '⭐'];
+
+const DONUT = ['#14b8a6', '#0a3d4a', '#1877F2', '#eab308', '#64748b', '#ef4444', '#8b5cf6'];
 
 function platformName(type: string, isAr: boolean): string {
   const map: Record<string, [string, string]> = {
@@ -136,10 +178,16 @@ function platformName(type: string, isAr: boolean): string {
   return isAr ? row[0] : row[1];
 }
 
+function platformAccountKind(type: string, isAr: boolean): string {
+  if (type === 'FACEBOOK') return isAr ? 'صفحة' : 'Page';
+  if (type === 'YOUTUBE' || type === 'TELEGRAM') return isAr ? 'قناة' : 'Channel';
+  return isAr ? 'حساب تجاري' : 'Business Account';
+}
+
 function platformHint(type: string, isAr: boolean): string {
   const map: Record<string, [string, string]> = {
     INSTAGRAM: ['انشر المنشورات والريلز والقصص.', 'Publish posts, reels, and stories.'],
-    TIKTOK: ['انشر الفيديو والمحتوى.', 'Publish videos and short content.'],
+    TIKTOK: ['انشر الفيديو والمحتوى القصير.', 'Publish videos and short content.'],
     SNAPCHAT: ['شارك اللقطات والقصص.', 'Share snaps and stories.'],
     FACEBOOK: ['انشر المنشورات والفيديو والتحديثات.', 'Publish posts, videos, and updates.'],
     TWITTER: ['انشر المنشورات والتحديثات.', 'Publish posts and updates.'],
@@ -214,8 +262,40 @@ function postStatus(row: Record<string, unknown>): string {
   return String(row.status || '').toUpperCase();
 }
 
+function postStatusMeta(status: string, isAr: boolean): { label: string; tone: 'on' | 'info' | 'off' | 'bad' } {
+  if (['PUBLISHED', 'POSTED', 'SUCCESS', 'SENT'].includes(status)) {
+    return { label: isAr ? 'منشور' : 'Published', tone: 'on' };
+  }
+  if (status === 'SCHEDULED') {
+    return { label: isAr ? 'مجدول' : 'Scheduled', tone: 'info' };
+  }
+  if (['FAILED', 'ERROR', 'REJECTED'].includes(status)) {
+    return { label: isAr ? 'فشل' : 'Failed', tone: 'bad' };
+  }
+  if (['DRAFT', 'PENDING', 'REVIEW'].includes(status)) {
+    return { label: isAr ? 'مسودة' : 'Draft', tone: 'off' };
+  }
+  return { label: status || '—', tone: 'off' };
+}
+
 function postTitle(row: Record<string, unknown>, isAr: boolean): string {
   return String(row.title || row.text || row.id || (isAr ? 'منشور' : 'Post'));
+}
+
+function postThumb(row: Record<string, unknown>): string {
+  const direct = row.mediaUrl || row.thumbnailUrl || row.imageUrl || row.image;
+  if (typeof direct === 'string' && direct.trim()) return direct.trim();
+  const list = row.mediaUrls || row.media;
+  if (Array.isArray(list) && typeof list[0] === 'string') return list[0];
+  return '';
+}
+
+function postIsProduct(row: Record<string, unknown>): boolean {
+  const kind = String(row.postType || row.type || '').toLowerCase();
+  if (kind.includes('product')) return true;
+  if (row.productId || row.product_id) return true;
+  const text = String(row.text || row.title || '');
+  return /\/product\//i.test(text);
 }
 
 function postPlatforms(row: Record<string, unknown>): string[] {
@@ -255,7 +335,7 @@ function storefrontBase(store: { custom_domain?: string; domain?: string; slug?:
     .replace(/^https?:\/\//, '')
     .replace(/\/$/, '');
   if (host) return `https://${host}`;
-  if (store.slug) return `https://${store.slug}.mieraf-ksa.com`;
+  if (store.slug) return `https://${store.slug}.souq-point.com`;
   return typeof window !== 'undefined' ? window.location.origin : '';
 }
 
@@ -269,12 +349,37 @@ function pct(part: number, whole: number): string {
   return `${Math.round((part / whole) * 1000) / 10}%`;
 }
 
+function compactNum(n: number, isAr: boolean): string {
+  if (!Number.isFinite(n)) return '0';
+  return n.toLocaleString(isAr ? 'ar' : 'en');
+}
+
+function buildSmoothPath(pts: Array<{ x: number; y: number }>): string {
+  if (pts.length === 0) return '';
+  if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+
 export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => void }> = ({ onNavigateTab }) => {
   const { activeStore } = useTenant();
   const { locale } = usePrefs();
   const isAr = locale === 'ar';
   const { toast } = useToast();
   const storeId = activeStore.id;
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const moreRef = useRef<HTMLDivElement | null>(null);
 
   const [page, setPage] = useState<PageId>('overview');
   const [moreOpen, setMoreOpen] = useState(false);
@@ -292,6 +397,7 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
   const [when, setWhen] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [monthCursor, setMonthCursor] = useState(() => new Date());
+  const [selectedCalDay, setSelectedCalDay] = useState<number | null>(null);
   const [createStep, setCreateStep] = useState(1);
   const [postKind, setPostKind] = useState<'product' | 'custom'>('product');
   const [products, setProducts] = useState<Product[]>([]);
@@ -301,6 +407,11 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [hashDraft, setHashDraft] = useState('');
   const [hashes, setHashes] = useState<string[]>([]);
+  const [linkMode, setLinkMode] = useState<'product' | 'custom'>('product');
+  const [customLink, setCustomLink] = useState('');
+  const [showEmojiBar, setShowEmojiBar] = useState(false);
+  const [showMediaInput, setShowMediaInput] = useState(false);
+  const [previewPlatform, setPreviewPlatform] = useState<string>('INSTAGRAM');
   const [sameContent, setSameContent] = useState(true);
   const [accountFilter, setAccountFilter] = useState<'all' | 'on' | 'off'>('all');
   const [accountQuery, setAccountQuery] = useState('');
@@ -308,6 +419,9 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
   const [postFilter, setPostFilter] = useState<'all' | 'SCHEDULED' | 'PUBLISHED' | 'DRAFT' | 'FAILED'>('all');
   const [postQuery, setPostQuery] = useState('');
   const [postPlatform, setPostPlatform] = useState('all');
+  const [postTypeFilter, setPostTypeFilter] = useState<'all' | 'product' | 'custom'>('all');
+  const [selectedPostIds, setSelectedPostIds] = useState<string[]>([]);
+  const [postDetail, setPostDetail] = useState<Record<string, unknown> | null>(null);
   const [listPage, setListPage] = useState(1);
 
   const [commentPostId, setCommentPostId] = useState('');
@@ -336,6 +450,8 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
 
   const [payRef, setPayRef] = useState('');
   const [payName, setPayName] = useState('');
+  const [payMethod, setPayMethod] = useState<'bank' | 'stcpay' | 'mada'>('bank');
+  const [proModalFeature, setProModalFeature] = useState<string | null>(null);
   const [mastodonFor, setMastodonFor] = useState('');
   const [mastodonUrl, setMastodonUrl] = useState('');
 
@@ -343,6 +459,16 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
   const [utmOpen, setUtmOpen] = useState(false);
   const [utmPlatform, setUtmPlatform] = useState('instagram');
   const [utmFilter, setUtmFilter] = useState('all');
+
+  useEffect(() => {
+    const onDocClick = (event: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(event.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
 
   const connected = useMemo(() => accounts.filter((a) => a.is_connected), [accounts]);
   const autoAccounts = useMemo(
@@ -375,9 +501,7 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
     const extra = BUNDLE_PLATFORMS.filter((type) => !SHOWCASE.includes(type as (typeof SHOWCASE)[number]));
     const types = [...SHOWCASE, ...extra];
     const q = accountQuery.trim().toLowerCase();
-    const visibleTypes = q
-      ? types
-      : SHOWCASE;
+    const visibleTypes = q ? types : SHOWCASE;
     return visibleTypes
       .map((type) => accountMap.get(type) || { type, is_connected: false, comments_supported: false, messaging_supported: false, twitter_paid: type === 'TWITTER' })
       .filter((acc) => {
@@ -396,16 +520,21 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
   }, [platformStats, posts.length]);
 
   const daySeries = useMemo(() => {
-    const days: Array<{ label: string; posts: number }> = [];
+    const days: Array<{ label: string; posts: number; engagements: number }> = [];
     for (let i = 13; i >= 0; i -= 1) {
       const d = new Date();
       d.setHours(0, 0, 0, 0);
       d.setDate(d.getDate() - i);
-      const count = posts.filter((row) => {
+      const dayPosts = posts.filter((row) => {
         const whenDate = postWhen(row);
         return whenDate && whenDate.getFullYear() === d.getFullYear() && whenDate.getMonth() === d.getMonth() && whenDate.getDate() === d.getDate();
-      }).length;
-      days.push({ label: d.toLocaleDateString(isAr ? 'ar' : 'en', { month: 'short', day: 'numeric' }), posts: count });
+      });
+      const eng = dayPosts.reduce((sum, row) => sum + numFrom(row, /like|comment|share|engage/i), 0);
+      days.push({
+        label: d.toLocaleDateString(isAr ? 'ar' : 'en', { month: 'short', day: 'numeric' }),
+        posts: dayPosts.length,
+        engagements: eng,
+      });
     }
     return days;
   }, [isAr, posts]);
@@ -418,11 +547,24 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
       if (postFilter === 'DRAFT' && !['DRAFT', 'PENDING', 'REVIEW'].includes(st)) return false;
       if (postFilter === 'FAILED' && !['FAILED', 'ERROR', 'REJECTED'].includes(st)) return false;
       if (postPlatform !== 'all' && !postPlatforms(row).includes(postPlatform)) return false;
+      if (postTypeFilter === 'product' && !postIsProduct(row)) return false;
+      if (postTypeFilter === 'custom' && postIsProduct(row)) return false;
+      if (selectedCalDay !== null) {
+        const date = postWhen(row);
+        if (
+          !date ||
+          date.getFullYear() !== monthCursor.getFullYear() ||
+          date.getMonth() !== monthCursor.getMonth() ||
+          date.getDate() !== selectedCalDay
+        ) {
+          return false;
+        }
+      }
       const q = postQuery.trim().toLowerCase();
       if (!q) return true;
       return postTitle(row, isAr).toLowerCase().includes(q);
     });
-  }, [isAr, postFilter, postPlatform, postQuery, posts]);
+  }, [isAr, monthCursor, postFilter, postPlatform, postQuery, postTypeFilter, posts, selectedCalDay]);
 
   const pagedPosts = filteredPosts.slice((listPage - 1) * 5, listPage * 5);
   const postPages = Math.max(1, Math.ceil(filteredPosts.length / 5));
@@ -448,6 +590,7 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
     if (utmFilter === 'all') return utmRows;
     return utmRows.filter((row) => String(row.platform_key || row.source).toLowerCase() === utmFilter);
   }, [utmFilter, utmRows]);
+
   const utmOrders = utmRows.reduce((sum, row) => sum + (row.conversions || 0), 0);
   const utmSales = utmRows.reduce((sum, row) => sum + (row.revenue || 0), 0);
   const utmClicks = utmRows.reduce((sum, row) => sum + (row.clicks || 0), 0);
@@ -558,7 +701,7 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
     setMoreOpen(false);
     setPageError('');
     if (next === 'create') {
-      setCreateStep(postKind === 'product' && !selectedProduct ? 0 : 1);
+      setCreateStep(1);
       void loadProducts();
       return;
     }
@@ -568,18 +711,7 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
       setBusy(false);
       return;
     }
-    if (['official', 'overview', 'accounts', 'settings', 'ai'].includes(next)) return;
-    if (next === 'ads') {
-      setBusy(true);
-      try {
-        await fetchBundleAds(storeId);
-      } catch {
-        /* Ads stay unavailable even when the live route is missing. */
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
+    if (['overview', 'accounts', 'settings', 'ai'].includes(next)) return;
     setBusy(true);
     try {
       if (['calendar', 'posts', 'analytics'].includes(next)) {
@@ -593,20 +725,69 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
         const res = await fetchBundleComments(storeId, commentPostId || undefined);
         setComments(itemsOf(res));
       }
-      if (next === 'inbox' || next === 'chat') {
-        const res = await fetchBundleConversations(storeId);
-        setConversations(itemsOf(res));
+      if (next === 'inbox') {
+        if (status?.messaging_paid_plan) {
+          const res = await fetchBundleConversations(storeId);
+          setConversations(itemsOf(res));
+        } else {
+          setConversations([]);
+        }
       }
       if (next === 'automation') {
-        const res = await fetchBundleAutomations(storeId);
-        setAutomations(itemsOf(res));
+        if (status?.analytics_paid_plan) {
+          const res = await fetchBundleAutomations(storeId);
+          setAutomations(itemsOf(res));
+        } else {
+          setAutomations([]);
+        }
       }
     } catch (e) {
       if (status?.has_key) setPageError(humanError(e, isAr, isAr ? 'تعذر تحميل الصفحة' : 'Could not load this page'));
       if (['calendar', 'posts'].includes(next)) setPosts([]);
       if (next === 'comments') setComments([]);
-      if (next === 'inbox' || next === 'chat') setConversations([]);
+      if (next === 'inbox') setConversations([]);
       if (next === 'automation') setAutomations([]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const proPriceShort = useMemo(() => {
+    if (status?.merchant_price_sar != null) {
+      return isAr ? `${Number(status.merchant_price_sar).toLocaleString('ar')} ر.س` : `SAR ${Number(status.merchant_price_sar).toLocaleString('en')}`;
+    }
+    const usd = Number(status?.paid_price_usd ?? 100);
+    return isAr ? `${usd.toLocaleString('ar')} دولار` : `$${usd.toLocaleString('en')}`;
+  }, [isAr, status?.merchant_price_sar, status?.paid_price_usd]);
+
+  const proPriceMonthly = useMemo(
+    () => (isAr ? `${proPriceShort} / شهرياً` : `${proPriceShort} / month`),
+    [isAr, proPriceShort],
+  );
+
+  const openProUpgrade = (featureTitle: string) => {
+    setProModalFeature(featureTitle);
+  };
+
+  const submitProPayment = async () => {
+    if (payRef.trim().length < 3) return;
+    setBusy(true);
+    try {
+      await submitBundlePayment(storeId, {
+        transaction_ref: payRef.trim(),
+        sender_name: payName.trim(),
+        notes: `${payMethod}${proModalFeature ? ` · ${proModalFeature}` : ''}`,
+      });
+      toast(
+        isAr ? 'تم إرسال طلب الدفع وبانتظار موافقة الإدارة للتفعيل' : 'Payment submitted — waiting for Master Admin approval',
+        'success',
+      );
+      setPayRef('');
+      setPayName('');
+      setProModalFeature(null);
+      await loadStatus();
+    } catch (e) {
+      showFail(e, isAr ? 'تعذر إرسال طلب الدفع' : 'Payment request failed');
     } finally {
       setBusy(false);
     }
@@ -623,11 +804,7 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
       return;
     }
     if (type === 'TWITTER' && !status?.twitter_unlocked) {
-      setAlert({
-        title: isAr ? 'إكس مقفل' : 'X is locked',
-        message: isAr ? 'إكس يفتح بعد رسوم الفتح وموافقة الإدارة.' : 'X opens after the unlock fee and Master approval.',
-      });
-      setPage('settings');
+      openProUpgrade(isAr ? 'ربط حساب إكس (تويتر)' : 'Connect X (Twitter)');
       return;
     }
     if (type === 'MASTODON' && !serverUrl) {
@@ -650,12 +827,14 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
     }
   };
 
+  const productLinkUrl = selectedProduct
+    ? `${storefrontBase(activeStore)}/product/${encodeURIComponent(selectedProduct.id)}`
+    : '';
+  const activeLinkUrl = linkMode === 'product' ? productLinkUrl : customLink.trim();
+
   const composedText = () => {
     const tags = hashes.map((h) => (h.startsWith('#') ? h : `#${h}`)).join(' ');
-    const link =
-      selectedProduct && postKind === 'product'
-        ? `\n${storefrontBase(activeStore)}/product/${encodeURIComponent(selectedProduct.id)}`
-        : '';
+    const link = activeLinkUrl ? `\n${activeLinkUrl}` : '';
     return `${text.trim()}${tags ? `\n${tags}` : ''}${link}`.trim();
   };
 
@@ -683,24 +862,61 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
   const pickProduct = (product: Product) => {
     setSelectedProduct(product);
     setPostKind('product');
+    setLinkMode('product');
     setMediaUrl(product.image || '');
     const price = product.discountedPrice ?? product.price;
     const desc = isAr ? product.descriptionAr || product.description : product.descriptionEn || product.description;
     setText(`${productName(product, isAr)}${desc ? `\n${desc}` : ''}\n${isAr ? 'السعر' : 'Price'}: ${money(Number(price || 0), isAr)}`);
   };
 
+  const addHashtag = () => {
+    const tag = hashDraft.trim().replace(/^#/, '').replace(/\s+/g, '');
+    if (!tag || hashes.length >= 30) return;
+    setHashes((prev) => (prev.includes(tag) ? prev : [...prev, tag]));
+    setHashDraft('');
+  };
+
+  const insertFormat = (prefix: string, suffix = '') => {
+    const el = composerRef.current;
+    if (!el) {
+      setText((prev) => `${prev}${prefix}${suffix}`);
+      return;
+    }
+    const start = el.selectionStart ?? text.length;
+    const end = el.selectionEnd ?? text.length;
+    const selected = text.slice(start, end);
+    const next = `${text.slice(0, start)}${prefix}${selected}${suffix}${text.slice(end)}`;
+    setText(next.slice(0, 2200));
+    window.requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + prefix.length + selected.length;
+      el.setSelectionRange(pos, pos);
+    });
+  };
+
   const selectedAuto = autoAccounts.find((a) => String(a.type) === flowPlatform) || autoAccounts[0];
   const monthStart = new Date(monthCursor.getFullYear(), monthCursor.getMonth(), 1);
   const monthDays = new Date(monthCursor.getFullYear(), monthCursor.getMonth() + 1, 0).getDate();
   const lead = monthStart.getDay();
-  const week = isAr ? ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const today = new Date();
+  const week = isAr ? ['أحد', 'اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const na = isAr ? 'غير متاح' : 'Not available';
   const fmtWhen = (raw?: string | null) => {
     if (!raw) return na;
     const date = new Date(raw);
     return Number.isNaN(date.getTime()) ? na : date.toLocaleString(isAr ? 'ar' : 'en');
   };
+  const fmtDateParts = (raw?: string | null): { date: string; time: string } => {
+    if (!raw) return { date: '—', time: '' };
+    const date = new Date(raw);
+    if (Number.isNaN(date.getTime())) return { date: '—', time: '' };
+    return {
+      date: date.toLocaleDateString(isAr ? 'ar' : 'en', { month: 'short', day: 'numeric', year: 'numeric' }),
+      time: date.toLocaleTimeString(isAr ? 'ar' : 'en', { hour: 'numeric', minute: '2-digit' }),
+    };
+  };
   const shiftCal = (dir: number) => {
+    setSelectedCalDay(null);
     if (calView === 'day') {
       setMonthCursor(new Date(monthCursor.getFullYear(), monthCursor.getMonth(), monthCursor.getDate() + dir));
       return;
@@ -711,8 +927,6 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
     }
     setMonthCursor(new Date(monthCursor.getFullYear(), monthCursor.getMonth() + dir, 1));
   };
-  const weekStart = new Date(monthCursor);
-  weekStart.setDate(monthCursor.getDate() - monthCursor.getDay());
   const visibleComments = comments.filter((row) => {
     const q = commentQuery.trim().toLowerCase();
     if (!q) return true;
@@ -720,27 +934,55 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
   });
   const mediaLooksVideo = /\.(mp4|webm|mov)(\?|$)/i.test((mediaUrl || selectedProduct?.videoUrl || '').trim());
   const previewMedia = mediaUrl || selectedProduct?.image || '';
-  const maxDay = Math.max(1, ...daySeries.map((d) => d.posts));
-  const chartPoints = daySeries
-    .map((d, i) => {
-      const x = (i / Math.max(1, daySeries.length - 1)) * 320;
-      const y = 150 - (d.posts / maxDay) * 120;
-      return `${x},${y}`;
-    })
-    .join(' ');
-  const chartArea = `0,160 ${chartPoints} 320,160`;
-  const yTop = maxDay;
-  const yMid = maxDay <= 1 ? 0.5 : Math.round(maxDay / 2);
+
+  const maxDayMetric = Math.max(1, ...daySeries.map((d) => Math.max(d.posts, d.engagements)));
+  const chartW = 540;
+  const chartH = 190;
+  const padTop = 14;
+  const padBottom = 18;
+  const plotH = chartH - padTop - padBottom;
+  const postsPts = daySeries.map((d, i) => ({
+    x: (i / Math.max(1, daySeries.length - 1)) * chartW,
+    y: padTop + plotH - (d.posts / maxDayMetric) * plotH,
+  }));
+  const engPts = daySeries.map((d, i) => ({
+    x: (i / Math.max(1, daySeries.length - 1)) * chartW,
+    y: padTop + plotH - (d.engagements / maxDayMetric) * plotH,
+  }));
+  const postsLinePath = buildSmoothPath(postsPts);
+  const postsAreaPath = postsPts.length
+    ? `${postsLinePath} L ${chartW} ${padTop + plotH} L 0 ${padTop + plotH} Z`
+    : '';
+  const engLinePath = buildSmoothPath(engPts);
+  const engAreaPath = engPts.length
+    ? `${engLinePath} L ${chartW} ${padTop + plotH} L 0 ${padTop + plotH} Z`
+    : '';
+  const yTicks = [maxDayMetric, Math.round(maxDayMetric * 0.66), Math.round(maxDayMetric * 0.33), 0];
+  const xTickIndices = [0, 2, 5, 8, 10, 13];
+
+  const topPlatformRows = useMemo(() => {
+    const byType = new Map(platformStats.map((r) => [r.type, r.views]));
+    const flagship = ['INSTAGRAM', 'TIKTOK', 'FACEBOOK', 'SNAPCHAT', 'TWITTER'];
+    const base = platformStats.length
+      ? [...platformStats].sort((a, b) => b.views - a.views).slice(0, 5)
+      : flagship.map((type) => ({ type, views: byType.get(type) ?? 0, engagements: 0, clicks: 0 }));
+    return base;
+  }, [platformStats]);
+
   const donutTotal = Math.max(0, totals.views);
   let donutOffset = 0;
-  const topPlatform = [...platformStats].sort((a, b) => b.views - a.views)[0];
   const connectedCount = connected.length;
   const showcaseCount = SHOWCASE.length;
+  const notConnectedCount = Math.max(0, showcaseCount - connectedCount);
+  const FlowArrow = isAr ? ArrowLeft : ArrowRight;
+
   const titleBlock = (() => {
     if (page === 'accounts') {
       return {
         title: isAr ? 'ربط حسابات التواصل' : 'Connect Social Accounts',
-        sub: isAr ? 'اربط حسابات متجرك لإدارة المحتوى والنشر والتحليل من مكان واحد.' : 'Link your store social accounts to manage, publish, and analyze your content from one place.',
+        sub: isAr
+          ? 'اربط حسابات متجرك لإدارة المحتوى والنشر والتحليل من مكان واحد.'
+          : "Link your store's social media accounts to manage, publish, and analyze your content from one place.",
       };
     }
     if (page === 'create') {
@@ -749,42 +991,132 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
         sub:
           createStep === 0
             ? isAr
-              ? 'اختر منتجاً من متجرك وحوّله إلى منشور.'
+              ? 'اختر منتجاً من متجرك وحوّله إلى منشور على منصات التواصل.'
               : 'Choose a product from your store and turn it into a social media post.'
             : isAr
-              ? 'أنشئ المحتوى وخصصه وانشره عبر المنصات.'
+              ? 'أنشئ المحتوى وخصصه وانشره عبر منصات التواصل الاجتماعي.'
               : 'Create, customize, and publish your content across multiple social media platforms.',
       };
     }
     if (page === 'posts') {
       return {
-        title: isAr ? 'منشورات التواصل' : 'Social Media Posts',
-        sub: isAr ? 'أدر المنشورات وحالتها وأداءها عبر المنصات.' : 'Manage your posts, view their status, and track performance across all platforms.',
+        title: isAr ? 'منشورات التواصل الاجتماعي' : 'Social Media Posts',
+        sub: isAr
+          ? 'أدر منشوراتك، تابع حالتها، وراقب أداءها عبر جميع المنصات.'
+          : 'Manage your posts, view their status, and track performance across all platforms.',
       };
     }
     if (page === 'tracking') {
       return {
         title: isAr ? 'روابط تتبع الطلبات' : 'Order Tracking Links',
-        sub: isAr ? 'رابط فريد لكل منصة لتتبع مصدر الطلبات والمبيعات.' : 'Unique links for each platform to track the source of orders and sales accurately.',
+        sub: isAr
+          ? 'رابط فريد لكل منصة لتتبع مصدر الطلبات والمبيعات بدقة.'
+          : 'Unique links for each platform to track the source of orders and sales accurately.',
       };
     }
     if (page === 'analytics') {
-      return { title: isAr ? 'التحليلات' : 'Analytics', sub: isAr ? 'أرقام حقيقية من الواجهة المركزية فقط.' : 'Real numbers from the central API only.' };
+      return {
+        title: isAr ? 'التحليلات' : 'Analytics',
+        sub: isAr ? 'أرقام حقيقية من الواجهة المركزية فقط.' : 'Real numbers from the central API only.',
+      };
     }
     if (page === 'calendar') {
-      return { title: isAr ? 'تقويم المحتوى' : 'Content Calendar', sub: isAr ? 'المنشورات الحقيقية حسب التاريخ.' : 'Real posts by date.' };
+      return {
+        title: isAr ? 'تقويم المحتوى' : 'Content Calendar',
+        sub: isAr ? 'المنشورات المجدولة والمنشورة حسب التاريخ.' : 'Scheduled and published posts by date.',
+      };
+    }
+    if (page === 'comments') {
+      return {
+        title: isAr ? 'تعليقات المنصات' : 'Social Comments',
+        sub: isAr ? 'اجلب التعليقات الحقيقية وردّ عليها مباشرة من لوحة المتجر.' : 'Import real comments and reply directly from your store dashboard.',
+      };
+    }
+    if (page === 'inbox') {
+      return {
+        title: isAr ? 'صندوق الوارد الموحد' : 'Unified Inbox',
+        sub: isAr ? 'إدارة رسائل عملاء إنستغرام وفيسبوك من مكان واحد.' : 'Manage Instagram and Facebook customer messages from one place.',
+      };
+    }
+    if (page === 'automation') {
+      return {
+        title: isAr ? 'أتمتة الردود التلقائية' : 'Auto-Reply Automation',
+        sub: isAr ? 'أنشئ قواعد رد تلقائي للتعليقات والرسائل على المنصات المتصلة.' : 'Create automatic reply rules for comments and DMs on connected platforms.',
+      };
+    }
+    if (page === 'ai') {
+      return {
+        title: isAr ? 'المساعد الذكي للمحتوى' : 'AI Social Assistant',
+        sub: isAr ? 'توليد أفكار ومحتوى تسويقي لمتجرك.' : 'Generate marketing copy and content ideas for your store.',
+      };
+    }
+    if (page === 'settings') {
+      return {
+        title: isAr ? 'إعدادات الباقة والفوترة' : 'Social Plan & Billing',
+        sub: isAr ? 'إدارة باقة التواصل الاجتماعي وترقية المزايا الاحترافية.' : 'Manage your social plan, free slots, and Pro feature upgrades.',
+      };
     }
     return {
       title: isAr ? 'التواصل الاجتماعي' : 'Social Media',
-      sub: isAr ? 'أدر حساباتك، أنشئ المحتوى، جدول المنشورات، وتابع الأداء.' : 'Manage your social accounts, create content, schedule posts, and track performance.',
+      sub: isAr
+        ? 'أدر حساباتك، أنشئ المحتوى، جدول المنشورات، وتابع الأداء.'
+        : 'Manage your social accounts, create content, schedule posts, and track performance.',
     };
   })();
+
+  const renderProBanner = (featureTitle: string, description: string, bullets: string[]) => (
+    <section className="u-social-pro-banner">
+      <div className="u-social-pro-banner__main">
+        <span className="u-social-pro-banner__icon">
+          <Crown className="w-5 h-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="u-social-pro-banner__title-row">
+            <strong>{featureTitle}</strong>
+            <span className="u-social-pro-pill">
+              <Lock className="w-3 h-3" />
+              {isAr ? 'باقة احترافية' : 'Pro Plan'}
+            </span>
+          </div>
+          <p>{description}</p>
+          <div className="u-social-pro-banner__bullets">
+            {bullets.map((b) => (
+              <span key={b}>
+                <Check className="w-3.5 h-3.5" />
+                {b}
+              </span>
+            ))}
+          </div>
+          {status?.payment?.status === 'pending' ? (
+            <span className="u-social-badge is-warn">
+              {isAr ? 'طلب الدفع قيد مراجعة الإدارة' : 'Payment request pending Master approval'}
+            </span>
+          ) : null}
+        </div>
+      </div>
+      <div className="u-social-pro-banner__cta">
+        <div className="u-social-pro-price">
+          <span className="u-social-muted">{isAr ? 'سعر الترقية' : 'Upgrade Price'}</span>
+          <strong>{proPriceShort}</strong>
+          <span className="u-social-muted">{isAr ? 'شهرياً · تفعيل بعد اعتماد الدفع' : 'per month · activated on approval'}</span>
+        </div>
+        <button
+          type="button"
+          className="unity-btn-primary u-social-cta"
+          onClick={() => openProUpgrade(featureTitle)}
+        >
+          <CreditCard className="w-4 h-4" />
+          <span>{isAr ? `ترقية والدفع (${proPriceShort})` : `Upgrade & Pay (${proPriceShort})`}</span>
+        </button>
+      </div>
+    </section>
+  );
 
   const renderInbox = () => (
     <div className="u-social-chat">
       <aside>
-        <header>{page === 'chat' ? (isAr ? 'المحادثة المباشرة' : 'Live chat') : isAr ? 'صندوق الوارد' : 'Unified inbox'}</header>
-        <p>{isAr ? 'الرسائل متاحة لإنستغرام وفيسبوك بعد الخطة المدفوعة وتفعيل المزود.' : 'Messages work for Instagram and Facebook after the paid plan and provider enablement.'}</p>
+        <header>{isAr ? 'صندوق الوارد' : 'Unified Inbox'}</header>
+        <p>{isAr ? 'الرسائل متاحة لإنستغرام وفيسبوك بعد تفعيل الباقة الاحترافية.' : 'Messages work for Instagram and Facebook once Pro is active.'}</p>
         <input className="u-social-inbox-search" value={inboxQuery} onChange={(e) => setInboxQuery(e.target.value)} placeholder={isAr ? 'بحث المحادثات' : 'Search conversations'} />
         {visibleConversations.length === 0 ? <p>{isAr ? 'لا توجد محادثات.' : 'No conversations.'}</p> : null}
         {visibleConversations.map((row) => (
@@ -868,25 +1200,154 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
     </div>
   );
 
-  const previewCard = (
+  const previewHandle =
+    connected.find((a) => String(a.type) === previewPlatform)?.username ||
+    connected[0]?.username ||
+    activeStore.slug ||
+    activeStore.name ||
+    (isAr ? 'متجري' : 'mystore');
+
+  const renderPreviewCard = (compactTabs = false) => (
     <aside className="u-social-card u-social-preview">
       <header>
-        <strong>{isAr ? 'معاينة المنشور' : 'Preview'}</strong>
+        <strong>{compactTabs ? (isAr ? 'معاينة المنشور' : 'Post Preview') : isAr ? 'المعاينة' : 'Preview'}</strong>
       </header>
-      <div className="u-social-tools">
-        {(picked.length ? picked : SHOWCASE.slice(0, 5)).map((type) => (
-          <SocialPlatformMark key={type} type={type} className="w-6 h-6" />
-        ))}
+      <div className="u-social-preview__tabs" role="tablist" aria-label={isAr ? 'منصة المعاينة' : 'Preview platform'}>
+        {PREVIEW_PLATFORMS.map((type) => {
+          const active = previewPlatform === type;
+          return (
+            <button
+              key={type}
+              type="button"
+              className={active ? 'is-active' : ''}
+              onClick={() => setPreviewPlatform(type)}
+              title={platformName(type, isAr)}
+            >
+              <SocialPlatformMark type={type} className="w-5 h-5" />
+              {compactTabs || active ? <span>{platformName(type, isAr).split(' ')[0]}</span> : null}
+            </button>
+          );
+        })}
       </div>
       <div className="u-social-preview__phone">
-        <div className="u-social-acc-row">
-          <strong>{connected[0]?.username || activeStore.slug || activeStore.name}</strong>
+        <div className="u-social-preview__head">
+          <div className="u-social-preview__who">
+            <span className="u-social-preview__avatar">
+              {activeStore.logo && /^(https?:|\/|data:image\/)/i.test(activeStore.logo) ? (
+                <img src={activeStore.logo} alt="" />
+              ) : (
+                <SocialPlatformMark type={previewPlatform} className="w-5 h-5" />
+              )}
+            </span>
+            <strong>{previewHandle}</strong>
+          </div>
+          <MoreHorizontal className="w-4 h-4 u-social-muted-icon" aria-hidden />
         </div>
-        {previewMedia ? mediaLooksVideo ? <video src={previewMedia} controls /> : <img src={previewMedia} alt="" /> : <div className="u-social-preview__empty">{isAr ? 'لا توجد وسائط بعد.' : 'No media yet.'}</div>}
-        <p>{composedText() || (isAr ? 'سيظهر نص المنشور هنا.' : 'Post text will appear here.')}</p>
+        <div className="u-social-preview__media">
+          {previewMedia ? (
+            mediaLooksVideo ? (
+              <video src={previewMedia} controls />
+            ) : (
+              <img src={previewMedia} alt="" />
+            )
+          ) : (
+            <div className="u-social-preview__empty">
+              <ImagePlus className="w-7 h-7" aria-hidden />
+              <span>{isAr ? 'أضف صورة أو اختر منتجاً للمعاينة' : 'Add media or select a product to preview'}</span>
+            </div>
+          )}
+        </div>
+        <div className="u-social-preview__actions" aria-hidden>
+          <div>
+            <Heart className="w-4 h-4" />
+            <MessageCircle className="w-4 h-4" />
+            <Send className="w-4 h-4" />
+          </div>
+          <Bookmark className="w-4 h-4" />
+        </div>
+        <div className="u-social-preview__caption">
+          <p>
+            <strong>{previewHandle}</strong>{' '}
+            {text.trim() || (isAr ? 'سيظهر نص المنشور هنا مباشرة أثناء الكتابة.' : 'Your post caption will appear here as you write.')}
+          </p>
+          {hashes.length > 0 ? (
+            <p className="u-social-preview__tags">
+              {hashes.map((h) => (h.startsWith('#') ? h : `#${h}`)).join(' ')}
+            </p>
+          ) : null}
+          {activeLinkUrl ? (
+            <p className="u-social-preview__link" dir="ltr">
+              {activeLinkUrl}
+            </p>
+          ) : null}
+        </div>
+      </div>
+      <div className="u-social-preview__dots" aria-hidden>
+        <span className="is-on" />
+        <span />
+        <span />
+        <span />
       </div>
     </aside>
   );
+
+  const primaryTabItems = useMemo(
+    () =>
+      PRIMARY.map((item) => ({
+        id: item.id,
+        label: isAr ? item.ar : item.en,
+        icon: item.icon,
+      })),
+    [isAr],
+  );
+
+  const accountTabItems = useMemo(
+    () => [
+      { id: 'all' as const, label: isAr ? `كل المنصات (${showcaseCount})` : `All Platforms (${showcaseCount})`, icon: LayoutGrid },
+      { id: 'on' as const, label: isAr ? `متصل (${connectedCount})` : `Connected (${connectedCount})`, icon: Check },
+      { id: 'off' as const, label: isAr ? `غير متصل (${notConnectedCount})` : `Not Connected (${notConnectedCount})`, icon: Circle },
+    ],
+    [connectedCount, isAr, notConnectedCount, showcaseCount],
+  );
+
+  const postStatusTabItems = useMemo(
+    () => [
+      { id: 'all' as const, label: isAr ? `كل المنشورات (${posts.length})` : `All Posts (${posts.length})`, icon: Layers },
+      { id: 'SCHEDULED' as const, label: isAr ? `مجدول (${scheduledPosts.length})` : `Scheduled (${scheduledPosts.length})`, icon: CalendarDays },
+      { id: 'PUBLISHED' as const, label: isAr ? `منشور (${publishedPosts.length})` : `Published (${publishedPosts.length})`, icon: Check },
+      { id: 'DRAFT' as const, label: isAr ? `مسودات (${draftPosts.length})` : `Drafts (${draftPosts.length})`, icon: FileText },
+      { id: 'FAILED' as const, label: isAr ? `فشل (${failedPosts.length})` : `Failed (${failedPosts.length})`, icon: X },
+    ],
+    [draftPosts.length, failedPosts.length, isAr, posts.length, publishedPosts.length, scheduledPosts.length],
+  );
+
+  const postsDonutSegments = useMemo(() => {
+    const total = posts.length;
+    if (!total) return [];
+    const list = [
+      { key: 'published', value: publishedPosts.length, color: '#10b981' },
+      { key: 'scheduled', value: scheduledPosts.length, color: '#3b82f6' },
+      { key: 'drafts', value: draftPosts.length, color: '#94a3b8' },
+      { key: 'failed', value: failedPosts.length, color: '#f43f5e' },
+    ];
+    let offset = 0;
+    return list.map((seg) => {
+      const share = (seg.value / total) * 100;
+      const out = { ...seg, share, offset };
+      offset += share;
+      return out;
+    });
+  }, [draftPosts.length, failedPosts.length, posts.length, publishedPosts.length, scheduledPosts.length]);
+
+  const monthRangeLabel = useMemo(() => {
+    const start = new Date(monthCursor.getFullYear(), monthCursor.getMonth(), 1);
+    const end = new Date(monthCursor.getFullYear(), monthCursor.getMonth() + 1, 0);
+    const fmt = (d: Date) => d.toLocaleDateString(isAr ? 'ar' : 'en', { month: 'short', day: 'numeric', year: 'numeric' });
+    return `${fmt(start)} – ${fmt(end)}`;
+  }, [isAr, monthCursor]);
+
+  const showingStart = filteredPosts.length === 0 ? 0 : (listPage - 1) * 5 + 1;
+  const showingEnd = Math.min(filteredPosts.length, listPage * 5);
 
   return (
     <div className="u-social-workspace" dir={isAr ? 'rtl' : 'ltr'}>
@@ -896,152 +1357,363 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
             <h1>{titleBlock.title}</h1>
             <p>{titleBlock.sub}</p>
           </div>
-          {page !== 'create' ? (
+        </div>
+
+        <div className="u-social-nav-row">
+          <div className="u-social-nav-left">
+            <ModernSegmentedTabs
+              items={primaryTabItems}
+              value={PRIMARY.some((p) => p.id === page) ? page : undefined}
+              onChange={(id) => void openPage(id)}
+              aria-label={isAr ? 'أقسام التواصل الاجتماعي' : 'Social media sections'}
+              className="u-social-seg-nav"
+            />
+            <div className="u-social-more" ref={moreRef}>
+              <button
+                type="button"
+                className={`u-social-more__btn ${MORE.some((item) => item.id === page) ? 'is-active' : ''}`}
+                onClick={() => setMoreOpen((v) => !v)}
+              >
+                <Settings2 className="w-3.5 h-3.5" />
+                <span>{isAr ? 'المزيد' : 'More'}</span>
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+              {moreOpen ? (
+                <div className="u-social-more__menu">
+                  {MORE.map((item) => {
+                    const showProTag = Boolean(item.pro && !status?.analytics_paid_plan && !status?.messaging_paid_plan);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={page === item.id ? 'is-active' : ''}
+                        onClick={() => void openPage(item.id)}
+                      >
+                        <span>{isAr ? item.ar : item.en}</span>
+                        {showProTag ? <em className="u-social-more__pro">{isAr ? 'احترافي' : 'PRO'}</em> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          </div>
+          {page !== 'create' && page !== 'posts' ? (
             <button type="button" className="unity-btn-primary u-social-cta" onClick={() => void openPage('create')}>
               <Plus className="w-4 h-4" />
-              {isAr ? 'إنشاء منشور' : 'Create Post'}
+              <span>{isAr ? 'إنشاء منشور' : 'Create Post'}</span>
             </button>
           ) : null}
         </div>
 
-        <div className="u-social-tabs" role="tablist">
-          {PRIMARY.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button key={item.id} type="button" className={page === item.id ? 'is-active' : ''} onClick={() => void openPage(item.id)}>
-                <Icon className="w-3.5 h-3.5" />
-                <span>{isAr ? item.ar : item.en}</span>
-              </button>
-            );
-          })}
-          <div className="u-social-more">
-            <button type="button" className={MORE.some((item) => item.id === page) ? 'is-active' : ''} onClick={() => setMoreOpen((v) => !v)}>
-              <Settings2 className="w-3.5 h-3.5" />
-              {isAr ? 'المزيد' : 'More'}
-            </button>
-            {moreOpen ? (
-              <div className="u-social-more__menu">
-                {MORE.map((item) => (
-                  <button key={item.id} type="button" onClick={() => void openPage(item.id)}>
-                    {isAr ? item.ar : item.en}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        </div>
+        <div className="u-social-workspace__body">
+          {error ? <p className="u-social-banner">{error}</p> : null}
+          {pageError && pageError !== error ? <p className="u-social-banner">{pageError}</p> : null}
+          {status && !status.has_key && !error ? (
+            <p className="u-social-banner">
+              {isAr
+                ? 'المفتاح المركزي غير محفوظ بعد. احفظوه من إعدادات التكامل في لوحة الإدارة.'
+                : 'The central API key is not saved yet. Save it from Master Integrations.'}
+            </p>
+          ) : null}
+          {status?.needs_payment
+            ? renderProBanner(
+                isAr ? 'ترقية مساحة المتجر للباقة الاحترافية' : 'Upgrade Store Social Slot to Pro',
+                isAr
+                  ? 'تم استهلاك جميع المساحات المجانية (٣ متاجر). قم بالترقية لتفعيل الربط والنشر لمتجرك.'
+                  : 'All 3 free store slots are currently used. Upgrade to unlock social publishing for this store.',
+                [
+                  isAr ? 'مساحة متجر مخصصة ومعزولة' : 'Dedicated isolated store slot',
+                  isAr ? 'فتح إكس والتحليلات والرسائل والأتمتة' : 'Unlocks X, Analytics, Inbox & Automations',
+                ],
+              )
+            : null}
 
-        {page === 'official' ? <StoreSocialPublisher onNavigateTab={onNavigateTab} /> : null}
-
-        {page !== 'official' ? (
-          <div className="u-social-workspace__body">
-            {error ? <p className="u-social-banner">{error}</p> : null}
-            {pageError && pageError !== error ? <p className="u-social-banner">{pageError}</p> : null}
-            {status && !status.has_key && !error ? (
-              <p className="u-social-banner">
-                {isAr ? 'المفتاح المركزي غير محفوظ بعد. احفظوه من إعدادات التكامل في لوحة الإدارة.' : 'The central API key is not saved yet. Save it from Master Integrations.'}
-              </p>
-            ) : null}
-
+            {/* ===================== OVERVIEW (IMAGE 1) ===================== */}
             {page === 'overview' ? (
               <>
                 <div className="u-social-kpis">
-                  {[
-                    [isAr ? 'إجمالي المنشورات' : 'Total Posts', String(totals.posts), Send],
-                    [isAr ? 'إجمالي المشاهدات' : 'Total Views', String(totals.views), Eye],
-                    [isAr ? 'إجمالي التفاعل' : 'Total Engagements', String(totals.engagements), Heart],
-                    [isAr ? 'نقرات المتجر' : 'Store Clicks', String(totals.clicks), MousePointerClick],
-                  ].map(([label, value, Icon]) => (
-                    <article key={String(label)} className="u-social-kpi">
-                      <span className="u-social-kpi__icon">{React.createElement(Icon as typeof Send, { className: 'w-4 h-4' })}</span>
-                      <div>
-                        <span>{label as string}</span>
-                        <strong>{value as string}</strong>
-                        <span className="u-social-muted">{isAr ? 'من البيانات الحقيقية' : 'From live data'}</span>
+                  {(
+                    [
+                      {
+                        label: isAr ? 'إجمالي المنشورات' : 'Total Posts',
+                        value: compactNum(totals.posts, isAr),
+                        Icon: Send,
+                        tone: 'teal',
+                      },
+                      {
+                        label: isAr ? 'إجمالي المشاهدات' : 'Total Views',
+                        value: compactNum(totals.views, isAr),
+                        Icon: Eye,
+                        tone: 'aqua',
+                      },
+                      {
+                        label: isAr ? 'إجمالي التفاعل' : 'Total Engagements',
+                        value: compactNum(totals.engagements, isAr),
+                        Icon: Heart,
+                        tone: 'rose',
+                      },
+                      {
+                        label: isAr ? 'نقرات المتجر' : 'Store Clicks',
+                        value: compactNum(totals.clicks, isAr),
+                        Icon: MousePointerClick,
+                        tone: 'sky',
+                      },
+                    ] as const
+                  ).map(({ label, value, Icon, tone }) => (
+                    <article key={label} className="u-social-kpi">
+                      <span className={`u-social-kpi__icon is-${tone}`}>
+                        <Icon className="w-5 h-5" />
+                      </span>
+                      <div className="u-social-kpi__main">
+                        <span className="u-social-kpi__label">{label}</span>
+                        <strong className="u-social-kpi__val">{value}</strong>
+                      </div>
+                      <div className="u-social-kpi__meta">
+                        <span className="u-social-kpi__pill">{isAr ? 'مباشر' : 'Live'}</span>
+                        <span className="u-social-muted">{isAr ? 'آخر ٣٠ يوماً' : 'Last 30 days'}</span>
                       </div>
                     </article>
                   ))}
                 </div>
+
                 <div className="u-social-split">
-                  <section className="u-social-card">
-                    <header>
+                  <section className="u-social-card u-social-card--elevated">
+                    <header className="u-social-card__head">
                       <strong>{isAr ? 'الأداء عبر الوقت' : 'Performance Over Time'}</strong>
-                      <span className="u-social-muted">{isAr ? 'عدد المنشورات الحقيقي · ١٤ يوماً' : 'Real post count · 14 days'}</span>
+                      <div className="u-social-chart-legend">
+                        <span>
+                          <i style={{ background: '#14b8a6' }} />
+                          {isAr ? 'المنشورات' : 'Posts'}
+                        </span>
+                        <span>
+                          <i style={{ background: '#0a3d4a' }} />
+                          {isAr ? 'التفاعل' : 'Engagements'}
+                        </span>
+                      </div>
                     </header>
                     <div className="u-social-chart-wrap">
                       <div className="u-social-chart-y" aria-hidden>
-                        <span>{yTop}</span>
-                        <span>{yMid}</span>
-                        <span>0</span>
+                        {yTicks.map((tick, idx) => (
+                          <span key={`${tick}-${idx}`}>{compactNum(tick, isAr)}</span>
+                        ))}
                       </div>
-                      <div>
-                        <svg className="u-social-chart" viewBox="0 0 320 160" preserveAspectRatio="none" role="img" aria-label={isAr ? 'مخطط المنشورات' : 'Posts chart'}>
-                          {[20, 60, 100, 140].map((y) => (
-                            <line key={y} x1="0" y1={y} x2="320" y2={y} stroke="var(--border)" strokeWidth="1" />
-                          ))}
-                          <polygon fill="color-mix(in srgb, var(--accent) 16%, transparent)" points={chartArea} />
-                          <polyline fill="none" stroke="var(--accent)" strokeWidth="3" points={chartPoints} />
+                      <div className="u-social-chart-area">
+                        <svg
+                          className="u-social-chart"
+                          viewBox={`0 0 ${chartW} ${chartH}`}
+                          preserveAspectRatio="none"
+                          role="img"
+                          aria-label={isAr ? 'مخطط الأداء عبر الوقت' : 'Performance over time chart'}
+                        >
+                          <defs>
+                            <linearGradient id="uSocialTealFill" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor="#14b8a6" stopOpacity="0.34" />
+                              <stop offset="100%" stopColor="#14b8a6" stopOpacity="0.02" />
+                            </linearGradient>
+                            <linearGradient id="uSocialNavyFill" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor="#0a3d4a" stopOpacity="0.22" />
+                              <stop offset="100%" stopColor="#0a3d4a" stopOpacity="0.01" />
+                            </linearGradient>
+                          </defs>
+                          {[0, 0.33, 0.66, 1].map((ratio) => {
+                            const y = padTop + plotH * ratio;
+                            return (
+                              <line
+                                key={ratio}
+                                x1="0"
+                                y1={y}
+                                x2={chartW}
+                                y2={y}
+                                stroke="var(--border)"
+                                strokeOpacity="0.65"
+                                strokeWidth="1"
+                              />
+                            );
+                          })}
+                          {postsAreaPath ? <path d={postsAreaPath} fill="url(#uSocialTealFill)" /> : null}
+                          {engAreaPath ? <path d={engAreaPath} fill="url(#uSocialNavyFill)" /> : null}
+                          {postsLinePath ? (
+                            <path d={postsLinePath} fill="none" stroke="#14b8a6" strokeWidth="2.6" strokeLinecap="round" />
+                          ) : null}
+                          {engLinePath ? (
+                            <path d={engLinePath} fill="none" stroke="#0a3d4a" strokeWidth="2.2" strokeLinecap="round" />
+                          ) : null}
+                          {postsPts.length > 0 ? (
+                            <circle
+                              cx={postsPts[postsPts.length - 1].x}
+                              cy={postsPts[postsPts.length - 1].y}
+                              r="4.5"
+                              fill="var(--surface)"
+                              stroke="#14b8a6"
+                              strokeWidth="2.5"
+                            />
+                          ) : null}
+                          {engPts.length > 0 ? (
+                            <circle
+                              cx={engPts[engPts.length - 1].x}
+                              cy={engPts[engPts.length - 1].y}
+                              r="4"
+                              fill="var(--surface)"
+                              stroke="#0a3d4a"
+                              strokeWidth="2.2"
+                            />
+                          ) : null}
                         </svg>
                         <div className="u-social-chart-x">
-                          <span>{daySeries[0]?.label}</span>
-                          <span>{daySeries[6]?.label}</span>
-                          <span>{daySeries[13]?.label}</span>
+                          {xTickIndices.map((idx) => (
+                            <span key={idx}>{daySeries[idx]?.label || ''}</span>
+                          ))}
                         </div>
                       </div>
                     </div>
                   </section>
-                  <section className="u-social-card">
-                    <header>
+
+                  <section className="u-social-card u-social-card--elevated">
+                    <header className="u-social-card__head">
                       <strong>{isAr ? 'الحسابات المتصلة' : 'Connected Accounts'}</strong>
-                      <button type="button" onClick={() => void openPage('accounts')}>
-                        {isAr ? 'إدارة' : 'Manage'}
+                      <button type="button" className="u-social-link-arrow" onClick={() => void openPage('accounts')}>
+                        <span>{isAr ? 'إدارة' : 'Manage'}</span>
+                        <FlowArrow className="w-3.5 h-3.5" />
                       </button>
                     </header>
-                    {SHOWCASE.slice(0, 5).map((type) => {
-                      const acc = accountMap.get(type);
-                      return (
-                        <div key={type} className="u-social-acc-row">
-                          <SocialPlatformMark type={type} />
-                          <div>
-                            <strong>{platformName(type, isAr)}</strong>
-                            <span className="u-social-muted">{acc?.username || acc?.display_name || (isAr ? 'غير مربوط' : 'Not linked')}</span>
+                    <div className="u-social-acc-list">
+                      {SHOWCASE.slice(0, 5).map((type) => {
+                        const acc = accountMap.get(type);
+                        return (
+                          <div key={type} className="u-social-acc-row">
+                            <SocialPlatformMark type={type} className="w-8 h-8 shrink-0" />
+                            <div className="u-social-acc-row__info">
+                              <strong>{platformName(type, isAr)}</strong>
+                              <span className="u-social-muted">
+                                {acc?.username || acc?.display_name || (isAr ? 'غير مربوط' : 'Not linked')}
+                              </span>
+                            </div>
+                            <span className={`u-social-badge ${acc?.is_connected ? 'is-on' : 'is-off'}`}>
+                              {acc?.is_connected ? (
+                                <>
+                                  <Check className="w-3 h-3" />
+                                  {isAr ? 'متصل' : 'Connected'}
+                                </>
+                              ) : isAr ? (
+                                'غير متصل'
+                              ) : (
+                                'Not Connected'
+                              )}
+                            </span>
+                            <button
+                              type="button"
+                              className="u-social-icon-btn"
+                              aria-label={isAr ? 'إعدادات الحساب' : 'Account settings'}
+                              onClick={() =>
+                                setAccountSettings(
+                                  acc || {
+                                    type,
+                                    is_connected: false,
+                                    comments_supported: false,
+                                    messaging_supported: false,
+                                    twitter_paid: type === 'TWITTER',
+                                  },
+                                )
+                              }
+                            >
+                              <MoreHorizontal className="w-4 h-4" />
+                            </button>
                           </div>
-                          <span className={`u-social-badge ${acc?.is_connected ? 'is-on' : 'is-off'}`}>
-                            {acc?.is_connected ? (isAr ? 'متصل' : 'Connected') : isAr ? 'غير متصل' : 'Not Connected'}
-                          </span>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </section>
                 </div>
+
                 <div className="u-social-split">
-                  <section className="u-social-card">
-                    <header>
+                  <section className="u-social-card u-social-card--elevated">
+                    <header className="u-social-card__head">
                       <strong>{isAr ? 'أحدث المنشورات' : 'Recent Posts'}</strong>
-                      <button type="button" onClick={() => void openPage('posts')}>
-                        {isAr ? 'عرض الكل' : 'View All'}
+                      <button type="button" className="u-social-link-arrow" onClick={() => void openPage('posts')}>
+                        <span>{isAr ? 'عرض الكل' : 'View All'}</span>
+                        <FlowArrow className="w-3.5 h-3.5" />
                       </button>
                     </header>
-                    {posts.length === 0 ? <p className="u-social-muted">{isAr ? 'لا توجد منشورات.' : 'No records found.'}</p> : null}
-                    {posts.slice(0, 4).map((row) => (
-                      <div key={String(row.id || postTitle(row, isAr))} className="u-social-recent">
-                        {postPlatforms(row)[0] ? <SocialPlatformMark type={postPlatforms(row)[0]} /> : null}
-                        <div>
-                          <strong>{postTitle(row, isAr)}</strong>
-                          <span className="u-social-muted">{fmtWhen(String(row.postDate || row.createdAt || ''))}</span>
-                        </div>
-                        <span className={`u-social-badge ${['PUBLISHED', 'POSTED', 'SUCCESS'].includes(postStatus(row)) ? 'is-on' : 'is-off'}`}>{postStatus(row) || '—'}</span>
+                    {posts.length === 0 ? (
+                      <div className="u-social-empty-box">
+                        <p className="u-social-muted">{isAr ? 'لا توجد منشورات بعد.' : 'No posts yet.'}</p>
+                        <button type="button" className="u-social-ghost" onClick={() => void openPage('create')}>
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>{isAr ? 'إنشاء أول منشور' : 'Create your first post'}</span>
+                        </button>
                       </div>
-                    ))}
+                    ) : (
+                      <div className="u-social-recent-list">
+                        {posts.slice(0, 3).map((row) => {
+                          const st = postStatusMeta(postStatus(row), isAr);
+                          const thumb = postThumb(row);
+                          const firstPlat = postPlatforms(row)[0];
+                          const whenParts = fmtDateParts(String(row.postDate || row.createdAt || ''));
+                          const viewsVal = numFrom(row, /view|impression|reach/i);
+                          const likesVal = numFrom(row, /like/i);
+                          const commentsVal = numFrom(row, /comment/i);
+                          return (
+                            <div key={String(row.id || postTitle(row, isAr))} className="u-social-recent">
+                              <div className="u-social-recent__thumb">
+                                {thumb ? (
+                                  <img src={thumb} alt="" />
+                                ) : (
+                                  <span className="u-social-recent__placeholder">
+                                    <FileText className="w-5 h-5" />
+                                  </span>
+                                )}
+                                {firstPlat ? (
+                                  <span className="u-social-recent__plat">
+                                    <SocialPlatformMark type={firstPlat} className="w-4 h-4" />
+                                  </span>
+                                ) : null}
+                              </div>
+                              <div className="u-social-recent__info">
+                                <strong>{postTitle(row, isAr)}</strong>
+                                <span className="u-social-muted">
+                                  {whenParts.date}
+                                  {whenParts.time ? ` · ${whenParts.time}` : ''}
+                                </span>
+                                <span className={`u-social-badge is-${st.tone}`}>{st.label}</span>
+                              </div>
+                              <div className="u-social-recent__metrics">
+                                <span>
+                                  <Eye className="w-3.5 h-3.5" />
+                                  {compactNum(viewsVal, isAr)}
+                                </span>
+                                <span>
+                                  <Heart className="w-3.5 h-3.5" />
+                                  {compactNum(likesVal, isAr)}
+                                </span>
+                                <span>
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  {compactNum(commentsVal, isAr)}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                className="u-social-icon-btn"
+                                aria-label={isAr ? 'تفاصيل المنشور' : 'Post details'}
+                                onClick={() => setPostDetail(row)}
+                              >
+                                <MoreHorizontal className="w-4 h-4" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </section>
-                  <section className="u-social-card">
-                    <header>
-                      <strong>{isAr ? 'أفضل المنصات' : 'Top Platforms'}</strong>
+
+                  <section className="u-social-card u-social-card--elevated">
+                    <header className="u-social-card__head">
+                      <strong>{isAr ? 'أفضل المنصات (المشاهدات)' : 'Top Platforms (Views)'}</strong>
                     </header>
                     <div className="u-social-donut-wrap">
                       <svg className="u-social-donut" viewBox="0 0 42 42" aria-hidden>
-                        <circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--border)" strokeWidth="6" />
-                        {platformStats.map((row, i) => {
+                        <circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--border)" strokeWidth="5.2" />
+                        {topPlatformRows.map((row, i) => {
                           const share = donutTotal ? (row.views / donutTotal) * 100 : 0;
                           const dash = `${share} ${100 - share}`;
                           const el = (
@@ -1052,35 +1724,33 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
                               r="15.9"
                               fill="none"
                               stroke={DONUT[i % DONUT.length]}
-                              strokeWidth="6"
+                              strokeWidth="5.2"
                               strokeDasharray={dash}
-                              strokeDashoffset={-donutOffset}
+                              strokeDashoffset={25 - donutOffset}
                             />
                           );
                           donutOffset += share;
                           return el;
                         })}
-                        <text x="21" y="20" textAnchor="middle" fontSize="5" fontWeight="800" fill="currentColor">
-                          {totals.views}
+                        <text x="21" y="20" textAnchor="middle" fontSize="5.2" fontWeight="900" fill="currentColor">
+                          {compactNum(totals.views, isAr)}
                         </text>
-                        <text x="21" y="26" textAnchor="middle" fontSize="3.2" fill="currentColor">
-                          {isAr ? 'مشاهدات' : 'Views'}
+                        <text x="21" y="25.5" textAnchor="middle" fontSize="2.7" fontWeight="700" fill="var(--muted)">
+                          {isAr ? 'إجمالي المشاهدات' : 'Total Views'}
                         </text>
                       </svg>
-                      <div>
-                        {platformStats.length === 0 ? <p className="u-social-muted">{isAr ? 'لا توجد أرقام منصات بعد.' : 'No platform numbers yet.'}</p> : null}
-                        {platformStats.map((row) => (
-                          <div key={row.type} className="u-social-acc-row">
-                            <SocialPlatformMark type={row.type} className="w-5 h-5" />
-                            <div>
+                      <div className="u-social-top-plats">
+                        {topPlatformRows.map((row, i) => (
+                          <div key={row.type} className="u-social-top-plat">
+                            <span className="u-social-top-plat__name">
+                              <i style={{ background: DONUT[i % DONUT.length] }} />
+                              <SocialPlatformMark type={row.type} className="w-5 h-5 shrink-0" />
                               <strong>{platformName(row.type, isAr)}</strong>
-                            </div>
-                            <span className="u-social-muted">
-                              {pct(row.views, donutTotal)} · {row.views}
                             </span>
+                            <span className="u-social-top-plat__pct">{pct(row.views, donutTotal)}</span>
+                            <span className="u-social-top-plat__num">{compactNum(row.views, isAr)}</span>
                           </div>
                         ))}
-                        {topPlatform ? <p className="u-social-muted">{isAr ? `الأعلى: ${platformName(topPlatform.type, true)}` : `Top: ${platformName(topPlatform.type, false)}`}</p> : null}
                       </div>
                     </div>
                   </section>
@@ -1088,177 +1758,309 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
               </>
             ) : null}
 
+            {/* ===================== ACCOUNTS (IMAGE 2) ===================== */}
             {page === 'accounts' ? (
               <>
                 <div className="u-social-hero">
-                  <div className="u-social-hero__copy">
-                    <h2>{isAr ? 'اربط حساباتك وأدرها' : 'Connect & Manage Your Social Accounts'}</h2>
-                    <p className="u-social-muted">
-                      {isAr ? 'اربط الحسابات، أنشئ المنشورات، جدول المحتوى، وتابع الأداء عبر المنصات.' : 'Link your accounts, create and schedule posts, track performance, and grow your store across all platforms.'}
-                    </p>
-                    <div className="u-social-hero__icons">
-                      {SHOWCASE.map((type) => (
-                        <SocialPlatformMark key={type} type={type} />
-                      ))}
+                  <div className="u-social-hero__banner">
+                    <div className="u-social-hero__text">
+                      <h2>{isAr ? 'اربط حساباتك وأدرها من مكان واحد' : 'Connect & Manage Your Social Accounts'}</h2>
+                      <p>
+                        {isAr
+                          ? 'اربط حساباتك، أنشئ المحتوى وجدول المنشورات، تابع الأداء، وطوّر متجرك عبر جميع المنصات.'
+                          : 'Link your accounts, create and schedule posts, track performance, and grow your store across all platforms.'}
+                      </p>
+                    </div>
+                    <div className="u-social-hero__stage" aria-hidden>
+                      <div className="u-social-hero__orbit" />
+                      <div className="u-social-hero__phone">
+                        <span className="u-social-hero__notch" />
+                        <span className="u-social-hero__emblem">
+                          <Share2 className="w-5 h-5" />
+                        </span>
+                      </div>
+                      <span className="u-social-orbit-icon is-p1"><SocialPlatformMark type="INSTAGRAM" className="w-8 h-8" /></span>
+                      <span className="u-social-orbit-icon is-p2"><SocialPlatformMark type="TIKTOK" className="w-8 h-8" /></span>
+                      <span className="u-social-orbit-icon is-p3"><SocialPlatformMark type="SNAPCHAT" className="w-8 h-8" /></span>
+                      <span className="u-social-orbit-icon is-p4"><SocialPlatformMark type="TWITTER" className="w-7 h-7" /></span>
+                      <span className="u-social-orbit-icon is-p5"><SocialPlatformMark type="YOUTUBE" className="w-7 h-7" /></span>
+                      <span className="u-social-orbit-icon is-p6"><SocialPlatformMark type="FACEBOOK" className="w-8 h-8" /></span>
+                      <span className="u-social-orbit-icon is-p7"><SocialPlatformMark type="LINKEDIN" className="w-7 h-7" /></span>
+                      <span className="u-social-orbit-icon is-p8"><SocialPlatformMark type="PINTEREST" className="w-7 h-7" /></span>
+                      <span className="u-social-orbit-icon is-p9"><SocialPlatformMark type="THREADS" className="w-7 h-7" /></span>
+                      <span className="u-social-orbit-icon is-p10"><SocialPlatformMark type="TELEGRAM" className="w-7 h-7" /></span>
                     </div>
                   </div>
-                  <section className="u-social-card">
-                    <header>
+
+                  <section className="u-social-card u-social-card--elevated">
+                    <header className="u-social-card__head">
                       <strong>{isAr ? 'حالة الربط' : 'Connection Status'}</strong>
                     </header>
                     <div className="u-social-status">
                       <svg viewBox="0 0 42 42" aria-hidden>
-                        <circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--border)" strokeWidth="6" />
+                        <circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--border)" strokeWidth="4.8" />
                         <circle
                           cx="21"
                           cy="21"
                           r="15.9"
                           fill="none"
-                          stroke="var(--accent)"
-                          strokeWidth="6"
+                          stroke="#14b8a6"
+                          strokeWidth="4.8"
+                          strokeLinecap="round"
                           strokeDasharray={`${showcaseCount ? (connectedCount / showcaseCount) * 100 : 0} ${100 - (showcaseCount ? (connectedCount / showcaseCount) * 100 : 0)}`}
                           strokeDashoffset="25"
                         />
-                        <text x="21" y="20" textAnchor="middle" fontSize="6" fontWeight="800" fill="currentColor">
-                          {connectedCount}/{showcaseCount}
+                        <text x="21" y="20" textAnchor="middle" fontSize="5.4" fontWeight="900" fill="currentColor">
+                          {connectedCount} / {showcaseCount}
                         </text>
-                        <text x="21" y="26" textAnchor="middle" fontSize="3.2" fill="currentColor">
+                        <text x="21" y="25.5" textAnchor="middle" fontSize="2.9" fontWeight="700" fill="var(--muted)">
                           {isAr ? 'متصل' : 'Connected'}
                         </text>
                       </svg>
-                      <div>
-                        <strong dir="ltr">
-                          {connectedCount} / {showcaseCount}
-                        </strong>
-                        <p className="u-social-muted">{isAr ? 'متصل' : 'Connected'}</p>
-                        <div className="u-social-legend">
-                          <span>
-                            <i style={{ background: 'var(--accent)' }} />
-                            {isAr ? `متصل (${connectedCount})` : `Connected (${connectedCount})`}
-                          </span>
-                          <span>
-                            <i style={{ background: 'var(--border)' }} />
-                            {isAr ? `غير متصل (${Math.max(0, showcaseCount - connectedCount)})` : `Not Connected (${Math.max(0, showcaseCount - connectedCount)})`}
-                          </span>
-                        </div>
+                      <div className="u-social-legend">
+                        <span>
+                          <i style={{ background: '#14b8a6' }} />
+                          {isAr ? `متصل (${connectedCount})` : `Connected (${connectedCount})`}
+                        </span>
+                        <span>
+                          <i style={{ background: 'var(--border)' }} />
+                          {isAr ? `غير متصل (${notConnectedCount})` : `Not Connected (${notConnectedCount})`}
+                        </span>
                       </div>
                     </div>
                   </section>
                 </div>
-                <div className="u-social-toolbar">
-                  <button type="button" className={accountFilter === 'all' ? 'unity-btn-primary' : 'u-social-ghost'} onClick={() => setAccountFilter('all')}>
-                    {isAr ? `كل المنصات (${SHOWCASE.length})` : `All Platforms (${SHOWCASE.length})`}
-                  </button>
-                  <button type="button" className={accountFilter === 'on' ? 'unity-btn-primary' : 'u-social-ghost'} onClick={() => setAccountFilter('on')}>
-                    {isAr ? `متصل (${connectedCount})` : `Connected (${connectedCount})`}
-                  </button>
-                  <button type="button" className={accountFilter === 'off' ? 'unity-btn-primary' : 'u-social-ghost'} onClick={() => setAccountFilter('off')}>
-                    {isAr ? `غير متصل (${Math.max(0, showcaseCount - connectedCount)})` : `Not Connected (${Math.max(0, showcaseCount - connectedCount)})`}
-                  </button>
-                  <label className="u-social-search">
-                    <Search className="w-4 h-4" />
-                    <input value={accountQuery} onChange={(e) => setAccountQuery(e.target.value)} placeholder={isAr ? 'بحث المنصات أو الحسابات' : 'Search platforms or accounts...'} />
-                  </label>
-                  <button type="button" className="unity-btn-primary" onClick={() => document.getElementById('u-social-acc-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
-                    {isAr ? 'ربط حساب' : 'Connect Account'}
-                  </button>
+
+                <div className="u-social-accounts-bar">
+                  <ModernSegmentedTabs
+                    items={accountTabItems}
+                    value={accountFilter}
+                    onChange={(val) => setAccountFilter(val)}
+                    aria-label={isAr ? 'تصفية المنصات' : 'Filter platforms'}
+                  />
+                  <div className="u-social-accounts-bar__right">
+                    <label className="u-social-search-box">
+                      <Search className="w-4 h-4" />
+                      <input
+                        value={accountQuery}
+                        onChange={(e) => setAccountQuery(e.target.value)}
+                        placeholder={isAr ? 'بحث المنصات أو الحسابات...' : 'Search platforms or accounts...'}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="unity-btn-primary u-social-cta"
+                      onClick={() => document.getElementById('u-social-acc-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>{isAr ? 'ربط حساب' : 'Connect Account'}</span>
+                    </button>
+                  </div>
                 </div>
+
                 <div className="u-social-acc-grid" id="u-social-acc-grid">
                   {showcaseAccounts.map((acc) => {
                     const type = String(acc.type);
                     const locked = type === 'TWITTER' && !status?.twitter_unlocked;
                     return (
-                      <article key={type} className="u-social-acc-card">
-                        <header>
-                          {acc.avatar_url ? <img src={acc.avatar_url} alt="" /> : <SocialPlatformMark type={type} />}
-                          <div>
-                            <strong>{platformName(type, isAr)}</strong>
-                            <p>{platformHint(type, isAr)}</p>
+                      <article key={type} className={`u-social-acc-card ${acc.is_connected ? 'is-connected' : ''}`}>
+                        <div className="u-social-acc-card__top">
+                          <header>
+                            <SocialPlatformMark type={type} className="w-9 h-9 shrink-0" />
+                            <div className="min-w-0">
+                              <strong>{platformName(type, isAr)}</strong>
+                              <p>{platformHint(type, isAr)}</p>
+                            </div>
+                          </header>
+
+                          <div className="u-social-acc-card__status">
+                            <span className={`u-social-badge ${acc.is_connected ? 'is-on' : 'is-off'}`}>
+                              {acc.is_connected ? (
+                                <>
+                                  <Check className="w-3 h-3" />
+                                  {isAr ? 'متصل (1)' : 'Connected (1)'}
+                                </>
+                              ) : (
+                                <>
+                                  <span className="u-social-dot" />
+                                  {isAr ? 'غير متصل' : 'Not Connected'}
+                                </>
+                              )}
+                            </span>
+                            {acc.is_connected ? <ChevronDown className="w-3.5 h-3.5 u-social-muted-icon" aria-hidden /> : null}
                           </div>
-                        </header>
-                        <span className={`u-social-badge ${acc.is_connected ? 'is-on' : 'is-off'}`}>
-                          {acc.is_connected ? (isAr ? 'متصل (1)' : 'Connected (1)') : isAr ? 'غير متصل' : 'Not Connected'}
-                        </span>
-                        {acc.is_connected ? (
-                          <div className="u-social-acc-user">
-                            <span>{acc.username || acc.display_name || (isAr ? 'حساب مربوط' : 'Linked account')}</span>
-                            <button type="button" className="u-social-linkish" onClick={() => setAccountSettings(acc)}>
-                              {isAr ? 'إدارة' : 'Manage'}
+
+                          {acc.is_connected ? (
+                            <div className="u-social-acc-user">
+                              <div className="u-social-acc-user__id">
+                                {acc.avatar_url ? (
+                                  <img src={acc.avatar_url} alt="" />
+                                ) : (
+                                  <span className="u-social-acc-user__fallback">
+                                    <SocialPlatformMark type={type} className="w-4 h-4" />
+                                  </span>
+                                )}
+                                <div className="min-w-0">
+                                  <strong>{acc.username || acc.display_name || (isAr ? 'حساب مربوط' : 'Linked account')}</strong>
+                                  <span>{platformAccountKind(type, isAr)}</span>
+                                </div>
+                              </div>
+                              <div className="u-social-acc-user__ops">
+                                <button
+                                  type="button"
+                                  className="u-social-icon-btn"
+                                  aria-label={isAr ? 'إعدادات الحساب' : 'Account settings'}
+                                  onClick={() => setAccountSettings(acc)}
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="u-social-icon-btn"
+                                  aria-label={isAr ? 'خيارات الحساب' : 'Account options'}
+                                  onClick={() => setAccountSettings(acc)}
+                                >
+                                  <MoreHorizontal className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+
+                        <div className="u-social-acc-card__foot">
+                          {locked ? (
+                            <button
+                              type="button"
+                              className="unity-btn-primary"
+                              onClick={() => openProUpgrade(isAr ? 'ربط حساب إكس (تويتر)' : 'Connect X (Twitter)')}
+                            >
+                              <CreditCard className="w-3.5 h-3.5" />
+                              <span>{isAr ? `فتح احترافي · ${proPriceShort}` : `Unlock Pro · ${proPriceShort}`}</span>
                             </button>
-                          </div>
-                        ) : null}
-                        {locked ? (
-                          <button type="button" className="unity-btn-primary" onClick={() => void connect(type)}>
-                            {isAr ? 'يتطلب رسوم الفتح' : 'Unlock fee required'}
-                          </button>
-                        ) : acc.is_connected ? (
-                          <button
-                            type="button"
-                            className="u-social-ghost"
-                            disabled={busy}
-                            onClick={() =>
-                              void disconnectBundleAccount(storeId, type)
-                                .then(() => loadStatus())
-                                .catch((e) => showFail(e, isAr ? 'تعذر الفصل' : 'Disconnect failed'))
-                            }
-                          >
-                            {isAr ? 'فصل الحساب' : 'Disconnect'}
-                          </button>
-                        ) : (
-                          <button type="button" className="unity-btn-primary" disabled={busy} onClick={() => void connect(type)}>
-                            <Link2 className="w-3.5 h-3.5" />
-                            {isAr ? 'ربط الحساب' : 'Connect Account'}
-                          </button>
-                        )}
-                        {acc.is_connected ? (
-                          <button type="button" className="u-social-ghost" disabled={busy} onClick={() => void connect(type)}>
-                            {isAr ? 'إعادة الربط' : 'Add Another Account'}
-                          </button>
-                        ) : null}
+                          ) : acc.is_connected ? (
+                            <div className="u-social-acc-card__dual">
+                              <button type="button" className="u-social-soft-btn" disabled={busy} onClick={() => void connect(type)}>
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>{isAr ? 'إضافة حساب آخر' : 'Add Another Account'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="u-social-link-danger"
+                                disabled={busy}
+                                onClick={() =>
+                                  void disconnectBundleAccount(storeId, type)
+                                    .then(() => loadStatus())
+                                    .catch((e) => showFail(e, isAr ? 'تعذر الفصل' : 'Disconnect failed'))
+                                }
+                              >
+                                {isAr ? 'فصل' : 'Disconnect'}
+                              </button>
+                            </div>
+                          ) : (
+                            <button type="button" className="unity-btn-primary" disabled={busy} onClick={() => void connect(type)}>
+                              <Link2 className="w-3.5 h-3.5" />
+                              <span>{isAr ? 'ربط الحساب' : 'Connect Account'}</span>
+                            </button>
+                          )}
+                        </div>
                       </article>
                     );
                   })}
                 </div>
-                <div className="u-social-feat">
-                  <div className="u-social-feat__title">
-                    <strong>{isAr ? 'إدارة الحسابات' : 'Account Management Features'}</strong>
-                    <p className="u-social-muted">{isAr ? 'الربط الحقيقي فقط بعد نجاح الواجهة.' : 'Connected only after a real API success.'}</p>
+
+                <section className="u-social-feat-card">
+                  <div className="u-social-feat-card__head">
+                    <span className="u-social-feat-card__gear">
+                      <Settings className="w-5 h-5" />
+                    </span>
+                    <strong>{isAr ? 'ميزات إدارة الحسابات' : 'Account Management Features'}</strong>
                   </div>
-                  {[
-                    [isAr ? 'حسابات متعددة' : 'Multiple Accounts', isAr ? 'اربط أكثر من حساب لكل منصة إن دعم المزود.' : 'Link more than one account per platform when the provider allows it.'],
-                    [isAr ? 'إعادة الربط' : 'Reconnection', isAr ? 'أعد الربط عندما ينتهي الرمز.' : 'Re-link accounts when access expires.'],
-                    [isAr ? 'فصل الحساب' : 'Disconnect', isAr ? 'افصل أي حساب مربوط في أي وقت.' : 'Remove a linked account anytime.'],
-                    [isAr ? 'الصلاحيات' : 'Permissions', isAr ? 'صلاحيات الفريق تبقى من وحدة الموظفين.' : 'Who can create, edit, and publish stays in Employees.'],
-                  ].map(([title, copy]) => (
-                    <article key={title}>
-                      <strong>{title}</strong>
-                      <p className="u-social-muted">{copy}</p>
-                    </article>
+                  {(
+                    [
+                      {
+                        Icon: Users,
+                        title: isAr ? 'حسابات متعددة' : 'Multiple Accounts',
+                        copy: isAr ? 'اربط أكثر من حساب لكل منصة عند دعم المزود.' : 'Link more than one account per platform.',
+                      },
+                      {
+                        Icon: RefreshCw,
+                        title: isAr ? 'إعادة الربط' : 'Reconnection',
+                        copy: isAr ? 'أعد ربط الحسابات عند انتهاء صلاحية الوصول.' : 'Re-link accounts when access expires.',
+                      },
+                      {
+                        Icon: Unlink,
+                        title: isAr ? 'فصل الحساب' : 'Disconnect',
+                        copy: isAr ? 'أزل أي حساب مربوط في أي وقت بسهولة.' : 'Remove a linked account anytime.',
+                      },
+                      {
+                        Icon: ShieldCheck,
+                        title: isAr ? 'الصلاحيات' : 'Permissions',
+                        copy: isAr ? 'تحكم بمن يمكنه إنشاء وتعديل ونشر المحتوى.' : 'Control who can create, edit, and publish posts.',
+                      },
+                    ] as const
+                  ).map(({ Icon, title, copy }) => (
+                    <div key={title} className="u-social-feat-item">
+                      <span className="u-social-feat-item__icon">
+                        <Icon className="w-4 h-4" />
+                      </span>
+                      <div>
+                        <strong>{title}</strong>
+                        <p>{copy}</p>
+                      </div>
+                    </div>
                   ))}
-                </div>
+                </section>
               </>
             ) : null}
 
+            {/* ===================== SELECT PRODUCT FOR POST (IMAGE 4) ===================== */}
             {page === 'create' && createStep === 0 ? (
               <>
-                <div className="u-social-steps">
+                <div className="u-social-steps" role="list">
                   {[
                     [1, isAr ? 'اختيار المنتج' : 'Select Product'],
                     [2, isAr ? 'تعديل المحتوى' : 'Edit Content'],
                     [3, isAr ? 'المنصات' : 'Platforms'],
                     [4, isAr ? 'الجدولة والنشر' : 'Schedule & Publish'],
                   ].map(([n, label]) => (
-                    <span key={String(n)} className={n === 1 ? 'is-on' : ''}>
+                    <button
+                      key={String(n)}
+                      type="button"
+                      className={`u-social-step ${n === 1 ? 'is-on' : ''}`}
+                      onClick={() => {
+                        if (n === 2) setCreateStep(1);
+                        if (n === 3) setCreateStep(2);
+                        if (n === 4) setCreateStep(3);
+                      }}
+                    >
                       <b>{n}</b>
-                      {label}
-                    </span>
+                      <span>{label}</span>
+                    </button>
                   ))}
                 </div>
+
                 <div className="u-social-pick">
-                  <section className="u-social-card">
+                  <section className="u-social-card u-social-card--elevated u-social-pick__list">
                     <div className="u-social-pick-filters">
-                      <input className="u-social-field" value={productQuery} onChange={(e) => { setProductQuery(e.target.value); setProductPage(1); }} placeholder={isAr ? 'بحث المنتجات' : 'Search products...'} />
-                      <select className="u-social-field" value={productCat} onChange={(e) => { setProductCat(e.target.value); setProductPage(1); }}>
+                      <label className="u-social-search-box">
+                        <Search className="w-4 h-4" />
+                        <input
+                          value={productQuery}
+                          onChange={(e) => {
+                            setProductQuery(e.target.value);
+                            setProductPage(1);
+                          }}
+                          placeholder={isAr ? 'بحث المنتجات...' : 'Search products...'}
+                        />
+                      </label>
+                      <select
+                        className="u-social-field"
+                        value={productCat}
+                        onChange={(e) => {
+                          setProductCat(e.target.value);
+                          setProductPage(1);
+                        }}
+                      >
                         {categories.map((cat) => (
                           <option key={cat} value={cat}>
                             {cat === 'all' ? (isAr ? 'كل التصنيفات' : 'All Categories') : cat}
@@ -1266,251 +2068,757 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
                         ))}
                       </select>
                     </div>
-                    {pagedProducts.length === 0 ? <p className="u-social-muted">{isAr ? 'لا توجد منتجات.' : 'No records found.'}</p> : null}
-                    {pagedProducts.map((product) => (
-                      <button
-                        key={product.id}
-                        type="button"
-                        className={`u-social-prod-card ${selectedProduct?.id === product.id ? 'is-on' : ''}`}
-                        onClick={() => pickProduct(product)}
-                      >
-                        {product.image ? <img src={product.image} alt="" /> : <span className="u-social-kpi__icon" />}
-                        <div>
-                          <strong>{productName(product, isAr)}</strong>
-                          <span className="u-social-muted">{money(Number(product.discountedPrice ?? product.price ?? 0), isAr)}</span>
-                        </div>
-                        <span className={`u-social-badge ${product.stock > 5 ? 'is-on' : product.stock > 0 ? 'is-warn' : 'is-bad'}`}>
-                          {product.stock > 5 ? (isAr ? 'متوفر' : 'In Stock') : product.stock > 0 ? (isAr ? `كمية منخفضة (${product.stock})` : `Low Stock (${product.stock})`) : isAr ? 'غير متوفر' : 'Out of stock'}
-                        </span>
-                        <span className="u-social-radio" aria-hidden />
-                      </button>
-                    ))}
-                    <div className="u-social-pager">
-                      <span className="u-social-muted">{isAr ? `صفحة ${productPage} من ${productPages}` : `Page ${productPage} of ${productPages}`}</span>
-                      <div className="u-social-tools">
-                        <button type="button" disabled={productPage <= 1} onClick={() => setProductPage((p) => p - 1)}>
-                          ‹
+
+                    <div className="u-social-prod-stack">
+                      {pagedProducts.length === 0 ? (
+                        <p className="u-social-muted u-social-empty-inline">{isAr ? 'لا توجد منتجات.' : 'No products found.'}</p>
+                      ) : null}
+                      {pagedProducts.map((product) => (
+                        <button
+                          key={product.id}
+                          type="button"
+                          className={`u-social-prod-card ${selectedProduct?.id === product.id ? 'is-on' : ''}`}
+                          onClick={() => pickProduct(product)}
+                        >
+                          {product.image ? (
+                            <img src={product.image} alt="" />
+                          ) : (
+                            <span className="u-social-prod-card__empty">
+                              <Package className="w-5 h-5" />
+                            </span>
+                          )}
+                          <div className="u-social-prod-card__info">
+                            <strong>{productName(product, isAr)}</strong>
+                            <div className="u-social-prod-card__sub">
+                              <span className="u-social-prod-card__price">
+                                {money(Number(product.discountedPrice ?? product.price ?? 0), isAr)}
+                              </span>
+                              <span className={`u-social-badge ${product.stock > 5 ? 'is-on' : product.stock > 0 ? 'is-warn' : 'is-bad'}`}>
+                                {product.stock > 5
+                                  ? isAr
+                                    ? 'متوفر'
+                                    : 'In Stock'
+                                  : product.stock > 0
+                                    ? isAr
+                                      ? `مخزون منخفض (${product.stock})`
+                                      : `Low Stock (${product.stock})`
+                                    : isAr
+                                      ? 'نفد المخزون'
+                                      : 'Out of stock'}
+                              </span>
+                            </div>
+                          </div>
+                          <span className="u-social-radio" aria-hidden />
                         </button>
-                        {Array.from({ length: productPages }).slice(0, 6).map((_, i) => (
-                          <button key={i} type="button" className={productPage === i + 1 ? 'unity-btn-primary' : ''} onClick={() => setProductPage(i + 1)}>
+                      ))}
+                    </div>
+
+                    <div className="u-social-pager u-social-pager--center">
+                      <button
+                        type="button"
+                        disabled={productPage <= 1}
+                        onClick={() => setProductPage((p) => p - 1)}
+                        aria-label={isAr ? 'السابق' : 'Previous'}
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      {Array.from({ length: productPages })
+                        .slice(0, 6)
+                        .map((_, i) => (
+                          <button
+                            key={i}
+                            type="button"
+                            className={productPage === i + 1 ? 'is-on' : ''}
+                            onClick={() => setProductPage(i + 1)}
+                          >
                             {i + 1}
                           </button>
                         ))}
-                        <button type="button" disabled={productPage >= productPages} onClick={() => setProductPage((p) => p + 1)}>
-                          ›
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        disabled={productPage >= productPages}
+                        onClick={() => setProductPage((p) => p + 1)}
+                        aria-label={isAr ? 'التالي' : 'Next'}
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </section>
-                  <section className="u-social-card u-social-workspace__composer">
-                    <strong>{isAr ? 'منشور من المنتج' : 'Post from Product'}</strong>
+
+                  <section className="u-social-card u-social-card--elevated u-social-workspace__composer">
+                    <header className="u-social-card__head">
+                      <strong>{isAr ? 'منشور من المنتج' : 'Post from Product'}</strong>
+                    </header>
                     {selectedProduct ? (
-                      <div className="u-social-prod">
-                        {selectedProduct.image ? <img src={selectedProduct.image} alt="" /> : null}
-                        <div>
+                      <div className="u-social-selected-prod">
+                        {selectedProduct.image ? (
+                          <img src={selectedProduct.image} alt="" />
+                        ) : (
+                          <span className="u-social-prod-card__empty">
+                            <Package className="w-5 h-5" />
+                          </span>
+                        )}
+                        <div className="min-w-0 flex-1">
                           <strong>{productName(selectedProduct, isAr)}</strong>
-                          <span className="u-social-muted">{money(Number(selectedProduct.discountedPrice ?? selectedProduct.price ?? 0), isAr)}</span>
+                          <div className="u-social-prod-card__sub">
+                            <span className="u-social-prod-card__price">
+                              {money(Number(selectedProduct.discountedPrice ?? selectedProduct.price ?? 0), isAr)}
+                            </span>
+                            <span className={`u-social-badge ${selectedProduct.stock > 5 ? 'is-on' : selectedProduct.stock > 0 ? 'is-warn' : 'is-bad'}`}>
+                              {selectedProduct.stock > 5
+                                ? isAr
+                                  ? 'متوفر'
+                                  : 'In Stock'
+                                : selectedProduct.stock > 0
+                                  ? isAr
+                                    ? 'مخزون منخفض'
+                                    : 'Low Stock'
+                                  : isAr
+                                    ? 'نفد المخزون'
+                                    : 'Out of stock'}
+                            </span>
+                          </div>
                         </div>
-                        <span className={`u-social-badge ${selectedProduct.stock > 5 ? 'is-on' : selectedProduct.stock > 0 ? 'is-warn' : 'is-bad'}`}>
-                          {selectedProduct.stock > 5 ? (isAr ? 'متوفر' : 'In Stock') : selectedProduct.stock > 0 ? (isAr ? 'كمية منخفضة' : 'Low Stock') : isAr ? 'غير متوفر' : 'Out of stock'}
-                        </span>
                       </div>
                     ) : (
-                      <p className="u-social-muted">{isAr ? 'اختر منتجاً من القائمة.' : 'Choose a product from the list.'}</p>
+                      <p className="u-social-muted">{isAr ? 'اختر منتجاً من القائمة لملء المنشور.' : 'Choose a product from the list to build your post.'}</p>
                     )}
-                    <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={2200} />
-                    <span className="u-social-muted">{text.length} / 2,200</span>
-                    <div className="u-social-media-box">
-                      {previewMedia ? (mediaLooksVideo ? <video src={previewMedia} controls /> : <img src={previewMedia} alt="" style={{ width: '100%', height: 92, objectFit: 'cover', borderRadius: '0.7rem' }} />) : isAr ? 'أضف رابط صورة أو فيديو' : 'Add a photo or video URL'}
+
+                    <label className="u-social-field-label">{isAr ? 'محتوى المنشور' : 'Post Content'}</label>
+                    <div className="u-social-editor-box">
+                      <textarea
+                        value={text}
+                        onChange={(e) => setText(e.target.value)}
+                        maxLength={2200}
+                        placeholder={isAr ? 'اكتب وصفاً جذاباً للمنتج...' : 'Write engaging copy for this product...'}
+                      />
+                      <span className="u-social-editor-count">{text.length} / 2,200</span>
                     </div>
-                    <input className="u-social-field" value={mediaUrl} onChange={(e) => setMediaUrl(e.target.value)} placeholder={isAr ? 'رابط صورة أو فيديو' : 'Media URL'} dir="ltr" />
+
+                    <label className="u-social-field-label">
+                      {isAr ? `الوسائط (${previewMedia ? 1 : 0}/10)` : `Media (${previewMedia ? 1 : 0}/10)`}
+                    </label>
+                    <div className="u-social-media-row">
+                      {previewMedia ? (
+                        <div className="u-social-media-thumb">
+                          {mediaLooksVideo ? <video src={previewMedia} /> : <img src={previewMedia} alt="" />}
+                          <button
+                            type="button"
+                            className="u-social-media-thumb__rm"
+                            aria-label={isAr ? 'إزالة الوسائط' : 'Remove media'}
+                            onClick={() => setMediaUrl('')}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ) : null}
+                      <button type="button" className="u-social-media-drop" onClick={() => setShowMediaInput((v) => !v)}>
+                        <UploadCloud className="w-5 h-5" />
+                        <strong>{isAr ? 'إضافة وسائط' : 'Add Media'}</strong>
+                        <span>{isAr ? '(صورة أو فيديو)' : '(Photo or Video)'}</span>
+                      </button>
+                    </div>
+                    {showMediaInput || !previewMedia ? (
+                      <input
+                        className="u-social-field"
+                        value={mediaUrl}
+                        onChange={(e) => setMediaUrl(e.target.value)}
+                        placeholder={isAr ? 'رابط الصورة أو الفيديو الآمن' : 'Photo or video URL (HTTPS)'}
+                        dir="ltr"
+                      />
+                    ) : null}
                   </section>
-                  {previewCard}
-                  <div className="u-social-foot" style={{ gridColumn: '1 / -1' }}>
-                    <button type="button" className="u-social-ghost" onClick={() => setPage('overview')}>
+
+                  {renderPreviewCard(true)}
+                </div>
+
+                <div className="u-social-foot">
+                  <span />
+                  <div className="u-social-foot__right">
+                    <button type="button" className="u-social-ghost" onClick={() => setCreateStep(1)}>
                       {isAr ? 'رجوع' : 'Back'}
                     </button>
-                    <button type="button" className="unity-btn-primary" disabled={!selectedProduct} onClick={() => setCreateStep(1)}>
-                      {isAr ? 'التالي: اختيار المنصات' : 'Next: Choose Platforms'}
+                    <button
+                      type="button"
+                      className="unity-btn-primary u-social-cta"
+                      disabled={!selectedProduct}
+                      onClick={() => setCreateStep(1)}
+                    >
+                      <span>{isAr ? 'التالي: تعديل المحتوى' : 'Next: Edit Content'}</span>
+                      <FlowArrow className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
               </>
             ) : null}
 
+            {/* ===================== CREATE POST (IMAGE 3) ===================== */}
             {page === 'create' && createStep > 0 ? (
               <>
-                <div className="u-social-steps">
+                <div className="u-social-steps" role="list">
                   {[
                     [1, isAr ? 'المحتوى' : 'Content'],
                     [2, isAr ? 'المنصات' : 'Platforms'],
                     [3, isAr ? 'الجدولة' : 'Schedule'],
                     [4, isAr ? 'المراجعة' : 'Review'],
                   ].map(([n, label]) => (
-                    <span key={String(n)} className={createStep === n ? 'is-on' : ''}>
+                    <button
+                      key={String(n)}
+                      type="button"
+                      className={`u-social-step ${createStep === n ? 'is-on' : ''} ${createStep > Number(n) ? 'is-done' : ''}`}
+                      onClick={() => setCreateStep(Number(n))}
+                    >
                       <b>{n}</b>
-                      {label}
-                    </span>
+                      <span>{label}</span>
+                    </button>
                   ))}
                 </div>
+
                 <div className="u-social-create">
-                  <section className="u-social-card u-social-workspace__composer">
+                  <section className="u-social-card u-social-card--elevated u-social-workspace__composer">
                     {createStep === 1 ? (
                       <>
+                        <label className="u-social-field-label">{isAr ? 'نوع المنشور' : 'Post Type'}</label>
                         <div className="u-social-type">
-                          <button type="button" className={postKind === 'product' ? 'is-on' : ''} onClick={() => { setPostKind('product'); setCreateStep(0); void loadProducts(); }}>
-                            <strong>{isAr ? 'منشور منتج' : 'Product Post'}</strong>
-                            <p className="u-social-muted">{isAr ? 'أنشئ منشوراً من منتج المتجر.' : 'Create a post from a store product.'}</p>
-                          </button>
-                          <button type="button" className={postKind === 'custom' ? 'is-on' : ''} onClick={() => { setPostKind('custom'); setSelectedProduct(null); }}>
-                            <strong>{isAr ? 'منشور مخصص' : 'Custom Post'}</strong>
-                            <p className="u-social-muted">{isAr ? 'أنشئ منشوراً جديداً بدون منتج.' : 'Create a new post without a product.'}</p>
-                          </button>
-                        </div>
-                        {selectedProduct ? (
-                          <div className="u-social-prod">
-                            {selectedProduct.image ? <img src={selectedProduct.image} alt="" /> : null}
-                            <div>
-                              <strong>{productName(selectedProduct, isAr)}</strong>
-                              <span className="u-social-muted">{money(Number(selectedProduct.discountedPrice ?? selectedProduct.price ?? 0), isAr)}</span>
-                            </div>
-                          </div>
-                        ) : null}
-                        <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={2200} placeholder={isAr ? 'نص المنشور' : 'Post text'} />
-                        <span className="u-social-muted">{text.length} / 2,200</span>
-                        <div className="u-social-tools">
                           <button
                             type="button"
-                            className="u-social-ghost"
+                            className={postKind === 'product' ? 'is-on' : ''}
                             onClick={() => {
-                              const tag = hashDraft.trim().replace(/^#/, '');
-                              if (!tag) return;
-                              setHashes((prev) => (prev.includes(tag) ? prev : [...prev, tag]));
-                              setHashDraft('');
+                              setPostKind('product');
+                              setLinkMode('product');
+                              if (!selectedProduct) {
+                                setCreateStep(0);
+                                void loadProducts();
+                              }
                             }}
                           >
-                            {isAr ? 'وسم' : 'Hashtags'}
+                            <span className="u-social-type__icon">
+                              <Package className="w-5 h-5" />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <strong>{isAr ? 'منشور منتج' : 'Product Post'}</strong>
+                              <p>{isAr ? 'أنشئ منشوراً من منتج المتجر.' : 'Create a post from a store product.'}</p>
+                            </div>
+                            <span className="u-social-radio" aria-hidden />
                           </button>
-                          <input className="u-social-field" style={{ width: 140 }} value={hashDraft} onChange={(e) => setHashDraft(e.target.value)} placeholder={isAr ? 'أضف وسماً' : 'Add hashtag'} />
-                          <button type="button" className="u-social-ghost" onClick={() => void openPage('ai')}>
-                            {isAr ? 'كتابة ذكية' : 'AI Write'}
+
+                          <button
+                            type="button"
+                            className={postKind === 'custom' ? 'is-on' : ''}
+                            onClick={() => {
+                              setPostKind('custom');
+                              setSelectedProduct(null);
+                              setLinkMode('custom');
+                            }}
+                          >
+                            <span className="u-social-type__icon">
+                              <PenSquare className="w-5 h-5" />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <strong>{isAr ? 'منشور مخصص' : 'Custom Post'}</strong>
+                              <p>{isAr ? 'أنشئ منشوراً جديداً بدون منتج.' : 'Create a new post without a product.'}</p>
+                            </div>
+                            <span className="u-social-radio" aria-hidden />
                           </button>
                         </div>
-                        <div className="u-social-chips">
-                          {hashes.map((tag) => (
-                            <span key={tag}>#{tag}</span>
-                          ))}
+
+                        {postKind === 'product' ? (
+                          <>
+                            <label className="u-social-field-label">{isAr ? 'اختر المنتج' : 'Select Product'}</label>
+                            <button
+                              type="button"
+                              className="u-social-product-picker-btn"
+                              onClick={() => {
+                                setCreateStep(0);
+                                void loadProducts();
+                              }}
+                            >
+                              {selectedProduct ? (
+                                <>
+                                  {selectedProduct.image ? (
+                                    <img src={selectedProduct.image} alt="" />
+                                  ) : (
+                                    <span className="u-social-prod-card__empty">
+                                      <Package className="w-4 h-4" />
+                                    </span>
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <strong>{productName(selectedProduct, isAr)}</strong>
+                                    <div className="u-social-prod-card__sub">
+                                      <span className="u-social-prod-card__price">
+                                        {money(Number(selectedProduct.discountedPrice ?? selectedProduct.price ?? 0), isAr)}
+                                      </span>
+                                      <span className={`u-social-badge ${selectedProduct.stock > 5 ? 'is-on' : selectedProduct.stock > 0 ? 'is-warn' : 'is-bad'}`}>
+                                        {selectedProduct.stock > 5
+                                          ? isAr
+                                            ? 'متوفر'
+                                            : 'In Stock'
+                                          : selectedProduct.stock > 0
+                                            ? isAr
+                                              ? 'مخزون منخفض'
+                                              : 'Low Stock'
+                                            : isAr
+                                              ? 'نفد المخزون'
+                                              : 'Out of stock'}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </>
+                              ) : (
+                                <span className="u-social-muted flex-1 text-start">
+                                  {isAr ? 'اختر منتجاً من متجرك...' : 'Choose a product from your store...'}
+                                </span>
+                              )}
+                              <ChevronDown className="w-4 h-4 u-social-muted-icon shrink-0" />
+                            </button>
+                          </>
+                        ) : null}
+
+                        <label className="u-social-field-label">{isAr ? 'محتوى المنشور' : 'Post Content'}</label>
+                        <div className="u-social-editor-box">
+                          <div className="u-social-editor-toolbar">
+                            <button type="button" title={isAr ? 'عريض' : 'Bold'} onClick={() => insertFormat('**', '**')}>
+                              <Bold className="w-3.5 h-3.5" />
+                            </button>
+                            <button type="button" title={isAr ? 'مائل' : 'Italic'} onClick={() => insertFormat('_', '_')}>
+                              <Italic className="w-3.5 h-3.5" />
+                            </button>
+                            <button type="button" title={isAr ? 'تسطير' : 'Underline'} onClick={() => insertFormat('__', '__')}>
+                              <Underline className="w-3.5 h-3.5" />
+                            </button>
+                            <span className="u-social-editor-sep" />
+                            <button type="button" title={isAr ? 'محاذاة' : 'Align start'} onClick={() => insertFormat('\n')}>
+                              <AlignLeft className="w-3.5 h-3.5" />
+                            </button>
+                            <button type="button" title={isAr ? 'توسيط' : 'Align center'} onClick={() => insertFormat('\n✨ ')}>
+                              <AlignCenter className="w-3.5 h-3.5" />
+                            </button>
+                            <span className="u-social-editor-sep" />
+                            <button type="button" title={isAr ? 'إدراج رابط' : 'Insert link'} onClick={() => setLinkMode('custom')}>
+                              <Link2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button type="button" title={isAr ? 'قائمة نقطية' : 'Bullet list'} onClick={() => insertFormat('\n• ')}>
+                              <List className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <textarea
+                            ref={composerRef}
+                            value={text}
+                            onChange={(e) => setText(e.target.value)}
+                            maxLength={2200}
+                            placeholder={isAr ? 'اكتب نص المنشور هنا...' : 'Write your social media post content...'}
+                          />
+                          <span className="u-social-editor-count">{text.length} / 2,200</span>
                         </div>
-                        <input className="u-social-field" value={mediaUrl} onChange={(e) => setMediaUrl(e.target.value)} placeholder={isAr ? 'رابط صورة أو فيديو · حتى ١٠ ملفات' : 'Media URL · JPG, PNG, MP4, MOV'} dir="ltr" />
-                        <button type="button" className="u-social-ghost" disabled={busy || !composedText() || picked.length === 0} onClick={() => submitPost('DRAFT')}>
-                          {isAr ? 'حفظ مسودة' : 'Save as Draft'}
-                        </button>
+
+                        <div className="u-social-action-pills">
+                          <button type="button" className={showMediaInput ? 'is-on' : ''} onClick={() => setShowMediaInput((v) => !v)}>
+                            <ImagePlus className="w-3.5 h-3.5" />
+                            <span>{isAr ? 'إضافة وسائط' : 'Add Media'}</span>
+                          </button>
+                          <button type="button" className="is-on" onClick={addHashtag}>
+                            <Hash className="w-3.5 h-3.5" />
+                            <span>{isAr ? 'وسوم' : 'Hashtags'}</span>
+                          </button>
+                          <button type="button" onClick={() => setLinkMode('custom')}>
+                            <Link2 className="w-3.5 h-3.5" />
+                            <span>{isAr ? 'إضافة رابط' : 'Add Link'}</span>
+                          </button>
+                          <button type="button" className={showEmojiBar ? 'is-on' : ''} onClick={() => setShowEmojiBar((v) => !v)}>
+                            <Smile className="w-3.5 h-3.5" />
+                            <span>{isAr ? 'رموز' : 'Emojis'}</span>
+                          </button>
+                          <button type="button" onClick={() => void openPage('ai')}>
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>{isAr ? 'كتابة ذكية' : 'AI Write'}</span>
+                          </button>
+                        </div>
+
+                        {showEmojiBar ? (
+                          <div className="u-social-emoji-strip">
+                            {QUICK_EMOJIS.map((emoji) => (
+                              <button key={emoji} type="button" onClick={() => insertFormat(emoji)}>
+                                {emoji}
+                              </button>
+                            ))}
+                          </div>
+                        ) : null}
+
+                        <div className="u-social-subblock">
+                          <span className="u-social-subblock__label">
+                            {isAr ? `الوسوم (${hashes.length}/30)` : `Hashtags (${hashes.length}/30)`}
+                          </span>
+                          <div className="u-social-hash-bar">
+                            <div className="u-social-chips">
+                              {hashes.map((tag) => (
+                                <span key={tag}>
+                                  #{tag}
+                                  <button
+                                    type="button"
+                                    aria-label={isAr ? 'حذف الوسم' : 'Remove hashtag'}
+                                    onClick={() => setHashes((prev) => prev.filter((item) => item !== tag))}
+                                  >
+                                    ×
+                                  </button>
+                                </span>
+                              ))}
+                            </div>
+                            <input
+                              className="u-social-hash-input"
+                              value={hashDraft}
+                              onChange={(e) => setHashDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ',') {
+                                  e.preventDefault();
+                                  addHashtag();
+                                }
+                              }}
+                              placeholder={isAr ? 'أضف وسماً واضغط إدخال...' : 'Add hashtag...'}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="u-social-subblock">
+                          <span className="u-social-subblock__label">{isAr ? 'الرابط' : 'Link'}</span>
+                          <div className="u-social-link-bar">
+                            <button
+                              type="button"
+                              className={`u-social-link-mode ${linkMode === 'product' ? 'is-on' : ''}`}
+                              onClick={() => setLinkMode('product')}
+                            >
+                              <span className="u-social-radio-sm" />
+                              <span>{isAr ? 'رابط المنتج' : 'Product Link'}</span>
+                            </button>
+                            <div className="u-social-link-input-wrap">
+                              <Link2 className="w-3.5 h-3.5 u-social-muted-icon shrink-0" />
+                              <input
+                                dir="ltr"
+                                value={linkMode === 'product' ? productLinkUrl : customLink}
+                                readOnly={linkMode === 'product'}
+                                onChange={(e) => setCustomLink(e.target.value)}
+                                placeholder={
+                                  linkMode === 'product'
+                                    ? isAr
+                                      ? 'اختر منتجاً لتوليد الرابط'
+                                      : 'Select a product to generate link'
+                                    : 'https://...'
+                                }
+                              />
+                              {activeLinkUrl ? (
+                                <button
+                                  type="button"
+                                  className="u-social-icon-btn"
+                                  aria-label={isAr ? 'نسخ الرابط' : 'Copy link'}
+                                  onClick={() =>
+                                    void navigator.clipboard
+                                      .writeText(activeLinkUrl)
+                                      .then(() => toast(isAr ? 'تم نسخ الرابط' : 'Link copied', 'success'))
+                                  }
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                </button>
+                              ) : null}
+                            </div>
+                            <button
+                              type="button"
+                              className={`u-social-link-mode ${linkMode === 'custom' ? 'is-on' : ''}`}
+                              onClick={() => setLinkMode('custom')}
+                            >
+                              <span className="u-social-radio-sm" />
+                              <span>{isAr ? 'رابط مخصص' : 'Custom Link'}</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="u-social-subblock">
+                          <span className="u-social-subblock__label">
+                            {isAr ? `الوسائط (${previewMedia ? 1 : 0}/10)` : `Media (${previewMedia ? 1 : 0}/10)`}
+                          </span>
+                          <div className="u-social-media-row">
+                            {previewMedia ? (
+                              <div className="u-social-media-thumb">
+                                {mediaLooksVideo ? <video src={previewMedia} /> : <img src={previewMedia} alt="" />}
+                                <button
+                                  type="button"
+                                  className="u-social-media-thumb__rm"
+                                  aria-label={isAr ? 'إزالة الوسائط' : 'Remove media'}
+                                  onClick={() => setMediaUrl('')}
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ) : null}
+                            <button type="button" className="u-social-media-drop" onClick={() => setShowMediaInput((v) => !v)}>
+                              <UploadCloud className="w-5 h-5" />
+                              <strong>{isAr ? 'إضافة وسائط' : 'Add Media'}</strong>
+                              <span>{isAr ? '(صورة أو فيديو)' : '(Photo or Video)'}</span>
+                            </button>
+                            <div className="u-social-media-specs">
+                              <span>{isAr ? 'الصيغ: صورة أو فيديو' : 'Supported: JPG, PNG, MP4, MOV'}</span>
+                              <span>{isAr ? 'الحد الأقصى: ١٠٠ ميجابايت' : 'Max size: 100 MB'}</span>
+                              <span>{isAr ? 'حتى ١٠ ملفات' : 'Up to 10 files'}</span>
+                            </div>
+                          </div>
+                          {showMediaInput ? (
+                            <input
+                              className="u-social-field"
+                              value={mediaUrl}
+                              onChange={(e) => setMediaUrl(e.target.value)}
+                              placeholder={isAr ? 'أدخل رابط الصورة أو الفيديو الآمن' : 'Enter photo or video URL (HTTPS)'}
+                              dir="ltr"
+                            />
+                          ) : null}
+                        </div>
                       </>
                     ) : null}
+
                     {createStep === 2 ? (
                       <>
-                        <strong>{isAr ? 'اختر المنصات' : 'Choose platforms'}</strong>
-                        {connected.length === 0 ? <p className="u-social-muted">{isAr ? 'لا توجد قناة متصلة.' : 'No connected channel.'}</p> : null}
-                        {connected.map((acc) => (
-                          <label key={acc.type} className="u-social-acc-row">
-                            <input
-                              type="checkbox"
-                              checked={picked.includes(String(acc.type))}
-                              onChange={(e) => setPicked((prev) => (e.target.checked ? [...prev, String(acc.type)] : prev.filter((x) => x !== acc.type)))}
-                            />
-                            <SocialPlatformMark type={String(acc.type)} />
-                            <div>
-                              <strong>{platformName(String(acc.type), isAr)}</strong>
-                              <span className="u-social-muted">{acc.username || acc.display_name || ''}</span>
-                            </div>
-                          </label>
-                        ))}
+                        <header className="u-social-card__head">
+                          <strong>{isAr ? 'اختر المنصات المتصلة للنشر' : 'Choose Connected Platforms'}</strong>
+                        </header>
+                        {connected.length === 0 ? (
+                          <div className="u-social-empty-box">
+                            <p className="u-social-muted">{isAr ? 'لا توجد قناة متصلة بعد.' : 'No connected channels yet.'}</p>
+                            <button type="button" className="unity-btn-primary" onClick={() => void openPage('accounts')}>
+                              <Link2 className="w-3.5 h-3.5" />
+                              <span>{isAr ? 'ربط حساب الآن' : 'Connect an account'}</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="u-social-acc-list">
+                            {connected.map((acc) => (
+                              <label key={acc.type} className="u-social-plat-row">
+                                <input
+                                  type="checkbox"
+                                  checked={picked.includes(String(acc.type))}
+                                  onChange={(e) =>
+                                    setPicked((prev) =>
+                                      e.target.checked ? [...prev, String(acc.type)] : prev.filter((x) => x !== acc.type),
+                                    )
+                                  }
+                                />
+                                <SocialPlatformMark type={String(acc.type)} className="w-7 h-7 shrink-0" />
+                                <div className="min-w-0 flex-1">
+                                  <strong>{platformName(String(acc.type), isAr)}</strong>
+                                  <span className="u-social-muted">{acc.username || acc.display_name || ''}</span>
+                                </div>
+                              </label>
+                            ))}
+                          </div>
+                        )}
                       </>
                     ) : null}
+
                     {createStep === 3 ? (
                       <>
-                        <strong>{isAr ? 'الجدولة' : 'Schedule'}</strong>
+                        <header className="u-social-card__head">
+                          <strong>{isAr ? 'جدولة النشر' : 'Schedule Publication'}</strong>
+                        </header>
+                        <label className="u-social-field-label">{isAr ? 'تاريخ ووقت النشر' : 'Date & Time'}</label>
                         <input className="u-social-field" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
-                        <p className="u-social-muted">{isAr ? 'اترك الوقت فارغاً للنشر الآن عبر الواجهة الحقيقية.' : 'Leave the time empty to publish now through the live API.'}</p>
+                        <p className="u-social-muted">
+                          {isAr
+                            ? 'اترك الوقت فارغاً للنشر فوراً عبر الواجهة الحقيقية، أو اختر موعداً للجدولة.'
+                            : 'Leave the time empty to publish immediately through the live API, or pick a date to schedule.'}
+                        </p>
                       </>
                     ) : null}
+
                     {createStep === 4 ? (
                       <>
-                        <strong>{isAr ? 'مراجعة قبل الإرسال' : 'Review before send'}</strong>
-                        <p>{composedText() || (isAr ? 'لا يوجد نص.' : 'No text yet.')}</p>
-                        <p className="u-social-muted">{picked.join(', ') || (isAr ? 'لا منصات' : 'No platforms')}</p>
-                        <button type="button" className="unity-btn-primary" disabled={busy || !composedText() || picked.length === 0} onClick={() => submitPost('SCHEDULED', when ? new Date(when).toISOString() : undefined)}>
-                          {when ? (isAr ? 'جدولة' : 'Schedule') : isAr ? 'نشر الآن' : 'Publish now'}
+                        <header className="u-social-card__head">
+                          <strong>{isAr ? 'مراجعة المنشور قبل الإرسال' : 'Review Before Sending'}</strong>
+                        </header>
+                        <div className="u-social-review-box">
+                          <span className="u-social-field-label">{isAr ? 'النص النهائي' : 'Final Copy'}</span>
+                          <p>{composedText() || (isAr ? 'لا يوجد نص بعد.' : 'No text yet.')}</p>
+                        </div>
+                        <div className="u-social-review-box">
+                          <span className="u-social-field-label">{isAr ? 'المنصات المختارة' : 'Selected Platforms'}</span>
+                          <div className="u-social-tools">
+                            {picked.length === 0 ? (
+                              <span className="u-social-muted">{isAr ? 'لم تُختر منصة بعد.' : 'No platforms selected yet.'}</span>
+                            ) : (
+                              picked.map((type) => (
+                                <span key={type} className="u-social-badge is-on">
+                                  {platformName(type, isAr)}
+                                </span>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="unity-btn-primary u-social-cta"
+                          disabled={busy || !composedText() || picked.length === 0}
+                          onClick={() => submitPost('SCHEDULED', when ? new Date(when).toISOString() : undefined)}
+                        >
+                          <Send className="w-4 h-4" />
+                          <span>{when ? (isAr ? 'تأكيد الجدولة' : 'Confirm Schedule') : isAr ? 'نشر الآن' : 'Publish Now'}</span>
                         </button>
                       </>
                     ) : null}
                   </section>
-                  <section className="u-social-card">
-                    <header>
+
+                  <section className="u-social-card u-social-card--elevated u-social-custom-col">
+                    <header className="u-social-card__head">
                       <strong>{isAr ? 'تخصيص حسب المنصة' : 'Customize by Platform'}</strong>
                     </header>
-                    <label className="u-social-acc-row">
-                      <input type="checkbox" checked={sameContent} onChange={(e) => setSameContent(e.target.checked)} />
-                      <span>{isAr ? 'نفس المحتوى لكل المنصات' : 'Use the same content for all platforms'}</span>
+                    <label className="u-social-switch-row">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={sameContent}
+                        className={`u-social-switch ${sameContent ? 'is-on' : ''}`}
+                        onClick={() => setSameContent((v) => !v)}
+                      >
+                        <span />
+                      </button>
+                      <span>{isAr ? 'استخدام نفس المحتوى لكل المنصات' : 'Use the same content for all platforms'}</span>
                     </label>
-                    {SHOWCASE.map((type) => {
-                      const acc = accountMap.get(type);
-                      const on = Boolean(acc?.is_connected);
-                      return (
-                        <label key={type} className="u-social-acc-row">
-                          <input
-                            type="checkbox"
-                            disabled={!on}
-                            checked={picked.includes(type)}
-                            onChange={(e) => setPicked((prev) => (e.target.checked ? [...prev, type] : prev.filter((x) => x !== type)))}
-                          />
-                          <SocialPlatformMark type={type} />
-                          <div>
-                            <strong>{platformName(type, isAr)}</strong>
-                            <span className="u-social-muted">{on ? acc?.username || acc?.display_name || (isAr ? 'متصل' : 'Connected') : isAr ? 'غير متصل' : 'Not Connected'}</span>
+                    <div className="u-social-plat-list">
+                      {COMPOSER_PLATFORMS.map((type) => {
+                        const acc = accountMap.get(type);
+                        const on = Boolean(acc?.is_connected);
+                        const checked = picked.includes(type);
+                        return (
+                          <div key={type} className={`u-social-plat-row ${!on ? 'is-off' : ''}`}>
+                            <label className="u-social-plat-row__left">
+                              <input
+                                type="checkbox"
+                                disabled={!on}
+                                checked={checked}
+                                onChange={(e) =>
+                                  setPicked((prev) => (e.target.checked ? [...prev, type] : prev.filter((x) => x !== type)))
+                                }
+                              />
+                              <SocialPlatformMark type={type} className="w-7 h-7 shrink-0" />
+                              <div className="min-w-0">
+                                <strong>{platformName(type, isAr)}</strong>
+                                {!on ? <span className="u-social-muted">{isAr ? 'غير متصل' : 'Not Connected'}</span> : null}
+                              </div>
+                            </label>
+                            <button
+                              type="button"
+                              className="u-social-customize-pill"
+                              onClick={() => {
+                                if (PREVIEW_PLATFORMS.includes(type as (typeof PREVIEW_PLATFORMS)[number])) {
+                                  setPreviewPlatform(type);
+                                }
+                                if (!on) {
+                                  setAlert({
+                                    title: platformName(type, isAr),
+                                    message: isAr
+                                      ? 'اربط هذا الحساب أولاً من صفحة الحسابات لتتمكن من النشر عليه.'
+                                      : 'Connect this account first from Accounts to publish to it.',
+                                  });
+                                } else {
+                                  setSameContent(false);
+                                }
+                              }}
+                            >
+                              <SlidersHorizontal className="w-3 h-3" />
+                              <span>{isAr ? 'تخصيص' : 'Customize'}</span>
+                            </button>
                           </div>
-                        </label>
-                      );
-                    })}
-                    {!sameContent ? <p className="u-social-muted">{isAr ? 'النص الحالي يُرسل كما هو. تخصيص منفصل لكل منصة غير متاح في الواجهة الحالية.' : 'The current text is sent as-is. Per-platform copy is not available on the current API.'}</p> : null}
+                        );
+                      })}
+                    </div>
+                    {!sameContent ? (
+                      <p className="u-social-muted u-social-custom-note">
+                        {isAr
+                          ? 'النص الحالي يُرسل كما هو. التخصيص المنفصل لكل منصة غير متاح في الواجهة الحالية.'
+                          : 'The current text is sent as-is. Per-platform copy overrides are not supported on the current API.'}
+                      </p>
+                    ) : null}
                   </section>
-                  {previewCard}
+
+                  {renderPreviewCard(false)}
                 </div>
+
                 <div className="u-social-foot">
-                  <button type="button" className="u-social-ghost" onClick={() => setCreateStep((s) => (s <= 1 ? (postKind === 'product' ? 0 : 1) : s - 1))}>
-                    {isAr ? 'رجوع' : 'Back'}
+                  <button
+                    type="button"
+                    className="u-social-ghost"
+                    disabled={busy || !composedText() || picked.length === 0}
+                    onClick={() => submitPost('DRAFT')}
+                  >
+                    <FileText className="w-4 h-4" />
+                    <span>{isAr ? 'حفظ كمسودة' : 'Save as Draft'}</span>
                   </button>
-                  {createStep < 4 ? (
-                    <button type="button" className="unity-btn-primary" onClick={() => setCreateStep((s) => s + 1)}>
-                      {createStep === 1 ? (isAr ? 'التالي: المنصات' : 'Next: Platforms') : createStep === 2 ? (isAr ? 'التالي: الجدولة' : 'Next: Schedule') : isAr ? 'التالي: المراجعة' : 'Next: Review'}
+                  <div className="u-social-foot__right">
+                    <button
+                      type="button"
+                      className="u-social-ghost"
+                      onClick={() => setCreateStep((s) => (s <= 1 ? (postKind === 'product' ? 0 : 1) : s - 1))}
+                    >
+                      {isAr ? 'رجوع' : 'Back'}
                     </button>
-                  ) : null}
+                    {createStep < 4 ? (
+                      <button type="button" className="unity-btn-primary u-social-cta" onClick={() => setCreateStep((s) => s + 1)}>
+                        <span>
+                          {createStep === 1
+                            ? isAr
+                              ? 'التالي: المنصات'
+                              : 'Next: Platforms'
+                            : createStep === 2
+                              ? isAr
+                                ? 'التالي: الجدولة'
+                                : 'Next: Schedule'
+                              : isAr
+                                ? 'التالي: المراجعة'
+                                : 'Next: Review'}
+                        </span>
+                        <FlowArrow className="w-4 h-4" />
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               </>
             ) : null}
 
+            {/* ===================== POSTS (IMAGES 5 & 6) ===================== */}
             {page === 'posts' ? (
               <>
-                <div className="u-social-filters">
-                  {(
-                    [
-                      ['all', isAr ? `كل المنشورات (${posts.length})` : `All Posts (${posts.length})`],
-                      ['SCHEDULED', isAr ? `مجدول (${scheduledPosts.length})` : `Scheduled (${scheduledPosts.length})`],
-                      ['PUBLISHED', isAr ? `منشور (${publishedPosts.length})` : `Published (${publishedPosts.length})`],
-                      ['DRAFT', isAr ? `مسودة (${draftPosts.length})` : `Drafts (${draftPosts.length})`],
-                      ['FAILED', isAr ? `فشل (${failedPosts.length})` : `Failed (${failedPosts.length})`],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button key={id} type="button" className={postFilter === id ? 'unity-btn-primary' : 'u-social-ghost'} onClick={() => { setPostFilter(id); setListPage(1); }}>
-                      {label}
-                    </button>
-                  ))}
+                <div className="u-social-posts-top">
+                  <ModernSegmentedTabs
+                    items={postStatusTabItems}
+                    value={postFilter}
+                    onChange={(val) => {
+                      setPostFilter(val);
+                      setListPage(1);
+                    }}
+                    aria-label={isAr ? 'حالة المنشورات' : 'Post status filter'}
+                  />
+                  <button type="button" className="unity-btn-primary u-social-cta" onClick={() => void openPage('create')}>
+                    <Plus className="w-4 h-4" />
+                    <span>{isAr ? 'إنشاء منشور' : 'Create Post'}</span>
+                  </button>
                 </div>
+
                 <div className="u-social-posts">
-                  <section className="u-social-card">
-                    <div className="u-social-filters">
-                      <input value={postQuery} onChange={(e) => { setPostQuery(e.target.value); setListPage(1); }} placeholder={isAr ? 'بحث المنشورات' : 'Search posts...'} />
-                      <select value={postPlatform} onChange={(e) => { setPostPlatform(e.target.value); setListPage(1); }}>
+                  <section className="u-social-card u-social-card--elevated u-social-posts-main">
+                    <div className="u-social-posts-filters">
+                      <label className="u-social-search-box">
+                        <Search className="w-4 h-4" />
+                        <input
+                          value={postQuery}
+                          onChange={(e) => {
+                            setPostQuery(e.target.value);
+                            setListPage(1);
+                          }}
+                          placeholder={isAr ? 'بحث المنشورات...' : 'Search posts...'}
+                        />
+                      </label>
+                      <select
+                        className="u-social-field"
+                        value={postPlatform}
+                        onChange={(e) => {
+                          setPostPlatform(e.target.value);
+                          setListPage(1);
+                        }}
+                      >
                         <option value="all">{isAr ? 'كل المنصات' : 'All Platforms'}</option>
                         {BUNDLE_PLATFORMS.map((p) => (
                           <option key={p} value={p}>
@@ -1518,70 +2826,241 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
                           </option>
                         ))}
                       </select>
+                      <select
+                        className="u-social-field"
+                        value={postTypeFilter}
+                        onChange={(e) => {
+                          setPostTypeFilter(e.target.value as 'all' | 'product' | 'custom');
+                          setListPage(1);
+                        }}
+                      >
+                        <option value="all">{isAr ? 'كل الأنواع' : 'All Post Types'}</option>
+                        <option value="product">{isAr ? 'منشور منتج' : 'Product Post'}</option>
+                        <option value="custom">{isAr ? 'منشور مخصص' : 'Custom Post'}</option>
+                      </select>
+                      <div className="u-social-date-pill">
+                        <CalendarDays className="w-4 h-4" />
+                        <span>
+                          {selectedCalDay !== null
+                            ? new Date(monthCursor.getFullYear(), monthCursor.getMonth(), selectedCalDay).toLocaleDateString(
+                                isAr ? 'ar' : 'en',
+                                { month: 'short', day: 'numeric', year: 'numeric' },
+                              )
+                            : monthRangeLabel}
+                        </span>
+                        {selectedCalDay !== null ? (
+                          <button
+                            type="button"
+                            className="u-social-date-pill__clear"
+                            aria-label={isAr ? 'مسح التاريخ' : 'Clear date'}
+                            onClick={() => setSelectedCalDay(null)}
+                          >
+                            ×
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
+
                     <div className="u-social-workspace__table">
                       <table>
                         <thead>
                           <tr>
+                            <th className="u-social-col-chk">
+                              <input
+                                type="checkbox"
+                                aria-label={isAr ? 'تحديد الكل' : 'Select all'}
+                                checked={pagedPosts.length > 0 && pagedPosts.every((r) => selectedPostIds.includes(String(r.id || postTitle(r, isAr))))}
+                                onChange={(e) => {
+                                  const ids = pagedPosts.map((r) => String(r.id || postTitle(r, isAr)));
+                                  setSelectedPostIds(e.target.checked ? ids : []);
+                                }}
+                              />
+                            </th>
                             <th>{isAr ? 'المنشور' : 'Post'}</th>
                             <th>{isAr ? 'المنصات' : 'Platforms'}</th>
                             <th>{isAr ? 'الحالة' : 'Status'}</th>
-                            <th>{isAr ? 'الوقت' : 'Scheduled Time'}</th>
+                            <th>{isAr ? 'وقت الجدولة' : 'Scheduled Time'}</th>
                             <th>{isAr ? 'الأداء' : 'Performance'}</th>
+                            <th className="u-social-col-act" />
                           </tr>
                         </thead>
                         <tbody>
                           {pagedPosts.length === 0 ? (
                             <tr>
-                              <td colSpan={5}>{isAr ? 'لا توجد سجلات.' : 'No records found.'}</td>
+                              <td colSpan={7} className="u-social-table-empty">
+                                {isAr ? 'لا توجد منشورات مطابقة.' : 'No matching posts found.'}
+                              </td>
                             </tr>
                           ) : (
-                            pagedPosts.map((row) => (
-                              <tr key={String(row.id || postTitle(row, isAr))}>
-                                <td>{postTitle(row, isAr)}</td>
-                                <td>
-                                  <span className="u-social-tools">
-                                    {postPlatforms(row).slice(0, 4).map((type) => (
-                                      <SocialPlatformMark key={type} type={type} className="w-4 h-4" />
-                                    ))}
-                                  </span>
-                                </td>
-                                <td>
-                                  <span className={`u-social-badge ${['PUBLISHED', 'POSTED', 'SUCCESS'].includes(postStatus(row)) ? 'is-on' : postStatus(row) === 'SCHEDULED' ? 'is-warn' : 'is-off'}`}>
-                                    {postStatus(row) || '—'}
-                                  </span>
-                                </td>
-                                <td>{fmtWhen(String(row.postDate || row.createdAt || ''))}</td>
-                                <td>
-                                  {['PUBLISHED', 'POSTED', 'SUCCESS', 'SENT'].includes(postStatus(row))
-                                    ? `${numFrom(row, /view|impression|reach/i)} · ${numFrom(row, /like/i)} · ${numFrom(row, /comment/i)}`
-                                    : '—'}
-                                </td>
-                              </tr>
-                            ))
+                            pagedPosts.map((row) => {
+                              const rowId = String(row.id || postTitle(row, isAr));
+                              const st = postStatusMeta(postStatus(row), isAr);
+                              const plats = postPlatforms(row);
+                              const thumb = postThumb(row);
+                              const isProd = postIsProduct(row);
+                              const dateParts = fmtDateParts(String(row.postDate || row.createdAt || ''));
+                              const isPub = ['PUBLISHED', 'POSTED', 'SUCCESS', 'SENT'].includes(postStatus(row));
+                              const viewsVal = numFrom(row, /view|impression|reach/i);
+                              const likesVal = numFrom(row, /like/i);
+                              const commentsVal = numFrom(row, /comment/i);
+                              return (
+                                <tr key={rowId}>
+                                  <td className="u-social-col-chk">
+                                    <input
+                                      type="checkbox"
+                                      checked={selectedPostIds.includes(rowId)}
+                                      onChange={(e) =>
+                                        setSelectedPostIds((prev) =>
+                                          e.target.checked ? [...prev, rowId] : prev.filter((id) => id !== rowId),
+                                        )
+                                      }
+                                    />
+                                  </td>
+                                  <td>
+                                    <div className="u-social-table-post">
+                                      <div className="u-social-table-post__thumb">
+                                        {thumb ? (
+                                          <img src={thumb} alt="" />
+                                        ) : (
+                                          <span className="u-social-recent__placeholder">
+                                            {isProd ? <Package className="w-4 h-4" /> : <PenSquare className="w-4 h-4" />}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="min-w-0">
+                                        <strong>{postTitle(row, isAr)}</strong>
+                                        <span className={`u-social-kind-tag ${isProd ? 'is-prod' : ''}`}>
+                                          {isProd ? <Package className="w-3 h-3" /> : <PenSquare className="w-3 h-3" />}
+                                          {isProd ? (isAr ? 'منشور منتج' : 'Product Post') : isAr ? 'منشور مخصص' : 'Custom Post'}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td>
+                                    <div className="u-social-plat-cluster">
+                                      {plats.slice(0, 3).map((type) => (
+                                        <SocialPlatformMark key={type} type={type} className="w-5 h-5" />
+                                      ))}
+                                      {plats.length > 3 ? <span className="u-social-plat-more">+{plats.length - 3}</span> : null}
+                                    </div>
+                                  </td>
+                                  <td>
+                                    <span className={`u-social-badge is-${st.tone}`}>
+                                      {st.tone === 'on' ? <Check className="w-3 h-3" /> : null}
+                                      {st.tone === 'info' ? <CalendarDays className="w-3 h-3" /> : null}
+                                      {st.tone === 'off' ? <FileText className="w-3 h-3" /> : null}
+                                      {st.tone === 'bad' ? <X className="w-3 h-3" /> : null}
+                                      {st.label}
+                                    </span>
+                                  </td>
+                                  <td>
+                                    <div className="u-social-time-cell">
+                                      <strong>{dateParts.date}</strong>
+                                      {dateParts.time ? <span>{dateParts.time}</span> : null}
+                                    </div>
+                                  </td>
+                                  <td>
+                                    {isPub ? (
+                                      <div className="u-social-perf-cell">
+                                        <span>
+                                          <Eye className="w-3.5 h-3.5" />
+                                          {compactNum(viewsVal, isAr)}
+                                        </span>
+                                        <span>
+                                          <Heart className="w-3.5 h-3.5" />
+                                          {compactNum(likesVal, isAr)}
+                                        </span>
+                                        <span>
+                                          <MessageCircle className="w-3.5 h-3.5" />
+                                          {compactNum(commentsVal, isAr)}
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <span className="u-social-muted">—</span>
+                                    )}
+                                  </td>
+                                  <td className="u-social-col-act">
+                                    <button
+                                      type="button"
+                                      className="u-social-icon-btn"
+                                      aria-label={isAr ? 'خيارات المنشور' : 'Post actions'}
+                                      onClick={() => setPostDetail(row)}
+                                    >
+                                      <MoreHorizontal className="w-4 h-4" />
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })
                           )}
                         </tbody>
                       </table>
                     </div>
+
                     <div className="u-social-pager">
                       <span className="u-social-muted">
-                        {isAr ? `عرض ${pagedPosts.length} من ${filteredPosts.length}` : `Showing ${pagedPosts.length} of ${filteredPosts.length} posts`}
+                        {isAr
+                          ? `عرض ${showingStart}–${showingEnd} من ${filteredPosts.length} منشور`
+                          : `Showing ${showingStart}–${showingEnd} of ${filteredPosts.length} posts`}
                       </span>
                       <div className="u-social-tools">
-                        {Array.from({ length: postPages }).slice(0, 8).map((_, i) => (
-                          <button key={i} type="button" className={listPage === i + 1 ? 'is-on' : ''} onClick={() => setListPage(i + 1)}>
-                            {i + 1}
-                          </button>
-                        ))}
+                        <button
+                          type="button"
+                          disabled={listPage <= 1}
+                          onClick={() => setListPage((p) => p - 1)}
+                          aria-label={isAr ? 'السابق' : 'Previous'}
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                        </button>
+                        {Array.from({ length: postPages })
+                          .slice(0, 6)
+                          .map((_, i) => (
+                            <button key={i} type="button" className={listPage === i + 1 ? 'is-on' : ''} onClick={() => setListPage(i + 1)}>
+                              {i + 1}
+                            </button>
+                          ))}
+                        <button
+                          type="button"
+                          disabled={listPage >= postPages}
+                          onClick={() => setListPage((p) => p + 1)}
+                          aria-label={isAr ? 'التالي' : 'Next'}
+                        >
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
                   </section>
-                  <div style={{ display: 'grid', gap: '0.75rem' }}>
-                    <section className="u-social-card">
-                      <header>
+
+                  <aside className="u-social-posts-side">
+                    <section className="u-social-card u-social-card--elevated">
+                      <header className="u-social-card__head">
                         <strong>{isAr ? 'تقويم المحتوى' : 'Content Calendar'}</strong>
                       </header>
-                      <p className="u-social-muted">{monthCursor.toLocaleString(isAr ? 'ar' : 'en', { month: 'long', year: 'numeric' })}</p>
+                      <div className="u-social-mini-cal-nav">
+                        <button
+                          type="button"
+                          className="u-social-icon-btn"
+                          aria-label={isAr ? 'الشهر السابق' : 'Previous month'}
+                          onClick={() => {
+                            setSelectedCalDay(null);
+                            setMonthCursor(new Date(monthCursor.getFullYear(), monthCursor.getMonth() - 1, 1));
+                          }}
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <strong>{monthCursor.toLocaleString(isAr ? 'ar' : 'en', { month: 'short', year: 'numeric' })}</strong>
+                        <button
+                          type="button"
+                          className="u-social-icon-btn"
+                          aria-label={isAr ? 'الشهر التالي' : 'Next month'}
+                          onClick={() => {
+                            setSelectedCalDay(null);
+                            setMonthCursor(new Date(monthCursor.getFullYear(), monthCursor.getMonth() + 1, 1));
+                          }}
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
                       <div className="u-social-mini-cal">
                         {week.map((d) => (
                           <span key={d}>{d}</span>
@@ -1591,93 +3070,134 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
                         ))}
                         {Array.from({ length: monthDays }).map((_, i) => {
                           const day = i + 1;
+                          const isToday =
+                            today.getFullYear() === monthCursor.getFullYear() &&
+                            today.getMonth() === monthCursor.getMonth() &&
+                            today.getDate() === day;
                           const hit = posts.some((row) => {
                             const date = postWhen(row);
-                            return date && date.getFullYear() === monthCursor.getFullYear() && date.getMonth() === monthCursor.getMonth() && date.getDate() === day;
+                            return (
+                              date &&
+                              date.getFullYear() === monthCursor.getFullYear() &&
+                              date.getMonth() === monthCursor.getMonth() &&
+                              date.getDate() === day
+                            );
                           });
+                          const selected = selectedCalDay === day;
                           return (
-                            <b key={day} className={hit ? 'is-hit' : ''}>
+                            <button
+                              key={day}
+                              type="button"
+                              className={`u-social-mini-cal__day ${selected ? 'is-selected' : isToday ? 'is-today' : hit ? 'is-hit' : ''}`}
+                              onClick={() => {
+                                setSelectedCalDay((prev) => (prev === day ? null : day));
+                                setListPage(1);
+                              }}
+                            >
                               {day}
-                            </b>
+                              {hit ? <i aria-hidden /> : null}
+                            </button>
                           );
                         })}
                       </div>
                     </section>
-                    <section className="u-social-card">
-                      <header>
-                        <strong>{isAr ? 'نظرة المنشورات' : 'Posts Overview'}</strong>
+
+                    <section className="u-social-card u-social-card--elevated">
+                      <header className="u-social-card__head">
+                        <strong>{isAr ? 'ملخص المنشورات' : 'Posts Overview'}</strong>
                       </header>
-                      <div className="u-social-donut-wrap">
+                      <div className="u-social-donut-wrap u-social-donut-wrap--compact">
                         <svg className="u-social-donut" viewBox="0 0 42 42" aria-hidden>
-                          <circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--border)" strokeWidth="6" />
-                          <circle
-                            cx="21"
-                            cy="21"
-                            r="15.9"
-                            fill="none"
-                            stroke="#10b981"
-                            strokeWidth="6"
-                            strokeDasharray={`${posts.length ? (publishedPosts.length / posts.length) * 100 : 0} 100`}
-                          />
-                          <text x="21" y="20" textAnchor="middle" fontSize="5" fontWeight="800" fill="currentColor">
+                          <circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--border)" strokeWidth="5.4" />
+                          {postsDonutSegments.map((seg) => (
+                            <circle
+                              key={seg.key}
+                              cx="21"
+                              cy="21"
+                              r="15.9"
+                              fill="none"
+                              stroke={seg.color}
+                              strokeWidth="5.4"
+                              strokeDasharray={`${seg.share} ${100 - seg.share}`}
+                              strokeDashoffset={25 - seg.offset}
+                            />
+                          ))}
+                          <text x="21" y="20" textAnchor="middle" fontSize="6" fontWeight="900" fill="currentColor">
                             {posts.length}
                           </text>
-                          <text x="21" y="26" textAnchor="middle" fontSize="3.2" fill="currentColor">
-                            {isAr ? 'منشورات' : 'Posts'}
+                          <text x="21" y="25.5" textAnchor="middle" fontSize="2.7" fontWeight="700" fill="var(--muted)">
+                            {isAr ? 'إجمالي المنشورات' : 'Total Posts'}
                           </text>
                         </svg>
-                        <div className="u-social-legend">
-                          <span>
-                            <i style={{ background: '#10b981' }} />
-                            {isAr ? 'منشور' : 'Published'} {publishedPosts.length} · {pct(publishedPosts.length, posts.length)}
-                          </span>
-                          <span>
-                            <i style={{ background: '#3b82f6' }} />
-                            {isAr ? 'مجدول' : 'Scheduled'} {scheduledPosts.length} · {pct(scheduledPosts.length, posts.length)}
-                          </span>
-                          <span>
-                            <i style={{ background: '#94a3b8' }} />
-                            {isAr ? 'مسودات' : 'Drafts'} {draftPosts.length} · {pct(draftPosts.length, posts.length)}
-                          </span>
+                        <div className="u-social-overview-legend">
+                          <div>
+                            <span>
+                              <i style={{ background: '#10b981' }} />
+                              {isAr ? 'منشور' : 'Published'}
+                            </span>
+                            <strong>{publishedPosts.length}</strong>
+                            <em>{pct(publishedPosts.length, posts.length)}</em>
+                          </div>
+                          <div>
+                            <span>
+                              <i style={{ background: '#3b82f6' }} />
+                              {isAr ? 'مجدول' : 'Scheduled'}
+                            </span>
+                            <strong>{scheduledPosts.length}</strong>
+                            <em>{pct(scheduledPosts.length, posts.length)}</em>
+                          </div>
+                          <div>
+                            <span>
+                              <i style={{ background: '#94a3b8' }} />
+                              {isAr ? 'مسودات' : 'Drafts'}
+                            </span>
+                            <strong>{draftPosts.length}</strong>
+                            <em>{pct(draftPosts.length, posts.length)}</em>
+                          </div>
                         </div>
                       </div>
                     </section>
-                  </div>
+                  </aside>
                 </div>
               </>
             ) : null}
 
+            {/* ===================== ORDER TRACKING ===================== */}
             {page === 'tracking' ? (
               <>
                 <div className="u-social-track-kpis">
                   {[
-                    [isAr ? 'إجمالي الطلبات' : 'Total Orders', String(utmOrders), ShoppingBag],
-                    [isAr ? 'إجمالي المبيعات' : 'Total Sales', money(utmSales, isAr), Wallet],
-                    [isAr ? 'معدل التحويل' : 'Conversion Rate', pct(utmOrders, utmClicks), Target],
-                    [isAr ? 'أفضل منصة' : 'Top Platform', utmByPlatform[0] ? utmByPlatform[0][0] : isAr ? 'لا يوجد' : 'None', BarChart3],
-                  ].map(([label, value, Icon]) => (
+                    [isAr ? 'إجمالي الطلبات' : 'Total Orders', String(utmOrders), ShoppingBag, 'teal'],
+                    [isAr ? 'إجمالي المبيعات' : 'Total Sales', money(utmSales, isAr), Wallet, 'aqua'],
+                    [isAr ? 'معدل التحويل' : 'Conversion Rate', pct(utmOrders, utmClicks), Target, 'rose'],
+                    [isAr ? 'أفضل منصة' : 'Top Platform', utmByPlatform[0] ? utmByPlatform[0][0] : isAr ? 'لا يوجد' : 'None', BarChart3, 'sky'],
+                  ].map(([label, value, Icon, tone]) => (
                     <article key={String(label)} className="u-social-kpi">
-                      <span className="u-social-kpi__icon">{React.createElement(Icon as typeof Send, { className: 'w-4 h-4' })}</span>
-                      <div>
-                        <span>{label as string}</span>
-                        <strong>{value as string}</strong>
+                      <span className={`u-social-kpi__icon is-${String(tone)}`}>
+                        {React.createElement(Icon as typeof Send, { className: 'w-5 h-5' })}
+                      </span>
+                      <div className="u-social-kpi__main">
+                        <span className="u-social-kpi__label">{label as string}</span>
+                        <strong className="u-social-kpi__val">{value as string}</strong>
                       </div>
                     </article>
                   ))}
                 </div>
                 <div className="u-social-track-split">
-                  <section className="u-social-card">
-                    <header>
+                  <section className="u-social-card u-social-card--elevated">
+                    <header className="u-social-card__head">
                       <strong>{isAr ? 'الطلبات حسب المنصة' : 'Orders by Platform'}</strong>
                     </header>
                     {utmByPlatform.length === 0 ? <p className="u-social-muted">{isAr ? 'لا توجد روابط تتبع.' : 'No records found.'}</p> : null}
                     <div className="u-social-track-charts">
                       <div className="u-social-donut-wrap">
                         <svg className="u-social-donut" viewBox="0 0 42 42" aria-hidden>
-                          <circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--border)" strokeWidth="6" />
+                          <circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--border)" strokeWidth="5.4" />
                           {utmByPlatform.map(([key, row], i) => {
                             const share = utmOrders ? (row.orders / utmOrders) * 100 : 0;
-                            const offset = utmByPlatform.slice(0, i).reduce((sum, [, prev]) => sum + (utmOrders ? (prev.orders / utmOrders) * 100 : 0), 0);
+                            const offset = utmByPlatform
+                              .slice(0, i)
+                              .reduce((sum, [, prev]) => sum + (utmOrders ? (prev.orders / utmOrders) * 100 : 0), 0);
                             return (
                               <circle
                                 key={key}
@@ -1686,16 +3206,16 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
                                 r="15.9"
                                 fill="none"
                                 stroke={DONUT[i % DONUT.length]}
-                                strokeWidth="6"
+                                strokeWidth="5.4"
                                 strokeDasharray={`${share} ${100 - share}`}
-                                strokeDashoffset={-offset}
+                                strokeDashoffset={25 - offset}
                               />
                             );
                           })}
-                          <text x="21" y="20" textAnchor="middle" fontSize="5" fontWeight="800" fill="currentColor">
+                          <text x="21" y="20" textAnchor="middle" fontSize="5.4" fontWeight="900" fill="currentColor">
                             {utmOrders}
                           </text>
-                          <text x="21" y="26" textAnchor="middle" fontSize="3.2" fill="currentColor">
+                          <text x="21" y="25.5" textAnchor="middle" fontSize="3" fill="var(--muted)">
                             {isAr ? 'طلبات' : 'Orders'}
                           </text>
                         </svg>
@@ -1719,9 +3239,9 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
                       </div>
                     </div>
                   </section>
-                  <div style={{ display: 'grid', gap: '0.75rem' }}>
-                    <section className="u-social-card">
-                      <header>
+                  <div className="u-social-posts-side">
+                    <section className="u-social-card u-social-card--elevated">
+                      <header className="u-social-card__head">
                         <strong>{isAr ? 'كيف يعمل؟' : 'How It Works?'}</strong>
                       </header>
                       <div className="u-social-how">
@@ -1739,8 +3259,8 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
                         </p>
                       </div>
                     </section>
-                    <section className="u-social-card">
-                      <header>
+                    <section className="u-social-card u-social-card--elevated">
+                      <header className="u-social-card__head">
                         <strong>{isAr ? 'الفوائد' : 'Benefits'}</strong>
                       </header>
                       <div className="u-social-benefits">
@@ -1751,10 +3271,11 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
                     </section>
                   </div>
                 </div>
-                <section className="u-social-card">
+                <section className="u-social-card u-social-card--elevated">
                   <div className="u-social-filters">
-                    <button type="button" className="unity-btn-primary" onClick={() => setUtmOpen(true)}>
-                      {isAr ? 'إنشاء رابط تتبع' : 'Create Tracking Link'}
+                    <button type="button" className="unity-btn-primary u-social-cta" onClick={() => setUtmOpen(true)}>
+                      <Plus className="w-4 h-4" />
+                      <span>{isAr ? 'إنشاء رابط تتبع' : 'Create Tracking Link'}</span>
                     </button>
                     <select value={utmFilter} onChange={(e) => setUtmFilter(e.target.value)}>
                       <option value="all">{isAr ? 'كل الروابط' : 'All Links'}</option>
@@ -1780,7 +3301,9 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
                       <tbody>
                         {utmVisible.length === 0 ? (
                           <tr>
-                            <td colSpan={6}>{isAr ? 'لا توجد سجلات.' : 'No records found.'}</td>
+                            <td colSpan={6} className="u-social-table-empty">
+                              {isAr ? 'لا توجد سجلات.' : 'No records found.'}
+                            </td>
                           </tr>
                         ) : (
                           utmVisible.map((row) => (
@@ -1825,8 +3348,9 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
               </>
             ) : null}
 
+            {/* ===================== CALENDAR ===================== */}
             {page === 'calendar' ? (
-              <div className="u-social-cal">
+              <div className="u-social-cal u-social-card--elevated">
                 <div className="u-social-cal__views">
                   {(
                     [
@@ -1882,14 +3406,60 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
                     </div>
                   </>
                 ) : null}
-                {posts.length === 0 ? <p>{isAr ? 'لا توجد منشورات في التقويم.' : 'No calendar posts yet.'}</p> : null}
+                {calView === 'week' ? (
+                  <div className="u-social-cal__grid">
+                    {Array.from({ length: 7 }).map((_, idx) => {
+                      const d = new Date(monthCursor);
+                      d.setDate(monthCursor.getDate() - monthCursor.getDay() + idx);
+                      const hits = posts.filter((row) => {
+                        const date = postWhen(row);
+                        return date && date.getFullYear() === d.getFullYear() && date.getMonth() === d.getMonth() && date.getDate() === d.getDate();
+                      });
+                      return (
+                        <div key={idx} className="u-social-cal__cell">
+                          <span className="u-social-muted">{week[idx]} {d.getDate()}</span>
+                          {hits.length === 0 ? <span className="u-social-muted">—</span> : null}
+                          {hits.map((row) => (
+                            <em key={String(row.id || row.title)}>{postTitle(row, isAr)}</em>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                {calView === 'day' ? (
+                  <div className="u-social-workspace__list">
+                    {(() => {
+                      const hits = posts.filter((row) => {
+                        const date = postWhen(row);
+                        return (
+                          date &&
+                          date.getFullYear() === monthCursor.getFullYear() &&
+                          date.getMonth() === monthCursor.getMonth() &&
+                          date.getDate() === monthCursor.getDate()
+                        );
+                      });
+                      if (hits.length === 0) {
+                        return <p className="u-social-muted">{isAr ? 'لا توجد منشورات في هذا اليوم.' : 'No posts scheduled for this day.'}</p>;
+                      }
+                      return hits.map((row) => (
+                        <article key={String(row.id || postTitle(row, isAr))}>
+                          <strong>{postTitle(row, isAr)}</strong>
+                          <span className="u-social-muted">{fmtWhen(String(row.postDate || row.createdAt || ''))}</span>
+                        </article>
+                      ));
+                    })()}
+                  </div>
+                ) : null}
+                {posts.length === 0 && calView === 'month' ? <p>{isAr ? 'لا توجد منشورات في التقويم.' : 'No calendar posts yet.'}</p> : null}
               </div>
             ) : null}
 
+            {/* ===================== COMMENTS ===================== */}
             {page === 'comments' ? (
               <div className="u-social-workspace__split">
                 <form
-                  className="u-social-workspace__composer"
+                  className="u-social-workspace__composer u-social-card--elevated"
                   onSubmit={(e) => {
                     e.preventDefault();
                     void importBundleComments(storeId, commentPostId, commentType)
@@ -1898,6 +3468,10 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
                       .catch((err) => showFail(err, isAr ? 'تعذر جلب التعليقات' : 'Import failed'));
                   }}
                 >
+                  <header className="u-social-card__head">
+                    <strong>{isAr ? 'جلب والرد على التعليقات' : 'Import & Reply to Comments'}</strong>
+                    <span className="u-social-badge is-on">{isAr ? 'مجاني · ٥٠/شهر' : 'Free · 50/mo'}</span>
+                  </header>
                   <input value={commentPostId} onChange={(e) => setCommentPostId(e.target.value)} placeholder={isAr ? 'معرّف المنشور' : 'Post id'} dir="ltr" />
                   <select value={commentType} onChange={(e) => setCommentType(e.target.value)}>
                     {BUNDLE_PLATFORMS.filter((p) => !['PINTEREST', 'GOOGLE_BUSINESS', 'SNAPCHAT'].includes(p)).map((p) => (
@@ -1939,200 +3513,417 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
               </div>
             ) : null}
 
-            {page === 'inbox' || page === 'chat' ? renderInbox() : null}
+            {page === 'inbox' ? (
+              <>
+                {!status?.messaging_paid_plan
+                  ? renderProBanner(
+                      isAr ? 'صندوق الرسائل الموحد (إنستغرام وفيسبوك)' : 'Unified Social Inbox (Instagram & Facebook DMs)',
+                      isAr
+                        ? 'استقبل رسائل العملاء وردّ عليها مباشرة من لوحة التحكم بعد الترقية للباقة الاحترافية.'
+                        : 'Receive and reply to customer direct messages directly from your dashboard with the Pro Plan.',
+                      [
+                        isAr ? 'رسائل إنستغرام وفيسبوك المباشرة' : 'Instagram & Facebook Direct Messages',
+                        isAr ? 'تاريخ محادثات كامل للعميل' : 'Full customer conversation history',
+                        isAr ? 'تفعيل فوري بعد موافقة الإدارة' : 'Activates upon Master approval',
+                      ],
+                    )
+                  : null}
+                {renderInbox()}
+              </>
+            ) : null}
 
             {page === 'automation' ? (
-              <div className="u-social-workspace__split">
-                <form
-                  className="u-social-workspace__composer"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const accountId = String(selectedAuto?.social_account_id || '');
-                    void createBundleAutomation(storeId, {
-                      name: flowName,
-                      platformScope: flowPlatform,
-                      socialAccountId: accountId,
-                      keywords: flowKeywords,
-                      publicReply: flowReply,
-                      privateReply: flowDm,
-                    })
-                      .then(() => {
-                        toast(isAr ? 'أُرسلت قاعدة الرد للواجهة الحقيقية' : 'Auto-reply rule sent to the live API', 'success');
-                        setFlowName('');
-                        setFlowReply('');
-                        setFlowDm('');
-                        return openPage('automation');
+              <>
+                {!status?.analytics_paid_plan
+                  ? renderProBanner(
+                      isAr ? 'أتمتة الرد التلقائي على التعليقات والرسائل' : 'Auto-Reply & DM Automation',
+                      isAr
+                        ? 'رد تلقائياً على تعليقات ورسائل العملاء بالكلمات المفتاحية على إنستغرام وفيسبوك وتيك توك مع الباقة الاحترافية.'
+                        : 'Automatically reply to customer comments and DMs by keyword across Instagram, Facebook, and TikTok with Pro.',
+                      [
+                        isAr ? 'رد علني ورسالة خاصة تلقائية' : 'Automatic public reply & private DM',
+                        isAr ? 'قواعد كلمات مفتاحية غير محدودة' : 'Keyword-triggered engagement flows',
+                        isAr ? 'يعمل ٢٤/٧ عبر الواجهة الحقيقية' : 'Runs 24/7 via the live API',
+                      ],
+                    )
+                  : null}
+                <div className="u-social-workspace__split">
+                  <form
+                    className="u-social-workspace__composer u-social-card--elevated"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!status?.analytics_paid_plan) {
+                        openProUpgrade(isAr ? 'أتمتة الرد التلقائي' : 'Auto-Reply Automation');
+                        return;
+                      }
+                      const accountId = String(selectedAuto?.social_account_id || '');
+                      void createBundleAutomation(storeId, {
+                        name: flowName,
+                        platformScope: flowPlatform,
+                        socialAccountId: accountId,
+                        keywords: flowKeywords,
+                        publicReply: flowReply,
+                        privateReply: flowDm,
                       })
-                      .catch((err) => showFail(err, isAr ? 'تعذر حفظ الرد التلقائي' : 'Auto reply failed'));
-                  }}
-                >
-                  <p>{isAr ? 'الرد التلقائي يعمل لإنستغرام وفيسبوك وتيك توك بعد الخطة المدفوعة وتفعيل المزود.' : 'Auto reply works for Instagram, Facebook, and TikTok after the paid plan and provider enablement.'}</p>
-                  <input value={flowName} onChange={(e) => setFlowName(e.target.value)} placeholder={isAr ? 'اسم القاعدة' : 'Rule name'} />
-                  <select value={flowPlatform} onChange={(e) => setFlowPlatform(e.target.value)}>
-                    {['INSTAGRAM', 'FACEBOOK', 'TIKTOK'].map((p) => (
-                      <option key={p} value={p}>
-                        {platformName(p, isAr)}
-                      </option>
+                        .then(() => {
+                          toast(isAr ? 'أُرسلت قاعدة الرد للواجهة الحقيقية' : 'Auto-reply rule sent to the live API', 'success');
+                          setFlowName('');
+                          setFlowReply('');
+                          setFlowDm('');
+                          return openPage('automation');
+                        })
+                        .catch((err) => showFail(err, isAr ? 'تعذر حفظ الرد التلقائي' : 'Auto reply failed'));
+                    }}
+                  >
+                    <p>{isAr ? 'الرد التلقائي يعمل لإنستغرام وفيسبوك وتيك توك بعد تفعيل الباقة الاحترافية.' : 'Auto reply works for Instagram, Facebook, and TikTok once Pro is active.'}</p>
+                    <input value={flowName} onChange={(e) => setFlowName(e.target.value)} placeholder={isAr ? 'اسم القاعدة' : 'Rule name'} />
+                    <select value={flowPlatform} onChange={(e) => setFlowPlatform(e.target.value)}>
+                      {['INSTAGRAM', 'FACEBOOK', 'TIKTOK'].map((p) => (
+                        <option key={p} value={p}>
+                          {platformName(p, isAr)}
+                        </option>
+                      ))}
+                    </select>
+                    <input value={flowKeywords} onChange={(e) => setFlowKeywords(e.target.value)} placeholder={isAr ? 'كلمات مفتاحية مفصولة بفاصلة' : 'Keywords, comma separated'} />
+                    <textarea value={flowReply} onChange={(e) => setFlowReply(e.target.value)} placeholder={isAr ? 'الرد العلني' : 'Public reply'} />
+                    {flowPlatform !== 'TIKTOK' ? <textarea value={flowDm} onChange={(e) => setFlowDm(e.target.value)} placeholder={isAr ? 'رد خاص اختياري' : 'Optional private reply'} /> : null}
+                    {!selectedAuto ? <p>{isAr ? 'اربط الحساب أولاً.' : 'Connect the account first.'}</p> : null}
+                    <button
+                      type="submit"
+                      className="unity-btn-primary"
+                      disabled={status?.analytics_paid_plan ? !flowName.trim() || !flowReply.trim() || !selectedAuto : false}
+                    >
+                      {status?.analytics_paid_plan
+                        ? isAr
+                          ? 'حفظ ونشر القاعدة'
+                          : 'Save and publish rule'
+                        : isAr
+                          ? `ترقية وتفعيل الأتمتة (${proPriceShort})`
+                          : `Upgrade to Unlock Automation (${proPriceShort})`}
+                    </button>
+                  </form>
+                  <div className="u-social-workspace__list">
+                    {automations.length === 0 ? <p>{isAr ? 'لا توجد قواعد.' : 'No automations.'}</p> : null}
+                    {automations.map((row, i) => (
+                      <article key={String(row.id || i)}>
+                        <strong>{String(row.name || row.id || '')}</strong>
+                        <span>{String(row.status || '')}</span>
+                      </article>
                     ))}
-                  </select>
-                  <input value={flowKeywords} onChange={(e) => setFlowKeywords(e.target.value)} placeholder={isAr ? 'كلمات مفتاحية مفصولة بفاصلة' : 'Keywords, comma separated'} />
-                  <textarea value={flowReply} onChange={(e) => setFlowReply(e.target.value)} placeholder={isAr ? 'الرد العلني' : 'Public reply'} />
-                  {flowPlatform !== 'TIKTOK' ? <textarea value={flowDm} onChange={(e) => setFlowDm(e.target.value)} placeholder={isAr ? 'رد خاص اختياري' : 'Optional private reply'} /> : null}
-                  {!selectedAuto ? <p>{isAr ? 'اربط الحساب أولاً.' : 'Connect the account first.'}</p> : null}
-                  <button type="submit" className="unity-btn-primary" disabled={!flowName.trim() || !flowReply.trim() || !selectedAuto}>
-                    {isAr ? 'حفظ ونشر القاعدة' : 'Save and publish rule'}
-                  </button>
-                </form>
-                <div className="u-social-workspace__list">
-                  {automations.length === 0 ? <p>{isAr ? 'لا توجد قواعد.' : 'No automations.'}</p> : null}
-                  {automations.map((row, i) => (
-                    <article key={String(row.id || i)}>
-                      <strong>{String(row.name || row.id || '')}</strong>
-                      <span>{String(row.status || '')}</span>
-                    </article>
-                  ))}
+                  </div>
                 </div>
-              </div>
+              </>
             ) : null}
 
             {page === 'analytics' ? (
-              <div className="u-social-card u-social-workspace__composer">
-                <select value={analyticsType} onChange={(e) => setAnalyticsType(e.target.value)}>
-                  {BUNDLE_PLATFORMS.map((p) => (
-                    <option key={p} value={p}>
-                      {platformName(p, isAr)}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="unity-btn-primary"
-                  onClick={() =>
-                    void fetchBundleAnalytics(storeId, analyticsType)
-                      .then((res) => {
-                        setAnalytics(res.data);
-                        return loadAnalytics(connected.map((a) => String(a.type)));
-                      })
-                      .catch((e) => {
-                        setAnalytics(null);
-                        showFail(e, isAr ? 'تعذر جلب التحليلات' : 'Analytics failed');
-                      })
-                  }
-                >
-                  {isAr ? 'جلب التحليلات' : 'Load analytics'}
-                </button>
-                {!status?.analytics_paid_plan ? (
-                  <p>{isAr ? 'التحليلات تحتاج خطة مدفوعة. الخطة المجانية ترجع رفضاً حقيقياً.' : 'Analytics need a paid plan. The free plan returns a real refusal.'}</p>
-                ) : null}
-                {analytics ? (
-                  <div className="u-social-kpis">
-                    <article className="u-social-kpi">
-                      <div>
-                        <span>{isAr ? 'المشاهدات' : 'Views'}</span>
-                        <strong>{numFrom(analytics, /view|impression|reach/i)}</strong>
-                      </div>
-                    </article>
-                    <article className="u-social-kpi">
-                      <div>
-                        <span>{isAr ? 'التفاعل' : 'Engagements'}</span>
-                        <strong>{numFrom(analytics, /like|comment|share|engage/i)}</strong>
-                      </div>
-                    </article>
+              <>
+                {!status?.analytics_paid_plan
+                  ? renderProBanner(
+                      isAr ? 'تحليلات الأداء والمشاهدات المتقدمة' : 'Advanced Social Analytics & Insights',
+                      isAr
+                        ? 'احصل على المشاهدات الحقيقية والتفاعل والنقرات لكل منصة مباشرة عبر الواجهة بعد الترقية للباقة الاحترافية.'
+                        : 'Unlock live views, impressions, engagements, and per-platform analytics from the central API with Pro.',
+                      [
+                        isAr ? 'مشاهدات وتفاعل حقيقي لكل منصة' : 'Live views & engagements per platform',
+                        isAr ? '١٠٬٠٠٠ منشور و٥٬٠٠٠ تعليق شهرياً' : '10,000 posts & 5,000 comments / month',
+                        isAr ? 'يشمل الرسائل والأتمتة وإكس' : 'Includes Inbox, Automations & X unlock',
+                      ],
+                    )
+                  : null}
+                <div className="u-social-card u-social-card--elevated u-social-workspace__composer">
+                  <div className="u-social-filters">
+                    <select value={analyticsType} onChange={(e) => setAnalyticsType(e.target.value)}>
+                      {BUNDLE_PLATFORMS.map((p) => (
+                        <option key={p} value={p}>
+                          {platformName(p, isAr)}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="unity-btn-primary u-social-cta"
+                      onClick={() => {
+                        if (!status?.analytics_paid_plan) {
+                          openProUpgrade(isAr ? 'تحليلات الأداء المتقدمة' : 'Advanced Social Analytics');
+                          return;
+                        }
+                        void fetchBundleAnalytics(storeId, analyticsType)
+                          .then((res) => {
+                            setAnalytics(res.data);
+                            return loadAnalytics(connected.map((a) => String(a.type)));
+                          })
+                          .catch((e) => {
+                            setAnalytics(null);
+                            showFail(e, isAr ? 'تعذر جلب التحليلات' : 'Analytics failed');
+                          });
+                      }}
+                    >
+                      {status?.analytics_paid_plan
+                        ? isAr
+                          ? 'جلب التحليلات'
+                          : 'Load analytics'
+                        : isAr
+                          ? `ترقية للتحليلات (${proPriceShort})`
+                          : `Upgrade for Analytics (${proPriceShort})`}
+                    </button>
                   </div>
-                ) : (
-                  <p>{isAr ? 'لا توجد أرقام بعد.' : 'No numbers yet.'}</p>
-                )}
-              </div>
+                  {analytics ? (
+                    <div className="u-social-kpis">
+                      <article className="u-social-kpi">
+                        <span className="u-social-kpi__icon is-aqua"><Eye className="w-5 h-5" /></span>
+                        <div className="u-social-kpi__main">
+                          <span className="u-social-kpi__label">{isAr ? 'المشاهدات' : 'Views'}</span>
+                          <strong className="u-social-kpi__val">{compactNum(numFrom(analytics, /view|impression|reach/i), isAr)}</strong>
+                        </div>
+                      </article>
+                      <article className="u-social-kpi">
+                        <span className="u-social-kpi__icon is-rose"><Heart className="w-5 h-5" /></span>
+                        <div className="u-social-kpi__main">
+                          <span className="u-social-kpi__label">{isAr ? 'التفاعل' : 'Engagements'}</span>
+                          <strong className="u-social-kpi__val">{compactNum(numFrom(analytics, /like|comment|share|engage/i), isAr)}</strong>
+                        </div>
+                      </article>
+                    </div>
+                  ) : (
+                    <p className="u-social-muted">{isAr ? 'لا توجد أرقام تحليلات بعد.' : 'No analytics numbers yet.'}</p>
+                  )}
+                </div>
+              </>
             ) : null}
 
             {page === 'ai' ? <SocialAiAgentsPanel enabled={aiEnabled} onEnabledChange={setAiEnabled} /> : null}
 
-            {page === 'ads' ? (
-              <div className="u-social-workspace__note">
-                <strong>{isAr ? 'الإعلانات غير متاحة' : 'Ads are not available'}</strong>
-                <p>{isAr ? 'واجهة الإعلانات غير مفتوحة بعد. لا تُعرض حملات.' : 'The ads API is not open yet. No campaigns are shown.'}</p>
-              </div>
-            ) : null}
-
             {page === 'settings' ? (
-              <div className="u-social-card u-social-workspace__composer">
-                <p>
-                  {isAr
-                    ? `حالة الخطة: ${status?.plan_state === 'trial' ? 'تجربة' : status?.plan_state === 'paid' ? 'مدفوعة' : status?.plan_state === 'suspended' ? 'موقوفة' : status?.plan_state === 'expired' ? 'منتهية' : status?.plan_state === 'cancelled' ? 'ملغاة' : status?.plan_state === 'free' ? 'مجانية' : 'بانتظار تأكيد المزود'} · المتاجر المجانية ${status?.free_teams_used ?? 0}/${status?.free_team_limit ?? 3}`
-                    : `Plan state: ${status?.plan_state || 'unconfirmed'} · free stores ${status?.free_teams_used ?? 0}/${status?.free_team_limit ?? 3}`}
-                </p>
-                <p>
-                  {status?.trial_active
-                    ? isAr
-                      ? `تجربة المزود نشطة حتى ${status.trial_ends_at || '—'} · المتبقي ${status.trial_remaining_days ?? '—'} يوم.`
-                      : `Provider trial is active until ${status.trial_ends_at || '—'} · ${status.trial_remaining_days ?? '—'} days left.`
-                    : isAr
-                      ? 'الخطة المجانية ليست تجربة. التجربة تظهر فقط إذا أكدها المزود.'
-                      : 'The free plan is not a trial. A trial appears only when the provider confirms it.'}
-                </p>
-                <p>
-                  {isAr
-                    ? `رسوم سوق: ${status?.merchant_price_sar != null ? `${status.merchant_price_sar} ر.س` : `${status?.paid_price_usd ?? 100} دولار`} · تكلفة المزود: ${status?.provider_cost_usd != null ? `${status.provider_cost_usd} دولار` : 'بانتظار فحص المزود'}.`
-                    : `Souq fee: ${status?.merchant_price_sar != null ? `${status.merchant_price_sar} SAR` : `$${status?.paid_price_usd ?? 100}`} · provider cost: ${status?.provider_cost_usd != null ? `$${status.provider_cost_usd}` : 'waiting for provider test'}.`}
-                </p>
-                {status?.payment ? (
-                  <p>
-                    {isAr ? 'آخر طلب دفع:' : 'Latest payment:'} {payLabel(status.payment.status, isAr)}
+              <div className="u-social-split">
+                <section className="u-social-card u-social-card--elevated u-social-workspace__composer">
+                  <header className="u-social-card__head">
+                    <strong>{isAr ? 'تفاصيل الباقة الحالية' : 'Current Plan Details'}</strong>
+                    <span className={`u-social-badge ${status?.plan_state === 'paid' ? 'is-on' : 'is-info'}`}>
+                      {status?.plan_state === 'paid'
+                        ? isAr
+                          ? 'باقة احترافية نشطة'
+                          : 'Pro Active'
+                        : status?.plan_state === 'trial'
+                          ? isAr
+                            ? 'تجربة نشطة'
+                            : 'Trial Active'
+                          : isAr
+                            ? 'الباقة المجانية'
+                            : 'Free Plan'}
+                    </span>
+                  </header>
+                  <div className="u-social-plan-stats">
+                    <div>
+                      <span className="u-social-muted">{isAr ? 'المتاجر المجانية المستخدمة' : 'Free Store Slots Used'}</span>
+                      <strong>{status?.free_teams_used ?? 0} / {status?.free_team_limit ?? 3}</strong>
+                    </div>
+                    <div>
+                      <span className="u-social-muted">{isAr ? 'سعر الباقة الاحترافية' : 'Pro Upgrade Price'}</span>
+                      <strong>{proPriceMonthly}</strong>
+                    </div>
+                    <div>
+                      <span className="u-social-muted">{isAr ? 'آخر طلب دفع' : 'Latest Payment'}</span>
+                      <strong>{status?.payment ? payLabel(status.payment.status, isAr) : isAr ? 'لا يوجد' : 'None'}</strong>
+                    </div>
+                  </div>
+                  <p className="u-social-muted">
+                    {status?.trial_active
+                      ? isAr
+                        ? `تجربة المزود نشطة حتى ${status.trial_ends_at || '—'} · المتبقي ${status.trial_remaining_days ?? '—'} يوم.`
+                        : `Provider trial is active until ${status.trial_ends_at || '—'} · ${status.trial_remaining_days ?? '—'} days left.`
+                      : isAr
+                        ? 'الباقة المجانية تشمل ربط المنصات و٢٠ منشوراً و٥٠ تعليقاً شهرياً. الترقية للاحترافية تفتح التحليلات والرسائل والأتمتة وإكس.'
+                        : 'Free plan includes platform connect, 20 posts/month, and 50 comments/month. Pro unlocks Analytics, Inbox, Automations, and X.'}
                   </p>
-                ) : null}
-                <input value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder={isAr ? 'رقم التحويل' : 'Transfer reference'} />
-                <input value={payName} onChange={(e) => setPayName(e.target.value)} placeholder={isAr ? 'اسم المحوّل' : 'Sender name'} />
-                <button
-                  type="button"
-                  className="unity-btn-primary"
-                  disabled={payRef.trim().length < 3}
-                  onClick={() =>
-                    void submitBundlePayment(storeId, { transaction_ref: payRef.trim(), sender_name: payName.trim() })
-                      .then(() => {
-                        toast(isAr ? 'الطلب بانتظار موافقة الإدارة' : 'Request waits for Master approval', 'success');
-                        return loadStatus();
-                      })
-                      .catch((e) => showFail(e, isAr ? 'تعذر إرسال الدفع' : 'Payment failed'))
-                  }
-                >
-                  {isAr
-                    ? `طلب فتح ${status?.merchant_price_sar != null ? `${status.merchant_price_sar} ر.س` : `${status?.paid_price_usd ?? 100} دولار`}`
-                    : `Request ${status?.merchant_price_sar != null ? `${status.merchant_price_sar} SAR` : `$${status?.paid_price_usd ?? 100}`} unlock`}
-                </button>
+                </section>
+
+                <section className="u-social-card u-social-card--elevated u-social-workspace__composer">
+                  <header className="u-social-card__head">
+                    <strong>{isAr ? `طلب ترقية ودفع (${proPriceShort})` : `Upgrade & Submit Payment (${proPriceShort})`}</strong>
+                  </header>
+                  <select className="u-social-field" value={payMethod} onChange={(e) => setPayMethod(e.target.value as 'bank' | 'stcpay' | 'mada')}>
+                    <option value="bank">{isAr ? 'تحويل بنكي' : 'Bank Transfer'}</option>
+                    <option value="stcpay">{isAr ? 'محفظة إس تي سي باي' : 'STC Pay'}</option>
+                    <option value="mada">{isAr ? 'تحويل مدى' : 'Mada Transfer'}</option>
+                  </select>
+                  <input value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder={isAr ? 'رقم الحوالة / المرجع' : 'Transfer reference number'} />
+                  <input value={payName} onChange={(e) => setPayName(e.target.value)} placeholder={isAr ? 'اسم المحوّل' : 'Sender name'} />
+                  <button
+                    type="button"
+                    className="unity-btn-primary u-social-cta"
+                    disabled={busy || payRef.trim().length < 3}
+                    onClick={() => void submitProPayment()}
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    <span>{isAr ? `إرسال طلب الدفع (${proPriceShort})` : `Submit Payment (${proPriceShort})`}</span>
+                  </button>
+                </section>
               </div>
             ) : null}
           </div>
-        ) : null}
       </div>
 
-      <GlobalModal isOpen={Boolean(alert)} onClose={() => setAlert(null)} aria-label={alert?.title || 'Social alert'}>
+      <GlobalModal
+        isOpen={Boolean(proModalFeature)}
+        onClose={() => setProModalFeature(null)}
+        aria-label={isAr ? 'الترقية للباقة الاحترافية' : 'Upgrade to Pro Plan'}
+      >
+        <div className="p-5 space-y-4" style={{ color: 'var(--text)' }}>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="u-social-pro-pill">
+                <Crown className="w-3 h-3" />
+                {isAr ? 'الباقة الاحترافية للتواصل' : 'Social Media Pro Plan'}
+              </span>
+              <h2 className="text-base font-black mt-2">{proModalFeature}</h2>
+            </div>
+            <div className="text-end">
+              <strong className="text-lg font-black block" style={{ color: 'var(--accent)' }}>
+                {proPriceShort}
+              </strong>
+              <span className="text-[11px] font-bold" style={{ color: 'var(--muted)' }}>
+                {isAr ? 'شهرياً' : 'per month'}
+              </span>
+            </div>
+          </div>
+
+          <div className="u-social-pro-modal-list">
+            <span><Check className="w-3.5 h-3.5" /> {isAr ? 'فتح ربط حساب إكس (تويتر)' : 'Unlock X (Twitter) publishing'}</span>
+            <span><Check className="w-3.5 h-3.5" /> {isAr ? 'تحليلات المشاهدات والتفاعل الحقيقية' : 'Live Views & Engagement Analytics'}</span>
+            <span><Check className="w-3.5 h-3.5" /> {isAr ? 'صندوق الرسائل الموحد (إنستغرام وفيسبوك)' : 'Unified Inbox (Instagram & Facebook DMs)'}</span>
+            <span><Check className="w-3.5 h-3.5" /> {isAr ? 'أتمتة الردود التلقائية + ١٠٬٠٠٠ منشور شهرياً' : 'Auto-Reply Automations + 10,000 posts/mo'}</span>
+          </div>
+
+          {status?.payment?.status === 'pending' ? (
+            <p className="u-social-badge is-warn">
+              {isAr ? 'لديك طلب دفع قيد المراجعة بالفعل لدى الإدارة.' : 'You already have a payment request awaiting Master approval.'}
+            </p>
+          ) : null}
+
+          <div className="space-y-2.5">
+            <select
+              value={payMethod}
+              onChange={(e) => setPayMethod(e.target.value as 'bank' | 'stcpay' | 'mada')}
+              className="u-social-field"
+            >
+              <option value="bank">{isAr ? 'تحويل بنكي' : 'Bank Transfer'}</option>
+              <option value="stcpay">{isAr ? 'محفظة إس تي سي باي' : 'STC Pay'}</option>
+              <option value="mada">{isAr ? 'تحويل مدى' : 'Mada Transfer'}</option>
+            </select>
+            <input
+              value={payRef}
+              onChange={(e) => setPayRef(e.target.value)}
+              className="u-social-field"
+              placeholder={isAr ? 'رقم الحوالة / المرجع (مطلوب)' : 'Transfer reference number (required)'}
+            />
+            <input
+              value={payName}
+              onChange={(e) => setPayName(e.target.value)}
+              className="u-social-field"
+              placeholder={isAr ? 'اسم المحوّل' : 'Sender name'}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <button type="button" className="u-social-ghost" onClick={() => setProModalFeature(null)}>
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </button>
+            <button
+              type="button"
+              className="unity-btn-primary u-social-cta"
+              disabled={busy || payRef.trim().length < 3}
+              onClick={() => void submitProPayment()}
+            >
+              <CreditCard className="w-4 h-4" />
+              <span>{isAr ? `تأكيد الدفع (${proPriceShort})` : `Pay & Request Unlock (${proPriceShort})`}</span>
+            </button>
+          </div>
+        </div>
+      </GlobalModal>
+
+      <GlobalModal isOpen={Boolean(alert)} onClose={() => setAlert(null)} aria-label={alert?.title || (isAr ? 'تنبيه التواصل' : 'Social alert')}>
         <div className="p-4 space-y-2" style={{ color: 'var(--text)' }}>
           <h2 className="text-sm font-black">{alert?.title}</h2>
           <p className="text-sm font-semibold">{alert?.message}</p>
         </div>
       </GlobalModal>
 
+      <GlobalModal isOpen={Boolean(postDetail)} onClose={() => setPostDetail(null)} aria-label={isAr ? 'تفاصيل المنشور' : 'Post details'}>
+        <div className="p-4 space-y-3" style={{ color: 'var(--text)' }}>
+          <h2 className="text-sm font-black">{postDetail ? postTitle(postDetail, isAr) : ''}</h2>
+          {postDetail ? (
+            <>
+              <p className="text-xs font-bold" style={{ color: 'var(--muted)' }}>
+                {fmtWhen(String(postDetail.postDate || postDetail.createdAt || ''))}
+              </p>
+              <p className="text-sm font-semibold whitespace-pre-wrap">{String(postDetail.text || postDetail.title || '')}</p>
+              <div className="flex flex-wrap gap-2">
+                {postPlatforms(postDetail).map((type) => (
+                  <span key={type} className="u-social-badge is-on">
+                    {platformName(type, isAr)}
+                  </span>
+                ))}
+              </div>
+            </>
+          ) : null}
+        </div>
+      </GlobalModal>
+
       <GlobalModal isOpen={Boolean(accountSettings)} onClose={() => setAccountSettings(null)} aria-label={isAr ? 'إعدادات الحساب' : 'Account settings'}>
-        <div className="p-4 space-y-2" style={{ color: 'var(--text)' }}>
+        <div className="p-4 space-y-2.5" style={{ color: 'var(--text)' }}>
           <h2 className="text-sm font-black">{isAr ? 'إعدادات الحساب' : 'Account settings'}</h2>
           <p className="text-sm font-semibold">{platformName(String(accountSettings?.type || ''), isAr)}</p>
           <p className="text-sm font-semibold">{accountSettings?.username || accountSettings?.display_name || (isAr ? 'لا يوجد حساب مربوط' : 'No linked account')}</p>
           <p className="text-sm font-semibold">{accountSettings?.is_connected ? (isAr ? 'متصل' : 'Connected') : isAr ? 'غير متصل' : 'Not Connected'}</p>
-          <p className="text-sm font-semibold">{isAr ? 'تاريخ الربط' : 'Connected'}: {fmtWhen(accountSettings?.connected_at)}</p>
-          <p className="text-sm font-semibold">{isAr ? 'آخر مزامنة' : 'Last sync'}: {fmtWhen(accountSettings?.last_sync_at)}</p>
-          {accountSettings?.messaging_supported && accountSettings.is_connected ? (
-            <button
-              type="button"
-              className="unity-btn-primary"
-              onClick={() =>
-                void enableBundleMessaging(storeId, String(accountSettings.type))
-                  .then(() => toast(isAr ? 'تم تفعيل الرسائل' : 'Messaging enabled', 'success'))
-                  .catch((e) => showFail(e, isAr ? 'تعذر تفعيل الرسائل' : 'Messaging enable failed'))
-              }
-            >
-              {isAr ? 'تفعيل الرسائل' : 'Enable messages'}
-            </button>
-          ) : null}
+          <p className="text-sm font-semibold">
+            {isAr ? 'تاريخ الربط' : 'Connected'}: {fmtWhen(accountSettings?.connected_at)}
+          </p>
+          <p className="text-sm font-semibold">
+            {isAr ? 'آخر مزامنة' : 'Last sync'}: {fmtWhen(accountSettings?.last_sync_at)}
+          </p>
+          <div className="flex flex-wrap gap-2 pt-2">
+            {accountSettings && !accountSettings.is_connected ? (
+              <button
+                type="button"
+                className="unity-btn-primary"
+                onClick={() => {
+                  const t = String(accountSettings.type);
+                  setAccountSettings(null);
+                  void connect(t);
+                }}
+              >
+                {isAr ? 'ربط الحساب' : 'Connect Account'}
+              </button>
+            ) : null}
+            {accountSettings?.messaging_supported && accountSettings.is_connected ? (
+              <button
+                type="button"
+                className="unity-btn-primary"
+                onClick={() =>
+                  void enableBundleMessaging(storeId, String(accountSettings.type))
+                    .then(() => toast(isAr ? 'تم تفعيل الرسائل' : 'Messaging enabled', 'success'))
+                    .catch((e) => showFail(e, isAr ? 'تعذر تفعيل الرسائل' : 'Messaging enable failed'))
+                }
+              >
+                {isAr ? 'تفعيل الرسائل' : 'Enable messages'}
+              </button>
+            ) : null}
+            {accountSettings?.is_connected ? (
+              <button
+                type="button"
+                className="u-social-ghost"
+                onClick={() => {
+                  const t = String(accountSettings.type);
+                  setAccountSettings(null);
+                  void disconnectBundleAccount(storeId, t)
+                    .then(() => loadStatus())
+                    .catch((e) => showFail(e, isAr ? 'تعذر الفصل' : 'Disconnect failed'));
+                }}
+              >
+                {isAr ? 'فصل الحساب' : 'Disconnect'}
+              </button>
+            ) : null}
+          </div>
         </div>
       </GlobalModal>
 
@@ -2161,7 +3952,7 @@ export const StoreSocialWorkspace: React.FC<{ onNavigateTab?: (tab: string) => v
           <select value={utmPlatform} onChange={(e) => setUtmPlatform(e.target.value)} className="w-full rounded-xl border px-3 py-2">
             {['instagram', 'tiktok', 'facebook', 'twitter', 'snapchat', 'youtube'].map((p) => (
               <option key={p} value={p}>
-                {p}
+                {platformName(p.toUpperCase(), isAr)}
               </option>
             ))}
           </select>

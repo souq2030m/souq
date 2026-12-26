@@ -3,12 +3,13 @@
  *
  * Law:
  * - Apex `mieraf-ksa.com` only → coffee flagship (public default).
- * - `{slug}.mieraf-ksa.com` → that merchant (never coffee via includes('mieraf')).
+ * - `{slug}.souq-point.com` → that merchant (Cloud hosting; API stays central).
+ * - `{slug}.mieraf-ksa.com` → existing merchant fallback (never coffee via includes('mieraf')).
  * - Merchant `/admin` session.storeId wins over host default.
- * - New merchants: id `store-{slug}` · URL `?store={slug}` · subdomain `{slug}.mieraf-ksa.com`.
+ * - New merchants: id `store-{slug}` · URL `?store={slug}` · subdomain `{slug}.souq-point.com`.
  */
 
-import { CENTRAL_HOST, centralSubdomainSlug, normalizeHostname } from '../services/domainRoutingService';
+import { CENTRAL_HOST, merchantSubdomainSlug, normalizeHostname } from '../services/domainRoutingService';
 
 const FLAGSHIP_ID_TO_SLUG: Record<string, string> = {
   'store-1': 'flowers',
@@ -103,7 +104,7 @@ export function resolveTenantSlugFromHostname(hostname: string | null | undefine
     return 'coffee';
   }
 
-  const centralSlug = centralSubdomainSlug(host);
+  const centralSlug = merchantSubdomainSlug(host);
   if (centralSlug) return centralSlug;
 
   if (isCentralApexHost(host)) return 'coffee';

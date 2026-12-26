@@ -3741,8 +3741,8 @@ if ($uri === '/storefront/resolve-domain' && $method === 'GET') {
             'store-coffee' => 'coffee-roasters',
             'store-bleco' => 'saudia-transport',
             'store-1' => 'theme-flora-luxe',
-            'store-souq-default' => 'theme-souq-common-retail',
-            default => 'theme-souq-common-retail',
+            'store-souq-default' => 'theme-souq-selia-default',
+            default => 'theme-souq-selia-default',
         };
     }
     echo json_encode([

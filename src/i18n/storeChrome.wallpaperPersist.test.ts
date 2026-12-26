@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SHELL_WALLPAPER_URL,
+  hasShellWallpaperImage,
   isDefaultShellWallpaper,
   isEphemeralImageUrl,
   isPersistableChromeImageUrl,
@@ -60,5 +61,27 @@ describe('store chrome wallpaper / sidebar persist helpers', () => {
     expect(solid.shellWallpaper).toBe('');
     expect(isDefaultShellWallpaper(solid.shellWallpaper)).toBe(false);
     expect(resolveShellWallpaperUrl('')).toBe('');
+  });
+
+  it('custom upload URL is merchant wallpaper, not the platform default photo', () => {
+    const custom =
+      'https://mieraf-ksa.com/images/uploads/store-bleco/chrome-shellWallpaper-store-bleco.webp';
+    expect(hasShellWallpaperImage(custom)).toBe(true);
+    expect(isDefaultShellWallpaper(custom)).toBe(false);
+    expect(resolveShellWallpaperUrl(custom)).toBe(custom);
+  });
+
+  it('parseStoreChrome keeps a live Hostinger sidebar upload URL', () => {
+    const bg =
+      'https://mieraf-ksa.com/images/uploads/store-coffee/chrome-bgImage-store-coffee-1798283351-5eb4ba.webp?v=1798283351';
+    const parsed = parseStoreChrome({
+      bgImage: bg,
+      fill: 'image',
+      shellWallpaper: DEFAULT_SHELL_WALLPAPER_URL,
+      shellWallpaperPreset: 'custom',
+    });
+    expect(parsed.bgImage).toBe(bg);
+    expect(parsed.fill).toBe('image');
+    expect(isPersistableChromeImageUrl(bg)).toBe(true);
   });
 });

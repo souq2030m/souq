@@ -2,7 +2,7 @@
  * Per-store Canva-style designs — Laravel MySQL (not permanent localStorage).
  */
 
-import { apiFetch, isApiEnabled } from '../api/client';
+import { apiFetch, isApiEnabled, resolveApiBaseForStore } from '../api/client';
 
 export type StudioEditorType = 'banner' | 'logo' | 'product_card';
 
@@ -81,6 +81,37 @@ export async function listStudioDesignsPaged(
   return { data, meta };
 }
 
+/** Lean card preview — list omits large data-URL thumbs; this URL streams the saved image. */
+export function studioDesignPreviewPath(storeId: string, id: string, updatedAt?: string | null): string {
+  const qs = new URLSearchParams();
+  qs.set('store_id', storeId);
+  if (updatedAt) qs.set('v', updatedAt);
+  return `/studio-designs/${encodeURIComponent(id)}/preview?${qs.toString()}`;
+}
+
+/** Browser <img> src for a saved-design thumb (data URL, http, or preview path). */
+export function studioDesignThumbSrc(storeId: string, thumb?: string | null): string {
+  const raw = String(thumb || '').trim();
+  if (!raw) return '';
+  if (/^(data:|blob:|https?:)/i.test(raw)) return raw;
+  const base = resolveApiBaseForStore(storeId).replace(/\/$/, '');
+  if (raw.startsWith('/api/')) {
+    return base.endsWith('/api') ? `${base.slice(0, -4)}${raw}` : raw;
+  }
+  if (raw.startsWith('/studio-designs/')) return `${base}${raw}`;
+  return raw;
+}
+
+export function savedDesignThumb(storeId: string, row: StoreStudioDesignRow): string {
+  const listed =
+    row.preview_thumb ||
+    (typeof row.design_json?.previewDataUrl === 'string' ? String(row.design_json.previewDataUrl) : '');
+  const resolved = studioDesignThumbSrc(storeId, listed);
+  if (resolved) return resolved;
+  if (!storeId || !row.id) return '';
+  return studioDesignThumbSrc(storeId, studioDesignPreviewPath(storeId, row.id, row.updated_at));
+}
+
 /** Full design row (layers included) — Hostinger list may omit layers for size. */
 export async function getStudioDesign(
   storeId: string,
@@ -90,6 +121,7 @@ export async function getStudioDesign(
   try {
     const res = await apiFetch<{ data: StoreStudioDesignRow }>(`/studio-designs/${encodeURIComponent(id)}`, {
       storeId,
+      timeoutMs: 45_000,
     });
     return res.data ?? null;
   } catch {

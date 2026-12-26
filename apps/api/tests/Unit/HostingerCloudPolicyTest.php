@@ -41,5 +41,6 @@ class HostingerCloudPolicyTest extends TestCase
         $this->assertSame('central', $policy['account']);
         $this->assertTrue($policy['new_stores_on_central']);
         $this->assertSame('mieraf-ksa.com', $policy['central_host']);
+        $this->assertSame('souq-point.com', $policy['merchant_public_host']);
     }
 }

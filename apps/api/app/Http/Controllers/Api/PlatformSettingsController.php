@@ -12,6 +12,18 @@ use Illuminate\Http\Request;
 /** SOUQ PLUS Phase 1 §4.11 — persisted platform identity (Master). */
 class PlatformSettingsController extends Controller
 {
+    public function loginBranding(): JsonResponse
+    {
+        $merged = PlatformSettings::merged();
+        $url = trim((string) ($merged['loginSideImageUrl'] ?? ''));
+
+        return response()->json([
+            'data' => [
+                'loginSideImageUrl' => $url,
+            ],
+        ]);
+    }
+
     public function show(Request $request): JsonResponse
     {
         $portal = strtolower((string) $request->header('X-Portal', $request->attributes->get('portal', '')));
@@ -51,6 +63,7 @@ class PlatformSettingsController extends Controller
             'platformTagline' => ['nullable', 'string', 'max:500'],
             'platformTaglineAr' => ['nullable', 'string', 'max:500'],
             'platformLogo' => ['nullable', 'string', 'max:500'],
+            'loginSideImageUrl' => ['nullable', 'string', 'max:1000'],
             'supportEmail' => ['nullable', 'email', 'max:191'],
             'timezone' => ['nullable', 'string', 'max:64'],
             'defaultLocale' => ['nullable', 'in:en,ar'],

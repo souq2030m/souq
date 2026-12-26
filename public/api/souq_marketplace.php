@@ -181,6 +181,17 @@ function souq_mp_common_themes(): array
 {
     return [
         [
+            'id' => 'theme-souq-selia-default',
+            'name' => 'Selia — Default Theme',
+            'name_ar' => 'سيليا — الثيم الافتراضي',
+            'category' => 'Default',
+            'tier' => 'full',
+            'price_sar' => 0,
+            'included_in_tiers' => ['starter', 'pro', 'premium', 'custom', 'free', 'paid'],
+            'preview_color' => '#593342',
+            'is_default' => true,
+        ],
+        [
             'id' => 'theme-souq-common-retail',
             'name' => 'Souq Common Retail',
             'name_ar' => 'سوق المشترك — تجزئة',
@@ -189,7 +200,7 @@ function souq_mp_common_themes(): array
             'price_sar' => 0,
             'included_in_tiers' => ['starter', 'pro', 'premium', 'custom', 'free', 'paid'],
             'preview_color' => '#0f766e',
-            'is_default' => true,
+            'is_default' => false,
         ],
         [
             'id' => 'theme-souq-common-catalog',
@@ -590,10 +601,10 @@ function souq_mp_ensure_schema(PDO $pdo): void
                     /* columns may be missing until SQL 14 applied */
                 }
             }
-            // Platform default for NEW stores = common retail only (flagships keep own store_themes rows)
+            // Platform default for NEW stores = Selia (existing store_themes rows stay isolated)
             try {
-                $pdo->exec("UPDATE themes_catalog SET is_default = 0 WHERE id <> 'theme-souq-common-retail'");
-                $pdo->exec("UPDATE themes_catalog SET is_default = 1 WHERE id = 'theme-souq-common-retail'");
+                $pdo->exec("UPDATE themes_catalog SET is_default = 0 WHERE id <> 'theme-souq-selia-default'");
+                $pdo->exec("UPDATE themes_catalog SET is_default = 1 WHERE id = 'theme-souq-selia-default'");
             } catch (Throwable) {
                 /* ignore */
             }

@@ -9,21 +9,20 @@ export const STORE_TABS_COMING_SOON = new Set<string>([
   // commerce-tools unlocked — Article Commerce Tools live for all stores
   // Native store mobile app — sidebar placeholder until launch
   'mobile-app',
-  // Communication Tools: WhatsApp + Live Chat + Email Agent live; SMS / in-app still Soon
-  'sms',
+  // Communication Tools: WhatsApp + Live Chat + Email Agent + SMS Center live; in-app still Soon
+  // sms unlocked — SMS Center (Orders, Customer Messages, Campaigns, Templates, Wallet, Reports, Settings)
   // live-chat unlocked — customer→merchant inbox
   // email unlocked — Email Agent (OTP connect + AI compose + send)
   'in-app-notifications',
   'ai-conversations',
-  // Unlocked for all stores: Design Studio (Canva), AI Media, WhatsApp, Live Chat, Email, Commerce Tools, Notifications
+  // Unlocked for all stores: Design Studio (Canva), AI Media, WhatsApp, SMS Center, Live Chat, Email, Commerce Tools, Notifications
 ]);
 
 /**
- * Communication Tools channel tabs still Coming Soon (Email Agent is live).
+ * Communication Tools channel tabs still Coming Soon (Email Agent & SMS Center are live).
  * AI Conversations is NOT listed here — all AI tools live under AI Tools (`ai-media`).
  */
 export const STORE_COMM_CHANNEL_SOON_TABS = [
-  'sms',
   'in-app-notifications',
 ] as const;
 

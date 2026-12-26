@@ -24,15 +24,17 @@ import {
   Check,
   Award,
 } from 'lucide-react';
-import { useSignIn, useSignUp, useClerk } from '@clerk/clerk-react';
+import { useSignIn, useClerk } from '@clerk/clerk-react';
 import { isClerkConfigured } from '../../../auth/clerkSession';
 import {
   rememberPendingCustomer,
   saveStorefrontCustomer,
-  sendClerkEmailCode,
   startClerkGoogle,
-  verifyClerkEmailCode,
 } from '../../../auth/storefrontCustomer';
+import {
+  requestStorefrontCustomerOtp,
+  verifyStorefrontCustomerOtp,
+} from '../../../auth/storefrontOtp';
 import { getStoredGoogleClientId, hasRealGoogleClientId, startCustomerGoogleSignIn } from '../../../utils/googleRealAuth';
 import { useTenant } from '../../../context/TenantContext';
 import { usePrefs } from '../../../i18n/PrefsContext';
@@ -80,7 +82,6 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
   const { activeStore, currentOrders } = useTenant();
   const { money } = usePrefs();
   const { isLoaded: signInLoaded, signIn } = useSignIn();
-  const { isLoaded: signUpLoaded, signUp, setActive: setSignUpActive } = useSignUp();
   const clerk = useClerk();
 
   const sessionKey = `unityteck_transport_customer_${activeStore?.id || 'store-bleco'}`;
@@ -104,7 +105,6 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
   const [phoneInput, setPhoneInput] = useState('+966 ');
   const [emailInput, setEmailInput] = useState('');
   const [cityInput, setCityInput] = useState('');
-  const [emailMode, setEmailMode] = useState<'signIn' | 'signUp'>('signIn');
   const [otpStep, setOtpStep] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -225,15 +225,9 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
       setAuthMessage(isAr ? 'الاسم والبريد والجوال والمدينة مطلوبة.' : 'Name, email, mobile, and city are required.');
       return;
     }
-    if (!isClerkConfigured() || !signInLoaded || !signUpLoaded || !signIn || !signUp) {
-      setAuthError(true);
-      setAuthMessage(isAr ? 'إرسال الرمز غير جاهز.' : 'Email verification is not ready.');
-      return;
-    }
     setIsSubmitting(true);
-    void sendClerkEmailCode(signIn, signUp, emailInput.trim())
-      .then((mode) => {
-        setEmailMode(mode);
+    void requestStorefrontCustomerOtp(storeId, emailInput.trim())
+      .then(() => {
         setOtpStep(true);
         setIsSubmitting(false);
         setAuthMessage(isAr ? 'أُرسل رمز التحقق إلى بريدك.' : 'A verification code was sent to your email.');
@@ -247,13 +241,8 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
 
   const handleVerifyOtp = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!signIn || !signUp || !clerk?.setActive || !setSignUpActive) {
-      setAuthError(true);
-      setAuthMessage(isAr ? 'التحقق غير جاهز.' : 'Verification is not ready.');
-      return;
-    }
     setIsSubmitting(true);
-    void verifyClerkEmailCode(emailMode, otpCode.trim(), signIn, signUp, clerk.setActive, setSignUpActive)
+    void verifyStorefrontCustomerOtp(storeId, emailInput.trim(), otpCode.trim())
       .then(() => saveStorefrontCustomer({
         storeId,
         name: nameInput.trim(),
@@ -276,7 +265,7 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
         setIsSubmitting(false);
         setAuthError(false);
         setAuthMessage(isAr ? 'تم تسجيل الدخول وحفظ بياناتك.' : 'Signed in and your details were saved.');
-        await clerk.signOut({ redirectUrl: window.location.href });
+        await clerk.signOut({ redirectUrl: window.location.href }).catch(() => undefined);
       })
       .catch(() => {
         setIsSubmitting(false);

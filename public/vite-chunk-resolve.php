@@ -37,6 +37,7 @@ $exact = $assetsDir . DIRECTORY_SEPARATOR . $f;
 // c06: bust Hostinger edge that cached JSON chunk_missing on souq=c05 query keys.
 // Prefer same-origin root-absolute resolver paths (avoid /https://… base-tag poison).
 $rewriteVer = 'c06';
+$rewriteCacheVer = 'c06-slashfix';
 
 // souq=c06 busts Hostinger CDN entries keyed on prior souq=c05 / ?f= alone.
 $resolveBase = '/assets/vite-chunk-resolve.php?souq=c06&f=';
@@ -96,17 +97,31 @@ $souqRewriteViteChunkUrls = static function (string $js) use ($resolveBase): str
         $js
     );
 
+    // Vite preload helper does "/" + dep. Rewritten mapDeps already start with "/",
+    // so "/" + "/chunk-c05.php?..." becomes protocol-relative "//chunk-c05.php?...".
+    if (str_contains($js, 'modulepreload') || str_contains($js, 'return"/') || str_contains($js, "return'/")) {
+        $js = preg_replace_callback(
+            '/return\s*(["\'])\/\1\s*\+\s*([A-Za-z_$][\w$]*)/',
+            static function (array $m): string {
+                $id = $m[2];
+                $q = $m[1];
+                return 'return(typeof ' . $id . '==="string"&&(' . $id . '.charAt(0)==="/"|' . $id . '.charAt(0)==="."||/^https?:\\/\\//i.test(' . $id . ')))?' . $id . ':' . $q . '/' . $q . '+' . $id;
+            },
+            $js
+        ) ?? $js;
+    }
+
     return $js;
 };
 
-$serve = static function (string $path, string $label) use ($f, $souqRewriteViteChunkUrls, $assetsDir, $rewriteVer): void {
+$serve = static function (string $path, string $label) use ($f, $souqRewriteViteChunkUrls, $assetsDir, $rewriteVer, $rewriteCacheVer): void {
     $mtime = (int) (filemtime($path) ?: time());
     $rawSize = (int) (filesize($path) ?: 0);
     $isExact = $label === 'exact';
     $isFallback = str_contains($path, 'stale-bundle-fallback');
 
     $cacheDir = $assetsDir . DIRECTORY_SEPARATOR . '.rw-cache';
-    $cacheKey = md5($rewriteVer . ':' . $f . ':' . $label . ':' . basename($path) . ':' . $mtime . ':' . $rawSize);
+    $cacheKey = md5($rewriteCacheVer . ':' . $f . ':' . $label . ':' . basename($path) . ':' . $mtime . ':' . $rawSize);
     $cacheFile = $cacheDir . DIRECTORY_SEPARATOR . $cacheKey . '.js';
 
     $body = null;

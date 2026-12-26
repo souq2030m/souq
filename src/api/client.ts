@@ -6,7 +6,7 @@
 
 import { renewLifetimeToken } from '../auth/renewSession';
 import { getAuthToken } from '../auth/session';
-import { friendlyHttpError, toUserFriendlyError } from '../utils/userFriendlyError';
+import { friendlyHttpError, resolveFriendlyLocale, toUserFriendlyError } from '../utils/userFriendlyError';
 
 /** Central Hostinger MySQL API — ALL tenants (flowers + coffee + bleco + new 20/40/100). */
 export const CENTRAL_LIVE_API = 'https://mieraf-ksa.com/api';
@@ -19,6 +19,9 @@ export function getApiBase(): string {
   if (typeof window !== 'undefined') {
     const h = window.location.hostname.toLowerCase();
     if (/\.mieraf-ksa\.com$/.test(h) && h !== 'www.mieraf-ksa.com' && h !== 'mieraf-ksa.com') {
+      return CENTRAL_LIVE_API;
+    }
+    if (h === 'souq-point.com' || h === 'www.souq-point.com' || /\.souq-point\.com$/.test(h)) {
       return CENTRAL_LIVE_API;
     }
     if (/giftshop-sa\.com$/i.test(h)) {
@@ -56,6 +59,9 @@ function joinUrl(base: string, path: string): string {
 function extractBodyMessage(json: unknown): string | null {
   if (!json || typeof json !== 'object') return null;
   const obj = json as Record<string, unknown>;
+  const loc = resolveFriendlyLocale();
+  const localized = loc === 'ar' ? obj.message_ar : obj.message_en;
+  if (typeof localized === 'string' && localized.trim()) return localized.trim();
   if (obj.errors && typeof obj.errors === 'object' && obj.errors !== null) {
     const first = Object.values(obj.errors as Record<string, unknown>)[0];
     if (Array.isArray(first) && typeof first[0] === 'string') return first[0];
@@ -104,8 +110,9 @@ export function resolveApiBaseForStore(storeId?: string, override?: string): str
     const onGiftshop = /giftshop-sa\.com$/i.test(host);
     const onMierafApex = host === 'mieraf-ksa.com' || host === 'www.mieraf-ksa.com';
     const onMierafSubdomain = /\.mieraf-ksa\.com$/i.test(host) && !onMierafApex;
+    const onSouqPoint = host === 'souq-point.com' || host === 'www.souq-point.com' || /\.souq-point\.com$/i.test(host);
     // OTP/login often omit storeId — still must not hit dead giftshop same-origin /api.
-    if (onGiftshop || onMierafSubdomain) return CENTRAL_LIVE_API;
+    if (onGiftshop || onMierafSubdomain || onSouqPoint) return CENTRAL_LIVE_API;
   }
 
   const base = getApiBase();
@@ -160,6 +167,8 @@ const GET_MEMORY_TTL_MS = 45_000;
 const GET_TIMEOUT_MS = 12_000;
 /** Theme / page writes on Hostinger often need >25s; keep default under soft UX limit. */
 const WRITE_TIMEOUT_MS = 45_000;
+/** Local php -S messaging router is single-threaded; queued WhatsApp Center GETs exceed 12s. */
+const MESSAGING_TIMEOUT_MS = 30_000;
 
 type MemHit = { at: number; data: unknown };
 const getMemory = new Map<string, MemHit>();
@@ -234,6 +243,7 @@ export async function apiFetch<T>(
     path.startsWith('/resolve-domain') ||
     path.startsWith('/whatsapp') ||
     path.startsWith('/onboarding/') ||
+    path.startsWith('/platform/login-branding') ||
     path.includes('/blog/');
 
   const token = getAuthToken();
@@ -284,14 +294,25 @@ export async function apiFetch<T>(
     invalidateApiGetCache(storeId);
   }
 
-  let requestUrl = joinUrl(resolveApiBaseForStore(storeId, options.baseUrl), path);
+  const isLocalDevMessagingApi =
+    import.meta.env.DEV &&
+    !options.baseUrl &&
+    (path.startsWith('/whatsapp-center') ||
+      path.startsWith('/sms-center') ||
+      path.startsWith('/email-center') ||
+      path.startsWith('/whatsapp/'));
+
+  let requestUrl = isLocalDevMessagingApi
+    ? joinUrl('/api', path)
+    : joinUrl(resolveApiBaseForStore(storeId, options.baseUrl), path);
   // LIFETIME hard guard: never call {slug}.mieraf / giftshop dead /api (SQLite / empty-500).
   if (typeof window !== 'undefined') {
     const h = window.location.hostname.toLowerCase();
     const onTenantSub =
       /\.mieraf-ksa\.com$/.test(h) && h !== 'mieraf-ksa.com' && h !== 'www.mieraf-ksa.com';
+    const onSouqPoint = h === 'souq-point.com' || h === 'www.souq-point.com' || /\.souq-point\.com$/.test(h);
     const onGiftshop = /giftshop-sa\.com$/i.test(h);
-    if (onTenantSub || onGiftshop) {
+    if (onTenantSub || onGiftshop || onSouqPoint) {
       const apex = liveApiBaseForStore(storeId);
       if (requestUrl.startsWith('/api/') || requestUrl === '/api') {
         requestUrl = joinUrl(apex, requestUrl.replace(/^\/api/, '') || '/');
@@ -326,12 +347,19 @@ export async function apiFetch<T>(
 
   const run = async (): Promise<T> => {
     const controller = new AbortController();
+    const isMessagingPath =
+      path.startsWith('/whatsapp-center') ||
+      path.startsWith('/sms-center') ||
+      path.startsWith('/email-center') ||
+      path.startsWith('/whatsapp/');
     const timeoutMs =
       typeof options.timeoutMs === 'number' && options.timeoutMs > 0
         ? options.timeoutMs
-        : isGet
-          ? GET_TIMEOUT_MS
-          : WRITE_TIMEOUT_MS;
+        : isMessagingPath
+          ? MESSAGING_TIMEOUT_MS
+          : isGet
+            ? GET_TIMEOUT_MS
+            : WRITE_TIMEOUT_MS;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let res: Response;
     try {

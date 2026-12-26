@@ -36,7 +36,7 @@ import {
   resolveDomainLocal,
   resolveDomainDynamic,
   normalizeHostname,
-  centralSubdomainSlug,
+  merchantSubdomainSlug,
 } from '../services/domainRoutingService';
 import { storeIdFromPublicLocation, storeSlugFromStorePath } from '../utils/storefrontLinks';
 import { isStorefrontPath } from '../utils/spaNavigationGuard';
@@ -241,7 +241,7 @@ const PLACEHOLDER_STORE: Store = {
   ownerEmail: '',
   plan: 'free',
   masterGrantedPro: false,
-  appearanceCustomize: false,
+  appearanceCustomize: true,
   status: 'pending',
   productsCount: 0,
   ordersCount: 0,
@@ -902,9 +902,10 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const hostParam = q.get('test_domain') || q.get('host');
         const effectiveHostname = hostParam || (typeof window !== 'undefined' ? window.location.hostname : '');
         if (effectiveHostname) {
-          const centralSlug = centralSubdomainSlug(effectiveHostname);
+          const centralSlug = merchantSubdomainSlug(effectiveHostname);
           if (centralSlug === 'souq-default') return 'store-souq-default';
           if (centralSlug === 'ahadstore') return 'store-ahadstore';
+          if (centralSlug) return `store-${centralSlug}`;
           const domRes = resolveDomainLocal(effectiveHostname, INITIAL_STORES, INITIAL_DOMAINS);
           if (domRes.resolved && domRes.storeId) {
             return domRes.storeId;
@@ -1006,9 +1007,10 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           targetId = matched?.id || fromSlug;
         } else {
           const hostNow = (window.location.hostname || '').toLowerCase().replace(/^www\./, '');
-          const centralSlug = centralSubdomainSlug(hostNow);
+          const centralSlug = merchantSubdomainSlug(hostNow);
           if (centralSlug === 'souq-default') targetId = 'store-souq-default';
           else if (centralSlug === 'ahadstore') targetId = 'store-ahadstore';
+          else if (centralSlug) targetId = `store-${centralSlug}`;
           else {
             // Admin merchant session wins over apex host default (mieraf → coffee).
             const session = readAuthSession();
@@ -1691,12 +1693,15 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             () => ({ ok: false as const, v: [] as Order[] }),
           );
         // Cap boot customers — full list loads on Customers tab (ensureStoreRestData / revalidate).
-        const customersPromise = tenantApi
-          .fetchCustomers(storeId, { page: 1, per_page: 80 })
-          .then(
-            (v) => ({ ok: true as const, v }),
-            () => ({ ok: false as const, v: [] as Customer[] }),
-          );
+        // PII list requires merchant Bearer; skip guest GET so Settings does not 401-spam.
+        const customersPromise = liveAuthed
+          ? tenantApi
+              .fetchCustomers(storeId, { page: 1, per_page: 80 })
+              .then(
+                (v) => ({ ok: true as const, v }),
+                () => ({ ok: false as const, v: [] as Customer[] }),
+              )
+          : Promise.resolve({ ok: false as const, v: [] as Customer[] });
 
         void ordersPromise.then((ordersSettled) => {
           if (!ordersSettled.ok || !Array.isArray(ordersSettled.v)) return;
@@ -2780,7 +2785,8 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             (host.endsWith('.mieraf-ksa.com') &&
               host !== 'mieraf-ksa.com' &&
               !host.startsWith('coffee.') &&
-              !host.startsWith('www.'));
+              !host.startsWith('www.')) ||
+            (host.endsWith('.souq-point.com') && host !== 'souq-point.com');
           // Dedicated subdomain already isolates store — strip ?store= (no long redirect URL)
           if (isDedicatedTenantHost) {
             if (url.searchParams.has('store') || url.searchParams.has('storeId') || url.searchParams.has('demo')) {
@@ -3777,7 +3783,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
 
-    const centralSlug = centralSubdomainSlug(effectiveHostname);
+    const centralSlug = merchantSubdomainSlug(effectiveHostname);
     if (centralSlug === 'ahadstore') {
       setActiveStoreId((prev) => (prev !== 'store-ahadstore' ? 'store-ahadstore' : prev));
       return;

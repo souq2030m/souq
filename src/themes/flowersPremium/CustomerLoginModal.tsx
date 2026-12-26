@@ -6,6 +6,7 @@ import { getStoredGoogleClientId, hasRealGoogleClientId, startCustomerGoogleSign
 import { useSignIn } from '@clerk/clerk-react';
 import { isClerkConfigured } from '../../auth/clerkSession';
 import { rememberPendingCustomer, saveStorefrontCustomer, startClerkGoogle } from '../../auth/storefrontCustomer';
+import { requestStorefrontCustomerOtp, verifyStorefrontCustomerOtp } from '../../auth/storefrontOtp';
 import { emailGuardMessage, guardStorefrontEmail } from '../../utils/emailGuard';
 
 type Props = {
@@ -13,7 +14,7 @@ type Props = {
   lang: string;
   storeId: string;
   storeName: string;
-  customers: Customer[];
+  customers?: Customer[];
   onClose: () => void;
   onSuccess: (session: SfCustomerSession) => void;
   /** Register stub if email not found — creates session only (CRM managed in store). */
@@ -25,7 +26,6 @@ export const CustomerLoginModal: React.FC<Props> = ({
   lang,
   storeId,
   storeName,
-  customers,
   onClose,
   onSuccess,
   onRegisterLocal,
@@ -38,6 +38,8 @@ export const CustomerLoginModal: React.FC<Props> = ({
   const [city, setCity] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
   const { isLoaded, signIn } = useSignIn();
 
   if (!open) return null;
@@ -107,75 +109,33 @@ export const CustomerLoginModal: React.FC<Props> = ({
     });
   };
 
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
+  const sendOrVerifyEmailOtp = async (intent: 'login' | 'register') => {
     const guarded = guardStorefrontEmail(email);
     if (!guarded.ok) {
       setError(emailGuardMessage(guarded.code, ar));
       return;
     }
-    setBusy(true);
-    const q = guarded.email;
-    const match = customers.find(
-      (c) => c.storeId === storeId && (c.email.toLowerCase() === q || c.phone.replace(/\s/g, '') === phone.replace(/\s/g, '')),
-    );
-    setTimeout(() => {
-      setBusy(false);
-      if (!match) {
-        setError(
-          ar
-            ? 'لم نجد حساباً — سجّل أو اطلب من المتجر إضافتك في العملاء'
-            : 'No account found — register or ask the store to add you in CRM',
-        );
-        setTab('register');
-        return;
-      }
-      finish({
-        storeId,
-        customerId: match.id,
-        name: match.name,
-        email: match.email,
-        phone: match.phone,
-        loggedInAt: new Date().toISOString(),
-      });
-    }, 400);
-  };
-
-  const handleRegister = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    const guarded = guardStorefrontEmail(email);
-    if (!guarded.ok) {
-      setError(emailGuardMessage(guarded.code, ar));
-      return;
-    }
-    if (!name.trim() || !phone.trim() || !city.trim()) {
+    if (intent === 'register' && (!name.trim() || !phone.trim() || !city.trim())) {
       setError(ar ? 'الاسم والجوال والمدينة مطلوبة' : 'Name, mobile, and city are required');
       return;
     }
-    const already = customers.find(
-      (c) => c.storeId === storeId && c.email.toLowerCase() === guarded.email,
-    );
-    if (already) {
-      setError(
-        ar
-          ? 'هذا البريد مسجّل مسبقاً — استخدم تسجيل الدخول.'
-          : 'This email is already registered — please sign in.',
-      );
-      setTab('login');
-      return;
-    }
     setBusy(true);
-    void saveStorefrontCustomer({
-      storeId,
-      name: name.trim(),
-      email: guarded.email,
-      phone: phone.trim(),
-      city: city.trim(),
-      source: 'email',
-    }).then((saved) => {
-      setBusy(false);
+    try {
+      if (!otpStep) {
+        await requestStorefrontCustomerOtp(storeId, guarded.email);
+        setOtpStep(true);
+        setError('');
+        return;
+      }
+      await verifyStorefrontCustomerOtp(storeId, guarded.email, otpCode);
+      const saved = await saveStorefrontCustomer({
+        storeId,
+        name: name.trim() || guarded.email.split('@')[0] || '',
+        email: guarded.email,
+        phone: phone.trim(),
+        city: city.trim(),
+        source: 'email',
+      });
       const session: SfCustomerSession = {
         storeId,
         customerId: saved.id,
@@ -184,12 +144,33 @@ export const CustomerLoginModal: React.FC<Props> = ({
         phone: saved.phone,
         loggedInAt: new Date().toISOString(),
       };
-      if (onRegisterLocal) onRegisterLocal({ name: saved.name, email: saved.email, phone: saved.phone });
+      if (intent === 'register' && onRegisterLocal) {
+        onRegisterLocal({ name: saved.name, email: saved.email, phone: saved.phone });
+      }
       finish(session);
-    }).catch(() => {
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : ar
+            ? 'تعذر التحقق من الرمز أو حفظ العميل.'
+            : 'Could not verify the code or save the customer.',
+      );
+    } finally {
       setBusy(false);
-      setError(ar ? 'تعذر حفظ العميل في قاعدة البيانات.' : 'Could not save the customer.');
-    });
+    }
+  };
+
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    void sendOrVerifyEmailOtp('login');
+  };
+
+  const handleRegister = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    void sendOrVerifyEmailOtp('register');
   };
 
   return (
@@ -255,6 +236,8 @@ export const CustomerLoginModal: React.FC<Props> = ({
                 onClick={() => {
                   setTab(t);
                   setError('');
+                  setOtpStep(false);
+                  setOtpCode('');
                 }}
                 className="flex-1 py-2 rounded-lg text-xs font-bold cursor-pointer"
                 style={
@@ -312,6 +295,23 @@ export const CustomerLoginModal: React.FC<Props> = ({
                   style={{ borderColor: 'var(--sf-border)', background: 'var(--sf-bg, #f8fafc)' }}
                 />
               </label>
+              {otpStep ? (
+                <label className="block space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wide" style={{ color: 'var(--sf-muted)' }}>
+                    {ar ? 'رمز التحقق' : 'Verification code'}
+                  </span>
+                  <input
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D+/g, '').slice(0, 6))}
+                    maxLength={6}
+                    required
+                    className="w-full px-3 py-2.5 rounded-xl text-xs border text-center tracking-widest font-mono"
+                    style={{ borderColor: 'var(--sf-border)', background: 'var(--sf-bg, #f8fafc)' }}
+                    dir="ltr"
+                    placeholder="••••••"
+                  />
+                </label>
+              ) : null}
               {error ? <p className="text-[11px] font-semibold text-rose-600">{error}</p> : null}
               <button
                 type="submit"
@@ -321,7 +321,11 @@ export const CustomerLoginModal: React.FC<Props> = ({
                 style={{ background: 'var(--sf-accent, #1d8b94)' }}
               >
                 <Lock className="w-3.5 h-3.5" />
-                {busy ? (ar ? 'جارٍ...' : 'Signing in…') : ar ? 'دخول لمتابعة الطلب' : 'Login to place order'}
+                {busy
+                  ? ar ? 'جارٍ...' : 'Please wait…'
+                  : otpStep
+                    ? ar ? 'تأكيد الرمز' : 'Verify code'
+                    : ar ? 'إرسال رمز التحقق' : 'Send verification code'}
               </button>
             </form>
           ) : (
@@ -376,6 +380,23 @@ export const CustomerLoginModal: React.FC<Props> = ({
                   style={{ borderColor: 'var(--sf-border)', background: 'var(--sf-bg, #f8fafc)' }}
                 />
               </label>
+              {otpStep ? (
+                <label className="block space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wide" style={{ color: 'var(--sf-muted)' }}>
+                    {ar ? 'رمز التحقق' : 'Verification code'}
+                  </span>
+                  <input
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D+/g, '').slice(0, 6))}
+                    maxLength={6}
+                    required
+                    className="w-full px-3 py-2.5 rounded-xl text-xs border text-center tracking-widest font-mono"
+                    style={{ borderColor: 'var(--sf-border)', background: 'var(--sf-bg, #f8fafc)' }}
+                    dir="ltr"
+                    placeholder="••••••"
+                  />
+                </label>
+              ) : null}
               {error ? <p className="text-[11px] font-semibold text-rose-600">{error}</p> : null}
               <button
                 type="submit"
@@ -384,7 +405,11 @@ export const CustomerLoginModal: React.FC<Props> = ({
                 className="w-full py-2.5 rounded-xl text-xs font-black text-white cursor-pointer disabled:opacity-60"
                 style={{ background: 'var(--sf-accent, #1d8b94)' }}
               >
-                {busy ? (ar ? 'جارٍ...' : 'Creating…') : ar ? 'إنشاء حساب ومتابعة' : 'Create account & continue'}
+                {busy
+                  ? ar ? 'جارٍ...' : 'Please wait…'
+                  : otpStep
+                    ? ar ? 'تأكيد الرمز' : 'Verify code'
+                    : ar ? 'إرسال رمز التحقق' : 'Send verification code'}
               </button>
             </form>
           )}

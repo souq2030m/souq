@@ -1,4 +1,5 @@
-import { apiFetch, isApiEnabled } from '../api/client';
+import { apiFetch, ApiRequestError, isApiEnabled } from '../api/client';
+import { localizeAuthApiMessage } from '../utils/userFriendlyError';
 import {
   abilitiesFor,
   normalizeRole,
@@ -93,10 +94,10 @@ function clientDemoPassword(envKey: string, devFallback: string): string {
 /** Default admin emails / aliases per store (passwords = env or DEV-only fallback). */
 export const DEMO_CREDENTIALS = {
   master: {
-    email: viteAuthEnv('VITE_MASTER_ADMIN_EMAIL') || 'master@unityteck.com',
+    email: viteAuthEnv('VITE_MASTER_ADMIN_EMAIL') || 'souq2030m@gmail.com',
     password: clientDemoPassword('VITE_MASTER_ADMIN_PASSWORD', 'UnityMaster@2026!Secure'),
     name: 'Souq Platform SuperAdmin',
-    aliases: ['master@unityteck.com', 'admin@unityteck.com', 'admin@giftshop-sa.com', 'master', 'admin', 'superadmin'],
+    aliases: ['souq2030m@gmail.com', 'info@souq-point.com', 'master@unityteck.com', 'admin@unityteck.com', 'admin@giftshop-sa.com', 'master', 'admin', 'superadmin'],
   },
   store: {
     email: viteAuthEnv('VITE_STORE_ADMIN_EMAIL') || 'p4pakistan098@gmail.com',
@@ -105,6 +106,7 @@ export const DEMO_CREDENTIALS = {
     storeId: 'store-1',
     aliases: [
       'p4pakistan098@gmail.com',
+      'giftshop2030m@gmail.com',
       'makkah',
       'ward',
       'giftshop',
@@ -128,7 +130,7 @@ export const DEMO_CREDENTIALS = {
     ],
   },
   car: {
-    email: viteAuthEnv('VITE_CAR_ADMIN_EMAIL') || 'admin@bleco.sa',
+    email: viteAuthEnv('VITE_CAR_ADMIN_EMAIL') || 'support@tanjeedmakkah.com',
     password: clientDemoPassword('VITE_CAR_ADMIN_PASSWORD', 'BlackoStore@2026!Secure'),
     name: 'Al-Saeedi Car Services',
     storeId: 'store-bleco',
@@ -372,6 +374,10 @@ export function isMasterLoginEmail(email: string): boolean {
   return (
     masterEmails.includes(normalized) ||
     masterEmails.includes(accountEmail) ||
+    normalized === 'souq2030m@gmail.com' ||
+    accountEmail === 'souq2030m@gmail.com' ||
+    normalized === 'info@souq-point.com' ||
+    accountEmail === 'info@souq-point.com' ||
     normalized === 'master@unityteck.com' ||
     accountEmail === 'master@unityteck.com' ||
     normalized.startsWith('master@') ||
@@ -954,69 +960,19 @@ export type RegisterStoreInput = {
   storeId: string;
 };
 
-/** New merchant register (dummy/local for now; API onboarding later). */
+/** New merchant register stays pending — never mint a local dashboard session. */
 export async function registerStoreClient(
   input: RegisterStoreInput,
-): Promise<LoginResult> {
+): Promise<{ ok: true; storeId: string; email: string }> {
   const email = input.email.trim().toLowerCase();
-  if (!email || !input.password || input.password.length < 6) {
-    throw new Error('Email and password (min 6) are required.');
+  if (!email) {
+    throw new Error('Email is required.');
   }
   if (!input.name.trim() || !input.businessName.trim()) {
     throw new Error('Name and business name are required.');
   }
 
-  const existing = readDemoClients();
-  const allSeededEmails = [
-    DEMO_CREDENTIALS.master.email.toLowerCase(),
-    DEMO_CREDENTIALS.store.email.toLowerCase(),
-    DEMO_CREDENTIALS.store.supportEmail.toLowerCase(),
-    ...(DEMO_CREDENTIALS.store.aliases as readonly string[]).map((a) => a.toLowerCase()),
-    DEMO_CREDENTIALS.coffee.email.toLowerCase(),
-    ...(DEMO_CREDENTIALS.coffee.aliases as readonly string[]).map((a) => a.toLowerCase()),
-    DEMO_CREDENTIALS.car.email.toLowerCase(),
-    ...(DEMO_CREDENTIALS.car.aliases as readonly string[]).map((a) => a.toLowerCase()),
-  ];
-
-  if (
-    existing.some((c) => c.email.toLowerCase() === email) ||
-    allSeededEmails.includes(email)
-  ) {
-    throw new Error('This email is already registered. Please sign in.');
-  }
-
-  // Never persist plaintext passwords in localStorage (leak ban). OTP is the login gate.
-  const client: DemoClient = {
-    email,
-    password: '',
-    name: input.name.trim(),
-    storeId: input.storeId,
-    storeName: input.businessName.trim(),
-  };
-  writeDemoClients(
-    [...existing, client].map((c) => ({
-      ...c,
-      password: '',
-    })),
-  );
-
-  const session: AuthSession = {
-    token: `lite|store|${client.storeId}|${Date.now()}`,
-    portal: 'store',
-    user: {
-      id: `user-${client.storeId}`,
-      name: client.name,
-      email: client.email,
-      role: 'admin',
-      role_label: roleLabel('admin'),
-      role_level: roleLevel('admin'),
-    },
-    storeId: client.storeId,
-    storeName: client.storeName,
-    abilities: abilitiesFor('admin'),
-  };
-  writeAuthSession(session);
-  return session;
+  return { ok: true, storeId: input.storeId, email };
 }
 
 export type ForgotPasswordResult = {
@@ -1038,7 +994,7 @@ export type OtpRequestResult = {
 
 function mockKnownEmail(portal: AuthPortal, email: string): boolean {
   const e = email.trim().toLowerCase();
-  if (portal === 'master') return e === DEMO_CREDENTIALS.master.email.toLowerCase();
+  if (portal === 'master') return isMasterLoginEmail(e);
   if (
     e === DEMO_CREDENTIALS.store.email.toLowerCase() ||
     e === DEMO_CREDENTIALS.store.supportEmail.toLowerCase() ||
@@ -1176,41 +1132,6 @@ export async function resetPassword(
 /** OTP validity window — 1 minute */
 export const OTP_TTL_SECONDS = 60;
 
-function mockRequestOtp(
-  portal: AuthPortal,
-  email: string,
-  purpose: 'login' | 'reset',
-): OtpRequestResult {
-  const normalized = email.trim().toLowerCase();
-  // Always issue a local OTP for login (passwordless). Reset still requires known email.
-  if (purpose === 'reset' && !mockKnownEmail(portal, normalized)) {
-    return {
-      ok: true,
-      message: 'If that email exists, a code was sent.',
-      delivery: 'stubbed',
-      expires_in: OTP_TTL_SECONDS,
-    };
-  }
-
-  const code = String(Math.floor(100000 + Math.random() * 900000));
-  try {
-    const raw = sessionStorage.getItem(MOCK_OTP_KEY);
-    const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
-    map[`${portal}:${purpose}:${normalized}`] = code;
-    sessionStorage.setItem(MOCK_OTP_KEY, JSON.stringify(map));
-  } catch {
-    /* ignore */
-  }
-  return {
-    ok: true,
-    message: 'Verification code ready. SMTP not configured — use the on-screen code.',
-    delivery: 'on_screen',
-    expires_in: OTP_TTL_SECONDS,
-    // Shown in UI when real email delivery is unavailable
-    dev_code: code,
-  };
-}
-
 export async function requestOtp(
   portal: AuthPortal,
   email: string,
@@ -1219,11 +1140,47 @@ export async function requestOtp(
   opts?: { localApi?: boolean },
 ): Promise<OtpRequestResult> {
   if (!isApiEnabled()) {
-    return mockRequestOtp(portal, email, purpose);
+    throw new Error(
+      authMsg(
+        'واجهة البرمجة غير مفعّلة — لا يمكن إرسال رمز التحقق.',
+        'API is disabled — verification code cannot be sent.',
+      ),
+    );
   }
   const localApi = opts?.localApi === true;
   const localBase =
     typeof window !== 'undefined' ? `${window.location.origin}/api` : '/api';
+  const failSend = () =>
+    new Error(
+      authMsg(
+        'تعذر إرسال رمز التحقق إلى البريد. حاول لاحقاً.',
+        'Could not send the verification code to email. Try again later.',
+      ),
+    );
+  const localizeOtpThrow = (err: unknown): Error => {
+    const raw = err instanceof Error ? err.message : '';
+    const mapped = localizeAuthApiMessage(raw, authIsAr() ? 'ar' : 'en');
+    if (mapped) return new Error(mapped);
+    if (err instanceof ApiRequestError && (err.status === 503 || err.status >= 500)) {
+      return failSend();
+    }
+    if (raw && ((authIsAr() && /[\u0600-\u06FF]/.test(raw)) || (!authIsAr() && !/[\u0600-\u06FF]/.test(raw)))) {
+      return err instanceof Error ? err : failSend();
+    }
+    return failSend();
+  };
+  const secureResult = (res: OtpRequestResult): OtpRequestResult => {
+    const delivery = (res.delivery || '').toLowerCase();
+    if (delivery === 'email' || delivery === 'stubbed') {
+      return {
+        ok: res.ok,
+        message: res.message,
+        delivery,
+        expires_in: OTP_TTL_SECONDS,
+      };
+    }
+    throw failSend();
+  };
   try {
     const scopedStoreId = storeId ? String(storeId).trim() : '';
     const res = await apiFetch<OtpRequestResult>('/auth/otp/request', {
@@ -1237,49 +1194,22 @@ export async function requestOtp(
       skipAuth: true,
       ...(scopedStoreId ? { storeId: scopedStoreId } : {}),
       ...(localApi ? { baseUrl: localBase } : {}),
-      // Hostinger MySQL + mailer path — local can need >25s default write timeout
       timeoutMs: 60_000,
     });
-
-    const delivery = (res.delivery || '').toLowerCase();
-    const emailDelivered = delivery === 'email';
-
-    // No real inbox delivery → keep a local copy of the same code for SPA login fallback
-    if (purpose === 'login' && !emailDelivered) {
-      if (res.dev_code) {
-        try {
-          const normalized = email.trim().toLowerCase();
-          const raw = sessionStorage.getItem(MOCK_OTP_KEY);
-          const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
-          map[`${portal}:${purpose}:${normalized}`] = String(res.dev_code);
-          sessionStorage.setItem(MOCK_OTP_KEY, JSON.stringify(map));
-        } catch {
-          /* ignore */
-        }
-        return {
-          ...res,
-          expires_in: OTP_TTL_SECONDS,
-          message: 'SMTP not sending real mail — use the on-screen OTP code.',
-        };
-      }
-      return mockRequestOtp(portal, email, purpose);
-    }
-
-    return {
-      ...res,
-      expires_in: OTP_TTL_SECONDS,
-    };
-  } catch {
-    // Local employee OTP stays on Vite middleware — live Hostinger still owner-only until deploy.
+    return secureResult(res);
+  } catch (err) {
     if (localApi) {
-      throw new Error(
-        authMsg(
-          'رمز التحقق المحلي غير متاح. أعد تشغيل خادم التطوير ثم حاول مرة أخرى.',
-          'Local employee OTP is unavailable. Restart the dev server and try again.',
-        ),
+      throw localizeOtpThrow(
+        err instanceof Error
+          ? err
+          : new Error(
+              authMsg(
+                'رمز التحقق المحلي غير متاح. أعد تشغيل خادم التطوير ثم حاول مرة أخرى.',
+                'Local employee OTP is unavailable. Restart the dev server and try again.',
+              ),
+            ),
       );
     }
-    // Giftshop same-origin /api can 500 — one hard retry on central MySQL before local mock.
     if (portal === 'store') {
       try {
         const { CENTRAL_LIVE_API } = await import('../api/client');
@@ -1298,29 +1228,12 @@ export async function requestOtp(
           timeoutMs: 60_000,
           giftshopRetried: true,
         });
-        const delivery = (res.delivery || '').toLowerCase();
-        if (purpose === 'login' && delivery !== 'email' && res.dev_code) {
-          try {
-            const normalized = email.trim().toLowerCase();
-            const raw = sessionStorage.getItem(MOCK_OTP_KEY);
-            const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
-            map[`${portal}:${purpose}:${normalized}`] = String(res.dev_code);
-            sessionStorage.setItem(MOCK_OTP_KEY, JSON.stringify(map));
-          } catch {
-            /* ignore */
-          }
-          return {
-            ...res,
-            expires_in: OTP_TTL_SECONDS,
-            message: 'SMTP not sending real mail — use the on-screen OTP code.',
-          };
-        }
-        return { ...res, expires_in: OTP_TTL_SECONDS };
-      } catch {
-        /* fall through to mock only when central also unreachable */
+        return secureResult(res);
+      } catch (retryErr) {
+        throw localizeOtpThrow(retryErr);
       }
     }
-    return mockRequestOtp(portal, email, purpose);
+    throw localizeOtpThrow(err);
   }
 }
 
@@ -1331,20 +1244,12 @@ export async function verifyOtp(
   code: string,
 ): Promise<{ ok: boolean; verified: boolean; message: string }> {
   if (!isApiEnabled()) {
-    const normalized = email.trim().toLowerCase();
-    try {
-      const raw = sessionStorage.getItem(MOCK_OTP_KEY);
-      const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
-      const key = `${portal}:${purpose}:${normalized}`;
-      if (map[key] !== code) {
-        throw new Error('Invalid or expired code.');
-      }
-      delete map[key];
-      sessionStorage.setItem(MOCK_OTP_KEY, JSON.stringify(map));
-    } catch (e) {
-      throw e instanceof Error ? e : new Error('Invalid or expired code.');
-    }
-    return { ok: true, verified: true, message: 'Code verified.' };
+    throw new Error(
+      authMsg(
+        'واجهة البرمجة غير مفعّلة — التحقق الحقيقي مطلوب.',
+        'API is disabled — live verification is required.',
+      ),
+    );
   }
   return apiFetch('/auth/otp/verify', {
     method: 'POST',

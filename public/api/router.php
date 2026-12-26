@@ -857,6 +857,12 @@ if ($uri === '/opcache-bust' || $uri === '/opcache-bust.php') {
             __DIR__ . '/commerce.php',
             __DIR__ . '/gemini_management.php',
             __DIR__ . '/store_ai_agent_ops.php',
+            __DIR__ . '/whatsapp_center_ops.php',
+            __DIR__ . '/whatsapp_paid_ops.php',
+            __DIR__ . '/sms_center_ops.php',
+            __DIR__ . '/sms_provider_layer.php',
+            __DIR__ . '/email_center_ops.php',
+            __DIR__ . '/email_provider_layer.php',
         ] as $f) {
             if (is_file($f)) {
                 $out['invalidated'][basename($f)] = opcache_invalidate($f, true);
@@ -881,6 +887,7 @@ $hostStore = match ($hostName) {
     'souq-default.mieraf-ksa.com' => 'store-souq-default',
     'tanjeedmakkah.com' => 'store-bleco',
     'giftshop-sa.com' => 'store-1',
+    'souq-point.com' => '',
     default => (str_contains($hostName, 'souq-default') ? 'store-souq-default' : ''),
 };
 $storeId = $headerStoreId ?: ($queryStoreId ?: $hostStore);
@@ -1136,6 +1143,8 @@ function formatProduct(array $row, bool $lite = false, bool $attachGroupChildren
         'category' => (string)($row['category'] ?? ''),
         'categoryAr' => (string)($row['category_ar'] ?? $row['category'] ?? ''),
         'category_ar' => (string)($row['category_ar'] ?? $row['category'] ?? ''),
+        'category_id' => (string)($row['category_id'] ?? ($categoryList !== [] ? $categoryList[count($categoryList) - 1] : '')),
+        'categoryId' => (string)($row['category_id'] ?? ($categoryList !== [] ? $categoryList[count($categoryList) - 1] : '')),
         'category_list' => $categoryList,
         'categoryList' => $categoryList,
         'brand' => $brand,
@@ -1395,6 +1404,16 @@ function resolveLiveStoreId(PDO $pdo, string $key): ?string {
             $found = (string)$row['id'];
         }
     }
+    if ($found) {
+        return $found;
+    }
+    if (preg_match('/^([a-z0-9-]+)\.(souq-point\.com|mieraf-ksa\.com)$/', $key, $mSub)) {
+        $sub = $mSub[1];
+        $reserved = ['www', 'souq', 'api', 'app', 'admin', 'master', 'mail', 'smtp', 'ftp', 'cpanel', 'webmail'];
+        if ($sub !== '' && !in_array($sub, $reserved, true)) {
+            return resolveLiveStoreId($pdo, $sub);
+        }
+    }
     return $found;
 }
 
@@ -1462,7 +1481,7 @@ function listStoreProducts(PDO $pdo, string $storeId, array $query, bool $public
     $offset = ($page - 1) * $perPage;
     // Lean columns for list/catalog — skip heavy description blobs when present as separate cols.
     // Keep `data` for gallery fallback but avoid SELECT * wildcard expansion cost on wide tables.
-    $listCols = 'id, store_id, name, name_ar, sku, price, original_price, cost_price, stock, category, category_ar, category_list, image_url, gallery_urls, status, is_active, data, updated_at, sale_starts_at, sale_ends_at, product_type, brand, weight_kg, tags, description, description_ar';
+    $listCols = 'id, store_id, name, name_ar, sku, price, original_price, cost_price, stock, category, category_ar, category_id, category_list, image_url, gallery_urls, status, is_active, data, updated_at, sale_starts_at, sale_ends_at, product_type, brand, weight_kg, tags, description, description_ar';
     try {
         $stmt = $pdo->prepare("SELECT $listCols FROM products WHERE $sqlWhere ORDER BY updated_at DESC, id ASC LIMIT $perPage OFFSET $offset");
         $stmt->execute($params);
@@ -3797,6 +3816,11 @@ if ($uri === '/storefront/resolve-domain' && $method === 'GET') {
             $pathResolved = 'store-1';
         } elseif (str_starts_with($pathHint, '/store/souq-default')) {
             $pathResolved = 'store-souq-default';
+        } elseif (preg_match('#^/store/([a-z0-9][a-z0-9-]{0,62})(?:/|$)#', $pathHint, $mStorePath)) {
+            $slugPath = $mStorePath[1];
+            if (!in_array($slugPath, ['login', 'register', 'forgot-password', 'reset-password'], true)) {
+                $pathResolved = resolveLiveStoreId($pdo, $slugPath);
+            }
         }
     }
     $resolved = $pathResolved ?? ($domain !== '' ? resolveLiveStoreId($pdo, $domain) : null);
@@ -3843,8 +3867,8 @@ if ($uri === '/storefront/resolve-domain' && $method === 'GET') {
             'store-coffee' => 'coffee-roasters',
             'store-bleco' => 'saudia-transport',
             'store-1' => 'theme-flora-luxe',
-            'store-souq-default' => 'theme-souq-common-retail',
-            default => 'theme-souq-common-retail',
+            'store-souq-default' => 'theme-souq-selia-default',
+            default => 'theme-souq-selia-default',
         };
     }
     echo json_encode([
@@ -4329,6 +4353,48 @@ if (str_starts_with((string) $uri, '/social/bundle') || str_starts_with((string)
     }
     if (souq_bundle_social_dispatch($pdo, (string) $uri, (string) $method, (string) $storeId, is_array($inputData) ? $inputData : [])) {
         exit;
+    }
+}
+
+// Messaging centers — hard wire so Hostinger r2/opcache cannot 404 wa.me / SMS / email
+if (
+    str_starts_with((string) $uri, '/whatsapp-center')
+    || str_starts_with((string) $uri, '/sms-center')
+    || str_starts_with((string) $uri, '/email-center')
+    || (str_starts_with((string) $uri, '/whatsapp/') && !str_starts_with((string) $uri, '/whatsapp/auto-reply'))
+) {
+    $souqMsgInput = is_array($inputData) ? $inputData : [];
+    if (str_starts_with((string) $uri, '/whatsapp-center')) {
+        if (!function_exists('souq_whatsapp_center_dispatch')) {
+            require_once __DIR__ . '/whatsapp_center_ops.php';
+        }
+        if (souq_whatsapp_center_dispatch($pdo, (string) $uri, (string) $method, (string) $storeId, $souqMsgInput)) {
+            exit;
+        }
+    }
+    if (str_starts_with((string) $uri, '/sms-center')) {
+        if (!function_exists('souq_sms_center_dispatch')) {
+            require_once __DIR__ . '/sms_center_ops.php';
+        }
+        if (souq_sms_center_dispatch($pdo, (string) $uri, (string) $method, (string) $storeId, $souqMsgInput)) {
+            exit;
+        }
+    }
+    if (str_starts_with((string) $uri, '/email-center')) {
+        if (!function_exists('souq_email_center_dispatch')) {
+            require_once __DIR__ . '/email_center_ops.php';
+        }
+        if (souq_email_center_dispatch($pdo, (string) $uri, (string) $method, (string) $storeId, $souqMsgInput)) {
+            exit;
+        }
+    }
+    if (str_starts_with((string) $uri, '/whatsapp/') && !str_starts_with((string) $uri, '/whatsapp/auto-reply')) {
+        if (!function_exists('souq_whatsapp_paid_dispatch')) {
+            require_once __DIR__ . '/whatsapp_paid_ops.php';
+        }
+        if (souq_whatsapp_paid_dispatch($pdo, (string) $uri, (string) $method, (string) $storeId, $souqMsgInput)) {
+            exit;
+        }
     }
 }
 

@@ -9,6 +9,7 @@ use App\Models\Store;
 use App\Models\StoreSetting;
 use App\Models\WhatsAppMessage;
 use App\Services\Notification\NotificationService;
+use App\Services\WhatsApp\WhatsAppUsageProtectionService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -151,6 +152,7 @@ class WhatsAppController extends Controller
                     'marketing' => $marketingMessages,
                     'custom' => $customMessages,
                 ],
+                'protection' => app(WhatsAppUsageProtectionService::class)->getStoreProtectionStatus($storeId),
             ],
         ]);
     }
@@ -282,10 +284,44 @@ class WhatsAppController extends Controller
         $agentName = $validated['agent_name'] ?? 'Store Admin';
         $agentInitials = $validated['agent_initials'] ?? 'SA';
 
+        // 0. Souq Point WhatsApp Usage Protection & Service Control enforcement (per-store isolated)
+        $protectionService = app(WhatsAppUsageProtectionService::class);
+        $protectionCheck = $protectionService->checkAndRecordUsage(
+            storeId: $storeId,
+            eventType: $sendMode === 'direct' ? 'link_open' : 'message_prepare',
+            context: [
+                'channel_mode' => $sendMode === 'direct' ? 'wa_me_direct' : 'api',
+                'recipient_phone' => $normalizedPhone ?? $validated['phone_number'],
+                'source_screen' => 'whatsapp_messages_api',
+                'actor_user_id' => $request->user()?->id,
+                'metadata' => [
+                    'category' => $category,
+                    'message_type' => $messageType,
+                ],
+            ]
+        );
+
+        if (! $protectionCheck['allowed']) {
+            return response()->json([
+                'success' => false,
+                'code' => $protectionCheck['code'] ?? 'WHATSAPP_SERVICE_SUSPENDED',
+                'message' => $protectionCheck['notice']['message'] ?? WhatsAppUsageProtectionService::NOTICE_BODY_EN,
+                'notice' => $protectionCheck['notice'] ?? $protectionService->buildSuspensionNotice(),
+                'just_suspended' => (bool) ($protectionCheck['just_suspended'] ?? false),
+                'protection' => $protectionCheck['protection'] ?? $protectionService->getStoreProtectionStatus($storeId),
+            ], 403);
+        }
+
         // 1. Manual / Free Lifetime Direct WhatsApp (wa.me)
         if ($sendMode === 'direct') {
-            $cleanPhone = preg_replace('/[^\d]/', '', $normalizedPhone ?? $validated['phone_number']);
-            $cleanPhone = preg_replace('/^00/', '', $cleanPhone);
+            $cleanPhone = $protectionService->normalizePhoneDigits($normalizedPhone ?? $validated['phone_number']);
+            if (strlen($cleanPhone) < 8 || strlen($cleanPhone) > 15) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'INVALID_PHONE_NUMBER',
+                    'message' => 'Please enter a valid phone number before generating a WhatsApp link.',
+                ], 422);
+            }
             $directUrl = "https://wa.me/{$cleanPhone}?text=" . rawurlencode($validated['message_content']);
 
             $message = new WhatsAppMessage();
@@ -311,15 +347,19 @@ class WhatsAppController extends Controller
                 'mode' => 'manual_click_to_chat',
                 'direct_url' => $directUrl,
                 'is_free_lifetime' => true,
+                'manual_send_required' => true,
             ];
             $message->save();
 
             return response()->json([
                 'success' => true,
-                'message' => 'Direct WhatsApp chat window opened (100% Free Lifetime ✓)',
+                'message' => 'WhatsApp link prepared. Please press Send manually inside WhatsApp.',
                 'direct_url' => $directUrl,
                 'data' => $message,
                 'is_direct_free' => true,
+                'manual_send_required' => true,
+                'warning' => $protectionCheck['warning'] ?? null,
+                'protection' => $protectionCheck['protection'] ?? null,
             ]);
         }
 
@@ -419,7 +459,15 @@ class WhatsAppController extends Controller
             && !str_contains($phoneNumberId, '1234567890')
             && !str_contains($phoneNumberId, '109283746501928');
 
-        $status = 'delivered';
+        if (! $isRealCreds) {
+            return response()->json([
+                'success' => false,
+                'code' => 'CLOUD_API_NOT_CONNECTED',
+                'message' => 'WhatsApp Cloud API is not connected for this store. Add the Meta Access Token and Phone Number ID in WhatsApp Settings.',
+            ], 422);
+        }
+
+        $status = 'failed';
         $wamid = null;
         $errorCode = null;
         $errorMessage = null;
@@ -498,13 +546,11 @@ class WhatsAppController extends Controller
 
         return response()->json([
             'success' => $status !== 'failed',
-            'message' => $isRealCreds
-                ? ($status === 'sent'
-                    ? 'Real WhatsApp message successfully dispatched via Meta Cloud API ✓'
-                    : 'Meta WhatsApp API Error: ' . $errorMessage)
-                : 'Message saved to database. Add your Meta Access Token and Phone ID in Settings for real WhatsApp delivery.',
+            'message' => $status === 'sent'
+                ? 'Real WhatsApp message successfully dispatched via Meta Cloud API ✓'
+                : 'Meta WhatsApp API Error: ' . $errorMessage,
             'data' => $message,
-            'is_live_meta_dispatched' => $isRealCreds && $status === 'sent',
+            'is_live_meta_dispatched' => $status === 'sent',
             'daily_remaining' => max(0, $dailyLimit - ($dailyUsed + 1)),
         ], $status === 'failed' ? 422 : 200);
     }
@@ -1671,6 +1717,26 @@ class WhatsAppController extends Controller
             'test_message' => ['required', 'string', 'max:1000'],
             'customer_name' => ['nullable', 'string', 'max:100'],
         ]);
+
+        // Enforce per-store WhatsApp Usage Protection before preparing auto-reply link
+        $protectionService = app(WhatsAppUsageProtectionService::class);
+        $protectionCheck = $protectionService->checkAndRecordUsage($storeId, 'message_prepare', [
+            'channel_mode' => 'wa_me_direct',
+            'recipient_phone' => $validated['phone_number'],
+            'source_screen' => 'whatsapp_auto_reply_test',
+            'actor_user_id' => $request->user()?->id,
+        ]);
+
+        if (! $protectionCheck['allowed']) {
+            return response()->json([
+                'success' => false,
+                'code' => $protectionCheck['code'] ?? 'WHATSAPP_SERVICE_SUSPENDED',
+                'message' => $protectionCheck['notice']['message'] ?? WhatsAppUsageProtectionService::NOTICE_BODY_EN,
+                'notice' => $protectionCheck['notice'] ?? $protectionService->buildSuspensionNotice(),
+                'just_suspended' => (bool) ($protectionCheck['just_suspended'] ?? false),
+                'protection' => $protectionCheck['protection'] ?? $protectionService->getStoreProtectionStatus($storeId),
+            ], 403);
+        }
 
         $result = $this->processAutoReply(
             $storeId,

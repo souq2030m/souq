@@ -6,6 +6,7 @@ namespace App\Support;
  * Two Hostinger accounts (LOCKED — owner 2026-11-26):
  * - Flowers (`store-1` / giftshop-sa.com) = **own dedicated Hostinger** — stay separate forever unless owner explicitly changes.
  * - Coffee, Bleco, template, and **every new store** = **central** Hostinger (`mieraf-ksa.com`) + shared MySQL `store_id`.
+ * - New merchant public URL = `{slug}.souq-point.com` (domain Hostinger is separate; API stays central).
  * One upload to the central docroot updates all central tenants. Never force-migrate flowers onto central.
  */
 final class HostingerCloud
@@ -18,6 +19,12 @@ final class HostingerCloud
     public static function centralHost(): string
     {
         return (string) config('souq.central_host', 'mieraf-ksa.com');
+    }
+
+    /** Public merchant apex (separate Hostinger). API/DB stay on centralHost(). */
+    public static function merchantPublicHost(): string
+    {
+        return (string) config('souq.merchant_public_host', 'souq-point.com');
     }
 
     public static function isFlowersStore(?string $storeId): bool
@@ -66,6 +73,7 @@ final class HostingerCloud
             'domain_source' => $included ? 'included_free' : 'custom',
             'domain' => $included ? (string) config('souq.coffee_domain', 'mieraf-ksa.com') : null,
             'central_host' => self::centralHost(),
+            'merchant_public_host' => self::merchantPublicHost(),
             'flowers_stays_separate' => true,
             'new_stores_on_central' => true,
             'docroot' => $central
@@ -73,10 +81,10 @@ final class HostingerCloud
                 : (string) config('souq.flowers_docroot', '/public_html'),
             'monthly_fee' => 0,
             'note_en' => $central
-                ? 'This store runs on the central Hostinger (mieraf-ksa.com). Custom/subdomain bind via Master.'
+                ? 'This store runs on the central Hostinger API. Public URL is {slug}.souq-point.com or a custom domain via DNS.'
                 : 'Flowers stays on its own Hostinger account (giftshop-sa.com). Not migrated to central.',
             'note_ar' => $central
-                ? 'هذا المتجر على هوستنجر المركزي (mieraf-ksa.com). ربط النطاق عبر الماستر.'
+                ? 'هذا المتجر على واجهة هوستنجر المركزية. الرابط العام {slug}.souq-point.com أو نطاق مخصص عبر DNS.'
                 : 'متجر الزهور يبقى على حساب هوستنجر الخاص (giftshop-sa.com). لا يُنقل إلى المركزي.',
         ];
     }

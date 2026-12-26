@@ -22,6 +22,7 @@ $root = str_ends_with(str_replace('\\', '/', $here), '/assets')
     : $here;
 $assetsDir = $root . '/assets';
 $rewriteVer = 'c06';
+$rewriteCacheVer = 'c06-slashfix';
 
 /**
  * Rewrite Vite hashed chunk URLs to the PHP resolver (CDN-safe).
@@ -73,6 +74,20 @@ $souqRewriteViteChunkUrls = static function (string $js): string {
         ],
         $js
     );
+
+    // Vite preload helper does "/" + dep. Rewritten mapDeps already start with "/",
+    // so "/" + "/chunk-c05.php?..." becomes protocol-relative "//chunk-c05.php?...".
+    if (str_contains($js, 'modulepreload') || str_contains($js, 'return"/') || str_contains($js, "return'/")) {
+        $js = preg_replace_callback(
+            '/return\s*(["\'])\/\1\s*\+\s*([A-Za-z_$][\w$]*)/',
+            static function (array $m): string {
+                $id = $m[2];
+                $q = $m[1];
+                return 'return(typeof ' . $id . '==="string"&&(' . $id . '.charAt(0)==="/"|' . $id . '.charAt(0)==="."||/^https?:\\/\\//i.test(' . $id . ')))?' . $id . ':' . $q . '/' . $q . '+' . $id;
+            },
+            $js
+        ) ?? $js;
+    }
 
     return $js;
 };
@@ -154,7 +169,7 @@ if ($chunk !== '' && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*\.js$/', $chunk)) {
     // Nested relative imports inside lazy chunks → resolver (hCDN-safe)
     $mtimeInt = (int) (filemtime($chunkPath) ?: time());
     $cacheDir = $assetsDir . '/.rw-cache';
-    $cacheKey = md5($rewriteVer . ':spa-chunk:' . $chunk . ':' . $label . ':' . basename($chunkPath) . ':' . $mtimeInt . ':' . (filesize($chunkPath) ?: 0));
+    $cacheKey = md5($rewriteCacheVer . ':spa-chunk:' . $chunk . ':' . $label . ':' . basename($chunkPath) . ':' . $mtimeInt . ':' . (filesize($chunkPath) ?: 0));
     $cacheFile = $cacheDir . '/' . $cacheKey . '.js';
     $body = null;
     if (is_file($cacheFile) && filesize($cacheFile) >= 1) {
@@ -237,7 +252,7 @@ if ($file === null) {
 
 $mtimeInt = (int) (filemtime($file) ?: time());
 $cacheDir = $assetsDir . '/.rw-cache';
-$cacheKey = md5($rewriteVer . ':spa-index:' . basename($file) . ':' . $mtimeInt . ':' . (filesize($file) ?: 0));
+$cacheKey = md5($rewriteCacheVer . ':spa-index:' . basename($file) . ':' . $mtimeInt . ':' . (filesize($file) ?: 0));
 $cacheFile = $cacheDir . '/' . $cacheKey . '.js';
 $body = null;
 if (is_file($cacheFile) && filesize($cacheFile) >= 100000) {

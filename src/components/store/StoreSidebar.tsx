@@ -44,7 +44,7 @@ import {
   Mail,
 } from 'lucide-react';
 import { SouqEMakkahLogo, SouqEMakkahMark } from '../common/SouqEMakkahLogo';
-import { bindStoreChrome, currentChromeRevision, loadStoreChrome, readChromeCache } from '../../i18n/storeChrome';
+import { bindStoreChrome, currentChromeRevision, loadStoreChrome, readChromeCache, startStoreChromeLiveSync } from '../../i18n/storeChrome';
 import { resolveStoreLogoSrc, withLogoCacheBust } from '../../utils/storeLogo';
 import { readStoreIdentity } from '../../themes/settings/storeIdentity';
 import { WhatsAppBrandIcon } from '../common/BrandIcons';
@@ -223,9 +223,11 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
         bindStoreChrome(storeId, next);
       });
     }, 0);
+    const stopLive = startStoreChromeLiveSync(storeId);
     return () => {
       stop = true;
       window.clearTimeout(timer);
+      stopLive();
     };
   }, [activeStore.id]);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
@@ -395,6 +397,9 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
 
   const isCommToolsFamily =
     currentTab === 'whatsapp' ||
+    currentTab === 'sms' ||
+    currentTab === 'email' ||
+    currentTab === 'email-center' ||
     currentTab === 'live-chat' ||
     isStoreCommChannelSoonTab(currentTab);
 
@@ -1028,7 +1033,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                             : 'font-semibold text-slate-200 hover:text-white hover:bg-white/10'
                         }`}
                       >
-                        <span className={`w-1.5 h-1.5 rounded-full ${sub.color} shrink-0`} />
+                        <span className="store-subnav-dot" aria-hidden="true" />
                         <span className="truncate">{isAr ? sub.labelAr : sub.labelEn}</span>
                       </button>
                     ))}
@@ -1109,7 +1114,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                             : 'font-semibold text-slate-200 hover:text-white hover:bg-white/10'
                         }`}
                       >
-                        <span className={`w-1.5 h-1.5 rounded-full ${sub.color} shrink-0`} />
+                        <span className="store-subnav-dot" aria-hidden="true" />
                         <span className="truncate">{isAr ? sub.labelAr : sub.labelEn}</span>
                       </button>
                     );
@@ -1173,7 +1178,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                               : 'font-semibold text-slate-200 hover:text-white hover:bg-white/10'
                           }`}
                         >
-                          <span className={`w-1.5 h-1.5 rounded-full ${sub.color} shrink-0`} />
+                          <span className="store-subnav-dot" aria-hidden="true" />
                           <span className="truncate">{isAr ? sub.labelAr : sub.labelEn}</span>
                         </button>
                       );
@@ -1217,7 +1222,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                         onClick={() => openPaymentsView(sub.id as any)}
                         className="w-full text-start py-1.5 px-2 rounded-lg text-[11.5px] transition-colors flex items-center gap-2 cursor-pointer font-semibold text-slate-200 hover:text-white hover:bg-white/10"
                       >
-                        <span className={`w-1.5 h-1.5 rounded-full ${sub.color} shrink-0`} />
+                        <span className="store-subnav-dot" aria-hidden="true" />
                         <span className="truncate">{isAr ? sub.labelAr : sub.labelEn}</span>
                       </button>
                     );
@@ -1270,7 +1275,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                               : 'font-semibold text-slate-200 hover:text-white hover:bg-white/15'
                           }`}
                         >
-                          <span className={`w-1.5 h-1.5 rounded-full ${sub.color} shrink-0`} />
+                          <span className="store-subnav-dot" aria-hidden="true" />
                           <span>{isAr ? sub.labelAr : sub.labelEn}</span>
                         </button>
                       );
@@ -1285,8 +1290,8 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                     [
                       {
                         id: 'canva',
-                        labelAr: 'محرر الصور',
-                        labelEn: 'Image Editor',
+                        labelAr: 'سوق ديزاين',
+                        labelEn: 'SouqDesign',
                         color: 'bg-teal-400',
                       },
                       {
@@ -1322,7 +1327,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                             : 'font-semibold text-slate-200 hover:text-white hover:bg-white/15'
                         }`}
                       >
-                        <span className={`w-1.5 h-1.5 rounded-full ${sub.color} shrink-0`} />
+                        <span className="store-subnav-dot" aria-hidden="true" />
                         <span>{isAr ? sub.labelAr : sub.labelEn}</span>
                       </button>
                     );
@@ -1366,7 +1371,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                             : 'font-semibold text-slate-200 hover:text-white hover:bg-white/15'
                         }`}
                       >
-                        <span className={`w-1.5 h-1.5 rounded-full ${sub.color} shrink-0`} />
+                        <span className="store-subnav-dot" aria-hidden="true" />
                         <span className="truncate">{isAr ? sub.labelAr : sub.labelEn}</span>
                       </button>
                     );
@@ -1455,10 +1460,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                         sub.active ? 'is-active font-bold' : 'font-semibold'
                       }`}
                     >
-                      <span
-                        className="w-1.5 h-1.5 rounded-full shrink-0"
-                        style={{ background: sub.color }}
-                      />
+                      <span className="store-subnav-dot" aria-hidden="true" />
                       <span className="truncate">{isAr ? sub.labelAr : sub.labelEn}</span>
                     </button>
                   ))}
@@ -1504,7 +1506,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                             : 'text-slate-100 hover:text-white hover:bg-white/10'
                         }`}
                       >
-                        <span className={`w-1.5 h-1.5 rounded-full ${sub.color} shrink-0`} />
+                        <span className="store-subnav-dot" aria-hidden="true" />
                         <span className="truncate">{isAr ? sub.labelAr : sub.labelEn}</span>
                       </button>
                     );
@@ -1534,7 +1536,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                       onClick={() => openShippingView(sub.id as any)}
                       className="w-full text-start py-1 px-2 rounded-lg text-[11px] font-semibold text-slate-200 hover:text-white hover:bg-white/15 transition-colors flex items-center gap-2 cursor-pointer"
                     >
-                      <span className={`w-1.5 h-1.5 rounded-full ${sub.color} shrink-0`} />
+                      <span className="store-subnav-dot" aria-hidden="true" />
                       <span className="truncate">{isAr ? sub.labelAr : sub.labelEn}</span>
                     </button>
                   ))}

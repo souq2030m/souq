@@ -380,10 +380,15 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
     // Warm HTTP cache for iframe SPA (same-origin chunks) before/while mounting
     try {
       void import('../../storefront/DynamicThemeRenderer');
+      const liveThemeId = String(
+        (activeStore?.id && storeActiveTheme[activeStore.id]) || '',
+      ).toLowerCase();
       if (coffeeStore) {
         void import('../../../themes/coffeeRoasters/CoffeeRoastersThemeView');
-      } else if (activeStore?.id === 'store-bleco') {
+      } else if (liveThemeId.includes('transport') || liveThemeId.includes('saudia')) {
         void import('../../../themes/saudiaTransport/SaudiaTransportThemeView');
+      } else if (liveThemeId.includes('selia') || !liveThemeId) {
+        void import('../../../themes/souqSelia/SouqSeliaThemeView');
       } else {
         void import('../../../themes/meccaGifts/MeccaGiftsThemeView');
       }
@@ -398,7 +403,7 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
       cancelled = true;
       window.cancelAnimationFrame(raf);
     };
-  }, [isOpen, coffeeStore, activeStore?.id]);
+  }, [isOpen, coffeeStore, activeStore?.id, storeActiveTheme]);
 
   // Sync initial section id if prop changes (map legacy → coffee Word ids when needed)
   useEffect(() => {

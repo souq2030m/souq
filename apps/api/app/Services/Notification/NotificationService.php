@@ -826,6 +826,62 @@ class NotificationService
             'channels' => collect($results['channels'])->map(fn ($c) => $c['status'] ?? null)->all(),
         ]);
 
+        // Bridge to Souq Point SMS Center per-store order rules (customer + merchant, real provider only)
+        try {
+            $smsOpsPath = base_path('../../public/api/sms_center_ops.php');
+            if (is_file($smsOpsPath)) {
+                if (!function_exists('souq_sms_center_dispatch_order_event')) {
+                    require_once $smsOpsPath;
+                }
+                if (function_exists('souq_sms_center_dispatch_order_event')) {
+                    $smsCenterRes = souq_sms_center_dispatch_order_event(
+                        \Illuminate\Support\Facades\DB::connection()->getPdo(),
+                        $storeId,
+                        $order->toArray(),
+                        $event
+                    );
+                    if (!empty($smsCenterRes)) {
+                        $results['sms_center'] = $smsCenterRes;
+                        foreach ($smsCenterRes as $sr) {
+                            if (($sr['status'] ?? '') === 'sent') {
+                                $anySent = true;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('SMS Center order hook skipped', ['store_id' => $storeId, 'error' => $e->getMessage()]);
+        }
+
+        // Bridge to Souq Point Email Center per-store order email rules (customer + merchant, real provider only)
+        try {
+            $emailOpsPath = base_path('../../public/api/email_center_ops.php');
+            if (is_file($emailOpsPath)) {
+                if (!function_exists('souq_email_center_dispatch_order_event')) {
+                    require_once $emailOpsPath;
+                }
+                if (function_exists('souq_email_center_dispatch_order_event')) {
+                    $emailCenterRes = souq_email_center_dispatch_order_event(
+                        \Illuminate\Support\Facades\DB::connection()->getPdo(),
+                        $storeId,
+                        $order->toArray(),
+                        $event
+                    );
+                    if (!empty($emailCenterRes)) {
+                        $results['email_center'] = $emailCenterRes;
+                        foreach ($emailCenterRes as $er) {
+                            if (($er['status'] ?? '') === 'sent') {
+                                $anySent = true;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Email Center order hook skipped', ['store_id' => $storeId, 'error' => $e->getMessage()]);
+        }
+
         return [
             'success' => true,
             'any_sent' => $anySent,

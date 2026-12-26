@@ -52,7 +52,6 @@ import { ConnectedWorkspaceBanner } from '../common/ConnectedWorkspaceBanner';
 import { ModernSegmentedTabs } from '../common/ModernSegmentedTabs';
 import { isApiEnabled } from '../../api/client';
 import { uploadMediaFile, replaceMediaWithFile } from '../../api/tenantApi';
-import { CanvaImageStudioModal } from './CanvaImageStudioModal';
 import { getStudioQuota } from '../../services/ksaAutomationEngine';
 import { AdvanceFeatureComingSoonModal } from '../common/AdvanceFeatureComingSoonModal';
 import {
@@ -67,6 +66,9 @@ const StoreAiStudio = lazy(() =>
 );
 const StoreAiMediaGenerator = lazy(() =>
   import('./StoreAiMediaGenerator').then((m) => ({ default: m.StoreAiMediaGenerator })),
+);
+const SouqDesignStudio = lazy(() =>
+  import('../../features/souqdesign/SouqDesignStudio').then((m) => ({ default: m.SouqDesignStudio })),
 );
 const StoreAiPaymentModal = lazy(() =>
   import('./StoreAiPaymentModal').then((m) => ({ default: m.StoreAiPaymentModal })),
@@ -409,14 +411,14 @@ export const StoreMediaLibrary: React.FC = () => {
 
     if (!target) {
       toast(
-        isAr ? 'لا توجد صورة لفتحها في استوديو التصميم' : 'No image available for Design Studio',
+        isAr ? 'لا توجد صورة لفتحها في سوق ديزاين' : 'No image available for SouqDesign',
         'error',
       );
       return;
     }
     if (isCanvaHidden) {
       toast(
-        isAr ? 'استوديو التصميم غير متاح لهذه الباقة' : 'Design Studio is not available on this plan',
+        isAr ? 'سوق ديزاين غير متاح لهذه الباقة' : 'SouqDesign is not available on this plan',
         'error',
       );
       return;
@@ -1189,8 +1191,8 @@ export const StoreMediaLibrary: React.FC = () => {
               }}
               title={
                 isAr
-                  ? 'استوديو التصميم وعزل الخلفية'
-                  : 'Design studio & background cutout'
+                  ? 'سوق ديزاين وعزل الخلفية'
+                  : 'SouqDesign & background cutout'
               }
             >
               <span
@@ -1218,7 +1220,7 @@ export const StoreMediaLibrary: React.FC = () => {
               </span>
               <span className="relative z-[1] flex flex-col items-start min-w-0 leading-tight text-start">
                 <span className="text-[12px] sm:text-[13px] font-black tracking-tight">
-                  {isAr ? 'استوديو التصميم' : 'Design Studio'}
+                  {isAr ? 'سوق ديزاين' : 'SouqDesign'}
                 </span>
                 <span className="text-[10px] font-semibold text-white/85 truncate max-w-[9.5rem] sm:max-w-none">
                   {isCanvaSoon
@@ -1845,9 +1847,9 @@ export const StoreMediaLibrary: React.FC = () => {
                               : 'bg-emerald-500 hover:bg-emerald-400'
                         }`}
                         title={
-                          isAr ? 'فتح في استوديو التصميم' : 'Open in Design Studio'
+                          isAr ? 'فتح في سوق ديزاين' : 'Open in SouqDesign'
                         }
-                        aria-label={isAr ? 'استوديو التصميم' : 'Design Studio'}
+                        aria-label={isAr ? 'سوق ديزاين' : 'SouqDesign'}
                       >
                         <Edit3 className="w-3.5 h-3.5 text-white" />
                       </button>
@@ -2068,8 +2070,8 @@ export const StoreMediaLibrary: React.FC = () => {
                               onClick={() => openAssetInDesignStudio(asset)}
                               className="p-1.5 rounded-lg border hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                               style={{ borderColor: 'var(--border)', color: 'var(--accent)' }}
-                              title={isAr ? 'فتح في استوديو التصميم' : 'Open in Design Studio'}
-                              aria-label={isAr ? 'استوديو التصميم' : 'Design Studio'}
+                              title={isAr ? 'فتح في سوق ديزاين' : 'Open in SouqDesign'}
+                              aria-label={isAr ? 'سوق ديزاين' : 'SouqDesign'}
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
@@ -2482,7 +2484,7 @@ export const StoreMediaLibrary: React.FC = () => {
                       }}
                     >
                       <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{isAr ? 'استوديو التصميم' : 'Design Studio'}</span>
+                      <span className="truncate">{isAr ? 'سوق ديزاين' : 'SouqDesign'}</span>
                     </button>
                   ) : null}
                   <button
@@ -2509,62 +2511,19 @@ export const StoreMediaLibrary: React.FC = () => {
         </GlobalModal>
       ) : null}
 
-      {/* ── Canva-Style AI Image Studio & BG Remover Modal ── */}
-      <CanvaImageStudioModal
-        isOpen={isCanvaStudioOpen}
-        onClose={() => setIsCanvaStudioOpen(false)}
-        initialAsset={canvaTargetAsset}
-        onSaveNewAsset={(dataUrl, title, width, height) => {
-          addMediaAsset({
-            fileName: `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'studio-design'}.webp`,
-            originalUrl: dataUrl,
-            optimizedUrl: dataUrl,
-            webpUrl: dataUrl,
-            thumbnailUrl: dataUrl,
-            fileType: 'image',
-            mimeType: 'image/webp',
-            fileSize: Math.round(dataUrl.length * 0.72),
-            width,
-            height,
-            title,
-            altText: `${title} - ${activeStore.name}`,
-            caption: isAr
-              ? `تصميم من استوديو المنصة —${activeStore.name}`
-              : `Created in platform design studio — ${activeStore.name}`,
-            folder: 'marketing',
-            tags: ['ksa-template', 'studio', activeStore.slug],
-            processingStatus: 'ready',
-            optimizationStatus: 'optimized',
-            source: 'upload',
-          });
-          toast(
-            isAr
-              ? 'تم حفظ التصميم الجديد في مكتبة وسائط المتجر بنجاح!'
-              : 'New design saved to your store Media Library!',
-            'success',
-          );
-        }}
-        onReplaceAsset={(assetId, dataUrl, width, height) => {
-          replaceMediaAsset(assetId, {
-            url: dataUrl,
-            optimizedUrl: dataUrl,
-            webpUrl: dataUrl,
-            thumbnailUrl: dataUrl,
-            fileName: `edited-${Date.now()}.webp`,
-            fileSize: Math.round(dataUrl.length * 0.72),
-            width,
-            height,
-            mimeType: 'image/webp',
-            fileType: 'image',
-          });
-          toast(
-            isAr
-              ? 'تم تحديث الصورة وتطبيق التعديلات فوراً!'
-              : 'Image updated with Canva AI Studio changes!',
-            'success',
-          );
-        }}
-      />
+      {isCanvaStudioOpen ? (
+        <Suspense fallback={null}>
+          <SouqDesignStudio
+            overlay
+            initialImageUrl={
+              canvaTargetAsset
+                ? canvaTargetAsset.optimizedUrl || canvaTargetAsset.originalUrl || canvaTargetAsset.thumbnailUrl || null
+                : null
+            }
+            onClose={() => setIsCanvaStudioOpen(false)}
+          />
+        </Suspense>
+      ) : null}
 
       {/* Advance Feature Coming Soon Modal */}
       <AdvanceFeatureComingSoonModal

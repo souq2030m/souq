@@ -697,23 +697,24 @@
 .souqdesign-root .sd-saved-stage {
   position: relative;
   width: 100%;
-  height: 206px;
+  height: auto;
+  aspect-ratio: 1080 / 1349;
   border-radius: 10px !important;
   background: #f3f4f6 !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
   overflow: hidden;
-  padding: 8px !important;
+  padding: 0 !important;
 }
 .souqdesign-root .sd-saved-stage img {
+  width: 100%;
+  height: 100%;
   max-width: 100%;
   max-height: 100%;
-  width: auto;
-  height: auto;
   object-fit: contain;
-  border-radius: 4px;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1);
+  border-radius: 10px;
+  box-shadow: none;
 }
 .souqdesign-root .sd-saved-dots {
   position: absolute;
@@ -763,6 +764,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   text-align: start;
+  unicode-bidi: plaintext;
 }
 .souqdesign-root .sd-saved-meta {
   font-size: 11.5px;
@@ -1381,9 +1383,9 @@
   contain-intrinsic-size: 0 320px;
 }
 .souqdesign-root .sd-saved-placeholder {
-  width: 78%;
-  height: 92%;
-  border-radius: 8px;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
   background: linear-gradient(155deg, #f8fafc 0%, #eef2ff 100%);
   border: 1px solid #e2e8f0;
   color: #334155;
@@ -2032,7 +2034,7 @@
     grid-template-columns: repeat(auto-fill, minmax(242px, 1fr));
     gap: 18px;
   }
-  .souqdesign-root .sd-saved-stage { height: 220px; }
+  .souqdesign-root .sd-saved-stage { height: auto; }
   .souqdesign-root .sd-tpl-card { flex: 0 0 222px; }
   .souqdesign-root .sd-tpl-thumb { height: 252px; }
   .souqdesign-root .sd-ed-rail { width: 72px; flex-basis: 72px; }
@@ -2059,7 +2061,7 @@
     grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
     gap: 14px;
   }
-  .souqdesign-root .sd-saved-stage { height: 188px; }
+  .souqdesign-root .sd-saved-stage { height: auto; }
   .souqdesign-root .sd-tpl-card { flex: 0 0 190px; }
   .souqdesign-root .sd-tpl-thumb { height: 218px; }
 
@@ -2111,7 +2113,7 @@
     grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
     gap: 12px;
   }
-  .souqdesign-root .sd-saved-stage { height: 166px; }
+  .souqdesign-root .sd-saved-stage { height: auto; }
   .souqdesign-root .sd-tpl-card { flex: 0 0 176px; }
   .souqdesign-root .sd-tpl-thumb { height: 204px; }
 
@@ -2252,7 +2254,7 @@
     gap: 10px;
   }
   .souqdesign-root .sd-saved-card { padding: 7px; border-radius: 12px; gap: 6px; }
-  .souqdesign-root .sd-saved-stage { height: 140px; padding: 6px !important; }
+  .souqdesign-root .sd-saved-stage { height: auto; padding: 0 !important; }
   .souqdesign-root .sd-saved-dots { top: 10px; inset-inline-end: 10px; width: 26px !important; height: 26px !important; }
   .souqdesign-root .sd-saved-title { font-size: 12.5px; }
   .souqdesign-root .sd-saved-meta { font-size: 10.5px; }
@@ -2362,7 +2364,7 @@
 /* 6. Extra-Small Mobile (container <= 400px, e.g. 320px–390px phones) */
 @container sd (max-width: 400px) {
   .souqdesign-root .sd-continue-grid { grid-template-columns: 1fr; }
-  .souqdesign-root .sd-saved-stage { height: 170px; }
+  .souqdesign-root .sd-saved-stage { height: auto; }
   .souqdesign-root .sd-tpl-card { flex: 0 0 144px; }
   .souqdesign-root .sd-tpl-thumb { height: 172px; }
   .souqdesign-root .sd-panel-grid { grid-template-columns: 1fr; }

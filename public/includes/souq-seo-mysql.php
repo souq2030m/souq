@@ -449,11 +449,15 @@ function souq_seo_resolve(string $host, ?string $path = null, ?array $query = nu
             }
         }
 
-        // {slug}.mieraf-ksa.com → store by slug / demo_domain (before coffee apex default)
-        if (!$store && str_ends_with($host, '.mieraf-ksa.com') && $host !== 'www.mieraf-ksa.com') {
-            $sub = substr($host, 0, -strlen('.mieraf-ksa.com'));
+        // {slug}.souq-point.com or {slug}.mieraf-ksa.com → store by slug / demo_domain (before coffee apex default)
+        $merchantSuffixes = ['.souq-point.com', '.mieraf-ksa.com'];
+        foreach ($merchantSuffixes as $suffix) {
+            if ($store || !str_ends_with($host, $suffix) || $host === 'www'.$suffix || $host === ltrim($suffix, '.')) {
+                continue;
+            }
+            $sub = substr($host, 0, -strlen($suffix));
             $reserved = ['www', 'souq', 'api', 'app', 'admin', 'master', 'mail', 'smtp', 'ftp', 'cpanel', 'webmail'];
-            if ($sub !== '' && !in_array($sub, $reserved, true)) {
+            if ($sub !== '' && !str_contains($sub, '.') && !in_array($sub, $reserved, true)) {
                 $stSub = $pdo->prepare(
                     'SELECT id, name, locale, text_direction, logo, custom_domain, domain, demo_domain
                      FROM stores WHERE slug = ? OR id = ? OR id = ? OR demo_domain = ? LIMIT 1'

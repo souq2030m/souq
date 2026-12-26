@@ -702,6 +702,7 @@ interface CanvasBlockItemProps {
   totalBlocks: number;
   isSelected: boolean;
   storeId?: string;
+  themeId?: string;
   headerSubElement?: HeaderSubElementKey;
   heroSlideIndex?: number | null;
   heroSubElement?: 'slide' | 'title' | 'subtitle' | 'btn1' | 'btn2' | 'image' | null;
@@ -744,6 +745,7 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
     totalBlocks,
     isSelected,
     storeId,
+    themeId,
     headerSubElement,
     heroSlideIndex,
     heroSubElement,
@@ -779,10 +781,11 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
     const { activeStore } = useTenant();
     const { setLocale, currency, setCurrency } = usePrefs();
     const isCoffeeStore = activeStore?.id === 'store-coffee' || activeStore?.domain?.includes('coffee');
+    const builderThemeId = String(themeId || '').toLowerCase();
     const isCarStore =
-      activeStore?.id === 'store-bleco' ||
-      activeStore?.domain?.includes('bleco') ||
-      activeStore?.slug?.includes('bleco');
+      builderThemeId.includes('saudia') ||
+      builderThemeId.includes('transport') ||
+      builderThemeId === 'theme-saudia-transport';
     const isSouqDefaultStore =
       activeStore?.id === 'store-souq-default' || activeStore?.slug === 'souq-default';
     const [canvasDropTarget, setCanvasDropTarget] = useState<'above' | 'below' | null>(null);
@@ -2592,8 +2595,6 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
     currentThemeId.includes('coffee');
 
   const isCarStore =
-    activeStore.id === 'store-bleco' ||
-    activeStore.domain?.includes('bleco') ||
     currentThemeId.includes('saudia') ||
     currentThemeId.includes('transport');
 
@@ -3516,7 +3517,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
         if (parsed.blocks && Array.isArray(parsed.blocks) && parsed.blocks.length > 0) {
           // Self-heal: ensure all blocks have required fields & isolate header per store
           const isCoffeeNow = (currentThemeId && currentThemeId.includes('coffee')) || activeStore.id === 'store-coffee';
-          const isCarNow = (currentThemeId && (currentThemeId.includes('saudia') || currentThemeId.includes('transport'))) || activeStore.id === 'store-bleco';
+          const isCarNow = Boolean(currentThemeId && (currentThemeId.includes('saudia') || currentThemeId.includes('transport')));
           const isNotHadayaNow = isCoffeeNow || isCarNow || (activeStore.id && activeStore.id !== 'store-1');
 
           const healed = parsed.blocks.map((b: any) => {
@@ -7027,6 +7028,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                         idx={idx}
                         totalBlocks={blocks.length}
                         isSelected={selectedBlockId === b.id}
+                        themeId={currentThemeId}
                         layerLabel={
                           isCoffeeStore
                             ? coffeeLayerTitle(b, isAr, coffeeThemeSettingsForLayers)

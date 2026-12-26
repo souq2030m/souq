@@ -56,7 +56,7 @@ export function generateStoreSEO(options: {
 
   const isArabic = lang === 'ar';
   const customDomain = store.custom_domain ? `https://${store.custom_domain}` : null;
-  const baseUrl = customDomain || (typeof window !== 'undefined' ? `${window.location.origin}/?store=${store.slug || store.id}` : `https://${store.slug || 'store'}.mieraf-ksa.com`);
+  const baseUrl = customDomain || (typeof window !== 'undefined' ? `${window.location.origin}/?store=${store.slug || store.id}` : `https://${store.slug || 'store'}.souq-point.com`);
   // OG/Twitter image: product → this store logo only (never invent cross-tenant brand art)
   const storeLogo = String(store.logo || '').trim();
   const primaryImage =

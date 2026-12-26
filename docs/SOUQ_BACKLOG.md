@@ -1,6 +1,6 @@
 # Souq SaaS — Prioritized Backlog
 
-**Updated:** 2026-12-21 (PE-HIDE-SOCIAL-CREATE local · Add New Product social block hidden · live deploy baqi)  
+**Updated:** 2026-12-26 (Owner t4u: deploy:api + deploy:fast both; live preview/PPT2 200; git push souq)  
 **Source:** Autonomous Master Playbook v2 + live probes + dirty-tree / transcript recovery  
 **Rules:** One isolated task · no production deploy without Owner · no fake Connected · no rebuild locked surfaces
 
@@ -25,7 +25,10 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | ID | Task | Why | Risk | Deps |
 |----|------|-----|------|------|
 | **P0-01** | Dirty tree classify | **DONE** → `SOUQ_DIRTY_TREE_CLASSIFICATION.md` | — | — |
-| **P0-02** | Coffee checkout OTP/order | **b+F1 LIVE on central** · real OTP E2E baqi | Medium | Owner inbox |
+| **P0-02** | Coffee checkout OTP/order | **LIVE t2u 2026-12-26:** `deploy:fast` both. OTP 200 `delivery:email` all merchants+Master; live mail Souq brand; API cooldown 60s. Git uncommitted. Owner Gmail inbox QA baqi | High | Owner inbox confirm |
+| **P0-02d** | Canva Continue designing blank card | **LIVE t4u:** preview route **200** JPEG 233406; list returns preview path. Studio chunk live. Admin card click OTP baqi | High | Owner OTP |
+| **P0-02c** | Canva imported PPT2 images 404 | **LIVE t4u:** `/souqdesign-ppt2/lavender-perfume/layer-0.webp` **200** both hosts | High | Owner OTP visual |
+| **P0-02b** | Dashboard sidebar BG / wallpaper persist | **LIVE code t4u:** chrome chunk persist guards deployed. Coffee `bgImage` still empty until merchant re-saves sidebar image | High | Owner re-save |
 | **P0-03** | Categories ⋮ menu — browser QA | **CODE OK** body portal `FloatingPopover` · live cats API 200 · **Owner click-confirm** (local Vite down) | Low | Owner UI |
 | **P0-04** | Products sync button remove | **CODE OK** — `StoreProducts` mein Sync CTA nahi · live admin login Owner confirm | Low | Owner login |
 | **P0-05** | AI media 500 + overlap | **API FIXED** SQLite `datetime()` → MySQL `ORDER BY created_at` · media+quota **200** · UI overlap Owner login baqi | Low | Owner UI |
@@ -82,6 +85,7 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **P0-08az** | Product editor discount clip + social section | **CODE** Discount Rate `12.5` fully visible · Social Publishing restored at bottom of create/edit · local coffee QA desktop+390 · live after `deploy:fast` | Low | deploy ask |
 | **P0-08ba** | GlobalModal white background | **CODE** all GlobalModal popups: white plate gone · Holst glass · invoice print paper stays white · local coffee QA desktop+390 · live after `deploy:fast` | Low | deploy ask |
 | **P0-08bb** | Hide social block on Add New Product | **CODE** Add New Product no longer shows Social Publishing & Marketing · Edit Product keeps the section · Social hub untouched · local admin OTP wall · live after `deploy:fast` | Low | deploy ask |
+| **P0-08bc** | SouqDesign replace merchant Design Studio | **CODE** Owner unlock B + zip Home/Editor functions · PPTX PNG previews · real `store_id` save/credits/upload/BG remove · local OTP wall · live after `deploy:fast` | Low | Owner login QA + deploy ask |
 | **P0-09** | Flowers vs central same DB name | **DOCUMENTED** — both health → `u393490678_ksa` (see P1-01) | Docs | — |
 
 ## P1 — Production commerce / tenant / parity
@@ -160,12 +164,22 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 
 ## Next automatic task
 
-1. **PE-HIDE-SOCIAL-CREATE** — **CODE local**. Add New Product hides Social Publishing & Marketing; Edit Product keeps it. Live JS old until Owner `deploy:fast`. Merchant OTP click QA Owner only.
-2. **APPEARANCE-COLOR-INSTANT** — **LIVE** both hosts after Owner `deploy:fast`. Chunk `storeChrome-CWvlEGgk.js`. Coffee API `#0571ff` + font persist then restore `#e2e8f0`. Merchant click OTP Owner only.
-3. **SF-BLANK-NAV-AR-HERO** — **CODE local**. Live coffee AR hero still text-on-machine; live helper still `https://chunk-c05.php` until Owner `deploy:fast` (UI + PHP). Local Brands/Products switch OK.
-4. **LOOK-FLOWERS-CARS** — **LIVE** both hosts after Owner `deploy:fast`. Flowers shop heading/counts/nav/images OK. Cars `/bleco` logo/hero/trust + shop **428**. Leftover: Cars generic hero titles · shop EN chrome `2 Columns` / `Editorial List View`.
-5. **CAR-CATALOG-PATH local QA** — Owner open `http://localhost:3011/?store=car` → Products → search `سيفيك` (2 products, images, details). Honda **15** · Civic **2** · `2026-2018` **2**.
-6. **DNS hang `tanjeedmakkah.com`** — Hostinger car storefront still `/bleco` until Owner DNS; public domain still Salla.
-7. **Owner login QA** — store employees / WhatsApp / SMS / Email / social inner pages after merchant OTP session.
-8. **Leftover SOCIAL-UI-IMG rewrite** — uncommitted `StoreSocialWorkspace.tsx` + CSS · Settings image baqi.
-9. **P0-02 OTP E2E** — Owner real inbox (endpoint alive; code entry + order baqi).
+0. **SOUQ-POINT DNS/Cloud** — API live `{slug}.souq-point.com` resolve. Owner: Cloud Hostinger pe merchant site/wildcard + souq-point DNS Cloud IP pe. Phir naya merchant URL open. Merchant Hosting tab OTP click QA.
+1. **APPEARANCE-IMG-REUPLOAD** — **CODE local · ALL stores**. Shared Settings Appearance per `store_id` (flowers/coffee/bleco/ahad/souq-default/new). Image hata kar color OK; dubara image revert band. Live JS purana. Owner `deploy:fast` + OTP click QA.
+2. **ALL-MODAL-CONTRAST** — **CODE local**. All store + master GlobalModals: light gray text near-black; header/Close/Save readable. Sidebar logo dots already all stores. Live JS old until Owner `deploy:fast`. Merchant OTP click QA Owner only.
+3. **SIDEBAR-DOT-LOGO** — **CODE local**. Store submenu dots = Souq Point navy + gold. Create-products modal gray text near-black; Close readable. Live JS old until Owner `deploy:fast`. Merchant OTP click QA Owner only.
+4. **PE-HIDE-SOCIAL-CREATE** — **CODE local**. Add New Product hides Social Publishing & Marketing; Edit Product keeps it. Live JS old until Owner `deploy:fast`. Merchant OTP click QA Owner only.
+5. **APPEARANCE-COLOR-INSTANT** — **LIVE** both hosts after Owner `deploy:fast`. Chunk `storeChrome-CWvlEGgk.js`. Coffee API `#0571ff` + font persist then restore `#e2e8f0`. Merchant click OTP Owner only.
+6. **SF-BLANK-NAV-AR-HERO** — **CODE local**. Live coffee AR hero still text-on-machine; live helper still `https://chunk-c05.php` until Owner `deploy:fast` (UI + PHP). Local Brands/Products switch OK.
+7. **LOOK-FLOWERS-CARS** — **LIVE** both hosts after Owner `deploy:fast`. Flowers shop heading/counts/nav/images OK. Cars `/bleco` logo/hero/trust + shop **428**. Leftover: Cars generic hero titles · shop EN chrome `2 Columns` / `Editorial List View`.
+8. **CAR-CATALOG-PATH local QA** — Owner open `http://localhost:3011/?store=car` → Products → search `سيفيك` (2 products, images, details). Honda **15** · Civic **2** · `2026-2018` **2**.
+9. **DNS hang `tanjeedmakkah.com`** — Hostinger car storefront still `/bleco` until Owner DNS; public domain still Salla.
+10. **Owner login QA** — store employees / WhatsApp / SMS / Email / social inner pages after merchant OTP session.
+11. **Leftover SOCIAL-UI-IMG rewrite** — uncommitted `StoreSocialWorkspace.tsx` + CSS · Settings image baqi.
+12. **P0-02 OTP E2E** — **LIVE re-probe 2026-12-26:** coffee/bleco/ahad/default/Master/flowers + customer coffee/flowers OTP 200 `delivery:email`, no `dev_code`. Git uncommitted. Owner Gmail inbox + code QA baqi. Next `deploy:fast` can wipe `/api/.env` MAIL unless restore + loader fallback.
+13. **AUTH-OTP-GMAIL** — **LIVE LOCKED** both hosts. Merchant + Master + customer Hostinger SMTP. No `dev_code`. Customer portal 200. `deploy:fast` must never upload `api/.env`.
+14. **AUTH-OTP-BRAND** — **LIVE LOCKED**. Arabic branded OTP mail + fail-closed. Screen pe code nahi.
+15. **AUTH-OTP-BRAND-UI** — **CODE local**. ALL merchants old+new: store name primary, per-`store_id` logo, RTL align. Live Gmail old until Owner `deploy:api` + `deploy:fast`.
+16. **AUTH-OTP-GMAIL-MASTER** — **CODE local**. ALL stores new+old. Master `souq2030m@gmail.com` + merchant/customer OTP to that store’s registered inbox via Central. Live Master Gmail stubbed until Owner `deploy:api` + `deploy:fast`.
+17. **AUTH-OTP-FLOWERS-GMAIL** — live giftshop login OTP step for `giftshop2030m@gmail.com`. Purana `p4pakistan098@gmail.com` bhi. Owner Gmail inbox + code. Laravel/UI alias local until deploy.
+18. **AUTH-NEW-MERCHANT-GATE** — **CODE local**. New merchant apna Gmail + invite OTP; store pending; Master Active ke baad login OTP. Live `/store/register` abhi invite/OTP ke baghair plan step tak jata hai. Owner `deploy:api` + `deploy:fast` ke baad live gate.
