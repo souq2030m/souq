@@ -17,7 +17,7 @@
 4. **PEHLE** skim / obey **all** `.cursor/rules/*.mdc` (Cursor auto-loads alwaysApply). Especially: `new-chat-read-rules-first`, `look-ui-old-files-read-first`, `chat-handoff-path-rule`, `zero-mock-saudi-saas`, `no-deploy-without-ask`, `no-language-mix`, `do-not-break-working-final`, `owner-fahad-locked-done-surfaces`, `owner-fahad-deploy-push-verify`, `design-pixel-golden`, `coffee-frontend-ui-lock`, `souq-default-*`, `live-verify-before-done`.
 5. **Active Souq Default work:** read **`docs/47-souq-default-ai-agent-handoff-next.md`** — **LIVE NEXT** row + integrity path (chat history nahi aati).
 6. Deep context (task ke baad): `docs/00-master-project-goal.md` → `docs/01-phases-and-golden-rules.md` → `docs/46` workflow.
-7. **Inspect → Reuse → Extend → Test.** UI rebuild **banned**.
+7. **Inspect → Reuse → Extend → Test.** UI rebuild **banned**. New files follow `store-folders-lean-code.mdc`.
 8. Deploy **sirf** jab user explicitly bole (`deploy`, `deploy:fast`, `Hostinger pe bhejo`).
 
 **Owner paste (nayi chat mein bol sakte ho):**  
@@ -86,6 +86,7 @@ Full stack: `docs/02-tech-stack-no-vps.md`
 | Store login email = Master only | `store-login-email-master.mdc` |
 | Customers never get `/admin` | `customer-storefront-no-dashboard.mdc` |
 | **WhatsApp Service mandatory rules (wa.me only · no automation · DNC · store isolation)** | **`SOUQ_POINT_WHATSAPP_SERVICE_RULES.md`** · `.cursor/rules/whatsapp-service-rules.mdc` |
+| **New code: per-store folders + lean code + no leftovers** | `store-folders-lean-code.mdc` · `stores/README.md` |
 | Status summaries | Roman Urdu **Ho gaya** / **Baqi** (`coffee-status-roman-urdu.mdc`) |
 
 ---

@@ -134,6 +134,8 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **P5-01** | Bundle/large-file baseline → split only with benefit |
 | **P5-02** | Image inventory / WebP derivatives |
 | **P5-03** | Docs consolidate (archive obsolete, don’t delete blindly) |
+| **P5-04** | Repo cleanup + per-store folders + lean-code rule | **DONE** 2026-12-31 |
+| **P5-05** | Phase 2 cleanup (recent unused files, backups, outer `D:\sueman` folders, moving existing code) | **OPEN** · Owner pick needed · see `SOUQ_OPTIMIZATION_REPORT.md` |
 
 ## Explicitly deferred (need Owner / provider)
 

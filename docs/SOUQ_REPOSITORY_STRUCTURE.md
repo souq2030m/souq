@@ -8,6 +8,7 @@
 | `AGENTS.md` | Boot + locks + commands for every new agent |
 | `.cursor/rules/` | Always-on project laws (deploy, zero-mock, i18n, locks) |
 | `.cursor/skills/` | e.g. release-gate-trio |
+| `stores/<slug>/` | Per-store map + new store-only code, scripts, docs (`store-folders-lean-code.mdc`) |
 | `src/` | Vite React admin SPA + storefront theme runtime |
 | `src/components/master/` | Master Admin screens |
 | `src/components/store/` | Merchant dashboard modules |

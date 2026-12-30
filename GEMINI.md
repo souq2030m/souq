@@ -45,3 +45,6 @@
 - **Provide time estimates**: Tell the user approximately how long each task/step will take (e.g. "Ismein taqreeban 1-2 minute lagein ge", "30 seconds mein complete hoga").
 - **Never work silently**: Keep the user updated on what is in progress, what has completed, and what is next.
 - **Status summaries**: End updates with **Ho gaya** and **Baqi** in Roman Urdu.
+
+## 10. Per-Store Folders & Lean New Code
+- All new code, files, images and folders follow .cursor/rules/store-folders-lean-code.mdc (map: stores/README.md).

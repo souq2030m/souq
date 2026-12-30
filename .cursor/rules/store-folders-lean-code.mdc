@@ -1,0 +1,51 @@
+---
+description: All new code goes in the right per-store or shared folder, stays short, and leaves no temp files behind
+alwaysApply: true
+---
+
+# Per-Store Folders · Lean New Code (LIFETIME)
+
+**Owner order (2026-12-31):** Ab se har naya code, file, image aur folder is rule ke mutabiq. Map: `stores/README.md`.
+
+## Where new files go
+
+`<slug>` = `adminSlugFromStoreId()` in `src/auth/storeTenantSlug.ts` (`flowers`, `coffee`, `car`, `ahadstore`, `souq-default`, or the merchant slug).
+
+| New file | One store only | Shared by 2+ stores |
+|---|---|---|
+| Frontend code | `stores/<slug>/code/` | `src/components/<area>/<feature>/` or existing `src/` module |
+| Scripts | `stores/<slug>/scripts/` | `scripts/<area>/` (e.g. `scripts/smoke/`) |
+| Docs | `stores/<slug>/docs/` | `docs/` (extend an existing doc first) |
+| Public images | `public/images/<slug>/` | `public/images/shared/` |
+
+- Example: a coffee-only preset → `stores/coffee/code/preset.ts`. A checkout fix for all stores → existing shared checkout code.
+- Features for all merchants (Selia, dashboard, checkout, shipping, payments) stay shared with `store_id` isolation. Never copy shared code per store.
+- Laravel classes stay in `apps/api/app/`; live PHP stays in `public/api/`.
+- Create a store folder or subfolder only when it gets its first file, and add it to `stores/README.md`.
+
+## Fewer lines, fewer files
+
+- Search first and extend the existing component, hook, or helper. Add a new file only when nothing fits.
+- No copy-paste blocks, parallel `v2`/`new`/`final` versions, or speculative abstractions.
+- When your change replaces code, remove the code it replaced in the same change.
+- Before finishing, remove unused imports, dead branches, and debug logs from what you touched.
+- Short means less logic. Do not squeeze lines together or drop validation, types, or isolation checks.
+
+## Images
+
+- One copy per image, WebP, compressed (aim under 300 KB), lowercase-kebab names.
+- No loose images in `public/` root and no copies under `src/assets/images/`.
+
+## No leftovers
+
+- Put one-off probes, logs, and scratch output in `.tmp/` (gitignored) and delete them when the task ends.
+- Never leave `_tmp_*`, `_probe_*`, `*.log`, or scratch JSON in `scripts/`, `apps/api/scripts/`, or the repo root.
+
+## Existing code
+
+- This rule covers new work. Do not move, rewrite, or delete existing working files to fit it without the Owner naming that scope.
+- Never delete `public/` images or backups on guesswork; live database rows may reference them.
+
+## Status
+
+End with **Ho gaya** / **Baqi** and name the folder where new files went.

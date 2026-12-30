@@ -24,6 +24,6 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["src", "vite.config.ts"],
+  "include": ["src", "stores/*/code", "vite.config.ts"],
   "exclude": ["node_modules", "dist", "apps", "backups", "scripts", "tests", ".deploy-*"]
 }

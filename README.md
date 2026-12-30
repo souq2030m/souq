@@ -16,6 +16,7 @@ Same folder Open karo **ya** Git clone → rules auto-load. Local `.env` manuall
 
 | Path | Purpose |
 |------|---------|
+| [`stores/`](stores/README.md) | One folder per store (flowers, coffee, car, …) |
 | `src/` | Admin SPA (Vite/React) — Master + Store portals |
 | `apps/api/` | Laravel API + MySQL (`store_id` isolation) |
 | `public/` | Static public assets for Hostinger |

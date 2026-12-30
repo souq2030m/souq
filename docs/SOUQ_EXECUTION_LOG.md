@@ -10,13 +10,19 @@
 
 | Field | Value |
 |-------|--------|
-| **NOW** | Owner t4u **deploy + push 2026-12-26**: `deploy:api` + `deploy:fast` Flowers **418** / Central **418**. Live coffee preview JPEG **200** 233406 bytes; PPT2 `layer-0.webp` **200** both hosts. Health both `active_live_mysql`. Admin stays OTP login. Coffee `bgImage` still empty until merchant re-saves. Git push `souq`. |
+| **NOW** | P5-04 cleanup + `stores/` + lean-code rule done. NEXT: Owner pick for P5-05. Earlier: Owner t4u **deploy + push 2026-12-26**: `deploy:api` + `deploy:fast` Flowers **418** / Central **418**. Live coffee preview JPEG **200** 233406 bytes; PPT2 `layer-0.webp` **200** both hosts. Health both `active_live_mysql`. Admin stays OTP login. Coffee `bgImage` still empty until merchant re-saves. Git push `souq`. |
 | **Branch tip** | `fix/product-discount-types` @ **`f71a83c`** pushed `souq` · `main` abhi `e135ba3` |
 | **PRIMARY chat** | Owner “NEXT” chat · LOG is truth |
 | **Other chats** | Do not re-code same P0 id · done kaam mat chhedo |
 | **Do NOT** | Parallel same task · `git add .` · locked look · Gitleaks/ultra-fast reopen · deploy bina ask · koi AI done kaam touch bina Owner ijazat |
 
 ---
+
+## Session 2026-12-31
+
+| Task ID | Action | Branch / commit |
+|---------|--------|-----------------|
+| **P5-04** | Owner asked to remove unused old files, arrange per-store folders, add lean-code rule. Removed 457 tracked files (~23.5k LOC, ~50 MB), 2 stale `.deploy-snap.tmp-*` (~200 MB), 40 junk/log files; 20 untracked `_tmp_*` scripts archived in `backups/`. Added `stores/<slug>/` + `store-folders-lean-code.mdc`. Build pass, JS output identical. Gitleaks clean. Health both 200 `active_live_mysql`. **NEXT:** P5-05 on Owner pick. | `fix/product-discount-types` · this commit |
 
 ## Session 2026-12-26
 
