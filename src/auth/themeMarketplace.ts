@@ -125,20 +125,6 @@ export function isSeliaThemeId(themeId?: string | null): boolean {
   return id === SELIA_OFFICIAL_THEME_ID || id.includes('selia');
 }
 
-/**
- * Living Selia showcase tenants (template + Ahad).
- * Customize StudioBar for ALL merchants = `isSeliaThemeId(activeTheme)` — not this list alone.
- */
-export function isSeliaStoreId(storeId?: string | null): boolean {
-  if (!storeId) return false;
-  return (
-    storeId === 'store-ahadstore' ||
-    storeId === 'store-souq-default' ||
-    storeId === 'ahadstore' ||
-    storeId === 'souq-default'
-  );
-}
-
 /** Salla-style multi-device (iMac + iPad + iPhone) marketplace previews. */
 export const THEME_DEVICE_MOCKUP_BY_ID: Record<string, string> = {
   'theme-souq-selia-default': '/theme-mockups/device_selia.jpg',

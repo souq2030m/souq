@@ -23,10 +23,6 @@ export function isInSaudiArabia(lat: number, lng: number): boolean {
   );
 }
 
-export function clampToSaudiOrNull(lat: number, lng: number): GeoPoint | null {
-  return isInSaudiArabia(lat, lng) ? { lat, lng } : null;
-}
-
 export function googleMapsExternalUrl(lat: number, lng: number, zoom = 16): string {
   return `https://www.google.com/maps?q=${lat},${lng}&z=${zoom}`;
 }

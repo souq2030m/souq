@@ -10,29 +10,6 @@ import {
 } from '../../../themes/settings/themeSettingsStore';
 import { themeSettingsBadge } from '../../../utils/themeSettingsChrome';
 
-const LAYOUT_LABELS: Record<string, { en: string; ar: string }> = {
-  bento: { en: 'Bento', ar: 'بينتو' },
-  classic: { en: 'Classic', ar: 'كلاسيكي' },
-  masonry: { en: 'Masonry', ar: 'متداخل (ماسونري)' },
-  magazine: { en: 'Magazine', ar: 'مجلة' },
-};
-
-const SHAPE_LABELS: Record<string, { en: string; ar: string }> = {
-  square: { en: 'Square', ar: 'مربع' },
-  rectangle: { en: 'Rectangle', ar: 'مستطيل' },
-  portrait: { en: 'Portrait', ar: 'طولي' },
-  circle: { en: 'Circle', ar: 'دائري' },
-  rounded: { en: 'Rounded', ar: 'حواف دائرية' },
-  hexagon: { en: 'Hexagon', ar: 'سداسي' },
-};
-
-const HOVER_LABELS: Record<string, { en: string; ar: string }> = {
-  none: { en: 'None', ar: 'بدون' },
-  zoom: { en: 'Zoom', ar: 'تكبير' },
-  fade: { en: 'Fade', ar: 'تلاشي' },
-  'slide-up': { en: 'Slide up', ar: 'انزلاق للأعلى' },
-};
-
 export const ImageGridForm: React.FC = () => {
   const { activeStore } = useTenant();
   const { locale } = usePrefs();

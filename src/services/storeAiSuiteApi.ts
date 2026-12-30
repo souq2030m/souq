@@ -216,53 +216,6 @@ export async function runAiEngineModule(
   });
 }
 
-export function moduleNeedsPayment(mod: AiSuiteModuleStatus | undefined, isTrialActive?: boolean): boolean {
-  if (isTrialActive) return false;
-  if (!mod) return true;
-  return !mod.unlocked;
-}
-
-export function engineGateToSuiteModule(gate: string): AiSuiteModule | null {
-  if (gate === 'images' || gate === 'text' || gate === 'automation') return gate;
-  return null;
-}
-
-export type AiDevSupportRequest = {
-  id: string;
-  store_id: string;
-  status: string;
-  priority: string;
-  category: string;
-  title: string;
-  description: string;
-  created_at?: string;
-};
-
-export async function fetchStoreAiDevRequests(storeId: string): Promise<AiDevSupportRequest[]> {
-  const res = await apiFetch<{ data: AiDevSupportRequest[] } | null>('/ai-suite/dev-requests', {
-    method: 'GET',
-    storeId,
-    allowNotFound: true,
-  });
-  return Array.isArray(res?.data) ? res.data : [];
-}
-
-export async function createStoreAiDevRequest(
-  storeId: string,
-  payload: {
-    title: string;
-    description: string;
-    category?: string;
-    priority?: string;
-  },
-): Promise<{ data: AiDevSupportRequest; message?: string; message_ar?: string }> {
-  return apiFetch('/ai-suite/dev-requests', {
-    method: 'POST',
-    storeId,
-    body: payload,
-  });
-}
-
 export async function submitAiPaymentProof(
   storeId: string,
   payload: {

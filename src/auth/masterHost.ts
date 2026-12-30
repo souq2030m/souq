@@ -30,27 +30,6 @@ export function isMasterAdminHost(hostname?: string | null): boolean {
   return false;
 }
 
-/** Store / flowers production hosts that must bounce Master to central. */
-export function isStoreOnlyHost(hostname?: string | null): boolean {
-  const host = normalizeHost(hostname);
-  if (!host) return false;
-  if (isMasterAdminHost(host)) return false;
-  return (
-    host.includes('giftshop') ||
-    host.includes('flowers') ||
-    host.includes('makkah') ||
-    host.includes('tanjeed') ||
-    host.includes('bleco') ||
-    host.includes('alsaeedi') ||
-    host.endsWith('.sa')
-  );
-}
-
-export function masterLoginUrl(search = ''): string {
-  const q = search && search.startsWith('?') ? search : search ? `?${search}` : '';
-  return `${MASTER_ADMIN_LOGIN_URL}${q}`;
-}
-
 /** True on /master and /master/* — Master Admin never loads Clerk. */
 export function isMasterAdminPath(pathname?: string | null): boolean {
   const path = String(

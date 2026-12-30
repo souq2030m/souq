@@ -234,11 +234,6 @@ export function storeWhatsAppUrl(storeId: string, text?: string, store?: StoreCo
   return `https://wa.me/${whatsappDigits}${q}`;
 }
 
-export function storeMailtoUrl(storeId: string, store?: StoreContactFallback | null): string {
-  const { email, hasEmail } = resolveStoreContact(storeId, store);
-  return hasEmail ? `mailto:${email}` : '';
-}
-
 type ThemeContactBlob = {
   updatedAt?: string;
   identity?: Partial<StoreIdentitySettings>;

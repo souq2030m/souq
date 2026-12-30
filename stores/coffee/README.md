@@ -52,29 +52,12 @@ Create a subfolder only when it gets its first file. Shared features stay in the
 
 ### Scripts
 
-- [`apps/api/scripts/_tmp_sync_coffee_shipping_store_data.php`](../../apps/api/scripts/_tmp_sync_coffee_shipping_store_data.php)
-- [`apps/api/scripts/patch-coffee-almari-black-gold.php`](../../apps/api/scripts/patch-coffee-almari-black-gold.php)
-- [`apps/api/scripts/patch-coffee-image-banners-najdi.php`](../../apps/api/scripts/patch-coffee-image-banners-najdi.php)
 - [`apps/api/scripts/patch-coffee-ksa-major-cities-zones.php`](../../apps/api/scripts/patch-coffee-ksa-major-cities-zones.php)
-- [`apps/api/scripts/patch-coffee-shipping-distance-10-20.php`](../../apps/api/scripts/patch-coffee-shipping-distance-10-20.php)
-- [`apps/api/scripts/patch-coffee-shipping-free-thresholds.php`](../../apps/api/scripts/patch-coffee-shipping-free-thresholds.php)
-- [`apps/api/scripts/patch-coffee-theme-almari-fsb.php`](../../apps/api/scripts/patch-coffee-theme-almari-fsb.php)
-- [`apps/api/scripts/seed-coffee-bank-alrajhi.php`](../../apps/api/scripts/seed-coffee-bank-alrajhi.php)
-- [`apps/api/scripts/seed-coffee-ksa-almari-5.php`](../../apps/api/scripts/seed-coffee-ksa-almari-5.php)
-- [`apps/api/scripts/seed-coffee-makkah-shipping.php`](../../apps/api/scripts/seed-coffee-makkah-shipping.php)
-- [`apps/api/scripts/seed-coffee-yvdusf-purchase-fields.php`](../../apps/api/scripts/seed-coffee-yvdusf-purchase-fields.php)
-- [`apps/api/scripts/seed-hibrew-group-all-custom-fields.php`](../../apps/api/scripts/seed-hibrew-group-all-custom-fields.php)
-- [`apps/api/scripts/sync-coffee-categories-to-catalog.php`](../../apps/api/scripts/sync-coffee-categories-to-catalog.php)
 - [`apps/api/scripts/test-hibrew-grouped-products.php`](../../apps/api/scripts/test-hibrew-grouped-products.php)
-- [`apps/api/scripts/unlock-coffee-ai-suite-force.php`](../../apps/api/scripts/unlock-coffee-ai-suite-force.php)
-- [`apps/api/scripts/unlock-coffee-ai-suite.php`](../../apps/api/scripts/unlock-coffee-ai-suite.php)
 - [`scripts/_patch-coffee-selia-theme.ts`](../../scripts/_patch-coffee-selia-theme.ts)
 - [`scripts/_seed-coffee-full-catalog.mjs`](../../scripts/_seed-coffee-full-catalog.mjs)
-- [`scripts/build-coffee-wallpapers.mjs`](../../scripts/build-coffee-wallpapers.mjs)
-- [`scripts/cutout-ksa-almari-png.mjs`](../../scripts/cutout-ksa-almari-png.mjs)
 - [`scripts/fill-coffee-product-fields.mjs`](../../scripts/fill-coffee-product-fields.mjs)
 - [`scripts/fill-villa-almari-custom-fields.mjs`](../../scripts/fill-villa-almari-custom-fields.mjs)
-- [`scripts/seed-hibrew-group-all-custom-fields.mjs`](../../scripts/seed-hibrew-group-all-custom-fields.mjs)
 
 ### Docs
 

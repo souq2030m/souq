@@ -18,7 +18,6 @@ import type {
   CustomOrderField,
 } from '../../../../themes/settings/coffeeModularSettings';
 import { bi } from '../../../../themes/settings/coffeeModularSettings';
-import type { BannerItem } from '../../../../themes/settings/themeSettingsStore';
 import { fetchProducts, updateProduct, fetchStoreReviewsApi, saveStoreReviewsApi, type StoreReviewRecord } from '../../../../api/tenantApi';
 import type { Product } from '../../../../types';
 import { CoffeeWordSettingsShell, type CoffeeFormChromeProps, type PreviewDevice } from './CoffeeWordSettingsShell';
@@ -864,71 +863,6 @@ export { CoffeeProductCatalogForm, CatalogControlsForm } from './CoffeeProductCa
 export { ExclusiveBenefitsForm } from './CoffeeBenefitsForm';
 
 export { ProductCarouselForm } from './CoffeeProductCarouselForm';
-
-export const CoffeeBannersSectionForm: React.FC<CoffeeFormChromeProps> = ({ onBack, embedded }) => {
-  const { draft, setDraft, save, saving, savedFlash, isAr } = useCoffeeDraft('banners');
-  const banners = draft?.banners || [];
-  const patch = (id: string, p: Partial<BannerItem>) =>
-    setDraft({ ...draft, banners: banners.map((b) => (b.id === id ? { ...b, ...p, title: p.titleEn ?? b.title, subtitle: p.subtitleEn ?? b.subtitle, buttonText: p.buttonTextEn ?? b.buttonText } : b)) });
-  return wordForm({
-    onBack,
-    embedded,
-    isAr,
-    saving,
-    savedFlash,
-    onSave: save,
-    titleEn: 'Banner Section',
-    titleAr: 'قسم البانر',
-    subtitleEn: 'Homepage banner block, separate from the hero. Live after Save.',
-    subtitleAr: 'بلوك بانر الصفحة الرئيسية، منفصل عن الهيرو. يظهر بعد الحفظ.',
-    preview: () => (
-        <LinesPreview device="desktop" title={bi(isAr ? 'ar' : 'en', banners?.[0]?.titleEn, banners?.[0]?.titleAr)} lines={(banners || []).map((b) => bi(isAr ? 'ar' : 'en', b.titleEn || b.title, b.titleAr))} image={banners?.[0]?.image} />
-      ),
-  }, (
-    <>
-      <EnableRow isAr={isAr} enabled={!!draft?.enabled} onChange={(v) => setDraft({ ...draft, enabled: v })} />
-      <p className="text-[11px] text-muted">{isAr ? 'قسم البانر منفصل عن الهيرو والبانرات المميزة.' : 'Banner section (C-BAN) is separate from the hero and featured banners.'}</p>
-      {banners.length === 0 && <p className="text-xs text-muted">{isAr ? 'لا بانرات.' : 'No banners.'}</p>}
-      {banners.map((b, index) => (
-        <div key={b.id} className={cardCls} style={cardStyle}>
-          <div className="flex justify-between">
-            <EnableRow isAr={isAr} enabled={b.enabled !== false} onChange={(v) => patch(b.id, { enabled: v })} labelEn="Banner" labelAr="البانر" />
-            <RowTools isAr={isAr} visible={b.enabled !== false} onToggleVisible={() => patch(b.id, { enabled: b.enabled === false })} index={index} total={banners.length} onUp={() => setDraft({ ...draft, banners: moveItem(banners, index, -1) })} onDown={() => setDraft({ ...draft, banners: moveItem(banners, index, 1) })} onDuplicate={() => setDraft({ ...draft, banners: duplicateAt(banners, index, 'ban') })} onDelete={() => setDraft({ ...draft, banners: banners.filter((x) => x.id !== b.id) })} />
-          </div>
-          <MediaUploadField
-            label={isAr ? 'صورة البانر (مكتبة / رفع)' : 'Banner image (library / upload)'}
-            altText={isAr ? (b.titleAr || b.title) : (b.titleEn || b.title)}
-            value={b.image}
-            onChange={(url) => patch(b.id, { image: url })}
-            aspectRatio="banner"
-            initialFolder="banners"
-            recommendedSize="1400 × 500 px"
-          />
-          <BiFields isAr={isAr} labelEn="Title" labelAr="العنوان" en={b.titleEn || b.title} ar={b.titleAr || ''} onEn={(v) => patch(b.id, { titleEn: v, title: v })} onAr={(v) => patch(b.id, { titleAr: v })} />
-          <BiFields isAr={isAr} labelEn="Subtitle" labelAr="الوصف" en={b.subtitleEn || b.subtitle} ar={b.subtitleAr || ''} onEn={(v) => patch(b.id, { subtitleEn: v, subtitle: v })} onAr={(v) => patch(b.id, { subtitleAr: v })} />
-          <BiFields isAr={isAr} labelEn="Button" labelAr="الزر" en={b.buttonTextEn || b.buttonText} ar={b.buttonTextAr || ''} onEn={(v) => patch(b.id, { buttonTextEn: v, buttonText: v })} onAr={(v) => patch(b.id, { buttonTextAr: v })} />
-          <BiFields isAr={isAr} labelEn="Discount badge" labelAr="شارة الخصم" en={b.discountBadgeEn || b.discountBadge || ''} ar={b.discountBadgeAr || ''} onEn={(v) => patch(b.id, { discountBadge: v, discountBadgeEn: v })} onAr={(v) => patch(b.id, { discountBadgeAr: v })} />
-          <label className="text-[11px] font-bold space-y-1 block">
-            <span>{isAr ? 'رابط البانر' : 'Banner link'}</span>
-            <input value={b.link || ''} onChange={(e) => patch(b.id, { link: e.target.value })} className="w-full px-3 py-2 rounded-xl border text-xs" style={{ borderColor: 'var(--border)' }} dir="ltr" />
-          </label>
-        </div>
-      ))}
-      <AddButton
-        isAr={isAr}
-        labelEn="Add banner"
-        labelAr="إضافة بانر"
-        onClick={() =>
-          setDraft({
-            ...draft,
-            enabled: true,
-            banners: [...banners, { id: `ban-${Date.now()}`, enabled: true, image: '', title: '', titleEn: '', titleAr: '', subtitle: '', subtitleEn: '', subtitleAr: '', discountBadge: '', discountBadgeEn: '', discountBadgeAr: '', buttonText: '', buttonTextEn: '', buttonTextAr: '', link: '' }],
-          })
-        }
-      />
-    </>
-  ));
-};
 
 export const ProductCarouselBannerForm: React.FC<CoffeeFormChromeProps> = ({ onBack, embedded }) => {
   const { draft, setDraft, save, saving, savedFlash, isAr } = useCoffeeDraft('productCarouselBanner');

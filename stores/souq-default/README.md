@@ -26,14 +26,8 @@ Create a subfolder only when it gets its first file. Shared features stay in the
 ### Scripts
 
 - [`apps/api/scripts/ensure-souq-default-store.php`](../../apps/api/scripts/ensure-souq-default-store.php)
-- [`scripts/_fix-souq-default-product-media.mjs`](../../scripts/_fix-souq-default-product-media.mjs)
-- [`scripts/_fix-souq-default-theme.mjs`](../../scripts/_fix-souq-default-theme.mjs)
-- [`scripts/_seed-souq-default-retail.mjs`](../../scripts/_seed-souq-default-retail.mjs)
-- [`scripts/apply-sdt04-souq-default.mjs`](../../scripts/apply-sdt04-souq-default.mjs)
-- [`scripts/apply-sdt08-souq-default.mjs`](../../scripts/apply-sdt08-souq-default.mjs)
 - [`scripts/deploy-souq-default-selia-docroot.mjs`](../../scripts/deploy-souq-default-selia-docroot.mjs)
 - [`scripts/ensure-souq-default-subdomain-ftp.js`](../../scripts/ensure-souq-default-subdomain-ftp.js)
-- [`scripts/reset-souq-default-builder.mjs`](../../scripts/reset-souq-default-builder.mjs)
 - [`scripts/smoke-predeploy-souq-default.mjs`](../../scripts/smoke-predeploy-souq-default.mjs)
 
 ### Docs

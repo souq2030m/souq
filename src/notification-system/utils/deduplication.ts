@@ -50,6 +50,3 @@ export function deduplicateAndEnforceZoneHierarchy(notifications: NotificationIt
   return finalResult;
 }
 
-export function deduplicateNotifications(notifications: NotificationItem[]): NotificationItem[] {
-  return deduplicateAndEnforceZoneHierarchy(notifications);
-}

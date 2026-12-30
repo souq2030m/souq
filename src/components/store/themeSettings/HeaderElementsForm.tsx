@@ -19,11 +19,6 @@ import {
   ExternalLink,
   ChevronDown,
   Megaphone,
-  Truck,
-  CreditCard,
-  Clock,
-  Gift,
-  Percent,
   Pencil,
   X,
   Eye,
@@ -61,15 +56,6 @@ type MegaCatalogRow = {
   name: string;
   nameAr?: string;
   image?: string;
-};
-
-const ANNOUNCEMENT_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  Sparkles,
-  Truck,
-  CreditCard,
-  Clock,
-  Gift,
-  Percent,
 };
 
 /** Same labels as live HiBrew header menu (desktop + mobile home). */

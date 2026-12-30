@@ -388,72 +388,6 @@ export const FLOOR_MAT_COLORS: FloorMatColorOption[] = [
 
 
 // ============================================================================
-// MAIN CATEGORIES
-// ============================================================================
-export const BLECO_CATEGORIES: CategoryItem[] = [
-  {
-    id: 'cat-clothing',
-    name: 'تلابيس',
-    nameAr: 'تلابيس مقاعد السيارة',
-    nameEn: 'Car Seat Covers',
-    description: 'تلابيس وتنجيد مقاعد مفصلة وجاهزة لجميع الماركات',
-    icon: 'Layers',
-    image: '/images/categories/vip-luxury-seat-covers.jpg',
-    productCount: 108,
-  },
-  {
-    id: 'cat-floors',
-    name: 'أرضيات',
-    nameAr: 'أرضيات السيارة الدايموند',
-    nameEn: 'Diamond Car Mats',
-    description: 'أرضيات دايموند 5D ليزرية مقاومة للماء والأتربة',
-    icon: 'Shield',
-    image: '/images/categories/vip-5d-laser-mats.jpg',
-    productCount: 24,
-  },
-  {
-    id: 'cat-perfumes',
-    name: 'معطرات فواحة',
-    nameAr: 'معطرات وفواحات السيارة',
-    nameEn: 'Car Air Fresheners',
-    description: 'فواحات إلكترونية وزيوت عطرية فرنسية تدوم طويلاً',
-    icon: 'Wind',
-    image: '/images/categories/car-air-fresheners.jpg',
-    productCount: 16,
-  },
-  {
-    id: 'cat-care',
-    name: 'عناية وتلميع',
-    nameAr: 'منتجات العناية والتلميع',
-    nameEn: 'Car Care & Detailing',
-    description: 'شامبوهات نانو وملمعات جلد وطبلون وكفرات احترافية',
-    icon: 'Sparkles',
-    image: '/images/categories/car-care-bleco.jpg',
-    productCount: 18,
-  },
-  {
-    id: 'cat-accessories',
-    name: 'زينة واكسسوارات',
-    nameAr: 'زينة واكسسوارات السيارات',
-    nameEn: 'Accessories & Styling',
-    description: 'ستائر تظليل ليزر، شماسات، قواعد جوال، ومبردات متنقلة',
-    icon: 'Compass',
-    image: '/images/categories/car-accessories.jpg',
-    productCount: 22,
-  },
-  {
-    id: 'cat-tools',
-    name: 'أدوات تنجيد',
-    nameAr: 'أدوات ومستلزمات التنجيد',
-    nameEn: 'Upholstery Supplies',
-    description: 'مبارم وكلبسات ومشدات تثبيت مراتب أصلية',
-    icon: 'Wrench',
-    image: '/images/categories/upholstery-tools.jpg',
-    productCount: 12,
-  },
-];
-
-// ============================================================================
 // 10 PRIMARY CAR COMPANIES + SPECIALIZED BRANDS
 // ============================================================================
 export const CAR_BRANDS: CarBrandItem[] = [
@@ -1175,8 +1109,6 @@ export const FEATURED_HOME_SEATS: Product[] = [
     ],
   }
 ];
-
-export const TOP_10_SEAT_COVERS: Product[] = FEATURED_HOME_SEATS;
 
 // ============================================================================
 // 3. FULL CATALOG (4 FLOOR MATS + SEAT COVERS)

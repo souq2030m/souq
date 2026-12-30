@@ -419,14 +419,6 @@ export async function bulkToggleAiFeature(data: {
   });
 }
 
-export async function resetStoreFeatureOverrides(storeId: string, reason?: string): Promise<void> {
-  await apiFetch(`/master/ai-features/stores/${storeId}/reset`, {
-    method: 'POST',
-    body: { reason },
-    portal: 'master',
-  });
-}
-
 // ── Credit Management & Wallets ─────────────────────────────────────────
 
 export async function fetchCreditWallets(): Promise<any[]> {
@@ -552,14 +544,6 @@ export async function setStorePageOverride(data: {
   });
 }
 
-export async function resetStorePageOverrides(storeId: string, reason?: string): Promise<void> {
-  await apiFetch(`/master/pages/stores/${storeId}/reset`, {
-    method: 'POST',
-    body: { reason },
-    portal: 'master',
-  });
-}
-
 // ── UI Components Management ────────────────────────────────────────────
 
 export async function fetchComponentsRegistry(): Promise<UiComponentItem[]> {
@@ -594,14 +578,6 @@ export async function setStoreComponentOverride(data: {
   await apiFetch('/master/components/override', {
     method: 'POST',
     body: data,
-    portal: 'master',
-  });
-}
-
-export async function resetStoreComponentOverrides(storeId: string, reason?: string): Promise<void> {
-  await apiFetch(`/master/components/stores/${storeId}/reset`, {
-    method: 'POST',
-    body: { reason },
     portal: 'master',
   });
 }

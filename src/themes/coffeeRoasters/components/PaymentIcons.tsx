@@ -59,10 +59,6 @@ export const TamaraIcon: React.FC<PaymentIconProps> = ({ className = 'h-5 w-auto
   <PayLogo src={PAYMENT_METHOD_LOGO.tamara} title={title} className={className} />
 );
 
-export const StcPayIcon: React.FC<PaymentIconProps> = ({ className = 'h-5 w-auto', title = 'stc pay' }) => (
-  <PayLogo src={PAYMENT_METHOD_LOGO.stc} title={title} className={className} />
-);
-
 export const VisaIcon: React.FC<PaymentIconProps> = ({ className = 'h-5 w-auto', title = 'Visa' }) => (
   <PayLogo src={PAYMENT_METHOD_LOGO.visa} title={title} className={className} />
 );
@@ -108,27 +104,6 @@ export const CodIcon: React.FC<PaymentIconProps & { titleText?: string; iconOnly
   );
 };
 
-export const PayPalIcon: React.FC<PaymentIconProps> = ({ className = 'h-5 w-auto', title = 'PayPal' }) => (
-  <PayLogo src={PAYMENT_METHOD_LOGO.paypal} title={title} className={className} />
-);
-
-export const SamsungPayIcon: React.FC<PaymentIconProps> = ({ className = 'h-5 w-auto', title = 'Samsung Pay' }) => (
-  <PayLogo src={PAYMENT_METHOD_LOGO.samsung} title={title} className={className} />
-);
-
-export const GooglePayIcon: React.FC<PaymentIconProps> = ({ className = 'h-5 w-auto', title = 'Google Pay' }) => (
-  <PayLogo src={PAYMENT_METHOD_LOGO.googlepay} title={title} className={className} />
-);
-
-export const EmkanIcon: React.FC<PaymentIconProps> = ({ className = 'h-5 w-auto', title = 'Emkan' }) => (
-  <PayLogo src={PAYMENT_METHOD_LOGO.emkan} title={title} className={className} />
-);
-
-export const BankTransferIcon: React.FC<PaymentIconProps> = ({
-  className = 'h-5 w-auto',
-  title = 'Bank Transfer',
-}) => <PayLogo src={PAYMENT_METHOD_LOGO.bank_transfer} title={title} className={className} />;
-
 /** Resolve any order/payment string → logo mark (PNG tile or COD). */
 export function PaymentMethodMark({
   method,
@@ -154,17 +129,3 @@ export function PaymentMethodMark({
   return <VisaIcon className={className} title={label} />;
 }
 
-export const AllPaymentLogos: React.FC<{ compact?: boolean }> = ({ compact }) => {
-  return (
-    <div className={`flex flex-wrap items-center gap-2 ${compact ? 'justify-start' : 'justify-center'}`}>
-      <MadaIcon />
-      <ApplePayIcon />
-      <TabbyIcon />
-      <TamaraIcon />
-      <StcPayIcon />
-      <VisaIcon />
-      <MastercardIcon />
-      <CodIcon />
-    </div>
-  );
-};

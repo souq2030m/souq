@@ -20,9 +20,6 @@ export const LEGACY_FLOWERS_PRODUCT_FALLBACK =
 /** Neutral display-only placeholder (not a real product photo; never save this). */
 export const FALLBACK_PRODUCT_IMAGE = FALLBACK_SVG_PLACEHOLDER;
 
-export const FALLBACK_STORE_LOGO =
-  '/images/logo.png';
-
 /** True when URL is empty or a synthetic/legacy default — must not be stored as product image. */
 export function isSyntheticProductImage(url?: string | null): boolean {
   if (!url || typeof url !== 'string') return true;
@@ -42,11 +39,6 @@ export function sanitizeProductImageUrl(url?: string | null): string {
   const cleaned = cleanImageUrl(String(url).trim());
   if (isSyntheticProductImage(cleaned)) return '';
   return cleaned;
-}
-
-/** PNG cutouts keep object-contain; JPEG/WebP/photos use object-cover to box border. */
-export function isPngProductImageUrl(url?: string | null): boolean {
-  return Boolean(url && /\.png(?:$|\?|#)/i.test(String(url).trim()));
 }
 
 /**
@@ -393,71 +385,4 @@ export function resolveProductThumbnail(item?: {
 }
 
 // ─── ULTRA-SPEED IMAGE OPTIMIZATION UTILITIES ─────────────────────────────────
-
-/**
- * Builds an optimized image URL for known CDNs.
- * - Unsplash: enforces WebP + proper size/quality params
- * - Hostinger/relative: returned as-is (Vite handles bundled assets)
- * - Data / blob URLs: returned as-is
- */
-export function getOptimizedImageUrl(
-  url: string,
-  opts: { width?: number; quality?: number } = {}
-): string {
-  if (!url) return FALLBACK_SVG_PLACEHOLDER;
-  if (url.startsWith('data:') || url.startsWith('blob:')) return url;
-
-  const { width = 800, quality = 80 } = opts;
-
-  // Unsplash CDN optimization
-  if (url.includes('images.unsplash.com')) {
-    const base = url.split('?')[0];
-    return `${base}?w=${width}&auto=format&fit=crop&q=${quality}&fm=webp`;
-  }
-
-  // Salla CDN — already optimized
-  if (url.includes('cdn.salla.sa')) return url;
-
-  return url;
-}
-
-/**
- * Returns a tiny inline SVG blur placeholder (instant, zero-network).
- * Used as background color while real image loads.
- */
-export function getBlurPlaceholder(bgColor = '#f1f5f9'): string {
-  const hex = bgColor.replace('#', '%23');
-  return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="${hex}"/></svg>`;
-}
-
-/**
- * Checks whether a URL is a valid absolute URL or a non-empty relative path.
- * Returns false for empty, null, or clearly-broken strings.
- */
-export function isValidImageUrl(url?: string | null): boolean {
-  if (!url || typeof url !== 'string') return false;
-  const trimmed = url.trim();
-  if (trimmed.length < 3) return false;
-  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return true;
-  if (trimmed.startsWith('/') || trimmed.startsWith('./')) return true;
-  try {
-    new URL(trimmed);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Safe image src resolver — always returns a valid display URL.
- * Priority: provided url → getOptimizedImageUrl → FALLBACK_SVG_PLACEHOLDER
- */
-export function safeImageSrc(
-  url?: string | null,
-  opts: { width?: number; quality?: number; fallback?: string } = {}
-): string {
-  const { fallback = FALLBACK_PRODUCT_IMAGE } = opts;
-  if (!isValidImageUrl(url)) return fallback;
-  return getOptimizedImageUrl(url as string, opts);
-}
 

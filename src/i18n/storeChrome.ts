@@ -208,17 +208,6 @@ function clampOpacity(n: unknown): number {
   return Math.max(0.15, Math.min(1, Math.round(v * 100) / 100));
 }
 
-/** @deprecated Color gradient presets removed — default is always the platform image. */
-export const SHELL_WALLPAPER_PRESETS: Array<{
-  id: Exclude<ShellWallpaperPreset, 'custom'>;
-  label: string;
-  labelAr: string;
-}> = [];
-
-export function isShellWallpaperPreset(value: unknown): value is ShellWallpaperPreset {
-  return value === 'city-warm' || value === 'peach-lavender' || value === 'soft-night' || value === 'custom';
-}
-
 type SidebarPreset = {
   id: SidebarDesignId;
   label: string;
@@ -305,47 +294,6 @@ export function isSidebarDesignId(value: unknown): value is SidebarDesignId {
   return SIDEBAR_DESIGNS.some((d) => d.id === value);
 }
 
-export function applySidebarDesign(chrome: StoreChromeBrand, id: SidebarDesignId): StoreChromeBrand {
-  const preset = SIDEBAR_DESIGNS.find((d) => d.id === id) ?? SIDEBAR_DESIGNS[0];
-  const keepBg = Boolean((chrome.bgImage || '').trim());
-  return {
-    ...chrome,
-    shellWallpaperPreset: 'custom',
-    shellWallpaper: resolveShellWallpaperUrl(chrome),
-    shellWallpaperBlur: clampBlur(chrome.shellWallpaperBlur),
-    shellWallpaperOpacity: clampOpacity(chrome.shellWallpaperOpacity),
-    sidebarDesign: preset.id,
-    // Merchant sidebar wallpaper wins — never wipe on design pack click
-    fill: keepBg ? 'image' : preset.fill,
-    palette: preset.palette,
-    gradientFrom: preset.from,
-    gradientTo: preset.to,
-    customColor: preset.accent,
-    bgImage: keepBg ? chrome.bgImage : '',
-    updatedAt: Date.now(),
-  };
-}
-
-export type DashboardLookPack = {
-  id: DashboardLookId;
-  label: string;
-  labelAr: string;
-  toastEn: string;
-  toastAr: string;
-  chrome: Pick<
-    StoreChromeBrand,
-    | 'palette'
-    | 'fill'
-    | 'customColor'
-    | 'gradientFrom'
-    | 'gradientTo'
-    | 'sidebarDesign'
-    | 'shellWallpaperPreset'
-    | 'shellWallpaperBlur'
-    | 'shellWallpaperOpacity'
-  >;
-};
-
 /** Pre-Holst navy CTA — migrate to Holst teal so local/live never stick on blue. */
 export const LEGACY_PLATFORM_ACCENT = '#1e293b';
 
@@ -371,57 +319,8 @@ function normalizePlatformAccent(hex: string): string {
   return safeHex(hex, PLATFORM_CHROME_DEFAULTS.customColor);
 }
 
-/** Exactly two full-dashboard looks — sidebar + colors (wallpaper = fixed platform image). */
-export const DASHBOARD_LOOK_PACKS: DashboardLookPack[] = [
-  {
-    id: 'glass',
-    label: 'Glass Soft',
-    labelAr: 'زجاج ناعم',
-    toastEn: 'Glass Soft look applied',
-    toastAr: 'تم تطبيق مظهر الزجاج الناعم',
-    chrome: {
-      palette: PLATFORM_CHROME_DEFAULTS.palette,
-      fill: PLATFORM_CHROME_DEFAULTS.fill,
-      customColor: PLATFORM_CHROME_DEFAULTS.customColor,
-      gradientFrom: '#0A3D4A',
-      gradientTo: '#1D8B94',
-      sidebarDesign: 'classic',
-      shellWallpaperPreset: 'custom',
-      shellWallpaperBlur: PLATFORM_CHROME_DEFAULTS.shellWallpaperBlur,
-      shellWallpaperOpacity: PLATFORM_CHROME_DEFAULTS.shellWallpaperOpacity,
-    },
-  },
-  {
-    id: 'night',
-    label: 'Night Luxe',
-    labelAr: 'ليل فاخر',
-    toastEn: 'Night Luxe look applied',
-    toastAr: 'تم تطبيق مظهر الليل الفاخر',
-    chrome: {
-      palette: 'bronze',
-      fill: 'gradient',
-      customColor: '#E7D3A1',
-      gradientFrom: '#2A2118',
-      gradientTo: '#6B4E2E',
-      sidebarDesign: 'luxe',
-      shellWallpaperPreset: 'custom',
-      shellWallpaperBlur: 12,
-      shellWallpaperOpacity: 0.9,
-    },
-  },
-];
-
 export function isDashboardLookId(value: unknown): value is DashboardLookId {
   return value === 'glass' || value === 'night';
-}
-
-/** Infer pack from chrome when dashboardLookId missing (legacy rows). */
-export function resolveDashboardLookId(chrome: StoreChromeBrand): DashboardLookId {
-  if (isDashboardLookId(chrome.dashboardLookId)) return chrome.dashboardLookId;
-  if (chrome.sidebarDesign === 'luxe' || chrome.sidebarDesign === 'navy') {
-    return 'night';
-  }
-  return 'glass';
 }
 
 /**
@@ -492,28 +391,6 @@ export function clampFontSizePx(value: unknown): number {
   if (!Number.isFinite(n)) return 16;
   return Math.min(20, Math.max(13, Math.round(n)));
 }
-
-/**
- * Apply a full dashboard look pack (sidebar + colors).
- * Merchant custom wallpaper / sidebar images are kept — never wiped by a look toggle.
- * Empty wallpaper falls back to the platform default image (not color gradients).
- * @deprecated Look packs retired — always resolves to platform glass shell.
- */
-export function applyDashboardLookPack(
-  chrome: StoreChromeBrand,
-  _id?: DashboardLookId,
-): StoreChromeBrand {
-  return ensurePlatformGlassShell(chrome);
-}
-
-export const CHROME_GRADIENTS: { id: string; from: string; to: string; label: string; labelAr: string }[] = [
-  { id: 'navy-gold', from: '#0B1F33', to: '#8A6A2F', label: 'Navy gold', labelAr: 'كحلي وذهبي' },
-  { id: 'emerald', from: '#04241C', to: '#0F766E', label: 'Emerald', labelAr: 'زمردي' },
-  { id: 'royal', from: '#1E1B4B', to: '#6D28D9', label: 'Royal', labelAr: 'ملكي' },
-  { id: 'crimson', from: '#3F0A14', to: '#BE123C', label: 'Crimson', labelAr: 'ياقوتي' },
-  { id: 'sand', from: '#3F2A1D', to: '#C4A574', label: 'Sand', labelAr: 'رملي' },
-  { id: 'ocean', from: '#082F49', to: '#0284C7', label: 'Ocean', labelAr: 'بحري' },
-];
 
 const cacheKey = (storeId: string) => `unityteck_chrome_${storeId}`;
 
@@ -671,11 +548,6 @@ export function rememberPendingChrome(storeId: string, chrome: StoreChromeBrand)
 export function readPendingChrome(storeId: string): StoreChromeBrand | null {
   if (!storeId) return null;
   return pendingChromeByStore.get(storeId) ?? null;
-}
-
-export function clearPendingChrome(storeId: string): void {
-  if (!storeId) return;
-  pendingChromeByStore.delete(storeId);
 }
 
 function chromeUrlKey(url: string | undefined): string {

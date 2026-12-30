@@ -18,10 +18,6 @@ export type LearnMoreFieldLike = {
   value?: string;
 };
 
-function isContentFieldType(type: string | undefined): boolean {
-  return String(type || '').trim().toLowerCase() === 'content';
-}
-
 export function isCoffeeProductEditorStore(opts: {
   storeId?: string | null;
   themeId?: string | null;

@@ -185,10 +185,6 @@ export const SOUQ_PAGE_SECTIONS: Record<string, readonly string[]> = {
   faq: [...SITEWIDE_CORE, '02_general_options'],
 };
 
-export const DEFAULT_PAGE_SECTIONS: Record<string, readonly string[]> = {
-  ...SOUQ_PAGE_SECTIONS,
-};
-
 export type CustomizerThemeFamily = 'coffee' | 'flowers' | 'transport' | 'default';
 
 export function resolveCustomizerThemeFamily(themeId: string | undefined | null): CustomizerThemeFamily {

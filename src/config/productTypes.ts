@@ -80,10 +80,6 @@ export function listAvailableProductTypes(): ProductTypeDef[] {
   return PRODUCT_TYPES.filter((t) => t.available);
 }
 
-export function listAllProductTypes(): readonly ProductTypeDef[] {
-  return PRODUCT_TYPES;
-}
-
 /** Values that count as a "single" independent product in filters */
 const SINGLE_TYPE_KEYS = new Set([
   'single',

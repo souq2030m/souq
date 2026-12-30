@@ -292,9 +292,3 @@ export function planAllowsStoreTab(
   return planHasFeature(store, need);
 }
 
-export function listPlanCatalog(): Array<{ code: PlanType } & (typeof CATALOG)[PlanType]> {
-  return (Object.keys(CATALOG) as PlanType[]).map((code) => ({
-    code,
-    ...CATALOG[code],
-  }));
-}

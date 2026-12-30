@@ -1,4 +1,4 @@
-import { Product, Category, OccasionCategory, HeroSlide, Testimonial, Article, AddonOption, Order, OccasionReminder, SavedAddress } from '../types';
+import { Product, Category, OccasionCategory, HeroSlide, Testimonial, Article, AddonOption, Order } from '../types';
 
 export const HERO_BANNER_IMAGE = '/images/hadaya_luxury_master_hero_1791217937117.jpg';
 export const PROMO_BANNER_IMAGE = '/images/hadaya_promo_banner_1791216140411.jpg';
@@ -1315,34 +1315,4 @@ export const ARTICLES: Article[] = [
 ];
 
 export const INITIAL_ORDERS: Order[] = [];
-
-export const INITIAL_OCCASIONS: OccasionReminder[] = [
-  {
-    id: 'occ-1',
-    title: 'عيد ميلاد الوالدة الغالية',
-    date: '2026-10-18',
-    recipient: 'أم محمد',
-    relationship: 'الأم'
-  },
-  {
-    id: 'occ-2',
-    title: 'ذكرى عقد القران',
-    date: '2026-11-05',
-    recipient: 'سارة',
-    relationship: 'الزوجة'
-  }
-];
-
-export const INITIAL_ADDRESSES: SavedAddress[] = [
-  {
-    id: 'addr-1',
-    title: 'منزل العائلة - مكة',
-    city: 'مكة المكرمة',
-    district: 'حي العوالي',
-    street: 'شارع إبراهيم الجفالي، بجوار مسجد الإحسان',
-    recipientName: 'محمد الشهري',
-    recipientPhone: '+966 50 123 4567',
-    isDefault: true
-  }
-];
 

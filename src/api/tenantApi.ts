@@ -33,7 +33,6 @@ import type {
   Store,
   StoreSEOConfig,
   MediaAsset,
-  MediaUsage,
   CategoryFieldDefinition,
   DomainRecord,
   DomainResolutionResult,
@@ -924,12 +923,6 @@ export async function fetchMasterKycQueue(params?: {
   return apiFetch(`/master/kyc${q ? `?${q}` : ''}`, { portal: 'master' });
 }
 
-export async function fetchMasterKycDetail(
-  idOrStore: string,
-): Promise<{ data: Record<string, unknown> }> {
-  return apiFetch(`/master/kyc/${encodeURIComponent(idOrStore)}`, { portal: 'master' });
-}
-
 export async function patchMasterKyc(
   idOrStore: string,
   payload: { status: string; reason?: string },
@@ -1058,13 +1051,6 @@ export async function fetchMasterOpsErrors(): Promise<{
   meta?: { total?: number; source?: string };
 }> {
   return apiFetch('/master/ops/errors', { portal: 'master' });
-}
-
-export async function fetchMasterPaymentsLedger(): Promise<{
-  data: unknown[];
-  meta?: { available?: boolean; reason?: string };
-}> {
-  return apiFetch('/master/payments/ledger', { portal: 'master' });
 }
 
 /** SOUQ PLUS Phase 6 — Attachment metadata. */
@@ -2268,13 +2254,6 @@ export async function processOrderReturn(
   };
 }
 
-export async function fetchOrderReturns(storeId: string): Promise<any[]> {
-  const res = await apiFetch<any>('/orders-returns', { storeId });
-  if (Array.isArray(res)) return res;
-  if (Array.isArray(res?.data)) return res.data;
-  return [];
-}
-
 export async function updateOrderCodStatus(
   storeId: string,
   id: string,
@@ -2319,19 +2298,6 @@ export async function updateOrderCodStatus(
     if (!row) throw new Error('COD status update failed');
     return mapOrder(row);
   }
-}
-
-export async function fetchCodSummary(
-  storeId: string,
-): Promise<{
-  total_orders: number;
-  total_amount: number;
-  pending_collection: { count: number; amount: number };
-  collected_by_courier: { count: number; amount: number };
-  remitted_to_bank: { count: number; amount: number };
-}> {
-  const res = await apiFetch<{ summary: any }>('/orders-cod-summary', { storeId });
-  return res.summary;
 }
 
 export async function deleteOrder(
@@ -2895,19 +2861,6 @@ export async function deleteMedia(
   });
 }
 
-export async function fetchMediaUsages(
-  storeId: string,
-  id: string,
-): Promise<MediaUsage[]> {
-  const res = await apiFetch<ListResponse<any>>(`/media/${id}/usages`, { storeId });
-  return (res.data ?? []).map((u: any) => ({
-    id: u.id,
-    type: u.entity_type,
-    label: `${u.entity_type}: ${u.entity_id}`,
-    referenceId: u.entity_id,
-  }));
-}
-
 export async function updateMedia(
   storeId: string,
   id: string,
@@ -3356,102 +3309,6 @@ export async function fetchGoogleAnalyticsData(storeId: string): Promise<any> {
   return apiFetch('/google/analytics', { storeId });
 }
 
-export async function fetchGoogleSearchConsoleData(storeId: string): Promise<any> {
-  return apiFetch('/google/search-console', { storeId });
-}
-
-export type GoogleAdsOverviewResponse = {
-  store_id?: string;
-  customer_id?: string;
-  account_name?: string | null;
-  connected?: boolean;
-  ads_linked?: boolean;
-  message?: string;
-  geo_presets?: Array<{ id: string; name: string; name_ar: string }>;
-  snapshot?: {
-    kpis?: {
-      cost?: number;
-      impressions?: number;
-      clicks?: number;
-      conversions?: number;
-      conversions_value?: number;
-      roas?: number | null;
-      currency?: string;
-    };
-    campaigns?: Array<{
-      id: string;
-      name: string;
-      status: string;
-      channel?: string;
-      budget_id?: string | null;
-      daily_budget?: number | null;
-      impressions?: number;
-      clicks?: number;
-      cost?: number;
-      conversions?: number;
-      conversions_value?: number;
-      roas?: number | null;
-    }>;
-    recommendations?: Array<{ type?: string; resource_name?: string }>;
-    errors?: string[];
-    synced_at?: string;
-  } | null;
-};
-
-export async function fetchGoogleAdsOverview(
-  storeId: string,
-  refresh = false,
-): Promise<GoogleAdsOverviewResponse> {
-  const q = refresh ? '?refresh=1' : '';
-  return apiFetch<GoogleAdsOverviewResponse>(`/google/ads/overview${q}`, { storeId });
-}
-
-export async function syncGoogleAdsApi(storeId: string): Promise<GoogleAdsOverviewResponse> {
-  return apiFetch('/google/ads/sync', { method: 'POST', storeId });
-}
-
-export async function createGoogleAdsCampaignApi(
-  storeId: string,
-  body: {
-    name: string;
-    daily_budget_sar: number;
-    status?: 'ENABLED' | 'PAUSED';
-    cities?: string[];
-    channel?: 'SEARCH' | 'PERFORMANCE_MAX';
-    final_url?: string;
-  },
-): Promise<{ ok: boolean; campaign_id?: string; error?: string; note?: string }> {
-  return apiFetch('/google/ads/campaigns', { method: 'POST', storeId, body });
-}
-
-export async function updateGoogleAdsCampaignApi(
-  storeId: string,
-  campaignId: string,
-  body: {
-    status?: 'ENABLED' | 'PAUSED';
-    daily_budget_sar?: number;
-    budget_id?: string;
-    cities?: string[];
-  },
-): Promise<{ ok: boolean; results?: unknown; message?: string }> {
-  return apiFetch(`/google/ads/campaigns/${encodeURIComponent(campaignId)}`, {
-    method: 'PATCH',
-    storeId,
-    body,
-  });
-}
-
-export async function uploadGoogleAdsConversionsApi(
-  storeId: string,
-  conversionAction: string,
-): Promise<{ ok: boolean; uploaded?: number; skipped?: number; error?: string }> {
-  return apiFetch('/google/ads/conversions/upload', {
-    method: 'POST',
-    storeId,
-    body: { conversion_action: conversionAction },
-  });
-}
-
 export async function fetchGooglePageSpeedData(
   storeId: string,
   strategy: 'mobile' | 'desktop' = 'mobile',
@@ -3468,30 +3325,6 @@ export async function fetchGooglePageSpeedData(
   if (refresh) params.set('refresh', '1');
   if (url && url.trim()) params.set('url', url.trim());
   return apiFetch(`/google/pagespeed?${params.toString()}`, { storeId });
-}
-
-export async function fetchMasterGoogleIntegrations(): Promise<{
-  data: {
-    store_id: string;
-    store_name: string;
-    store_slug: string;
-    is_connected: boolean;
-    account_email: string | null;
-    ga4_connected: boolean;
-    ga4_id: string | null;
-    gtm_connected: boolean;
-    gtm_id: string | null;
-    search_console_connected: boolean;
-    gsc_site: string | null;
-    google_ads_connected: boolean;
-    ads_customer_id: string | null;
-    sync_status: string;
-    last_synced_at: string | null;
-  }[];
-  total_stores: number;
-  total_connected: number;
-}> {
-  return apiFetch('/master/google/integrations', { portal: 'master' });
 }
 
 // ── Real Shipping Methods & Zones APIs ──
@@ -4103,10 +3936,6 @@ export async function updateCourierShipmentStatus(
   return res.data;
 }
 
-export async function trackCourierShipment(storeId: string, trackingNumber: string): Promise<any> {
-  return apiFetch(`/couriers/track/${encodeURIComponent(trackingNumber)}`, { storeId });
-}
-
 // ── Real Online Payment Gateway APIs ──
 
 export function mapPaymentGatewayRow(
@@ -4236,23 +4065,6 @@ export async function runMasterIntegrationHealthAudit(storeId: string): Promise<
     portal: 'master',
     body: { store_id: storeId },
   });
-}
-
-export async function fetchMasterIntegrationHealthLogs(params?: {
-  store_id?: string;
-  provider?: string;
-  category?: 'payment' | 'shipping';
-  success?: boolean;
-  per_page?: number;
-}): Promise<{ data: Array<Record<string, unknown>>; meta?: Record<string, unknown> }> {
-  const qs = new URLSearchParams();
-  if (params?.store_id) qs.set('store_id', params.store_id);
-  if (params?.provider) qs.set('provider', params.provider);
-  if (params?.category) qs.set('category', params.category);
-  if (typeof params?.success === 'boolean') qs.set('success', params.success ? '1' : '0');
-  if (params?.per_page) qs.set('per_page', String(params.per_page));
-  const q = qs.toString() ? `?${qs.toString()}` : '';
-  return apiFetch(`/master/integrations/health/logs${q}`, { portal: 'master' });
 }
 
 export type BankTransferProofRow = {
@@ -4420,16 +4232,6 @@ export async function fetchStorefrontPaymentMethodsApi(
   };
 }
 
-export async function fetchStorefrontBankAccountApi(
-  storeId: string,
-): Promise<StorefrontBankAccount | null> {
-  const res = await apiFetch<{
-    success: boolean;
-    data: StorefrontBankAccount | null;
-  }>(`/storefront/payments/bank-account?store_id=${encodeURIComponent(storeId)}`);
-  return res.data ?? null;
-}
-
 export async function initiateStorefrontPaymentApi(payload: {
   store_id: string;
   order_id?: string;
@@ -4525,14 +4327,6 @@ export async function fetchOverviewReportsApi(
   if (params?.to) query.set('to', params.to);
   const qStr = query.toString();
   return apiFetch(`/analytics/overview${qStr ? `?${qStr}` : ''}`, { storeId });
-}
-
-export async function fetchPaymentReportsApi(storeId: string): Promise<any> {
-  return apiFetch('/analytics/payments', { storeId });
-}
-
-export async function fetchShippingReportsApi(storeId: string): Promise<any> {
-  return apiFetch('/analytics/shipping', { storeId });
 }
 
 export async function fetchSalesRevenueReportsApi(
@@ -4702,26 +4496,9 @@ export async function fetchProductAnalyticsReportsApi(storeId: string): Promise<
   return apiFetch('/analytics/products', { storeId });
 }
 
-export async function fetchChannelAnalyticsReportsApi(storeId: string): Promise<any> {
-  return apiFetch('/analytics/channels', { storeId });
-}
-
-export async function fetchSearchQueriesReportsApi(storeId: string): Promise<any> {
-  return apiFetch('/analytics/search-queries', { storeId });
-}
-
 
 
 // ── Real Theme Settings & Page Builder Persistence (Phase 2.2 / 2.3) ──
-
-export async function fetchThemesCatalogApi(): Promise<any[]> {
-  try {
-    const res = await apiFetch<{ success: boolean; data: any[] }>('/themes-catalog');
-    return Array.isArray(res.data) ? res.data : [];
-  } catch {
-    return [];
-  }
-}
 
 export async function fetchThemeSettingsApi(storeId: string): Promise<any> {
   try {
@@ -5033,20 +4810,6 @@ export async function fetchStoreReviews(
   }
 }
 
-export async function fetchStorefrontProduct(
-  storeId: string,
-  productKey: string,
-): Promise<Product> {
-  const res = await apiFetch<{ data?: ApiProductRow }>(
-    `/storefront/products/${encodeURIComponent(productKey)}?store_id=${encodeURIComponent(storeId)}`,
-    { storeId, skipAuth: true },
-  );
-  if (!res.data) {
-    throw new Error('Product not found');
-  }
-  return mapProduct(res.data);
-}
-
 export async function subscribeStoreNewsletter(storeId: string, email: string): Promise<void> {
   await apiFetch('/storefront/newsletter', {
     method: 'POST',
@@ -5349,16 +5112,6 @@ export async function toggleDomainSslApi(
     message: res.message,
     data: res.data ? mapDomain(res.data) : undefined,
   };
-}
-
-/**
- * Delete a domain binding.
- */
-export async function deleteDomainApi(id: string, storeId?: string): Promise<void> {
-  await apiFetch(`/domains/${id}`, {
-    method: 'DELETE',
-    storeId,
-  });
 }
 
 /**
@@ -5930,21 +5683,6 @@ export async function updateLoyaltySettingsApi(
   return res.data;
 }
 
-export async function loyaltyDailySpinApi(
-  storeId: string,
-  customerId: string
-): Promise<{ points: number; next_spin_at?: string | null }> {
-  const res = await apiFetch<{
-    success: boolean;
-    data: { points: number; next_spin_at?: string | null };
-  }>(`/stores/${storeId}/loyalty/spin`, {
-    method: 'POST',
-    body: { customer_id: customerId },
-    storeId,
-  });
-  return res.data;
-}
-
 export type StorefrontLoyaltyCredit = {
   id: string;
   points: number;
@@ -5971,22 +5709,6 @@ export async function fetchStorefrontLoyaltyBalanceApi(
   };
 }
 
-export async function loyaltySavedCardBonusApi(
-  storeId: string,
-  customerId: string,
-  orderId?: string
-): Promise<{ points: number }> {
-  const res = await apiFetch<{ success: boolean; data: { points: number } }>(
-    `/stores/${storeId}/loyalty/bonuses/saved-card`,
-    {
-      method: 'POST',
-      body: { customer_id: customerId, order_id: orderId },
-      storeId,
-    }
-  );
-  return res.data;
-}
-
 export async function loyaltyLocationPushBonusApi(
   storeId: string,
   customerId: string
@@ -6001,9 +5723,6 @@ export async function loyaltyLocationPushBonusApi(
   );
   return res.data;
 }
-
-/** @deprecated Prefer CashbackCampaign from cashbackService + mapApiCashbackRow */
-export type CashbackCampaignApi = CashbackCampaign;
 
 // ── Real Marketing Channels & Campaigns Performance APIs ──
 
@@ -6340,27 +6059,8 @@ export async function createCashbackCampaignApi(
   return mapApiCashbackRow(res.data, storeId);
 }
 
-export async function updateCashbackCampaignApi(
-  storeId: string,
-  id: string,
-  payload: Partial<CashbackCampaignPayload>,
-): Promise<CashbackCampaign> {
-  const res = await apiFetch<{ success: boolean; data: Record<string, unknown> }>(
-    `/stores/${storeId}/cashback/campaigns/${id}`,
-    { method: 'PATCH', storeId, body: payload },
-  );
-  return mapApiCashbackRow(res.data, storeId);
-}
-
 export async function deleteCashbackCampaignApi(storeId: string, id: string): Promise<void> {
   await apiFetch(`/stores/${storeId}/cashback/campaigns/${id}`, { method: 'DELETE', storeId });
-}
-
-export async function fetchStorefrontActiveCashbackApi(
-  _storeId: string,
-): Promise<CashbackCampaign | null> {
-  // Public storefront cashback card disabled (all stores). Apply only via private promo code paste.
-  return null;
 }
 
 export type SpecialOfferPayload = {
@@ -6395,18 +6095,6 @@ export async function createSpecialOfferApi(
   const res = await apiFetch<{ success: boolean; data: Record<string, unknown> }>(
     '/special-offers',
     { method: 'POST', storeId, body: payload },
-  );
-  return mapApiSpecialOfferRow(res.data, storeId);
-}
-
-export async function updateSpecialOfferApi(
-  storeId: string,
-  id: string,
-  payload: Partial<SpecialOfferPayload>,
-): Promise<SpecialOffer> {
-  const res = await apiFetch<{ success: boolean; data: Record<string, unknown> }>(
-    `/special-offers/${id}`,
-    { method: 'PATCH', storeId, body: payload },
   );
   return mapApiSpecialOfferRow(res.data, storeId);
 }

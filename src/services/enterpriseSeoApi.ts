@@ -132,27 +132,11 @@ export async function triggerMasterStoreAudit(storeId: string): Promise<Record<s
   });
 }
 
-// Merchant Dashboard & Isolated Operations
-export async function fetchMerchantSeoDashboard(storeId: string): Promise<SeoDashboardData> {
-  const res = await apiFetch<SeoDashboardData>('/seo/dashboard', {
-    headers: { 'X-Store-Id': storeId },
-  });
-  return res.data;
-}
-
 export async function triggerMerchantSeoAudit(storeId: string, auditType = 'full'): Promise<Record<string, unknown>> {
   const res = await apiFetch<Record<string, unknown>>('/seo/audit', {
     method: 'POST',
     headers: { 'X-Store-Id': storeId },
     body: JSON.stringify({ audit_type: auditType }),
-  });
-  return res.data;
-}
-
-export async function fetchSeoIssues(storeId: string, params: { category?: string; severity?: string; status?: string } = {}): Promise<any> {
-  const query = new URLSearchParams(params as Record<string, string>).toString();
-  const res = await apiFetch<any>(`/seo/issues${query ? `?${query}` : ''}`, {
-    headers: { 'X-Store-Id': storeId },
   });
   return res.data;
 }
@@ -242,13 +226,6 @@ export async function generateAeoContent(storeId: string, productId?: string): P
 export async function generateGeoContent(storeId: string): Promise<any> {
   const res = await apiFetch<any>('/seo/geo/generate', {
     method: 'POST',
-    headers: { 'X-Store-Id': storeId },
-  });
-  return res.data;
-}
-
-export async function fetchSeoSpeedReport(storeId: string, strategy: 'mobile' | 'desktop' = 'mobile'): Promise<any> {
-  const res = await apiFetch<any>(`/seo/speed?strategy=${strategy}`, {
     headers: { 'X-Store-Id': storeId },
   });
   return res.data;

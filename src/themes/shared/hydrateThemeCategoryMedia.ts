@@ -366,38 +366,3 @@ function normalizeSeliaCategoryItem(item: any): Record<string, unknown> {
   };
 }
 
-/** Patch Souq common featuredCategories.items from live catalog. */
-export function mergeSouqFeaturedCategoriesWithCatalog<T extends Record<string, any>>(
-  featured: T | null | undefined,
-  catalog: HydratedCategoryMediaItem[],
-): T | null | undefined {
-  if (!featured || typeof featured !== 'object' || catalog.length === 0) return featured;
-  const items = Array.isArray((featured as any).items) ? [...(featured as any).items] : [];
-  if (items.length === 0) {
-    return {
-      ...featured,
-      enabled: (featured as any).enabled !== false,
-      items: catalog.map((c) => ({
-        id: c.id,
-        nameEn: c.nameEn,
-        nameAr: c.nameAr,
-        imageUrl: c.imageUrl,
-        linkUrl: c.linkUrl,
-        active: true,
-      })),
-    };
-  }
-  const next = items.map((item: any, i: number) => {
-    const cat = catalog[i];
-    if (!cat) return item;
-    const img = String(item?.imageUrl || item?.image_url || item?.image || '').trim();
-    const patch = { ...item };
-    if (!usableImage(img) && usableImage(cat.imageUrl)) {
-      patch.imageUrl = cat.imageUrl;
-      patch.image_url = cat.imageUrl;
-      patch.image = cat.imageUrl;
-    }
-    return patch;
-  });
-  return { ...featured, items: next };
-}

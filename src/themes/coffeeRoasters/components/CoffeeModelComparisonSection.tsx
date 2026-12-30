@@ -4,7 +4,6 @@ import { useCart } from '../context/CartContext';
 import { bi, type ModelComparisonSettings } from '../../settings/coffeeModularSettings';
 import {
   modelComparisonShowsOnDevice,
-  selectModel,
   specValueFor,
   visibleModels,
   visibleSpecs,
@@ -237,10 +236,3 @@ export const CoffeeModelComparisonSection: React.FC<{
   return <CoffeeModelComparisonFromCart settings={settings} device={device} />;
 };
 
-/** Admin/builder: apply local select into draft models when needed. */
-export function applyLocalModelSelect(
-  settings: ModelComparisonSettings,
-  modelId: string,
-): ModelComparisonSettings {
-  return { ...settings, models: selectModel(settings.models || [], modelId) };
-}

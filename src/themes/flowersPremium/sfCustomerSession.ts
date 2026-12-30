@@ -30,6 +30,3 @@ export function writeSfCustomer(session: SfCustomerSession): void {
   localStorage.setItem(key(session.storeId), JSON.stringify(session));
 }
 
-export function clearSfCustomer(storeId: string): void {
-  localStorage.removeItem(key(storeId));
-}

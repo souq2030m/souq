@@ -185,13 +185,6 @@ export function resolveStoreTheme(
   return souqSeliaThemeConfig;
 }
 
-export const THEME_REGISTRY = {
-  get: getThemeManifest,
-  list: getAllThemes,
-  resolve: resolveStoreTheme,
-  register: registerTheme,
-};
-
 /**
  * Warm the theme that matches THIS URL — never pull Selia on /coffee (or coffee on Selia hosts).
  * Wrong warm was loading SeliaApp + extra catalog on coffee buy (~1MB+ + duplicate API).

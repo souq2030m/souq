@@ -11,14 +11,6 @@ export type ShippingCourierLogoId =
   | 'redbox'
   | 'smsa';
 
-export type ShippingCourierOption = {
-  id: ShippingCourierLogoId;
-  code: string;
-  labelEn: string;
-  labelAr: string;
-  logoSrc: string;
-};
-
 const BASE = '/shipping-methods';
 
 /** Map courier code → PNG in /public/shipping-methods */
@@ -30,52 +22,6 @@ export const SHIPPING_METHOD_LOGO: Record<ShippingCourierLogoId, string> = {
   redbox: `${BASE}/redbox.png`,
   smsa: `${BASE}/smsa.png`,
 };
-
-/** Dashboard / checkout courier tiles from طرق الشحن pack. */
-export const SHIPPING_COURIER_OPTIONS: ShippingCourierOption[] = [
-  {
-    id: 'redbox',
-    code: 'redbox',
-    labelEn: 'RedBox',
-    labelAr: 'ريدبوكس',
-    logoSrc: SHIPPING_METHOD_LOGO.redbox,
-  },
-  {
-    id: 'smsa',
-    code: 'smsa',
-    labelEn: 'SMSA Express',
-    labelAr: 'سمسا إكسبريس',
-    logoSrc: SHIPPING_METHOD_LOGO.smsa,
-  },
-  {
-    id: 'aramex',
-    code: 'aramex',
-    labelEn: 'Aramex',
-    labelAr: 'أرامكس',
-    logoSrc: SHIPPING_METHOD_LOGO.aramex,
-  },
-  {
-    id: 'aymakan',
-    code: 'aymakan',
-    labelEn: 'AyMakan',
-    labelAr: 'أي مكان',
-    logoSrc: SHIPPING_METHOD_LOGO.aymakan,
-  },
-  {
-    id: 'dhl',
-    code: 'dhl',
-    labelEn: 'DHL Express',
-    labelAr: 'دي إتش إل إكسبريس',
-    logoSrc: SHIPPING_METHOD_LOGO.dhl,
-  },
-  {
-    id: 'jt',
-    code: 'jt',
-    labelEn: 'J&T Express',
-    labelAr: 'جيه آند تي إكسبريس',
-    logoSrc: SHIPPING_METHOD_LOGO.jt,
-  },
-];
 
 const CODE_ALIASES: Record<string, ShippingCourierLogoId> = {
   aramex: 'aramex',

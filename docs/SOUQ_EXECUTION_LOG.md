@@ -10,7 +10,7 @@
 
 | Field | Value |
 |-------|--------|
-| **NOW** | P5-04 cleanup + `stores/` + lean-code rule done. NEXT: Owner pick for P5-05. Earlier: Owner t4u **deploy + push 2026-12-26**: `deploy:api` + `deploy:fast` Flowers **418** / Central **418**. Live coffee preview JPEG **200** 233406 bytes; PPT2 `layer-0.webp` **200** both hosts. Health both `active_live_mysql`. Admin stays OTP login. Coffee `bgImage` still empty until merchant re-saves. Git push `souq`. |
+| **NOW** | P5-05 cleanup done. NEXT: Owner pick for P5-06. Earlier: Owner t4u **deploy + push 2026-12-26**: `deploy:api` + `deploy:fast` Flowers **418** / Central **418**. Live coffee preview JPEG **200** 233406 bytes; PPT2 `layer-0.webp` **200** both hosts. Health both `active_live_mysql`. Admin stays OTP login. Coffee `bgImage` still empty until merchant re-saves. Git push `souq`. |
 | **Branch tip** | `fix/product-discount-types` @ **`f71a83c`** pushed `souq` · `main` abhi `e135ba3` |
 | **PRIMARY chat** | Owner “NEXT” chat · LOG is truth |
 | **Other chats** | Do not re-code same P0 id · done kaam mat chhedo |
@@ -23,6 +23,7 @@
 | Task ID | Action | Branch / commit |
 |---------|--------|-----------------|
 | **P5-04** | Owner asked to remove unused old files, arrange per-store folders, add lean-code rule. Removed 457 tracked files (~23.5k LOC, ~50 MB), 2 stale `.deploy-snap.tmp-*` (~200 MB), 40 junk/log files; 20 untracked `_tmp_*` scripts archived in `backups/`. Added `stores/<slug>/` + `store-folders-lean-code.mdc`. Build pass, JS output identical. Gitleaks clean. Health both 200 `active_live_mysql`. **NEXT:** P5-05 on Owner pick. | `fix/product-discount-types` · this commit |
+| **P5-05** | Removed 118 unused code files and 285 dead declarations (~31.9k lines), 74 unused duplicate `src/` images, 4 unused npm packages, stale local deploy snapshots. Compressed 85 `public/` images (33.2 → 12.8 MB). Stronger lean rule + `npm run check:lean`. Build pass. Gitleaks clean. Health both 200 `active_live_mysql`. **NEXT:** P5-06 on Owner pick. | `fix/product-discount-types` · this commit |
 
 ## Session 2026-12-26
 

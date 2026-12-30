@@ -62,31 +62,6 @@ export interface DocumentPartyDetails {
   crNumber?: string;  // Commercial Registration Number (السجل التجاري)
 }
 
-export interface PaymentTransactionRecord {
-  id: string;
-  transactionId: string;
-  gatewayProvider: string;
-  paymentMethod: string;
-  amount: number;
-  currency: string;
-  status: 'paid' | 'pending' | 'failed' | 'refunded';
-  paidAt: string;
-  reference?: string;
-}
-
-export interface RefundTransactionRecord {
-  id: string;
-  refundReceiptNumber: string;
-  originalTransactionId?: string;
-  gatewayProvider: string;
-  refundMethod: string;
-  amount: number;
-  currency: string;
-  status: 'succeeded' | 'pending' | 'failed';
-  refundedAt: string;
-  reason?: string;
-}
-
 export interface SupplierRecord {
   id: string;
   storeId: string;

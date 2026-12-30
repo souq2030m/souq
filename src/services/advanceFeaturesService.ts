@@ -180,38 +180,6 @@ export function saveAdvanceFeatures(list: AdvanceFeatureConfig[]) {
 }
 
 /**
- * Get single advance feature by ID
- */
-export function getAdvanceFeature(id: string): AdvanceFeatureConfig | undefined {
-  const all = getAdvanceFeatures();
-  return all.find((f) => f.id === id);
-}
-
-/**
- * Check if a feature is hidden
- */
-export function isAdvanceFeatureHidden(id: string): boolean {
-  const feat = getAdvanceFeature(id);
-  return feat ? feat.mode === 'hidden' : false;
-}
-
-/**
- * Check if a feature is marked Coming Soon
- */
-export function isAdvanceFeatureComingSoon(id: string): boolean {
-  const feat = getAdvanceFeature(id);
-  return feat ? feat.mode === 'coming_soon' : false;
-}
-
-/**
- * Check if a feature is active
- */
-export function isAdvanceFeatureActive(id: string): boolean {
-  const feat = getAdvanceFeature(id);
-  return feat ? feat.mode === 'active' : true;
-}
-
-/**
  * Update partial properties of an advance feature
  */
 export function updateAdvanceFeature(id: string, updates: Partial<AdvanceFeatureConfig>) {

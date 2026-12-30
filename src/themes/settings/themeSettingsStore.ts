@@ -324,35 +324,6 @@ export interface CustomLinkItem {
   buttonStyle?: 'filled' | 'outline' | 'glass';
 }
 
-/** Locale-isolated label for custom link cards (never mix EN+AR). */
-export function customLinkTitle(item: CustomLinkItem | undefined, lang: 'en' | 'ar' | 'EN' | 'AR', fallback = ''): string {
-  if (!item) return fallback;
-  const ar = lang === 'ar' || lang === 'AR';
-  if (ar) return (item.titleAr || item.title || item.titleEn || fallback).trim();
-  return (item.titleEn || item.title || item.titleAr || fallback).trim();
-}
-
-export function customLinkSubtitle(item: CustomLinkItem | undefined, lang: 'en' | 'ar' | 'EN' | 'AR', fallback = ''): string {
-  if (!item) return fallback;
-  const ar = lang === 'ar' || lang === 'AR';
-  if (ar) return (item.subtitleAr || item.subtitle || item.subtitleEn || fallback).trim();
-  return (item.subtitleEn || item.subtitle || item.subtitleAr || fallback).trim();
-}
-
-export function customLinkButton(item: CustomLinkItem | undefined, lang: 'en' | 'ar' | 'EN' | 'AR', fallback = ''): string {
-  if (!item) return fallback;
-  const ar = lang === 'ar' || lang === 'AR';
-  if (ar) return (item.buttonTextAr || item.buttonText || item.buttonTextEn || fallback).trim();
-  return (item.buttonTextEn || item.buttonText || item.buttonTextAr || fallback).trim();
-}
-
-export function customLinkCategory(item: CustomLinkItem | undefined, lang: 'en' | 'ar' | 'EN' | 'AR', fallback = ''): string {
-  if (!item) return fallback;
-  const ar = lang === 'ar' || lang === 'AR';
-  if (ar) return (item.categoryAr || item.category || item.categoryEn || fallback).trim();
-  return (item.categoryEn || item.category || item.categoryAr || fallback).trim();
-}
-
 export interface CustomLinksSettings {
   enabled: boolean;
   title: string;

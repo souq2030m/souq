@@ -267,24 +267,6 @@ export interface WhatsAppAutoReplySettings {
   };
 }
 
-export interface WhatsAppAutoReplyTestPayload {
-  phone_number: string;
-  test_message: string;
-  customer_name?: string;
-}
-
-export interface WhatsAppAutoReplyTestResult {
-  dispatched: boolean;
-  status: string;
-  reply: string;
-  phone: string;
-  matched_keyword?: string;
-  is_real_meta_delivered: boolean;
-  direct_url?: string;
-  message_id?: string;
-  error_message?: string;
-}
-
 // =============================================================================
 // WhatsApp Usage Protection & Service Control Types
 // =============================================================================

@@ -1,11 +1,11 @@
 ---
-description: All new code goes in the right per-store or shared folder, stays short, and leaves no temp files behind
+description: All new code goes in the right per-store or shared folder, stays short, loads fast, and leaves no temp files behind
 alwaysApply: true
 ---
 
 # Per-Store Folders · Lean New Code (LIFETIME)
 
-**Owner order (2026-12-31):** Ab se har naya code, file, image aur folder is rule ke mutabiq. Map: `stores/README.md`.
+**Owner order (2026-12-31):** Ab se har naya code, file, image aur folder is rule ke mutabiq. Kam lines, tez load, saaf arrangement. Map: `stores/README.md`.
 
 ## Where new files go
 
@@ -18,34 +18,57 @@ alwaysApply: true
 | Docs | `stores/<slug>/docs/` | `docs/` (extend an existing doc first) |
 | Public images | `public/images/<slug>/` | `public/images/shared/` |
 
+Shared modules:
+
+| Kind | Folder |
+|---|---|
+| UI | `src/components/<area>/<feature>/` (`store`, `master`, `storefront`, `common`, `auth`) |
+| Hooks / API / services | `src/hooks/`, `src/api/`, `src/services/` |
+| Helpers / types / constants | `src/utils/`, `src/types/`, `src/constants/` |
+| Styles / translations / themes | `src/styles/`, `src/i18n/`, `src/themes/<theme>/` |
+| Backend | Laravel in `apps/api/app/`, live PHP in `public/api/` |
+
 - Example: a coffee-only preset → `stores/coffee/code/preset.ts`. A checkout fix for all stores → existing shared checkout code.
 - Features for all merchants (Selia, dashboard, checkout, shipping, payments) stay shared with `store_id` isolation. Never copy shared code per store.
-- Laravel classes stay in `apps/api/app/`; live PHP stays in `public/api/`.
 - Create a store folder or subfolder only when it gets its first file, and add it to `stores/README.md`.
+- No new files in the repo root, loose in `scripts/`, or loose in `src/components/<area>/`.
+- Names: `PascalCase.tsx` for components, `camelCase.ts` for modules, `kebab-case` for scripts, docs, and images.
 
 ## Fewer lines, fewer files
 
 - Search first and extend the existing component, hook, or helper. Add a new file only when nothing fits.
-- No copy-paste blocks, parallel `v2`/`new`/`final` versions, or speculative abstractions.
-- When your change replaces code, remove the code it replaced in the same change.
+- Keep each new code file under **400 lines**. Split by responsibility, or extract a shared helper.
+- The same logic or markup used twice becomes one function or component. Render repeated markup from a list.
+- No copy-paste blocks, parallel `v2`/`new`/`final`/`copy` versions, commented-out code, or speculative abstractions.
+- Export only what another file imports. When your change replaces code, remove the replaced code, its imports, and its files in the same change.
+- Use an installed package or plain code before adding a dependency. Remove a dependency when its last import goes.
 - Before finishing, remove unused imports, dead branches, and debug logs from what you touched.
 - Short means less logic. Do not squeeze lines together or drop validation, types, or isolation checks.
 
+## Speed
+
+- Lazy-load new pages, heavy modals, and large libraries (`lazyWithRetry` / dynamic `import()`).
+- Fetch only the fields and page needed. Paginate lists, reuse cached queries, and avoid duplicate or per-row requests.
+- Backend queries filter by `store_id` first, select needed columns, and avoid queries inside loops.
+
 ## Images
 
-- One copy per image, WebP, compressed (aim under 300 KB), lowercase-kebab names.
-- No loose images in `public/` root and no copies under `src/assets/images/`.
+- One copy per image, WebP, under **300 KB**, at most 1920 px wide, lowercase-kebab names.
+- Set `width`/`height` and `loading="lazy"` on images below the fold.
+- No loose images in `public/` root and no copies under `src/`.
 
 ## No leftovers
 
-- Put one-off probes, logs, and scratch output in `.tmp/` (gitignored) and delete them when the task ends.
-- Never leave `_tmp_*`, `_probe_*`, `*.log`, or scratch JSON in `scripts/`, `apps/api/scripts/`, or the repo root.
+- Put one-off probes, logs, screenshots, and scratch output in `.tmp/` (gitignored) and delete them when the task ends.
+- Never leave `_tmp_*`, `_probe_*`, `*.log`, scratch JSON, or new scratch folders in the repo.
+- One-off data fixes run from `.tmp/`. Keep a script in `scripts/` only if it will run again.
 
 ## Existing code
 
 - This rule covers new work. Do not move, rewrite, or delete existing working files to fit it without the Owner naming that scope.
 - Never delete `public/` images or backups on guesswork; live database rows may reference them.
 
-## Status
+## Check and status
 
-End with **Ho gaya** / **Baqi** and name the folder where new files went.
+- Run `npm run check:lean` before finishing and fix what it reports for your files.
+- End with **Ho gaya** / **Baqi**, name the folder where new files went, and give the net lines added or removed.

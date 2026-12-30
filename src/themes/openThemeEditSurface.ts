@@ -5,7 +5,7 @@
  * Never switches Active storefront theme (Activate button does that).
  */
 
-import { isCoffeeThemeId, isSeliaThemeId } from '../auth/themeMarketplace';
+import { isSeliaThemeId } from '../auth/themeMarketplace';
 import { resolveThemeBaseId } from '../auth/themeCopyRules';
 import { buildStorefrontHomeUrl } from '../utils/storefrontLinks';
 
@@ -60,23 +60,3 @@ export function openSeliaCustomizePreview(opts: {
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
-/** True when saving this theme must not change live Active theme_id. */
-export function isEditingInactiveTheme(storeId: string, editThemeId?: string | null): boolean {
-  if (!storeId || !editThemeId) return false;
-  try {
-    const raw = localStorage.getItem('unityteck_store_active_theme_map');
-    const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
-    const active = String(map[storeId] || '').trim();
-    if (!active) return false;
-    return active !== String(editThemeId).trim();
-  } catch {
-    return false;
-  }
-}
-
-/** Coffee Edit must open coffee customize even when Active is Selia (and reverse). */
-export function isCoffeeEditTheme(themeId: string, parentThemeId?: string | null): boolean {
-  const id = String(themeId || '').trim();
-  const base = resolveThemeBaseId(id, parentThemeId);
-  return isCoffeeThemeId(id) || isCoffeeThemeId(base);
-}

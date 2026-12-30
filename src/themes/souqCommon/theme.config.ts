@@ -127,9 +127,3 @@ export const souqCommonBoutiqueThemeConfig = buildCommonManifest(
   },
 );
 
-export const SOUQ_COMMON_THEMES: ThemeManifest[] = [
-  souqCommonRetailThemeConfig,
-  souqCommonCatalogThemeConfig,
-  souqCommonServicesThemeConfig,
-  souqCommonBoutiqueThemeConfig,
-];

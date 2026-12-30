@@ -240,10 +240,3 @@ export function saudiCitiesEquivalent(
   return Boolean(leftId && rightId && cityMatchKey(leftId) === cityMatchKey(rightId));
 }
 
-/** Checkout helpers that need `{ en, ar }` shape */
-export function saudiCitiesAsEnAr(catalog?: SaudiCityCatalogState): Array<{ en: string; ar: string }> {
-  return resolveSaudiCities(catalog ?? emptySaudiCityCatalog()).map((c) => ({
-    en: c.nameEn,
-    ar: c.nameAr,
-  }));
-}

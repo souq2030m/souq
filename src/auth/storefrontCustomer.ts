@@ -29,12 +29,6 @@ type SignInLike = {
   }) => Promise<void>;
 };
 
-type SignUpLike = {
-  create: (params: { emailAddress: string }) => Promise<unknown>;
-  prepareEmailAddressVerification: (params: { strategy: 'email_code' }) => Promise<unknown>;
-  attemptEmailAddressVerification: (params: { code: string }) => Promise<{ status?: string | null; createdSessionId?: string | null }>;
-};
-
 export function rememberPendingCustomer(input: StorefrontCustomerInput): void {
   sessionStorage.setItem(PENDING_KEY, JSON.stringify(input));
 }
@@ -200,44 +194,3 @@ export async function startClerkGoogle(signIn: SignInLike, page: string): Promis
   });
 }
 
-export async function sendClerkEmailCode(
-  signIn: SignInLike,
-  signUp: SignUpLike,
-  email: string,
-): Promise<'signIn' | 'signUp'> {
-  try {
-    const created = await signIn.create({ identifier: email.trim().toLowerCase() });
-    const factor = created.supportedFirstFactors?.find((item) => item.strategy === 'email_code');
-    if (!factor?.emailAddressId) throw new Error('EMAIL_CODE_UNAVAILABLE');
-    await signIn.prepareFirstFactor({ strategy: 'email_code', emailAddressId: factor.emailAddressId });
-    return 'signIn';
-  } catch {
-    await signUp.create({ emailAddress: email.trim().toLowerCase() });
-    await signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
-    return 'signUp';
-  }
-}
-
-export async function verifyClerkEmailCode(
-  mode: 'signIn' | 'signUp',
-  code: string,
-  signIn: SignInLike,
-  signUp: SignUpLike,
-  setSignInActive: (params: { session: string }) => Promise<void>,
-  setSignUpActive: (params: { session: string }) => Promise<void>,
-): Promise<void> {
-  if (mode === 'signIn') {
-    const result = await signIn.attemptFirstFactor({ strategy: 'email_code', code });
-    if (result.status === 'complete' && result.createdSessionId) {
-      await setSignInActive({ session: result.createdSessionId });
-      return;
-    }
-    throw new Error('INCOMPLETE');
-  }
-  const result = await signUp.attemptEmailAddressVerification({ code });
-  if (result.status === 'complete' && result.createdSessionId) {
-    await setSignUpActive({ session: result.createdSessionId });
-    return;
-  }
-  throw new Error('INCOMPLETE');
-}

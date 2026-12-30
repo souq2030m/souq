@@ -125,26 +125,6 @@ export interface SeoDeepAuditItem {
   status: 'healthy' | 'warning' | 'error' | 'fixed';
 }
 
-export interface MasterGlobalTrackingConfig {
-  masterGtmId: string;
-  masterGa4Id: string;
-  masterIndexingAutoEnabled: boolean;
-  indexingTimerMinutes: number; // default 5 mins cooldown
-  updatedAt: string;
-}
-
-export interface StoreOrderPolicyState {
-  storeId: string;
-  allowCustomerCancel: boolean;
-  cancelWindowHours: number; // e.g., 2 hours
-  allowedCancelStatuses: Array<'pending' | 'processing'>;
-  autoEmailOnOrderSubmit: boolean;
-  autoEmailOnOrderDone: boolean;
-  autoDashboardBell: boolean;
-  shippingCarrierDefault: string;
-  estimatedDeliveryHoursKsa: number;
-}
-
 export interface CustomerGamifiedProfile {
   customerId: string;
   storeId: string;
@@ -374,55 +354,6 @@ export function saveStudioQuota(storeId: string, state: StudioQuotaState): void 
   emitStoreSync(storeId, 'studio_quota');
 }
 
-export function consumeStudioAiCredit(storeId: string): {
-  allowed: boolean;
-  state: StudioQuotaState;
-} {
-  const curr = getStudioQuota(storeId);
-  const slotInfo = getStudioSlotInfo();
-
-  // If locked under cooldown (current slot exhausted and not Pro)
-  if (curr.cooldownUntil && Date.now() < curr.cooldownUntil && !curr.isPro) {
-    return { allowed: false, state: curr };
-  }
-
-  // Check if slot limit reached (5 in slot)
-  if (curr.slotUsed >= curr.slotLimit && !curr.isPro) {
-    const locked: StudioQuotaState = {
-      ...curr,
-      cooldownUntil: slotInfo.nextUnlockMs,
-      nextSlotUnlockTime: slotInfo.nextUnlockMs,
-    };
-    saveStudioQuota(storeId, locked);
-    return { allowed: false, state: locked };
-  }
-
-  const nextSlotUsed = curr.slotUsed + 1;
-  const nextUsedToday = curr.usedToday + 1;
-  const isNowLocked = !curr.isPro && nextSlotUsed >= curr.slotLimit;
-
-  const next: StudioQuotaState = {
-    ...curr,
-    slotUsed: nextSlotUsed,
-    usedToday: nextUsedToday,
-    cooldownUntil: isNowLocked ? slotInfo.nextUnlockMs : null,
-    nextSlotUnlockTime: slotInfo.nextUnlockMs,
-  };
-  saveStudioQuota(storeId, next);
-  return { allowed: true, state: next };
-}
-
-export function requestStudioProUpgrade(storeId: string, amountSar = 199): StudioQuotaState {
-  const curr = getStudioQuota(storeId);
-  const next: StudioQuotaState = {
-    ...curr,
-    proPendingApproval: true,
-    proRequestedPlanAmountSar: amountSar,
-  };
-  saveStudioQuota(storeId, next);
-  return next;
-}
-
 export function masterApproveStudioPro(storeId: string, newDailyLimit = 50): StudioQuotaState {
   const curr = getStudioQuota(storeId);
   const next: StudioQuotaState = {
@@ -469,27 +400,6 @@ export function saveStoreAdWallet(storeId: string, wallet: StoreAdWalletState): 
   emitStoreSync(storeId, 'ad_wallet');
 }
 
-export function requestAdWalletTopUp(storeId: string, amountSar: number): StoreAdWalletState {
-  const curr = getStoreAdWallet(storeId);
-  const tx = {
-    id: `tx-${Date.now()}`,
-    type: 'topup_request' as const,
-    amountSar,
-    noteEn: `Ad Wallet Top-Up Request (${amountSar} ⃁) — Awaiting Master Admin Approval`,
-    noteAr: `طلب شحن محفظة الإعلانات (${amountSar}⃁) — بانتظار موافقة الإدارة العليا`,
-    createdAt: new Date().toISOString(),
-    status: 'pending' as const,
-  };
-  const next: StoreAdWalletState = {
-    ...curr,
-    pendingTopUpSar: curr.pendingTopUpSar + amountSar,
-    pendingTopUpRequestedAt: new Date().toISOString(),
-    transactions: [tx, ...curr.transactions],
-  };
-  saveStoreAdWallet(storeId, next);
-  return next;
-}
-
 export function masterApproveAdWalletTopUp(
   storeId: string,
   customAmountSar?: number,
@@ -533,12 +443,6 @@ export function getStoreAdCampaigns(storeId: string): KsaAdCampaign[] {
   }
 }
 
-export function saveStoreAdCampaigns(storeId: string, campaigns: KsaAdCampaign[]): void {
-  const key = `unityteck_ksa_ad_campaigns_${storeId}`;
-  localStorage.setItem(key, JSON.stringify(campaigns));
-  emitStoreSync(storeId, 'ad_campaigns');
-}
-
 /* ============================================================================
  * 3. SOCIAL MEDIA AUTO-SCHEDULER (Per Store Isolated + 3h Cooldown Timer)
  * ========================================================================== */
@@ -574,38 +478,6 @@ export function saveStoreSocialSchedule(storeId: string, state: StoreSocialSched
   emitStoreSync(storeId, 'social_schedule');
 }
 
-/* ============================================================================
- * 4. MASTER GTM/GA4 UMBRELLA & PER-STORE SEO DEEP AUDITOR
- * ========================================================================== */
-const MASTER_TRACKING_KEY = 'unityteck_master_global_tracking_config';
-
-export function getMasterGlobalTracking(): MasterGlobalTrackingConfig {
-  const defaults: MasterGlobalTrackingConfig = {
-    masterGtmId: '',
-    masterGa4Id: '',
-    masterIndexingAutoEnabled: false,
-    indexingTimerMinutes: 0,
-    updatedAt: '',
-  };
-  try {
-    const raw = localStorage.getItem(MASTER_TRACKING_KEY);
-    if (!raw) return defaults;
-    const saved = { ...defaults, ...JSON.parse(raw) } as MasterGlobalTrackingConfig;
-    return {
-      ...saved,
-      masterGa4Id: /^(G-UNITYKSA|GTM-KSA9901)/i.test(saved.masterGa4Id) ? '' : saved.masterGa4Id,
-      masterGtmId: /^(G-UNITYKSA|GTM-KSA9901)/i.test(saved.masterGtmId) ? '' : saved.masterGtmId,
-    };
-  } catch {
-    return defaults;
-  }
-}
-
-export function saveMasterGlobalTracking(config: MasterGlobalTrackingConfig): void {
-  localStorage.setItem(MASTER_TRACKING_KEY, JSON.stringify({ ...config, updatedAt: new Date().toISOString() }));
-  emitStoreSync('master', 'global_tracking');
-}
-
 export function getStoreSeoDeepAudit(
   storeId: string,
   storeName: string,
@@ -625,36 +497,6 @@ export function saveStoreSeoDeepAudit(storeId: string, items: SeoDeepAuditItem[]
   const key = `unityteck_seo_deep_audit_${storeId}`;
   localStorage.setItem(key, JSON.stringify(items));
   emitStoreSync(storeId, 'seo_audit');
-}
-
-/* ============================================================================
- * 5. WHATSAPP 24-HOUR PER-CLIENT COOLDOWN TIMER (Anti-Ban Protection)
- * ========================================================================== */
-export function getWhatsAppClientCooldownMap(storeId: string): Record<string, number> {
-  const key = `unityteck_wa_client_cooldown_${storeId}`;
-  return readCachedJson<Record<string, number>>(key) || {};
-}
-
-export function checkWhatsAppClientCooldown(
-  storeId: string,
-  phone: string,
-): { allowed: boolean; remainingMs: number; remainingFormatted: string } {
-  const clean = phone.replace(/[^\d]/g, '');
-  if (!clean) return { allowed: true, remainingMs: 0, remainingFormatted: '' };
-  const map = getWhatsAppClientCooldownMap(storeId);
-  const expiresAt = map[clean] || 0;
-  const now = Date.now();
-  if (expiresAt > now) {
-    const diff = expiresAt - now;
-    const hrs = Math.floor(diff / 3600000);
-    const mins = Math.floor((diff % 3600000) / 60000);
-    return {
-      allowed: false,
-      remainingMs: diff,
-      remainingFormatted: `${hrs}h ${mins}m`,
-    };
-  }
-  return { allowed: true, remainingMs: 0, remainingFormatted: '' };
 }
 
 export interface StoreWhatsAppQuotaState {
@@ -707,53 +549,6 @@ export function resetStoreWhatsAppCooldowns(storeId: string): void {
   emitStoreSync(storeId, 'wa_cooldown');
 }
 
-export function recordWhatsAppClientSent(storeId: string, phone: string): void {
-  const clean = phone.replace(/[^\d]/g, '');
-  if (!clean) return;
-  const q = getStoreWhatsAppQuota(storeId);
-  const cooldownMs = Math.max(0, q.clientCooldownHours) * 3600 * 1000;
-  const key = `unityteck_wa_client_cooldown_${storeId}`;
-  const map = { ...getWhatsAppClientCooldownMap(storeId) };
-  if (cooldownMs > 0) {
-    map[clean] = Date.now() + cooldownMs;
-  } else {
-    delete map[clean];
-  }
-  writeCachedJson(key, map);
-  saveStoreWhatsAppQuota(storeId, {
-    ...q,
-    messagesSentToday: q.messagesSentToday + 1,
-  });
-  emitStoreSync(storeId, 'wa_cooldown');
-}
-
-/* ============================================================================
- * 6. ORDER CANCELLATION POLICY & SHIPPING TRACKING CONFIG (Per Store Isolated)
- * ========================================================================== */
-export function getStoreOrderPolicy(storeId: string): StoreOrderPolicyState {
-  const key = `unityteck_order_policy_${storeId}`;
-  const defaults: StoreOrderPolicyState = {
-    storeId,
-    allowCustomerCancel: true,
-    cancelWindowHours: 2,
-    allowedCancelStatuses: ['pending', 'processing'],
-    autoEmailOnOrderSubmit: true,
-    autoEmailOnOrderDone: true,
-    autoDashboardBell: true,
-    shippingCarrierDefault: 'SMSA Express KSA',
-    estimatedDeliveryHoursKsa: 24,
-  };
-  const cached = readCachedJson<Partial<StoreOrderPolicyState>>(key);
-  if (!cached) return defaults;
-  return { ...defaults, ...cached, storeId };
-}
-
-export function saveStoreOrderPolicy(storeId: string, policy: StoreOrderPolicyState): void {
-  const key = `unityteck_order_policy_${storeId}`;
-  writeCachedJson(key, { ...policy, storeId });
-  emitStoreSync(storeId, 'order_policy');
-}
-
 /* ============================================================================
  * 7. GAMIFIED LOYALTY COIN GAME, LOYALTY CARD & CUSTOMER LOCATION PROFILE
  * ========================================================================== */
@@ -778,15 +573,6 @@ export function getStoreLoyaltyGameSettings(storeId: string): StoreLoyaltyGameSe
     storeId,
     storefrontDockEnabled: cached.storefrontDockEnabled === true,
   };
-}
-
-export function saveStoreLoyaltyGameSettings(
-  storeId: string,
-  settings: StoreLoyaltyGameSettings,
-): void {
-  const key = `unityteck_loyalty_game_settings_${storeId}`;
-  writeCachedJson(key, { ...settings, storeId });
-  emitStoreSync(storeId, 'loyalty_game_settings');
 }
 
 export function getStoreGamifiedProfiles(storeId: string): Record<string, CustomerGamifiedProfile> {

@@ -1,10 +1,8 @@
-import { Product, HonorBannerEvent, HonorTechnology, HeroSlide } from '../types';
+import { Product, HonorBannerEvent, HeroSlide } from '../types';
 
 import coffeePeopleLounge from '../assets/images/coffee_people_luxury_lounge_1791221150246.jpg';
 import coffeeCremaFlow from '../assets/images/coffee_making_crema_flow_1791221127339.jpg';
 import coffeeGrinderBanner from '../assets/images/coffee_grinder_mill_banner_1791218928342.jpg';
-import coffeeMachineParts from '../assets/images/coffee_machine_parts_reveal_1791221110232.jpg';
-import coffeeCraftStory from '../assets/images/coffee_machine_story_craft_1791221163767.jpg';
 
 /**
  * Pack chrome for store-coffee only — IDs must match live Hostinger catalog.
@@ -253,33 +251,6 @@ export const HONOR_EVENTS: HonorBannerEvent[] = [
     subtitle: 'Curated Ethiopian, Colombian, and Saudi Khawlani Special Reserves',
     subtitleAr: 'أندر محاصيل القهوة المختصة الإثيوبية والكولومبية والخولانية الفاخرة',
     image: coffeeGrinderBanner,
-  },
-];
-
-export const HONOR_TECHNOLOGY: HonorTechnology[] = [
-  {
-    id: 'tech-parts-reveal-engineering',
-    title: 'Exploded Technical Architecture & Dual Brass Boilers',
-    titleAr: 'الهندسة الداخلية وتفكيك دبل بويلر النحاسي',
-    subtitle: 'Independent electronic heating blocks guarantee consistent brew & steam temperature',
-    subtitleAr: 'نظام دبل بويلر نحاسي منفصل مع مضخة 20 بار إيطالية وشريحة PID ذكية',
-    image: coffeeMachineParts,
-  },
-  {
-    id: 'tech-master-craftsmanship-story',
-    title: 'Master Artisan Calibration & Hand-Polished Finishing',
-    titleAr: 'حرفية التصنيع وقصة الماكينة المتوارثة',
-    subtitle: 'Hand-assembled stainless steel chassis with natural walnut hardwood controls',
-    subtitleAr: 'معايرة يدوية دقيقة لكل صمام وضغط مع لمسات خشب الجوز الطبيعي الفاخر',
-    image: coffeeCraftStory,
-  },
-  {
-    id: 'tech-golden-crema-flow',
-    title: 'Commercial 58mm Naked Boltfilter Flow Dynamics',
-    titleAr: 'ديناميكية تدفق الكريمة بالبورتافلتر المكشوف مقاس 58 ملم',
-    subtitle: 'Precision micro-laser perforated baskets ensure uniform resistance & no channeling',
-    subtitleAr: 'باسكت ليزري دقيق الفتحات يوزع ضغط الماء بالتساوي لمنع القنوات المائية',
-    image: coffeeCremaFlow,
   },
 ];
 

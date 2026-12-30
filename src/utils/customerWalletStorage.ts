@@ -138,10 +138,3 @@ export function setLocalWalletFromApi(
   writeLedger(storeId, ledger);
 }
 
-export function listPendingSyncTransactions(
-  storeId: string,
-  customerId: string,
-): WalletTransactionRecord[] {
-  const state = getLocalCustomerWallet(storeId, customerId);
-  return state.transactions.filter((t) => t.pending_sync);
-}

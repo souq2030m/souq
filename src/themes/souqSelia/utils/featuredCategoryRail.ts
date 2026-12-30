@@ -1,4 +1,4 @@
-import type { FeaturedCategoriesConfig, FeaturedCategoryItem, ProductItem } from '../types/theme';
+import type { FeaturedCategoryItem, ProductItem } from '../types/theme';
 
 export type FeaturedCategoriesRailMode =
   | 'categories'
@@ -63,15 +63,6 @@ export function getSubcategoryItems(
   });
 }
 
-export function childSlugsForParent(
-  items: FeaturedCategoryItem[] | undefined | null,
-  parent: FeaturedCategoryItem | undefined,
-): string[] {
-  return getSubcategoryItems(items, parent)
-    .map((c) => String(c.slug || '').trim())
-    .filter(Boolean);
-}
-
 /** All nested children (level 2 + 3 + …) under a category — same-size browse rail. */
 export function getDescendantCategoryItems(
   items: FeaturedCategoryItem[] | undefined | null,
@@ -94,31 +85,6 @@ export function descendantSlugsForParent(
   return getDescendantCategoryItems(items, parent)
     .map((c) => String(c.slug || '').trim().toLowerCase())
     .filter(Boolean);
-}
-
-/** Depth under roots in featured items (0 = root, 1 = sub, 2 = nested). */
-export function featuredCategoryDepth(
-  items: FeaturedCategoryItem[] | undefined | null,
-  idOrSlug: string,
-): number {
-  const list = items || [];
-  const byId = new Map(list.map((i) => [String(i.id), i]));
-  const bySlug = new Map(
-    list
-      .map((i) => [String(i.slug || '').toLowerCase(), i] as const)
-      .filter(([k]) => !!k),
-  );
-  let current =
-    byId.get(String(idOrSlug)) || bySlug.get(String(idOrSlug).toLowerCase());
-  let depth = 0;
-  let guard = 0;
-  while (current && isSubcategoryItem(current) && guard < 20) {
-    depth++;
-    const raw = String(current.parentId || '').trim();
-    current = byId.get(raw) || bySlug.get(raw.toLowerCase());
-    guard++;
-  }
-  return depth;
 }
 
 /** Products for category page — includes all descendant category slugs (3 levels). */
@@ -160,10 +126,3 @@ export function productsForCategoryPage(
   });
 }
 
-export function resolveRailMode(
-  cfg: Pick<FeaturedCategoriesConfig, 'railMode'> | null | undefined,
-): FeaturedCategoriesRailMode {
-  const m = String(cfg?.railMode || 'categories');
-  if (m === 'subcategories' || m === 'both' || m === 'custom' || m === 'categories') return m;
-  return 'categories';
-}

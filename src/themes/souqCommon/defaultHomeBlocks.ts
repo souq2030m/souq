@@ -200,14 +200,6 @@ export function buildSouqFoundationPhase6Blocks(
   ];
 }
 
-/** @deprecated Prefer Phase 6 — alias kept for older imports. */
-export function buildSouqFoundationPhase1Blocks(
-  storeNameEn = 'Souq Default Store',
-  storeNameAr = 'متجر سوق الافتراضي',
-): SouqHomeBlock[] {
-  return buildSouqFoundationPhase6Blocks(storeNameEn, storeNameAr);
-}
-
 export function buildSouqDefaultHomeBlocks(
   storeNameEn: string,
   storeNameAr: string,

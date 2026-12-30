@@ -46,12 +46,3 @@ export function useSoftPath(): [string, (path: string, options?: NavigateOptions
   return [path, navigate];
 }
 
-export function softNavigate(path: string): void {
-  const withSlash = path.startsWith('/') ? path : `/${path}`;
-  const pathname = pathOnly(withSlash);
-  window.history.pushState({}, '', withSlash);
-  if (window.location.pathname !== pathname) {
-    // pushState already set; fire pop for listeners
-  }
-  window.dispatchEvent(new PopStateEvent('popstate'));
-}

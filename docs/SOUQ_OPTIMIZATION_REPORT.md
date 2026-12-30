@@ -50,11 +50,28 @@ Removed only files last changed before 2026-12-10 with no references from kept c
 
 Build: 3,638 modules before and after, JS output identical, main CSS 1,298 KB → 1,257 KB (dropped classes unused in source).
 
-## P5-05 candidates (need Owner approval)
+## P5-05 cleanup (2026-12-31, Owner ask)
 
-- 52 unreferenced `src/` files (~20.7k lines), mostly edited since 2026-12-18 or in locked themes. Includes `StoreFrontPreview.tsx` + `flowersPremium` views (21 files, ~9.4k lines).
-- `backups/flowers-old-hostinger-*` (~940 MB), `.deploy-snap-az/` (370 MB), `.qa-tmp/` (568 MB, used by flowers import scripts).
-- `public/` images with no code reference may still be used by live database rows.
+Restore any tracked file with `git checkout a7625a5 -- <path>`.
+
+| Group | Files | Lines removed |
+|---|---:|---:|
+| Unreferenced `src/` modules (incl. `StoreFrontPreview` + `flowersPremium` views) | 46 | 15,189 |
+| Old one-off scripts (`scripts/`, `apps/api/scripts/`, `.deploy-manifests/*.bat`) | 72 | 11,138 |
+| 285 unused functions, constants, types + unused imports | 104 | 5,550 |
+| Unused duplicate images in `src/themes/*/assets/images/` (identical copy kept in `public/`) | 74 | 0 |
+| `public/` images compressed in place, same name and size (33.2 → 12.8 MB) | 85 | 0 |
+| Unused npm packages (`@google/genai`, `express`, `@types/express`, `autoprefixer`) | 4 pkgs | 0 |
+
+- Local stale build snapshots from 2026-11-28 removed (`.deploy-hold`, `.deploy-critical-snap`, `.deploy-chunk-proxy`, `.deploy-snap-az`). Old templates found only there moved to `backups/pptx-studio-pack-old-2026-11-28/`.
+- `npm run check:lean` checks new files against `store-folders-lean-code.mdc`.
+- Build: 369 JS chunks before and after; CSS 2,351 → 2,304 KB. Type errors 711 → 667.
+
+## P5-06 candidates (need Owner approval)
+
+- `backups/flowers-old-hostinger-*` (~900 MB), `.qa-tmp/` (used by import scripts), outer `D:\sueman` folders.
+- Duplicate `public/` images (root and `public/src/assets/images/`) and images with no code reference. The Flowers database refused remote access, so these were kept.
+- `public/api/index.php` and `live_extensions.php` duplicates (still deployed), registered legacy themes, and moving existing code into `stores/`.
 
 ---
 

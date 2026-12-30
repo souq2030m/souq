@@ -24,8 +24,6 @@ export const SOUQ_PLACEHOLDER_HERO = souqMedia('/images/souq_default_hero_1.jpg?
 export const SOUQ_PLACEHOLDER_HERO_ALT = souqMedia('/images/souq_default_hero_2.jpg?v=19');
 export const SOUQ_PLACEHOLDER_HERO_CLOTHES = souqMedia('/images/souq_default_hero_3.jpg?v=19');
 export const SOUQ_PLACEHOLDER_HERO_SHOES = souqMedia('/images/souq_default_hero_4.jpg?v=19');
-/** @deprecated Alias — was car; now shoes. Keep for old imports. */
-export const SOUQ_PLACEHOLDER_HERO_CAR = SOUQ_PLACEHOLDER_HERO_SHOES;
 /** 1:1 category files — never share one JPG across two labels */
 export const SOUQ_PLACEHOLDER_CAT_DRESSES = souqMedia('/images/souq_default_cat_dresses.jpg?v=19');
 export const SOUQ_PLACEHOLDER_CAT_ABAYA = souqMedia('/images/souq_default_cat_abaya.jpg?v=19');

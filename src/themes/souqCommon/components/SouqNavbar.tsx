@@ -831,7 +831,3 @@ export const SouqNavbar: React.FC<SouqNavbarProps> = ({
   );
 };
 
-/** Matches live Modern Hover navbar bones (logo · icons · menu strip). */
-export const SouqNavbarSkeleton: React.FC<{ locale?: 'ar' | 'en' }> = ({ locale = 'ar' }) => (
-  <SouqFoundationShellSkeleton locale={locale} showTopBar={false} showNavbar showHero={false} />
-);

@@ -118,16 +118,6 @@ export function bumpStore(storeId: string, resource: StoreResource): number {
   return bumpCacheTag(storeTag(storeId, resource));
 }
 
-/** Invalidate several resources for one store in one tick. */
-export function bumpStoreMany(storeId: string, resources: StoreResource[]): void {
-  resources.forEach((r) => bumpStore(storeId, r));
-  bumpCacheTag(platformTag());
-}
-
-export function getCacheTagVersion(tag: string): number {
-  return versions.get(tag) ?? 0;
-}
-
 export function subscribeCacheTags(
   fn: (tag: string, version: number) => void,
 ): () => void {

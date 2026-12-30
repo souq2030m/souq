@@ -89,23 +89,6 @@ export function duplicateCarouselItem(item: ProductCarouselItem): ProductCarouse
   };
 }
 
-export function matchCarouselCategory(category: string | undefined, categoryId: string): boolean {
-  if (!categoryId || categoryId === 'all') return true;
-  const cat = (category || '').toLowerCase().trim();
-  const id = categoryId.toLowerCase().trim();
-  if (!cat) return false;
-  if (cat === id || cat.includes(id) || id.includes(cat)) return true;
-  const aliases: Record<string, string[]> = {
-    machines: ['machine', 'espresso', 'مكائن', 'اسبريسو', 'إسبريسو'],
-    mills: ['mill', 'grinder', 'مطاحن', 'مطحنة'],
-    cabinets: ['cabinet', 'bar', 'خزائن', 'خزانة', 'أركان', 'دواليب'],
-    accessories: ['accessor', 'barista', 'مستلزم', 'أكواب', 'إكسسوار'],
-    offers: ['offer', 'bundle', 'عروض', 'باقات'],
-  };
-  const keys = aliases[id] || [id];
-  return keys.some((k) => cat.includes(k));
-}
-
 export function catalogProductImage(p: CarouselCatalogProduct): string {
   return (
     p.colors?.[0]?.image ||

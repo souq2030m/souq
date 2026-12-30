@@ -23,8 +23,6 @@ import { WhatsAppBrandIcon } from './BrandIconsAndClients';
 const LUXURY_EASE = [0.22, 1, 0.36, 1] as const;
 
 export type ReviewLayoutMode = 'swipe_deck' | 'flip_cards_3d' | 'flip_bento_editorial';
-export type FaqLayoutMode = FaqTemplateId;
-
 interface LuxuryReview {
   id: string;
   author: { en: string; ar: string };

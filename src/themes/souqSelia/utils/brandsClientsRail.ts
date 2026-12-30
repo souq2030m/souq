@@ -1,7 +1,6 @@
 import type {
   BrandsClientsBrandItem,
   BrandsClientsClientItem,
-  BrandsClientsConfig,
   BrandsClientsShape,
   Locale,
   ThemeConfig,
@@ -200,25 +199,3 @@ export function productsForBrandPage(
   return list.filter((p) => brandsLooseMatch(String(p.brand || ''), ...needles));
 }
 
-export function defaultBrandsClientsPatch(
-  partial?: Partial<BrandsClientsConfig>,
-): BrandsClientsConfig {
-  return {
-    enabled: true,
-    brandsTemplate: 'brands_marquee',
-    clientsTemplate: 'clients_cards',
-    brandShape: 'circle',
-    clientShape: 'rounded',
-    maxBrands: 8,
-    maxClients: 4,
-    mobileCarousel: true,
-    brandsKicker: { en: 'Trusted Partners', ar: 'شركاؤنا المعتمدون' },
-    brandsTitle: { en: 'Brands & Partners', ar: 'العلامات التجارية والشركاء' },
-    clientsKicker: { en: 'Our Clients', ar: 'عملاؤنا' },
-    clientsTitle: { en: 'Trusted by Our Customers', ar: 'آراء موثّقة من عملائنا' },
-    showPaymentBadges: true,
-    brands: [],
-    clients: [],
-    ...partial,
-  };
-}

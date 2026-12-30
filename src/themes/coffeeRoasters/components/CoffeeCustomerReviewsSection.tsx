@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { MessageSquare, Star, X } from 'lucide-react';
 import { bi, type CustomerReviewsSettings } from '../../settings/coffeeModularSettings';
 import {
@@ -250,17 +250,3 @@ export const CoffeeCustomerReviewsSection: React.FC<{
   );
 };
 
-/** Admin preview helper — static empty/sample from props only. */
-export function useReviewsDevice(): ReviewsPreviewDevice {
-  const [device, setDevice] = useState<ReviewsPreviewDevice>('desktop');
-  useEffect(() => {
-    const sync = () => {
-      const w = window.innerWidth;
-      setDevice(w < 640 ? 'mobile' : w < 1024 ? 'tablet' : 'desktop');
-    };
-    sync();
-    window.addEventListener('resize', sync);
-    return () => window.removeEventListener('resize', sync);
-  }, []);
-  return device;
-}

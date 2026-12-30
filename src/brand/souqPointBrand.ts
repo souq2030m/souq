@@ -32,11 +32,3 @@ export function platformBrandName(isAr: boolean): string {
   return isAr ? SOUQ_POINT_BRAND.nameAr : SOUQ_POINT_BRAND.nameEn;
 }
 
-export function platformBrandDomain(isAr = false): string {
-  return isAr ? SOUQ_POINT_BRAND.domainAr : SOUQ_POINT_BRAND.domainEn;
-}
-
-/** True only for Master SuperAdmin portal — store merchants always false. */
-export function canEditSouqPointPlatformLogo(portal: 'master' | 'store' | string | null | undefined): boolean {
-  return portal === 'master';
-}

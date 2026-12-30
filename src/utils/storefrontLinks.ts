@@ -1,8 +1,6 @@
 /** Public storefront deep links — short path URLs (no fullscreen/page query spam). */
 
 import {
-  buildSeoPublicUrl,
-  normalizeSeoLinkSettings,
   type SeoLinkSettings,
   DEFAULT_SEO_LINK_SETTINGS,
 } from './seoPermalink';
@@ -15,15 +13,6 @@ const RESERVED_STORE_PATH_SEGMENTS = new Set([
 ]);
 
 let cachedSeoLinks: SeoLinkSettings = { ...DEFAULT_SEO_LINK_SETTINGS };
-
-/** Master SEO link settings (updated when platform settings load/save). */
-export function setStorefrontSeoLinkSettings(raw: unknown): void {
-  cachedSeoLinks = normalizeSeoLinkSettings(raw);
-}
-
-export function getStorefrontSeoLinkSettings(): SeoLinkSettings {
-  return cachedSeoLinks;
-}
 
 /** `/store/{slug}` and nested storefront pages (`/store/{slug}/product/{id}`, cart, checkout…). */
 export function storeSlugFromStorePath(path: string): string | null {
@@ -202,39 +191,6 @@ export function buildStorefrontHomeUrl(opts: {
   const mount = storefrontMountPath(slug);
   if (mount) return `${origin}${mount}`;
   return `${origin}/?store=${encodeURIComponent(slug)}`;
-}
-
-/** Short PDP: `/coffee/product/{id}` or custom-domain SEO path. */
-export function buildStorefrontProductUrl(opts: {
-  storeSlug?: string | null;
-  productId: string;
-  productSlug?: string | null;
-  origin?: string;
-  /** When true (custom domain), omit mount prefix and use SEO path pattern. */
-  customDomain?: boolean;
-}): string {
-  const slug = String(opts.storeSlug || '').trim() || 'store';
-  const origin = resolveOrigin(opts.origin);
-  const productKey = String(opts.productId || '').trim();
-  if (!productKey) return buildStorefrontHomeUrl(opts);
-
-  if (opts.customDomain) {
-    const settings = getStorefrontSeoLinkSettings();
-    return buildSeoPublicUrl(settings, 'product', {
-      origin,
-      storeSlug: slug,
-      slug: opts.productSlug || productKey,
-      id: productKey,
-      useQueryStore: false,
-    });
-  }
-
-  const mount = storefrontMountPath(slug);
-  if (mount) {
-    return `${origin}${joinStorefrontPath(mount, 'product', productKey)}`;
-  }
-  // Unknown tenant — still short path + single store query (no fullscreen/page)
-  return `${origin}/product/${encodeURIComponent(productKey)}?store=${encodeURIComponent(slug)}`;
 }
 
 /** Short buy/checkout PDP: `/coffee/buy/{id}`. */

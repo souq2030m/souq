@@ -858,38 +858,3 @@ export function syncThemeWithLive(
   return canonical;
 }
 
-/**
- * Export full theme config as JSON for backup and cross-environment deployment.
- */
-export function exportThemeConfig(storeId: string, themeId: string, store?: any): string {
-  const blocks = getLiveOrStoredBlocks(storeId, themeId, store);
-  const data = {
-    themeId,
-    storeId,
-    exportedAt: new Date().toISOString(),
-    source: 'https://giftshop-sa.com/',
-    blocks,
-  };
-  return JSON.stringify(data, null, 2);
-}
-
-/**
- * Import and apply full theme config from JSON.
- */
-export function importThemeConfig(
-  storeId: string,
-  themeId: string,
-  jsonString: string
-): { success: boolean; error?: string } {
-  try {
-    const parsed = JSON.parse(jsonString);
-    const candidateBlocks: ThemeBlockElement[] = parsed.blocks || parsed;
-    if (!Array.isArray(candidateBlocks) || candidateBlocks.length === 0) {
-      return { success: false, error: 'Invalid JSON: No blocks array found.' };
-    }
-    saveThemeBlocks(storeId, themeId, candidateBlocks, { isPublished: true });
-    return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'JSON Parse error' };
-  }
-}

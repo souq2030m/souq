@@ -22,23 +22,6 @@ export interface CashbackCampaign {
   holdDays?: number;
 }
 
-/** Always empty — campaigns load from API only. */
-export function loadCashbackCampaigns(_storeId: string): CashbackCampaign[] {
-  return [];
-}
-
-export function saveCashbackCampaigns(_storeId: string, _list: CashbackCampaign[]): void {
-  // no-op — use createCashbackCampaignApi
-}
-
-export function computeCashback(
-  _storeId: string,
-  _subtotal: number,
-  _now: Date = new Date(),
-): { amount: number; campaign: CashbackCampaign | null } {
-  return { amount: 0, campaign: null };
-}
-
 function asNum(v: unknown, fallback = 0): number {
   const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
   return Number.isFinite(n) ? n : fallback;

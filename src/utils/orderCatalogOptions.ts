@@ -25,13 +25,6 @@ export const ORDER_STATUS_CATALOG: LabeledOption[] = [
   { value: 'rfq', labelEn: 'Request for Quotation (RFQ)', labelAr: 'طلب عرض سعر' },
 ];
 
-/** Filter chip for الكل / All — not a persisted order status */
-export const ORDER_STATUS_FILTER_ALL: LabeledOption = {
-  value: 'all',
-  labelEn: 'All',
-  labelAr: 'الكل',
-};
-
 /** مصدر / قناة الطلب — Order Source / Channel (complete BAQI list; include X + Telegram) */
 export const ORDER_SOURCE_CATALOG: LabeledOption[] = [
   { value: 'Direct', labelEn: 'Direct / Store', labelAr: 'مباشر / متجر' },

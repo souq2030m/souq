@@ -189,81 +189,6 @@ export const FLOWER_STORE_BRANDS: BrandItem[] = [
   },
 ];
 
-export const FLOWER_CUSTOM_FIELDS: CustomFieldItem[] = [
-  {
-    id: 'cf-flw-1',
-    name: 'Greeting Card Message',
-    nameEn: 'Greeting Card Message',
-    nameAr: 'رسالة كرت الإهداء',
-    type: 'Text',
-    appliedTo: 'All Products',
-    appliedToEn: 'All Products',
-    appliedToAr: 'جميع المنتجات',
-    showToCustomer: true,
-    status: 'active',
-  },
-  {
-    id: 'cf-flw-2',
-    name: 'Preferred Flower Color',
-    nameEn: 'Preferred Flower Color',
-    nameAr: 'لون الورد المفضل',
-    type: 'Single Select',
-    appliedTo: 'All Products',
-    appliedToEn: 'All Products',
-    appliedToAr: 'جميع المنتجات',
-    showToCustomer: true,
-    status: 'active',
-  },
-  {
-    id: 'cf-flw-3',
-    name: 'Delivery Time Slot',
-    nameEn: 'Delivery Time Slot',
-    nameAr: 'فترة التوصيل',
-    type: 'Single Select',
-    appliedTo: 'All Products',
-    appliedToEn: 'All Products',
-    appliedToAr: 'جميع المنتجات',
-    showToCustomer: true,
-    status: 'active',
-  },
-  {
-    id: 'cf-flw-4',
-    name: 'Ribbon Color',
-    nameEn: 'Ribbon Color',
-    nameAr: 'لون شريط الساتان',
-    type: 'Single Select',
-    appliedTo: 'All Products',
-    appliedToEn: 'All Products',
-    appliedToAr: 'جميع المنتجات',
-    showToCustomer: true,
-    status: 'active',
-  },
-  {
-    id: 'cf-flw-5',
-    name: 'Delivery Date',
-    nameEn: 'Delivery Date',
-    nameAr: 'تاريخ المناسبة',
-    type: 'Date',
-    appliedTo: 'All Products',
-    appliedToEn: 'All Products',
-    appliedToAr: 'جميع المنتجات',
-    showToCustomer: true,
-    status: 'active',
-  },
-  {
-    id: 'cf-flw-6',
-    name: 'Custom Attachment Card',
-    nameEn: 'Custom Attachment Card',
-    nameAr: 'صورة أو بطاقة خاصة',
-    type: 'File',
-    appliedTo: 'All Products',
-    appliedToEn: 'All Products',
-    appliedToAr: 'جميع المنتجات',
-    showToCustomer: true,
-    status: 'active',
-  },
-];
-
 // ── CAR STORE SEED (store-bleco: Al-Saeedi Car Services / Saudia Transport) ──
 export const CAR_STORE_BRANDS: BrandItem[] = CAR_BRANDS.map((cb) => ({
   id: `brand-car-${cb.id}`,
@@ -278,81 +203,6 @@ export const CAR_STORE_BRANDS: BrandItem[] = CAR_BRANDS.map((cb) => ({
   showInChannels: true,
   status: 'active',
 }));
-
-export const CAR_CUSTOM_FIELDS: CustomFieldItem[] = [
-  {
-    id: 'cf-car-1',
-    name: 'Vehicle Make & Brand',
-    nameEn: 'Vehicle Make & Brand',
-    nameAr: 'ماركة وصانع السيارة',
-    type: 'Single Select',
-    appliedTo: 'All Products',
-    appliedToEn: 'All Products',
-    appliedToAr: 'جميع المنتجات',
-    showToCustomer: true,
-    status: 'active',
-  },
-  {
-    id: 'cf-car-2',
-    name: 'Model & Production Year',
-    nameEn: 'Model & Production Year',
-    nameAr: 'موديل وسنة الصنع',
-    type: 'Text',
-    appliedTo: 'All Products',
-    appliedToEn: 'All Products',
-    appliedToAr: 'جميع المنتجات',
-    showToCustomer: true,
-    status: 'active',
-  },
-  {
-    id: 'cf-car-3',
-    name: 'Leather Grade',
-    nameEn: 'Leather Grade',
-    nameAr: 'نوع وجودة الجلد',
-    type: 'Single Select',
-    appliedTo: 'Seat Upholstery & Covers',
-    appliedToEn: 'Seat Upholstery & Covers',
-    appliedToAr: 'تنجيد وتلابيس المقاعد',
-    showToCustomer: true,
-    status: 'active',
-  },
-  {
-    id: 'cf-car-4',
-    name: 'Laser Stitching Color',
-    nameEn: 'Laser Stitching Color',
-    nameAr: 'لون خياطة وتطريز الليزر',
-    type: 'Single Select',
-    appliedTo: 'Seat Upholstery & Covers',
-    appliedToEn: 'Seat Upholstery & Covers',
-    appliedToAr: 'تنجيد وتلابيس المقاعد',
-    showToCustomer: true,
-    status: 'active',
-  },
-  {
-    id: 'cf-car-5',
-    name: 'Custom Logo/Name Embroidery',
-    nameEn: 'Custom Logo/Name Embroidery',
-    nameAr: 'تطريز اسم أو شعار خاص',
-    type: 'Text',
-    appliedTo: 'All Products',
-    appliedToEn: 'All Products',
-    appliedToAr: 'جميع المنتجات',
-    showToCustomer: true,
-    status: 'active',
-  },
-  {
-    id: 'cf-car-6',
-    name: 'Current Interior Photo',
-    nameEn: 'Current Interior Photo',
-    nameAr: 'صورة مقاعد السيارة من الداخل',
-    type: 'File',
-    appliedTo: 'All Products',
-    appliedToEn: 'All Products',
-    appliedToAr: 'جميع المنتجات',
-    showToCustomer: true,
-    status: 'active',
-  },
-];
 
 // ── COFFEE STORE SEED (store-coffee: Specialty Coffee Roasters) ───────────────
 export const COFFEE_STORE_BRANDS: BrandItem[] = [
@@ -449,85 +299,6 @@ export const COFFEE_STORE_BRANDS: BrandItem[] = [
   },
 ];
 
-export const COFFEE_CUSTOM_FIELDS: CustomFieldItem[] = [
-  {
-    id: 'cf-cof-1',
-    name: 'Bean Origin',
-    nameEn: 'Bean Origin',
-    nameAr: 'بلد منشأ البن',
-    type: 'Single Select',
-    appliedTo: 'All Products',
-    appliedToEn: 'All Products',
-    appliedToAr: 'جميع المنتجات',
-    showToCustomer: true,
-    status: 'active',
-  },
-  {
-    id: 'cf-cof-2',
-    name: 'Roast Level',
-    nameEn: 'Roast Level',
-    nameAr: 'درجة التحميص',
-    type: 'Single Select',
-    appliedTo: 'All Products',
-    appliedToEn: 'All Products',
-    appliedToAr: 'جميع المنتجات',
-    showToCustomer: true,
-    status: 'active',
-  },
-  {
-    id: 'cf-cof-3',
-    name: 'Grind Size',
-    nameEn: 'Grind Size',
-    nameAr: 'نوع الطحن',
-    type: 'Single Select',
-    appliedTo: 'All Products',
-    appliedToEn: 'All Products',
-    appliedToAr: 'جميع المنتجات',
-    showToCustomer: true,
-    status: 'active',
-  },
-  {
-    id: 'cf-cof-4',
-    name: 'Processing Method',
-    nameEn: 'Processing Method',
-    nameAr: 'المعالجة',
-    type: 'Single Select',
-    appliedTo: 'All Products',
-    appliedToEn: 'All Products',
-    appliedToAr: 'جميع المنتجات',
-    showToCustomer: true,
-    status: 'active',
-  },
-  {
-    id: 'cf-cof-5',
-    name: 'Roast Date',
-    nameEn: 'Roast Date',
-    nameAr: 'تاريخ التحميص',
-    type: 'Date',
-    appliedTo: 'All Products',
-    appliedToEn: 'All Products',
-    appliedToAr: 'جميع المنتجات',
-    showToCustomer: true,
-    status: 'active',
-  },
-  {
-    id: 'cf-cof-6',
-    name: 'Altitude MASL',
-    nameEn: 'Altitude MASL',
-    nameAr: 'الارتفاع بالمتر',
-    type: 'Number',
-    appliedTo: 'All Products',
-    appliedToEn: 'All Products',
-    appliedToAr: 'جميع المنتجات',
-    showToCustomer: true,
-    status: 'active',
-  },
-];
-
-// Backwards compatibility export
-export const INITIAL_BRANDS = FLOWER_STORE_BRANDS;
-export const INITIAL_CUSTOM_FIELDS = FLOWER_CUSTOM_FIELDS;
-
 function ensureCoffeeHibrewBrand(brands: BrandItem[]): BrandItem[] {
   const hasHibrew = brands.some((b) =>
     /hibrew/i.test(String(b.nameEn || b.name || '')),
@@ -535,63 +306,6 @@ function ensureCoffeeHibrewBrand(brands: BrandItem[]): BrandItem[] {
   if (hasHibrew) return brands;
   const hibrew = COFFEE_STORE_BRANDS.find((b) => b.id === 'b-cof-hibrew');
   return hibrew ? [hibrew, ...brands] : brands;
-}
-
-/** Create/update a brand from product editor (name + optional logo). Per store_id. */
-export function upsertStoreBrand(
-  storeId: string,
-  input: { name: string; nameAr?: string; logo?: string },
-): BrandItem[] {
-  const name = String(input.name || '').trim();
-  if (!storeId || !name) return getStoreBrands(storeId);
-  const existing = getStoreBrands(storeId);
-  const key = name.toLowerCase();
-  const hit = existing.find(
-    (b) =>
-      String(b.name || '').toLowerCase() === key ||
-      String(b.nameEn || '').toLowerCase() === key ||
-      String(b.nameAr || '').toLowerCase() === key,
-  );
-  let next: BrandItem[];
-  if (hit) {
-    next = existing.map((b) =>
-      b.id === hit.id
-        ? {
-            ...b,
-            name,
-            nameEn: name,
-            nameAr: input.nameAr?.trim() || b.nameAr || name,
-            logo: input.logo?.trim() || b.logo,
-            status: 'active' as const,
-            showInChannels: true,
-          }
-        : b,
-    );
-  } else {
-    next = [
-      {
-        id: `b-${Date.now()}`,
-        name,
-        nameEn: name,
-        nameAr: input.nameAr?.trim() || name,
-        description: '',
-        logo: input.logo?.trim() || '',
-        productsCount: 0,
-        showInChannels: true,
-        status: 'active',
-      },
-      ...existing,
-    ];
-  }
-  try {
-    localStorage.setItem(`unityteck_store_brands_${storeId}`, JSON.stringify(next));
-    window.dispatchEvent(
-      new CustomEvent('unityteck-brands-updated', { detail: { storeId, brands: next } }),
-    );
-  } catch {
-    /* ignore quota */
-  }
-  return next;
 }
 
 export function getStoreBrands(storeId: string, storeSlug?: string, category?: string): BrandItem[] {
@@ -628,35 +342,6 @@ export function getStoreBrands(storeId: string, storeSlug?: string, category?: s
     return FLOWER_STORE_BRANDS;
   }
   // Rule 1: Genuine empty state for any other store — never force mock flowers!
-  return [];
-}
-
-export function getStoreCustomFields(storeId: string, storeSlug?: string, category?: string): CustomFieldItem[] {
-  try {
-    const saved = localStorage.getItem(`unityteck_store_custom_fields_${storeId}`);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        const hasUnlocalized = parsed.some((p: any) => !p.nameEn || p.name.includes('('));
-        if (!hasUnlocalized) return parsed;
-      }
-    }
-  } catch {}
-
-  const sid = (storeId || '').toLowerCase();
-  const slug = (storeSlug || '').toLowerCase();
-  const cat = (category || '').toLowerCase();
-
-  if (sid === 'store-bleco' || slug.includes('bleco') || slug.includes('car') || cat.includes('car') || cat.includes('auto')) {
-    return CAR_CUSTOM_FIELDS;
-  }
-  if (sid === 'store-coffee' || slug.includes('coffee') || slug.includes('hibrew') || cat.includes('coffee')) {
-    return COFFEE_CUSTOM_FIELDS;
-  }
-  if (sid === 'store-1' || slug.includes('flower') || slug.includes('hadaya') || cat.includes('flower') || cat.includes('gift')) {
-    return FLOWER_CUSTOM_FIELDS;
-  }
-  // Rule 1: Genuine empty state for any other store
   return [];
 }
 

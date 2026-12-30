@@ -74,18 +74,6 @@ const REGIONS = [
 
 export type ShippingTab = 'shipments' | 'labels' | 'zones' | 'returns' | 'carriers' | 'methods' | 'drivers';
 
-interface CarrierItem {
-  id: string;
-  name: string;
-  code: string;
-  zones: string;
-  baseRate: number;
-  status: 'Active' | 'Inactive';
-  logoBg: string;
-  badge: string;
-  notes: string;
-}
-
 export const StoreShipping: React.FC = () => {
   const {
     activeStore,

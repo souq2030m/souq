@@ -297,33 +297,6 @@ export function useCoffeeDraft<K extends keyof AllThemeSettings>(key: K) {
   return { draft, setDraft, save, saving, savedFlash, isAr, activeStore, toast };
 }
 
-export const DraftNote: React.FC<{ isAr: boolean }> = ({ isAr }) => (
-  <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2">
-    {isAr
-      ? 'المعاينة المباشرة تتحدّث فوراً دون نشر. الحفظ ينشر التغييرات إلى قاعدة البيانات والمتجر العام.'
-      : 'Live preview updates instantly without Publish. Save publishes to the database and the public storefront.'}
-  </p>
-);
-
-export const SaveBar: React.FC<{
-  isAr: boolean;
-  saving: boolean;
-  savedFlash: boolean;
-  onSave: (e: React.FormEvent) => void;
-}> = ({ isAr, saving, savedFlash, onSave }) => (
-  <div className="flex items-center justify-end gap-2 pt-2">
-    <button
-      type="button"
-      onClick={(e) => onSave(e as unknown as React.FormEvent)}
-      disabled={saving}
-      className="px-4 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center gap-1.5 disabled:opacity-60"
-    >
-      <Save className="w-3.5 h-3.5" />
-      {savedFlash ? (isAr ? 'تم الحفظ' : 'Saved') : saving ? (isAr ? 'جارٍ الحفظ…' : 'Saving…') : isAr ? 'حفظ التغييرات' : 'Save Changes'}
-    </button>
-  </div>
-);
-
 export const EnableRow: React.FC<{
   isAr: boolean;
   enabled: boolean;

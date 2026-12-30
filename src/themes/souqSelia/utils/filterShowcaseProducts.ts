@@ -15,10 +15,6 @@ export type ShowcaseProductPool =
   | 'upcoming'
   | 'deals';
 
-export type ShowcaseDisplayMode = 'grid' | 'carousel';
-
-export type ShowcaseCategoryMode = 'all' | 'one' | 'brand';
-
 export type ShowcaseSortBy =
   | 'id'
   | 'id_desc'

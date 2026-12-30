@@ -3,7 +3,6 @@ import type {
   GrowthAllowedAction,
   GrowthRecommendation,
   GrowthSeverity,
-  GrowthStage,
 } from '../../../services/storeGrowthAdvisorApi';
 import {
   GROWTH_TITLE_AR_BY_ACTION,
@@ -35,59 +34,8 @@ export function severityOf(rec: GrowthRecommendation): GrowthSeverity {
   return rec.severity || 'opportunity';
 }
 
-export function stageOf(rec: GrowthRecommendation): GrowthStage {
-  if (rec.stage === 'during_order' || rec.stage === 'post_order' || rec.stage === 'pre_order') {
-    return rec.stage;
-  }
-  const key = rec.action_key || '';
-  if (
-    [
-      'process_stale_orders',
-      'recover_unpaid_checkouts',
-      'fix_order_total_mismatch',
-      'complete_missing_order_info',
-      'review_possible_duplicate_orders',
-      'review_stale_pending_payments',
-      'review_declined_payments',
-      'fix_payment_amount_mismatch',
-      'review_cancellation_spike',
-      'review_abandoned_carts',
-    ].includes(key)
-  ) {
-    return 'during_order';
-  }
-  if (
-    [
-      'feature_top_seller',
-      'raise_basket_value',
-      'improve_repeat_purchase',
-      'process_preparing_overdue',
-      'add_missing_shipment_tracking',
-      'follow_overdue_deliveries',
-      'fix_status_shipping_mismatch',
-      'process_pending_returns',
-      'process_pending_refunds',
-      'review_low_ratings',
-      'review_failed_deliveries',
-      'review_high_return_products',
-      'review_open_support_tickets',
-      'review_orders_drop',
-      'review_negative_recorded_profit',
-    ].includes(key)
-  ) {
-    return 'post_order';
-  }
-  return 'pre_order';
-}
-
 export function hasMerchantServices(rec: GrowthRecommendation): boolean {
   return (rec.allowed_actions || []).some((a) => a.tier === 'merchant_services');
-}
-
-export function stageLabel(stage: GrowthStage, isAr: boolean): string {
-  if (stage === 'during_order') return isAr ? 'أثناء الطلب' : 'During order';
-  if (stage === 'post_order') return isAr ? 'بعد الطلب' : 'After order';
-  return isAr ? 'قبل الطلب' : 'Before order';
 }
 
 export function categoryLabel(cat: string, isAr: boolean): string {

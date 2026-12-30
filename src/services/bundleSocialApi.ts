@@ -264,13 +264,6 @@ export async function enableBundleMessaging(storeId: string, type: string) {
   return apiFetch(q(storeId, '/social/bundle/messaging/enable'), { method: 'POST', storeId, portal: 'store', body: { type, store_id: storeId } });
 }
 
-export async function fetchBundleAds(storeId: string) {
-  return apiFetch<{ available: boolean; items: unknown[]; message: string }>(q(storeId, '/social/bundle/ads'), {
-    storeId,
-    portal: 'store',
-  });
-}
-
 export async function fetchMasterBundle(): Promise<MasterBundleState> {
   const res = await apiFetch<{ data: MasterBundleState }>('/master/bundle-social', { portal: 'master' });
   return res.data;

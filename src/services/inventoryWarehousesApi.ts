@@ -175,13 +175,6 @@ export async function listWarehousesApi(
   );
 }
 
-export async function getWarehouseApi(storeId: string, id: string): Promise<{ data: WarehouseRow; store_id: string }> {
-  return apiFetch(`/warehouses/${encodeURIComponent(id)}${qs({ store_id: storeId })}`, {
-    storeId,
-    portal: 'store',
-  });
-}
-
 export async function createWarehouseApi(
   storeId: string,
   body: WarehouseWritePayload,

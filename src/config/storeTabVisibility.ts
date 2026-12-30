@@ -30,19 +30,11 @@ export function isStoreCommChannelSoonTab(tabId: string): boolean {
   return (STORE_COMM_CHANNEL_SOON_TABS as readonly string[]).includes(tabId);
 }
 
-/** @deprecated use isStoreTabComingSoon — kept so existing imports keep working */
-export const STORE_TABS_HIDDEN_UNTIL_READY = STORE_TABS_COMING_SOON;
-
 export function isStoreTabComingSoon(tabId: string): boolean {
   if (STORE_TABS_COMING_SOON.has(tabId)) return true;
   // Design Studio child routes stay locked with the parent Design Tools button
   if (tabId.startsWith('canva-')) return STORE_TABS_COMING_SOON.has('canva');
   return false;
-}
-
-/** Legacy alias — same as coming soon (sidebar still shows; content is Coming Soon). */
-export function isStoreTabHiddenUntilReady(tabId: string): boolean {
-  return isStoreTabComingSoon(tabId);
 }
 
 /** Coffee merchant only: AI Tools sidebar button and page stay closed, including direct links. */

@@ -94,17 +94,6 @@ export function getStoredSubscription(storeId: string): StoredSub {
   };
 }
 
-export function setStoredSubscription(
-  storeId: string,
-  patch: Partial<StoredSub>,
-): StoredSub {
-  const next = { ...getStoredSubscription(storeId), ...patch };
-  const map = readMap();
-  map[storeId] = next;
-  writeMap(map);
-  return next;
-}
-
 export function resolveSubscription(storeId: string): SubscriptionInfo {
   const raw = getStoredSubscription(storeId);
   const now = Date.now();
@@ -167,6 +156,3 @@ export function resolveSubscription(storeId: string): SubscriptionInfo {
   };
 }
 
-export function subscriptionWritable(storeId: string): boolean {
-  return resolveSubscription(storeId).writable;
-}

@@ -432,48 +432,6 @@ export function seedCoffeeThemeSettings(base: AllThemeSettings): AllThemeSetting
   } as AllThemeSettings);
 }
 
-/** Keep legacy slider slides aligned with modular heroBanners (coffee saves). */
-export function applyHeroBannersToSlider(settings: AllThemeSettings): AllThemeSettings {
-  const hero = settings.heroBanners;
-  if (!hero) return settings;
-  const slides = (hero.banners || [])
-    .filter((b) => b.enabled !== false && (b.image || b.titleEn || b.titleAr))
-    .map((b) => ({
-      id: b.id,
-      productId: b.productId || undefined,
-      type: 'image' as const,
-      image: b.image || '',
-      title: b.titleEn || b.titleAr || '',
-      titleEn: b.titleEn,
-      titleAr: b.titleAr,
-      subtitle: b.descriptionEn || b.descriptionAr || '',
-      subtitleEn: b.descriptionEn,
-      subtitleAr: b.descriptionAr,
-      buttonText: b.buyNowEn || b.learnMoreEn || '',
-      buttonTextEn: b.buyNowEn,
-      buttonTextAr: b.buyNowAr,
-      buttonUrl: b.learnMoreUrl || '',
-      buttonBgColor: '#c88a58',
-      buttonTextColor: '#FFFFFF',
-      badge: b.promoEn || '',
-      badgeEn: b.promoEn,
-      badgeAr: b.promoAr,
-      priceEn: b.showPrice && b.price
-        ? `${(b.currency || 'SAR') === 'SAR' ? '\u20C1' : (b.currency || '\u20C1')} ${b.price}`
-        : '',
-      priceAr: b.showPrice && b.price ? `${b.price} \u20C1` : '',
-    }));
-  return {
-    ...settings,
-    slider: {
-      ...settings.slider,
-      autoPlay: hero.autoplay,
-      transitionDuration: Math.max(3, Math.round((hero.intervalMs || 5000) / 1000)),
-      slides: hero.enabled ? slides : [],
-    },
-  };
-}
-
 /**
  * Fill empty / legacy-broken coffee banner image fields from product catalog.
  * Does not invent slides — only heals image URLs on existing rows.

@@ -141,20 +141,6 @@ export function readPersistedLastOrder(storeId: string): OrderItemRecord | null 
   }
 }
 
-export function persistLastOrder(storeId: string, order: OrderItemRecord | null): void {
-  if (!storeId || typeof sessionStorage === 'undefined') return;
-  try {
-    const key = coffeeLastOrderKey(storeId);
-    if (!order) {
-      sessionStorage.removeItem(key);
-      return;
-    }
-    sessionStorage.setItem(key, JSON.stringify(order));
-  } catch {
-    /* ignore quota */
-  }
-}
-
 export function mergeOrderItemsPreferNonEmpty(
   primary: OrderItemRecord | null,
   fallback: OrderItemRecord | null,

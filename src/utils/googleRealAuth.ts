@@ -205,24 +205,6 @@ export function clearStoreGoogleState(storeId: string): void {
   } catch {}
 }
 
-/**
- * Instant Google connect is DISABLED (zero-mock KSA rule).
- * Callers must use real OAuth with a valid Google Client ID.
- */
-export function initiateInstantGoogleConnect(options: {
-  email?: string;
-  name?: string;
-  storeSlug: string;
-  onSuccess: (token: GoogleAuthTokenResponse, profile: GoogleUserProfile) => void;
-  onError?: (error: string) => void;
-}) {
-  const msg =
-    'Fake Instant Google connect is disabled. Configure a real Google OAuth Client ID (VITE_GOOGLE_CLIENT_ID).';
-  if (options.onError) {
-    options.onError(msg);
-  }
-}
-
 /** Customer storefront sign-in only. Not Site Kit / analytics scopes. */
 const CUSTOMER_GOOGLE_SCOPES = 'openid email profile';
 
@@ -494,33 +476,6 @@ export interface PageSpeedAuditResult {
   source?: string;
 }
 
-/**
- * Empty PageSpeed result when live Google PSI is unavailable (zero-mock).
- */
-function generateCalculatedPageSpeedMetrics(strategy: 'mobile' | 'desktop', targetUrl: string, _storeId?: string): PageSpeedAuditResult {
-  return {
-    performanceScore: 0,
-    seoScore: 0,
-    accessibilityScore: 0,
-    bestPracticesScore: 0,
-    agenticBrowsingScore: '—',
-    fcp: '—',
-    lcp: '—',
-    cls: '—',
-    fid: '—',
-    inp: '—',
-    speedIndex: '—',
-    tbt: '—',
-    passedAuditsCount: 0,
-    auditedUrl: targetUrl,
-    auditedAt: new Date().toLocaleTimeString(),
-    strategy,
-    issues: [],
-    isLive: false,
-    source: undefined,
-  };
-}
-
 function classifyIssueCategory(id: string): PageSpeedAuditIssue['category'] {
   const key = (id || '').toLowerCase();
   if (/aria|color-contrast|heading|tap-targets|document-title|html-has-lang|link-name|button-name|image-alt|video-caption|meta-viewport/.test(key)) {
@@ -582,128 +537,9 @@ export function mapPageSpeedAuditSnapshot(
   };
 }
 
-// In-memory / session cache for PageSpeed results to prevent 429 Too Many Requests
-const pagespeedCache: Record<string, { data: PageSpeedAuditResult; timestamp: number }> = {};
 const CACHE_EXPIRY_MS = 3 * 60 * 1000; // 3 minutes
 
-/**
- * Fetch Real Core Web Vitals & PageSpeed Insights via official Google API
- */
-export async function fetchGooglePageSpeedInsights(
-  url: string, 
-  strategy: 'mobile' | 'desktop' = 'mobile',
-  storeId?: string
-): Promise<PageSpeedAuditResult> {
-  let cleanUrl = (url || '').trim();
-  if (!cleanUrl) {
-    cleanUrl = window.location.origin;
-  }
-  if (!cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://')) {
-    cleanUrl = `https://${cleanUrl}`;
-  }
-
-  const cacheKey = `${cleanUrl}::${strategy}`;
-  if (pagespeedCache[cacheKey] && Date.now() - pagespeedCache[cacheKey].timestamp < CACHE_EXPIRY_MS) {
-    return applySavedFixesToResult(pagespeedCache[cacheKey].data, storeId);
-  }
-
-  try {
-    // Attempt official Google PageSpeed Insights API with 20s timeout
-    if (
-      !cleanUrl.includes('localhost') && 
-      !cleanUrl.includes('127.0.0.1') && 
-      !cleanUrl.includes('.test') && 
-      !cleanUrl.includes('saasdomain.com')
-    ) {
-      const endpoint = `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(
-        cleanUrl,
-      )}&strategy=${strategy}&category=PERFORMANCE&category=SEO&category=ACCESSIBILITY&category=BEST_PRACTICES`;
-      
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 20000);
-      
-      const res = await fetch(endpoint, { signal: controller.signal });
-      clearTimeout(timeoutId);
-
-      if (res.ok) {
-        const data = await res.json();
-        const lr = data.lighthouseResult || {};
-        
-        const perfScore = Math.round((lr.categories?.performance?.score ?? 0) * 100);
-        const seoScore = Math.round((lr.categories?.seo?.score ?? 0) * 100);
-        const accScore = Math.round((lr.categories?.accessibility?.score ?? 0) * 100);
-        const bpScore = Math.round((lr.categories?.['best-practices']?.score ?? 0) * 100);
-        const audits = lr.audits || {};
-
-        const extractedIssues: PageSpeedAuditIssue[] = Object.values(audits)
-          .filter((a: any) => a.score !== null && a.score < 0.9 && a.title && a.description)
-          .slice(0, 12)
-          .map((a: any, idx: number) => ({
-            id: a.id || `audit-${idx}`,
-            category: classifyIssueCategory(String(a.id || '')),
-            title: a.title,
-            description: a.description,
-            whyItMatters: a.description || '',
-            recommendedFix: 'Follow Google Lighthouse guidance for this audit.',
-            aiFixCode: '',
-            canAutoFix: false,
-            status: 'pending' as const,
-            displayValue: a.displayValue || undefined,
-            score: a.score,
-          }));
-
-        const rawResult: PageSpeedAuditResult = {
-          performanceScore: perfScore,
-          seoScore: seoScore,
-          accessibilityScore: accScore,
-          bestPracticesScore: bpScore,
-          agenticBrowsingScore: '—',
-          fcp: audits['first-contentful-paint']?.displayValue || '—',
-          lcp: audits['largest-contentful-paint']?.displayValue || '—',
-          cls: audits['cumulative-layout-shift']?.displayValue || '—',
-          fid: audits['max-potential-fid']?.displayValue || '—',
-          inp: audits['interaction-to-next-paint']?.displayValue
-            || audits['interactive']?.displayValue
-            || '—',
-          speedIndex: audits['speed-index']?.displayValue || '—',
-          tbt: audits['total-blocking-time']?.displayValue || '—',
-          passedAuditsCount: Object.values(audits).filter((a: any) => a.score === 1).length,
-          auditedUrl: cleanUrl,
-          auditedAt: new Date().toLocaleTimeString(),
-          strategy,
-          issues: extractedIssues,
-          isLive: true,
-          source: 'google_pagespeed_client',
-        };
-
-        pagespeedCache[cacheKey] = { data: rawResult, timestamp: Date.now() };
-        return rawResult;
-      }
-    }
-  } catch (err) {
-    console.warn('PageSpeed API live query attempt failed:', err);
-  }
-
-  // Live PSI unavailable — genuine empty (zero-mock), not invented scores
-  return generateCalculatedPageSpeedMetrics(strategy, cleanUrl, storeId);
-}
-
 const PAGESPEED_FIXES_STORAGE_KEY = 'unityteck_pagespeed_fixed_';
-
-export function getSavedPageSpeedFixes(storeId?: string): string[] {
-  try {
-    const raw = localStorage.getItem(`${PAGESPEED_FIXES_STORAGE_KEY}${storeId || 'default'}`);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function savePageSpeedFixes(fixedIssueIds: string[], storeId?: string): void {
-  try {
-    localStorage.setItem(`${PAGESPEED_FIXES_STORAGE_KEY}${storeId || 'default'}`, JSON.stringify(fixedIssueIds));
-  } catch {}
-}
 
 export function clearPageSpeedFixes(storeId?: string): void {
   try {
@@ -711,17 +547,3 @@ export function clearPageSpeedFixes(storeId?: string): void {
   } catch {}
 }
 
-/** Mark acknowledged issues only — never invent / boost Lighthouse scores. */
-function applySavedFixesToResult(result: PageSpeedAuditResult, storeId?: string): PageSpeedAuditResult {
-  const savedFixes = getSavedPageSpeedFixes(storeId);
-  if (!savedFixes || savedFixes.length === 0) return result;
-
-  const fixSet = new Set(savedFixes);
-  return {
-    ...result,
-    issues: result.issues.map((i) => ({
-      ...i,
-      status: fixSet.has(i.id) ? ('fixed' as const) : i.status,
-    })),
-  };
-}

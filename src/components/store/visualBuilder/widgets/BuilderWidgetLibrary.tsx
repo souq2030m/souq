@@ -448,26 +448,6 @@ const COFFEE_EXTRA_WIDGETS: WidgetDefinition[] = [
   },
 ];
 
-/** Flower-only block types — never offer these on coffee page builder. */
-const COFFEE_HIDDEN_WIDGET_TYPES = new Set([
-  'discounted_bouquets_3d',
-  'product_section_natural',
-  'product_section_coffee', // flower hospitality sweets — not HiBrew machines
-  'promo_banners_pair',
-  'circle_categories',
-  'trending_this_week',
-  'occasion_why_us',
-  'custom_gift_banner',
-  'magazine_section',
-  '8_categories_grid',
-  'categories_grid_8',
-  'category_grid', // flower 8-cats showcase
-  'best_sellers', // flower best-sellers layout
-  'shop_by_category', // flower category cards
-  'featured_collections', // flower stats/collections
-  'featured_posts', // blog/posts not coffee home
-]);
-
 /** HiBrew home — 18 ref widgets (doc #3–6, 8–20 + column row). No flower/generic dupes. */
 export const COFFEE_PAGE_BUILDER_WIDGET_IDS = [
   'w_hero_slider',

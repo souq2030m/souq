@@ -27,16 +27,6 @@ export interface RateLimitStatus {
   maxAttempts: number;
 }
 
-export interface PasswordStrengthResult {
-  score: number; // 0 - 4
-  level: 'weak' | 'fair' | 'good' | 'strong';
-  labelAr: string;
-  labelEn: string;
-  color: string;
-  suggestionsAr: string[];
-  suggestionsEn: string[];
-}
-
 // ---------------------------------------------------------------------------
 // 1. SQL Injection & Malicious Pattern Signatures
 // ---------------------------------------------------------------------------
@@ -277,97 +267,6 @@ export function resetRateLimit(identifier: string): void {
   try {
     localStorage.removeItem(getAttemptKey(identifier));
   } catch {}
-}
-
-// ---------------------------------------------------------------------------
-// 3. Password Strength & Saudi Cyber Security Guidance
-// ---------------------------------------------------------------------------
-export function evaluatePasswordStrength(password: string): PasswordStrengthResult {
-  if (!password) {
-    return {
-      score: 0,
-      level: 'weak',
-      labelAr: 'فارغة',
-      labelEn: 'Empty',
-      color: '#94A3B8',
-      suggestionsAr: ['أدخل كلمة مرور قوية'],
-      suggestionsEn: ['Enter a strong password'],
-    };
-  }
-
-  let score = 0;
-  const suggestionsAr: string[] = [];
-  const suggestionsEn: string[] = [];
-
-  if (password.length >= 8) score++;
-  else {
-    suggestionsAr.push('يجب أن تحتوي على 8 خانات على الأقل');
-    suggestionsEn.push('At least 8 characters required');
-  }
-
-  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score++;
-  else {
-    suggestionsAr.push('اجمع بين الحروف الكبيرة والصغيرة');
-    suggestionsEn.push('Mix uppercase and lowercase letters');
-  }
-
-  if (/\d/.test(password)) score++;
-  else {
-    suggestionsAr.push('أضف رقماً واحداً على الأقل');
-    suggestionsEn.push('Include at least one number');
-  }
-
-  if (/[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(password)) score++;
-  else {
-    suggestionsAr.push('أضف رمزاً خاصاً (مثل: @, #, $, !)');
-    suggestionsEn.push('Include a special symbol (@, #, $, !)');
-  }
-
-  if (score <= 1) {
-    return {
-      score,
-      level: 'weak',
-      labelAr: 'ضعيفة',
-      labelEn: 'Weak',
-      color: '#EF4444',
-      suggestionsAr,
-      suggestionsEn,
-    };
-  }
-
-  if (score === 2) {
-    return {
-      score,
-      level: 'fair',
-      labelAr: 'متوسطة',
-      labelEn: 'Fair',
-      color: '#F59E0B',
-      suggestionsAr,
-      suggestionsEn,
-    };
-  }
-
-  if (score === 3) {
-    return {
-      score,
-      level: 'good',
-      labelAr: 'جيدة',
-      labelEn: 'Good',
-      color: '#3B82F6',
-      suggestionsAr,
-      suggestionsEn,
-    };
-  }
-
-  return {
-    score: 4,
-    level: 'strong',
-    labelAr: 'قوية ومحمية',
-    labelEn: 'Strong & Secure',
-    color: '#10B981',
-    suggestionsAr: ['كلمة المرور متوافقة مع معايير الأمن السيبراني'],
-    suggestionsEn: ['Meets cybersecurity compliance standards'],
-  };
 }
 
 // ---------------------------------------------------------------------------

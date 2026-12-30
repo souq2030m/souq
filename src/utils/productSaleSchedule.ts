@@ -33,18 +33,3 @@ export function effectiveProductPricing(product: Pick<Product, 'price' | 'origin
   return { price: compare, compareAt: null, onSale: false, saleActive: false };
 }
 
-export function mapStorefrontCatalogRow(row: Record<string, unknown>): Record<string, unknown> {
-  const storefrontPrice = row.storefront_price ?? row.price;
-  const storefrontOriginal = row.storefront_original_price ?? row.original_price;
-  if (storefrontPrice != null) {
-    row.price = storefrontPrice;
-  }
-  if (storefrontOriginal !== undefined) {
-    row.original_price = storefrontOriginal;
-  }
-  const list = row.categories ?? row.category_list;
-  if (Array.isArray(list)) {
-    row.category_list = list;
-  }
-  return row;
-}

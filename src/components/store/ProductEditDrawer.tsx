@@ -70,23 +70,6 @@ export const DEFAULT_PRODUCT_EDIT_SECTIONS: Record<ProductEditSectionKey, boolea
   categoryTags: true,
 };
 
-export const PRODUCT_EDIT_SECTION_OPTIONS: {
-  id: ProductEditSectionKey;
-  labelEn: string;
-  labelAr: string;
-}[] = [
-  { id: 'images', labelEn: 'Product Images', labelAr: 'صور المنتج' },
-  { id: 'basic', labelEn: 'Product Name & Basic Info', labelAr: 'اسم المنتج والمعلومات الأساسية' },
-  { id: 'pricing', labelEn: 'Price & Pricing', labelAr: 'السعر والتسعير' },
-  { id: 'inventory', labelEn: 'Inventory & Shipping', labelAr: 'المخزون والشحن' },
-  // variations UI removed (Owner) — keep key in type/defaults off only
-
-  { id: 'categoryTags', labelEn: 'Featured & Tags', labelAr: 'التمييز والوسوم' },
-  { id: 'learnMore', labelEn: 'Learn More Page', labelAr: 'صفحة اعرف المزيد' },
-  { id: 'customFields', labelEn: 'Custom Fields', labelAr: 'الحقول المخصصة' },
-  { id: 'seo', labelEn: 'SEO Settings', labelAr: 'إعدادات تحسين محركات البحث' },
-];
-
 export interface ProductEditDrawerProps {
   isOpen: boolean;
   product: Product | null;

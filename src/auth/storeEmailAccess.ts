@@ -93,16 +93,6 @@ export function setStoreLoginEmailActive(storeId: string, active: boolean): void
   writeJson(ACTIVE_KEY, map as Record<string, unknown>);
 }
 
-export function toggleStoreLoginEmailActive(storeId: string): boolean {
-  const next = !isStoreLoginEmailActive(storeId);
-  setStoreLoginEmailActive(storeId, next);
-  return next;
-}
-
-export function listStoreLoginEmailActiveFlags(): EmailActiveMap {
-  return { ...readJson<EmailActiveMap>(ACTIVE_KEY), ...hydratedActive };
-}
-
 /** Master-set login email for a store (overrides seeded / ownerEmail for auth). */
 export function getStoreLoginEmailOverride(storeId: string): string | null {
   const id = String(storeId || '').trim();
@@ -137,15 +127,6 @@ export function setStoreLoginEmailOverride(storeId: string, email: string): stri
   map[id] = normalized;
   writeJson(EMAIL_OVERRIDE_KEY, map as Record<string, unknown>);
   return normalized;
-}
-
-export function clearStoreLoginEmailOverride(storeId: string): void {
-  const id = String(storeId || '').trim();
-  if (!id) return;
-  delete hydratedOverride[id];
-  const map = readJson<EmailOverrideMap>(EMAIL_OVERRIDE_KEY);
-  delete map[id];
-  writeJson(EMAIL_OVERRIDE_KEY, map as Record<string, unknown>);
 }
 
 export function listStoreLoginEmailOverrides(): EmailOverrideMap {

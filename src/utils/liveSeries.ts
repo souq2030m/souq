@@ -248,77 +248,11 @@ export function ensureChartSeries(
   return series;
 }
 
-export function revenueByWeek(orders: Order[]): { label: string; value: number }[] {
-  if (!orders.length) return [];
-  const withDates = orders
-    .map((o) => ({ o, d: getOrderDate(o) }))
-    .filter((x): x is { o: Order; d: Date } => Boolean(x.d))
-    .sort((a, b) => a.d.getTime() - b.d.getTime());
-
-  if (!withDates.length) {
-    const total = orders.reduce((s, o) => s + (Number(o.total) || 0), 0);
-    return [{ label: 'All', value: total }];
-  }
-
-  const origin = withDates[0].d.getTime();
-  const weekMs = 7 * 24 * 60 * 60 * 1000;
-  const map = new Map<number, number>();
-  withDates.forEach(({ o, d }) => {
-    const w = Math.floor((d.getTime() - origin) / weekMs);
-    map.set(w, (map.get(w) || 0) + (Number(o.total) || 0));
-  });
-  return Array.from(map.entries())
-    .sort((a, b) => a[0] - b[0])
-    .map(([w, value]) => ({ label: `W${w + 1}`, value }));
-}
-
 export function sparkFromSeries(series: { value: number }[]): number[] {
   if (!series.length) return [0, 0];
   const vals = series.map((s) => s.value);
   if (vals.length === 1) return [vals[0], vals[0]];
   return vals;
-}
-
-export type SourceAgg = {
-  source: string;
-  count: number;
-  total: number;
-  pct: number;
-};
-
-export function aggregateOrderSources(orders: Order[]): SourceAgg[] {
-  if (!orders.length) return [];
-  const map = new Map<string, { count: number; total: number }>();
-  orders.forEach((o) => {
-    const src = (o.source && String(o.source).trim()) || 'Unknown';
-    const cur = map.get(src) || { count: 0, total: 0 };
-    cur.count += 1;
-    cur.total += Number(o.total) || 0;
-    map.set(src, cur);
-  });
-  const n = orders.length;
-  return Array.from(map.entries())
-    .map(([source, v]) => ({
-      source,
-      count: v.count,
-      total: v.total,
-      pct: Math.round((v.count / n) * 1000) / 10,
-    }))
-    .sort((a, b) => b.count - a.count);
-}
-
-export function sourceTone(source: string): {
-  accent: string;
-  icon: 'whatsapp' | 'instagram' | 'google' | 'direct' | 'other';
-} {
-  const s = source.toLowerCase();
-  if (s.includes('whatsapp')) return { accent: 'var(--tone-success)', icon: 'whatsapp' };
-  if (s.includes('instagram')) return { accent: 'var(--tone-danger)', icon: 'instagram' };
-  if (s.includes('google')) return { accent: 'var(--tone-info)', icon: 'google' };
-  if (s.includes('direct') || s.includes('unknown')) {
-    return { accent: 'var(--muted)', icon: 'direct' };
-  }
-  return { accent: 'var(--accent)', icon: 'other' };
 }
 
 export function statusChipStyle(status: string): CSSProperties {

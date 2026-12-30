@@ -224,23 +224,6 @@ export function canAbility(
   return false;
 }
 
-export function listRoles(portal?: 'master' | 'store'): Array<{
-  slug: RoleSlug;
-  label: string;
-  portal: 'master' | 'store';
-  level: number;
-}> {
-  return (Object.keys(CATALOG) as RoleSlug[])
-    .filter((slug) => slug !== 'viewer')
-    .filter((slug) => !portal || CATALOG[slug].portal === portal)
-    .map((slug) => ({
-      slug,
-      label: CATALOG[slug].label,
-      portal: CATALOG[slug].portal,
-      level: CATALOG[slug].level,
-    }));
-}
-
 /**
  * Strict Security Guard: Only super_admin (Owner) can permanently delete stores / master-level entities.
  * Partner / Sub-admin roles are explicitly blocked from master destructive deletion operations.
@@ -257,11 +240,5 @@ export function canDeleteEntities(role?: string | null): boolean {
 export function canDeleteStoreOrders(role?: string | null): boolean {
   const r = normalizeRole(role);
   return r === 'super_admin' || r === 'admin' || r === 'manager';
-}
-
-/** Check whether a role is a Master Portal Admin (Super Admin or Partner) */
-export function isMasterPortalUser(role?: string | null): boolean {
-  const r = normalizeRole(role);
-  return r === 'super_admin' || r === 'partner';
 }
 

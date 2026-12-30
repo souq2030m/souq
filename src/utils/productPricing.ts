@@ -15,13 +15,6 @@ export function hasActiveSale(regularPrice: number, salePrice: number): boolean 
   return salePrice > 0 && regularPrice > 0 && salePrice < regularPrice;
 }
 
-/** Selling price the customer pays */
-export function sellingPrice(regularPrice: number, salePrice?: number | null): number {
-  const sale = Number(salePrice ?? 0);
-  const regular = Number(regularPrice ?? 0);
-  return hasActiveSale(regular, sale) ? sale : regular;
-}
-
 export function toApiPricing(
   regularPrice: number,
   salePrice?: number | null,

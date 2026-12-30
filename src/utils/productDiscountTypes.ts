@@ -11,13 +11,6 @@ export type ProductDiscountType =
 
 export type ProductQuantityReward = 'free' | 'amount' | 'percent';
 
-export const PRODUCT_DISCOUNT_TYPES: ProductDiscountType[] = [
-  'percentage',
-  'fixed_amount',
-  'fixed_price',
-  'quantity_offer',
-];
-
 export function isProductQuantityReward(v: unknown): v is ProductQuantityReward {
   return v === 'free' || v === 'amount' || v === 'percent';
 }
@@ -100,14 +93,3 @@ export function percentFromAmount(fromPrice: number, amount: number): number {
   return discountRatePercent(fromPrice, Math.max(0, fromPrice - Math.max(0, amount)));
 }
 
-/** Paid units in a Buy X Get Y Free cycle. */
-export function quantityOfferPaidUnits(qty: number, buy: number, getFree: number): number {
-  const q = Math.max(0, Math.floor(Number(qty) || 0));
-  const b = Math.max(1, Math.floor(Number(buy) || 1));
-  const g = Math.max(0, Math.floor(Number(getFree) || 0));
-  if (q <= 0 || g <= 0) return q;
-  const cycle = b + g;
-  const full = Math.floor(q / cycle);
-  const rem = q % cycle;
-  return full * b + Math.min(rem, b);
-}

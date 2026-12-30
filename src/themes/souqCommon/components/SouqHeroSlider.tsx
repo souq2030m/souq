@@ -540,11 +540,3 @@ const SouqHeroSliderUnit: React.FC<SouqHeroSliderProps> = ({
   );
 };
 
-export const SouqHeroSliderSkeleton: React.FC<{ locale?: 'ar' | 'en' }> = ({ locale = 'ar' }) => (
-  <SouqFoundationShellSkeleton
-    locale={locale}
-    showTopBar={false}
-    showNavbar={false}
-    showHero
-  />
-);

@@ -194,8 +194,6 @@ export const INITIAL_PRODUCTS: Record<string, Product[]> = {
 };
 
 const nowMs = Date.now();
-const dayMs = 86400000;
-
 /** Demo/live seed for Makkah store — Total 6 = In Progress 2 + Delivered 4 (Pending 0). */
 const STORE_1_DEMO_ORDERS: Order[] = [
   {

@@ -59,5 +59,3 @@ export const SouqEMakkahLogo: React.FC<LogoProps> = ({ className = '', isAr = fa
   );
 };
 
-export const SouqPointMark = SouqEMakkahMark;
-export const SouqPointLogo = SouqEMakkahLogo;

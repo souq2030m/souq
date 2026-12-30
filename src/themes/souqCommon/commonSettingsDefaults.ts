@@ -183,4 +183,3 @@ export const SOUQ_COMMON_SETTINGS_DEFAULTS = {
   },
 } as const;
 
-export type SouqCommonSettings = typeof SOUQ_COMMON_SETTINGS_DEFAULTS;

@@ -437,20 +437,6 @@ export function toUserFriendlyError(
   return softKeys || pick('unknown', loc);
 }
 
-/** Convenience for catch blocks: friendly message with optional action fallback key. */
-export function friendlyCatchMessage(
-  err: unknown,
-  fallback?: MsgPair | string,
-  locale?: FriendlyLocale | string | boolean | null,
-): string {
-  const loc = resolveFriendlyLocale(locale);
-  const mapped = toUserFriendlyError(err, loc);
-  if (mapped !== pick('unknown', loc)) return mapped;
-  if (!fallback) return mapped;
-  if (typeof fallback === 'string') return toUserFriendlyError(fallback, loc);
-  return fallback[loc];
-}
-
 /** Map HTTP status (+ optional JSON body message) for apiFetch. */
 export function friendlyHttpError(
   status: number,

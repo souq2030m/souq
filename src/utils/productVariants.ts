@@ -81,32 +81,6 @@ function uniqueSelectedValues(
   return out;
 }
 
-/** Cartesian product of selected option values → option maps */
-export function generateVariantCombos(
-  options: ProductOptionDefinition[],
-): Array<Record<string, string>> {
-  const active = options
-    .map((opt) => ({
-      name: opt.name,
-      values: uniqueSelectedValues(optionValuesList(opt.values)),
-    }))
-    .filter((o) => o.values.length > 0);
-
-  if (active.length === 0) return [];
-
-  let combos: Array<Record<string, string>> = [{}];
-  for (const opt of active) {
-    const next: Array<Record<string, string>> = [];
-    for (const c of combos) {
-      for (const v of opt.values) {
-        next.push({ ...c, [opt.name]: v.label });
-      }
-    }
-    combos = next;
-  }
-  return combos;
-}
-
 export interface GeneratedVariantInput {
   options: ProductOptionDefinition[];
   previous: ProductVariation[];
@@ -363,67 +337,16 @@ export function sumVariantStock(variations: ProductVariation[] | undefined | nul
   }, 0);
 }
 
-export function hasUnlimitedVariant(variations: ProductVariation[] | undefined | null): boolean {
-  return Boolean(variations?.some((v) => v.isActive && v.unlimitedStock));
-}
-
 export function isVariantPurchasable(v: ProductVariation | null | undefined, qty = 1): boolean {
   if (!v || !v.isActive) return false;
   if (v.unlimitedStock) return true;
   return (Number(v.stock) || 0) >= qty;
 }
 
-/** Human-readable option summary from a variant options map. */
-export function variationOptionsLabel(
-  options: Record<string, string> | undefined | null,
-  isAr = false,
-): string {
-  if (!options) return '';
-  const keyLabel = (k: string) => {
-    if (!isAr) return k;
-    const map: Record<string, string> = {
-      size: 'المقاس',
-      color: 'اللون',
-      weight: 'الوزن',
-      material: 'المادة',
-      custom: 'مخصص',
-    };
-    return map[k.toLowerCase()] || k;
-  };
-  return Object.entries(options)
-    .filter(([, v]) => v != null && String(v).trim() !== '')
-    .map(([k, v]) => `${keyLabel(k)}: ${v}`)
-    .join(' · ');
-}
-
 export function isVariantLowStock(v: ProductVariation): boolean {
   if (v.unlimitedStock) return false;
   const threshold = v.lowStockAlert ?? 5;
   return (Number(v.stock) || 0) > 0 && (Number(v.stock) || 0) <= threshold;
-}
-
-export function findDuplicateSkus(variations: ProductVariation[]): string[] {
-  const seen = new Map<string, number>();
-  for (const v of variations) {
-    const sku = String(v.sku || '')
-      .trim()
-      .toLowerCase();
-    if (!sku) continue;
-    seen.set(sku, (seen.get(sku) || 0) + 1);
-  }
-  return [...seen.entries()].filter(([, n]) => n > 1).map(([sku]) => sku);
-}
-
-export function findDuplicateBarcodes(variations: ProductVariation[]): string[] {
-  const seen = new Map<string, number>();
-  for (const v of variations) {
-    const code = String(v.barcode || '')
-      .trim()
-      .toLowerCase();
-    if (!code) continue;
-    seen.set(code, (seen.get(code) || 0) + 1);
-  }
-  return [...seen.entries()].filter(([, n]) => n > 1).map(([c]) => c);
 }
 
 export function findDuplicateOptionCombos(variations: ProductVariation[]): string[] {

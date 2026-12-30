@@ -79,6 +79,3 @@ export function normalizeProductSalesChannels(raw: unknown): string[] {
   return kept.length > 0 ? kept : ['Online Store'];
 }
 
-export function listAllProductChannels(): readonly ProductChannelDef[] {
-  return PRODUCT_CHANNELS;
-}

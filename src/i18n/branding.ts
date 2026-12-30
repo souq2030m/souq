@@ -751,8 +751,6 @@ export const BRAND_FONTS_AR = (
   ] as BrandFontArId[]
 ).map((id) => BRAND_FONTS[id]);
 
-export const BRAND_FONTS_UR = BRAND_FONTS_AR;
-
 export const BRAND_FONT_IDS = Object.keys(BRAND_FONTS) as BrandFontId[];
 
 export const BRAND_ICON_RADIUS: Record<

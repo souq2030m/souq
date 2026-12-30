@@ -9,8 +9,6 @@ import {
 } from '../../api/tenantApi';
 import type { ThemeConfig } from './types/theme';
 
-export const SELIA_THEME_ID = 'theme-souq-selia-default';
-
 type SeliaBag = {
   draft?: ThemeConfig | null;
   published?: ThemeConfig | null;

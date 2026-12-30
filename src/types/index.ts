@@ -919,8 +919,6 @@ export interface ShippingZone {
   status: 'active' | 'inactive';
 }
 
-export type ShippingRate = ShippingZone;
-
 export interface PlatformBlog {
   id: string;
   title: string;
@@ -983,7 +981,6 @@ export type ShippingMethodType =
   | 'cod';
 
 export type ShippingFulfillmentMode = 'own_delivery' | 'courier';
-export type ShippingRateMode = 'fixed' | 'per_kg' | 'per_km' | 'zone';
 export type ShippingPaymentOption = 'cod' | 'online' | 'bank_transfer';
 export type ShippingEtaType = 'same_day' | 'hours' | 'days';
 
@@ -1141,95 +1138,6 @@ export interface PaymentTransactionItem {
   payerPhone?: string;
   trackingNumber?: string;
   createdAt: string;
-}
-
-export interface PaymentAnalyticsReport {
-  kpis: {
-    total_transactions: number;
-    successful_payments: number;
-    failed_payments: number;
-    pending_payments: number;
-    refunds: number;
-    total_volume: number;
-    total_fees: number;
-    net_volume: number;
-    conversion_rate: string;
-    digital_payment_percent: string;
-  };
-  methods_breakdown: { name: string; orders: number; sales: number; fee: number; share: string }[];
-  gateways_breakdown: { name: string; orders: number; sales: number; fee: number; share: string }[];
-}
-
-export interface ShippingAnalyticsReport {
-  kpis: {
-    total_shipments: number;
-    delivered: number;
-    in_transit: number;
-    pending: number;
-    failed: number;
-    cancelled: number;
-    returned: number;
-    cod_shipments: number;
-    total_shipping_cost: number;
-    on_time_delivery_rate: string;
-    avg_delivery_time: string;
-  };
-  carrier_performance: { name: string; orders: number; cost: number; avgDays: string; onTime: string }[];
-  zones_performance: { zone: string; orders: number; shipping_cost: number }[];
-}
-
-export interface NotificationChannelConfig {
-  enabled: boolean;
-  provider: string;
-  sender_phone?: string;
-  sender_id?: string;
-  auto_notify_customer: boolean;
-  auto_notify_merchant: boolean;
-  connected?: boolean;
-  ready?: boolean;
-  verified?: boolean;
-  verified_address?: string;
-  verified_at?: string;
-  allow_platform_mail?: boolean;
-  from_address?: string;
-  from_name?: string;
-  smtp?: {
-    host?: string;
-    port?: number;
-    encryption?: string;
-    username?: string;
-    password?: string;
-    from_address?: string;
-    from_name?: string;
-    password_set?: boolean;
-  };
-}
-
-export interface NotificationTemplateItem {
-  event: string;
-  name_en: string;
-  name_ar: string;
-  sms_template_ar: string;
-  sms_template_en: string;
-  whatsapp_template_ar: string;
-  whatsapp_template_en: string;
-  email_subject_ar?: string;
-  email_subject_en?: string;
-  email_body_ar?: string;
-  email_body_en?: string;
-}
-
-export interface StoreNotificationSettings {
-  store_id: string;
-  channels: {
-    whatsapp: NotificationChannelConfig;
-    sms: NotificationChannelConfig;
-    email?: NotificationChannelConfig;
-  };
-  templates: Record<string, NotificationTemplateItem>;
-  merchant_alert_phones: string[];
-  merchant_alert_emails?: string[];
-  locale?: string;
 }
 
 export * from './media';

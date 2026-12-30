@@ -185,13 +185,6 @@ export function buildRegisterUrl(token: string): string {
   return `${origin}/join/${encodeURIComponent(code)}`;
 }
 
-/** Legacy long query URL (still valid). */
-export function buildRegisterUrlLegacy(token: string): string {
-  const origin =
-    typeof window !== 'undefined' ? window.location.origin : 'https://mieraf-ksa.com';
-  return `${origin}/store/register?invite=${encodeURIComponent(token)}`;
-}
-
 export function readInviteFromLocation(): string | null {
   if (typeof window === 'undefined') return null;
   const q = new URLSearchParams(window.location.search).get('invite');

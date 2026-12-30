@@ -50,24 +50,6 @@ export interface MediaPickerModalProps {
 
 type TabType = 'library' | 'upload' | 'gdrive';
 
-// Display labels for raw media type keys (stored values are never changed)
-const TYPE_LABELS: Record<string, { en: string; ar: string }> = {
-  image: { en: 'Image', ar: 'صورة' },
-  video: { en: 'Video', ar: 'فيديو' },
-  gif: { en: 'GIF', ar: 'GIF' },
-  svg: { en: 'SVG', ar: 'SVG' },
-};
-
-// Display labels for raw folder keys
-const FOLDER_LABELS: Record<string, { en: string; ar: string }> = {
-  products: { en: 'Products', ar: 'المنتجات' },
-  banners: { en: 'Banners & Hero', ar: 'البانرات والعروض' },
-  categories: { en: 'Categories', ar: 'التصنيفات' },
-  branding: { en: 'Branding & Logos', ar: 'الهوية والشعار' },
-  marketing: { en: 'Marketing & Videos', ar: 'التسويق والفيديوهات' },
-  general: { en: 'General', ar: 'عام' },
-};
-
 export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
   isOpen,
   onClose,

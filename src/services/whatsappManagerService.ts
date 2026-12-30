@@ -17,7 +17,6 @@ import type {
   WhatsAppSupportRequestItem,
   MasterWhatsAppProtectionOverview,
   WhatsAppPolicyUpdatePayload,
-  WhatsAppProtectionAuditItem,
 } from '../types/whatsapp';
 
 export async function fetchWhatsAppOverview(storeId: string): Promise<WhatsAppOverviewData> {
@@ -436,20 +435,6 @@ export async function updateMasterWhatsAppSupportRequestApi(
     portal: 'master',
     body: payload,
   });
-}
-
-export async function fetchMasterWhatsAppProtectionAuditLogs(
-  storeId?: string,
-  limit = 100,
-): Promise<WhatsAppProtectionAuditItem[]> {
-  const q = new URLSearchParams();
-  if (storeId) q.set('store_id', storeId);
-  q.set('limit', String(limit));
-  const res = await apiFetch<{ success: boolean; data: WhatsAppProtectionAuditItem[] }>(
-    `/master/whatsapp/protection/audit-logs?${q.toString()}`,
-    { portal: 'master' },
-  );
-  return res.data || [];
 }
 
 

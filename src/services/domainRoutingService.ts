@@ -203,14 +203,6 @@ export function normalizeHostname(raw: string): string {
 }
 
 /**
- * Check if the host belongs to master administration portal.
- */
-export function isMasterPortalHost(hostname: string): boolean {
-  const norm = normalizeHostname(hostname);
-  return norm.startsWith('master.') || norm.startsWith('admin-master.') || norm === 'app.unityteck.com';
-}
-
-/**
  * Fallback theme when MySQL theme_id is unknown (local resolve only).
  * Prefer store.theme_id / activeThemeId from API — never treat Flora as forever locked.
  */

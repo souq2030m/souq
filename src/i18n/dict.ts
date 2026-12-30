@@ -1266,7 +1266,3 @@ export function translate(locale: AppLocale, key: DictKey): string {
   return key;
 }
 
-/** Direct bilingual pick for nav / chrome (locale-locked). */
-export function chromePair(locale: AppLocale, en: string, ar: string): string {
-  return locale === 'ar' ? ar : en;
-}

@@ -29,55 +29,6 @@ export const DEFAULT_SEO_LINK_SETTINGS: SeoLinkSettings = {
   twitterCard: 'summary_large_image',
 };
 
-const PRESET_PATTERNS: Record<
-  Exclude<SeoPermalinkPreset, 'custom'>,
-  Pick<SeoLinkSettings, 'productPattern' | 'categoryPattern' | 'blogPattern' | 'pagePattern' | 'dateInUrl'>
-> = {
-  plain: {
-    productPattern: '/?p={id}',
-    categoryPattern: '/?cat={slug}',
-    blogPattern: '/?post={slug}',
-    pagePattern: '/?page={slug}',
-    dateInUrl: false,
-  },
-  post_name: {
-    productPattern: '/{post_type}/{slug}',
-    categoryPattern: '/category/{slug}',
-    blogPattern: '/blog/{slug}',
-    pagePattern: '/{slug}',
-    dateInUrl: false,
-  },
-  date: {
-    productPattern: '/{yyyy}/{mm}/{dd}/{slug}',
-    categoryPattern: '/category/{slug}',
-    blogPattern: '/{yyyy}/{mm}/{slug}',
-    pagePattern: '/{slug}',
-    dateInUrl: true,
-  },
-  post_type: {
-    productPattern: '/{post_type}/{yyyy}/{mm}/{slug}',
-    categoryPattern: '/{post_type}/category/{slug}',
-    blogPattern: '/{post_type}/{slug}',
-    pagePattern: '/{post_type}/page/{slug}',
-    dateInUrl: true,
-  },
-};
-
-export function applySeoPermalinkPreset(
-  preset: SeoPermalinkPreset,
-  current: SeoLinkSettings,
-): SeoLinkSettings {
-  if (preset === 'custom') {
-    return { ...current, preset: 'custom' };
-  }
-  const base = PRESET_PATTERNS[preset];
-  return {
-    ...current,
-    preset,
-    ...base,
-  };
-}
-
 export function normalizeSeoLinkSettings(raw: unknown): SeoLinkSettings {
   const src = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const presetRaw = String(src.preset || DEFAULT_SEO_LINK_SETTINGS.preset);
