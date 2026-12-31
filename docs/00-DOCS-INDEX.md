@@ -139,9 +139,9 @@ Yeh index **poori docs folder** ko task ke hisaab se arrange karti hai. Naye age
 | `mieraf-ksa.com` | Central API + coffee + Master |
 | `mieraf-ksa.com/master` | SuperAdmin only |
 | `giftshop-sa.com` | Flowers flagship storefront `/admin` |
-| `souq.mieraf-ksa.com` | Public Souq marketing / pricing |
+| `www.souq-point.com` | Public Souq marketing / pricing |
 
-SQL helpers: `database/hostinger/14_starter_theme_entitlements.sql`, `15_souq_common_themes.sql`.
+SQL helpers: `database/hostinger/14_starter_theme_entitlements.sql`, `15_selia_default_theme.sql`.
 
 ---
 

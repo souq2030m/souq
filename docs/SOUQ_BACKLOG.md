@@ -139,6 +139,7 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **P5-06** | Backups, outer `D:\sueman` folders, duplicate `public/` images, moving existing code | **OPEN** · Owner pick needed · see `SOUQ_OPTIMIZATION_REPORT.md` |
 | **P5-07** | Remove `store-souq-default` + `store-ahadstore` everywhere, safe speed fixes | **DONE** 2026-12-31 · Owner: deploy + delete `ahadstore` subdomain in Hostinger |
 | **P5-08** | Remove Hadaya/Flora, Souq Common, Global Foundation themes + old Page Builder (Selia editor only) | **DONE** 2026-12-31 · Owner: deploy |
+| **P5-09** | Remove old `souq.mieraf-ksa.com` marketing site (server `/souq`, local code, `SOUQWEB`) | **DONE** 2026-12-31 · Owner: delete both old website entries in hPanel |
 
 ## Explicitly deferred (need Owner / provider)
 

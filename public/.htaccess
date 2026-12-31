@@ -119,14 +119,6 @@ DirectoryIndex storefront-shell.php index.html
   RewriteRule ^j/(.*)$ /storefront-shell.php [L,QSA]
   RewriteRule ^onboard/(.*)$ /storefront-shell.php [L,QSA]
 
-  # Route souq.mieraf-ksa.com host to /souq directory
-  RewriteCond %{HTTP_HOST} ^souq\.mieraf-ksa\.com$ [NC]
-  RewriteCond %{REQUEST_URI} !^/souq(?:/|$)
-  RewriteRule ^(.*)$ /souq/$1 [L]
-
-  # Support souq static export /_next assets
-  RewriteRule ^_next/(.*)$ /souq/_next/$1 [L]
-
   # Main Vite index JS via PHP — hCDN/LiteSpeed keep stale hashed copies after FTP overwrite.
   RewriteRule ^assets/index-[A-Za-z0-9_-]+\.js$ /assets/spa-bundle.php [L,QSA]
 

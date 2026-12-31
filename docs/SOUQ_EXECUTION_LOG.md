@@ -10,7 +10,7 @@
 
 | Field | Value |
 |-------|--------|
-| **NOW** | P5-08 done (old themes + Page Builder removed, Selia editor only). NEXT: Owner deploy + remove `ahadstore` subdomain in Hostinger. Earlier: Owner t4u **deploy + push 2026-12-26**: `deploy:api` + `deploy:fast` Flowers **418** / Central **418**. Live coffee preview JPEG **200** 233406 bytes; PPT2 `layer-0.webp` **200** both hosts. Health both `active_live_mysql`. Admin stays OTP login. Coffee `bgImage` still empty until merchant re-saves. Git push `souq`. |
+| **NOW** | P5-09 done (old souq.mieraf-ksa.com site removed). NEXT: Owner deploy + remove `ahadstore` subdomain in Hostinger. Earlier: Owner t4u **deploy + push 2026-12-26**: `deploy:api` + `deploy:fast` Flowers **418** / Central **418**. Live coffee preview JPEG **200** 233406 bytes; PPT2 `layer-0.webp` **200** both hosts. Health both `active_live_mysql`. Admin stays OTP login. Coffee `bgImage` still empty until merchant re-saves. Git push `souq`. |
 | **Branch tip** | `fix/product-discount-types` @ **`f71a83c`** pushed `souq` · `main` abhi `e135ba3` |
 | **PRIMARY chat** | Owner “NEXT” chat · LOG is truth |
 | **Other chats** | Do not re-code same P0 id · done kaam mat chhedo |
@@ -26,6 +26,7 @@
 | **P5-05** | Removed 118 unused code files and 285 dead declarations (~31.9k lines), 74 unused duplicate `src/` images, 4 unused npm packages, stale local deploy snapshots. Compressed 85 `public/` images (33.2 → 12.8 MB). Stronger lean rule + `npm run check:lean`. Build pass. Gitleaks clean. Health both 200 `active_live_mysql`. **NEXT:** P5-06 on Owner pick. | `fix/product-discount-types` · this commit |
 | **P5-07** | Owner: delete Souq Default + Ahad stores. Live DB: 3,225 rows in 44 tables removed (backup `backups/deleted-stores-souq-default-ahadstore-2026-12-31.sql.gz`); other stores unchanged. Removed their code, scripts, folders, rules, docs. Lazy admin chrome + auth pages, theme preload follows the active theme, delayed editor prefetch. Initial JS 1,798 → 1,556 KB. Build pass, no new type errors. Gitleaks clean. Health both 200 `active_live_mysql`. **NEXT:** Owner deploy + Hostinger subdomain removal. | `fix/product-discount-types` · this commit |
 | **P5-08** | Owner: permanently delete Hadaya/Flora, 4 Souq Common, Global Foundation themes and the old Page Builder. ~230 files / ~89.6k lines removed. 11 `themes_catalog` rows deleted live; backend purges re-seeded rows. Deleted-stores backup removed. Build pass, type errors 666 → 411. Gitleaks clean. Health both 200 `active_live_mysql`. **NEXT:** Owner deploy. | `fix/product-discount-types` · this commit |
+| **P5-09** | Owner: delete `souq.mieraf-ksa.com` + `coffee.giftshop-sa.com`. Removed server `/souq`, its local code in `D:\sueman` and `SOUQWEB` (~720 MB), and the `.htaccess` route. `coffee.giftshop-sa.com` is a parked page with no files in FTP, code, or DB. Health both 200 `active_live_mysql`. **NEXT:** Owner removes both website entries in hPanel. | `fix/product-discount-types` · this commit |
 
 ## Session 2026-12-26
 

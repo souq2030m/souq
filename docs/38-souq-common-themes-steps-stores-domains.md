@@ -50,7 +50,7 @@ Theme switch = `theme_id` + `settings.by_theme` only — **products / orders / c
 
 | Surface | Domain | Kaun use kare |
 |---------|--------|----------------|
-| **Souq marketing / pricing / themes pitch** | `https://souq.mieraf-ksa.com` | Public visitors — plans 100/300/500, add-ons, Hostinger offer |
+| **Souq marketing / pricing / themes pitch** | `https://www.souq-point.com` | Public visitors — plans 100/300/500, add-ons, Hostinger offer |
 | **Master Admin (platform)** | `https://mieraf-ksa.com/master` | SuperAdmin only — stores, plans, theme grants, hosting slots |
 | **Central storefront + coffee + APIs** | `https://mieraf-ksa.com` | Coffee storefront, shared API, future common-tenant preview |
 | **Flowers storefront** | `https://giftshop-sa.com` | Flagship flowers only (Master **banned** on this host) |
@@ -117,7 +117,7 @@ Billing: **1 / 6 (−15%) / 12 (−25%)** months.
 Add-ons (AI / WhatsApp / social): **price pehle**, unlock payment + Master ke baad.  
 Inactivity: 30 → warn · 60 → warn2 · 90 → Master terminate.
 
-Dashboard: `StoreMarketplacePlans` · Public: `souq.mieraf-ksa.com/*/pricing`.
+Dashboard: `StoreMarketplacePlans` · Public: `www.souq-point.com/*/pricing`.
 
 ---
 
@@ -131,7 +131,7 @@ GET .../api/storefront/theme?store_id=store-coffee       → coffee id (not flor
 GET .../api/storefront/theme?store_id=store-1            → flowers id
 GET .../api/storefront/theme?store_id=store-bleco        → transport id
 GET .../api/marketplace/addons?store_id=<new>            → price-first locks
-https://souq.mieraf-ksa.com/ar/pricing                   → 100/300/500 + add-ons copy
+https://www.souq-point.com/ar/pricing                    → 100/300/500 + add-ons copy
 ```
 
 PHPUnit: `SouqBilling*` · `SouqMarketplace*` · `ThemeEntitlement*`.

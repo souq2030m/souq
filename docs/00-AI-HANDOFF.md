@@ -63,7 +63,7 @@ scripts/                           ← deploy / smoke / gate
 - Central / Coffee / Master: `https://mieraf-ksa.com` → coffee `store-coffee` (flagship)
 - Car / Bleco: `store-bleco` on central mapping (flagship transport)
 - **Naye stores:** common themes — steps `docs/38-souq-common-themes-steps-stores-domains.md`
-- Souq marketing: `https://souq.mieraf-ksa.com` (pricing 100/300/500)
+- Souq marketing: `https://www.souq-point.com` (pricing 100/300/500)
 - Master login: `https://mieraf-ksa.com/master/login`
 - Health: `GET /api/health` → `active_live_mysql` expected
 - Docs index: `docs/00-DOCS-INDEX.md`
