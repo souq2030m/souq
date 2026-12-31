@@ -42,8 +42,8 @@ const FLOW_STEPS = [
     n: '3',
     t: 'Own dashboard + plan',
     tAr: 'لوحة تحكم خاصة + باقة',
-    d: 'Plan gates · Souq common retail theme + starter catalog',
-    dAr: 'صلاحيات الباقة · قالب سوق المشترك (تجزئة) + كتالوج ابتدائي',
+    d: 'Plan gates · Selia default theme + starter catalog',
+    dAr: 'صلاحيات الباقة · ثيم سيليا الافتراضي + كتالوج ابتدائي',
   },
   {
     n: '4',
@@ -246,8 +246,8 @@ export const MasterOnboarding: React.FC = () => {
         </div>
         <p className="text-xs text-slate-500 mt-0.5 max-w-3xl leading-relaxed">
           {isAr
-            ? 'يشارك المدير رابط دعوة الحساب فقط. ينشئ العميل حسابه بنفسه ← ويحصل على لوحة تحكم متجره. عند التفعيل يُثبَّت تلقائياً قالب سوق المشترك (تجزئة) حسب الباقة مع صلاحيات القوالب والكتالوج الابتدائي؛ ثم يتبع كل شيء هوية ذلك المتجر.'
-            : 'Master only shares an account invite link. Client creates their own account → gets their own store dashboard. On redeem, the store is auto-provisioned with Souq common retail (default theme) plus plan entitlements and a starter catalog; then everything follows that store’s branding.'}
+            ? 'يشارك المدير رابط دعوة الحساب فقط. ينشئ العميل حسابه بنفسه ← ويحصل على لوحة تحكم متجره. عند التفعيل يُثبَّت تلقائياً ثيم سيليا الافتراضي مع الكتالوج الابتدائي؛ ثم يتبع كل شيء هوية ذلك المتجر.'
+            : 'Master only shares an account invite link. Client creates their own account → gets their own store dashboard. On redeem, the store is auto-provisioned with the Selia default theme and a starter catalog; then everything follows that store’s branding.'}
         </p>
       </div>
 

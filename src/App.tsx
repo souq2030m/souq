@@ -44,10 +44,8 @@ import { readStoreIdentity, resolveStoreDisplayName } from './themes/settings/st
 import { lazyNamed, lazyWithRetry, reloadOnceForStaleChunk } from './utils/lazyWithRetry';
 import { Lock, ShieldAlert } from 'lucide-react';
 import { CORE_STORE_CONTROL_IDS, isStoreControlEnabled, syncStoreControlsFromBackend } from './services/storeControlService';
-import { getDefaultStoreTheme } from './auth/defaultTheme';
 import { isCoffeeAiToolsPageHidden, isStoreTabComingSoon, resolveCoffeeHiddenStoreTab } from './config/storeTabVisibility';
 import { adminHomeHref, isAdminChromePath, isStorefrontPath } from './utils/spaNavigationGuard';
-import { useAdminInnerLayer } from './hooks/useAdminInnerLayer';
 import { KeepAlivePane, useTabKeepAlive } from './hooks/useTabKeepAlive';
 import { SkeletonProvider, SkeletonPage } from './components/common/skeleton';
 // HolstChromeBar retired — unified MasterTopBar / StoreTopBar (docs/21)
@@ -415,22 +413,6 @@ const StoreBackupRestoreCenter = lazyWithRetry(() =>
     default: m.StoreBackupRestoreCenter,
   })),
 );
-import { preloadVisualThemeBuilder } from './components/store/visualBuilder/preloadVisualBuilder';
-import { ThemeBuilderLoadingShell } from './components/store/visualBuilder/ThemeBuilderLoadingShell';
-import { preloadWordPressThemeCustomizer } from './components/store/themeCustomizer/preloadWordPressThemeCustomizer';
-
-const VisualThemeBuilder = lazyWithRetry<React.ComponentType<any>>(() =>
-  preloadVisualThemeBuilder().then((m: any) => ({
-    default: m.VisualThemeBuilder,
-  })),
-);
-
-const WordPressThemeCustomizer = lazyWithRetry(() =>
-  preloadWordPressThemeCustomizer().then((m: any) => ({
-    default: m.WordPressThemeCustomizer,
-  })),
-);
-
 import { DateRangeProvider } from './context/DateRangeContext';
 import { NotificationsProvider, useNotifications } from './notification-system/hooks/useNotifications';
 
@@ -661,229 +643,6 @@ function AdminContent() {
       clearInterval(interval);
     };
   }, [mode, activeStore?.id]);
-
-  const [isVisualBuilderOpen, setIsVisualBuilderOpen] = useState(() => {
-    try {
-      if (typeof window === 'undefined') return false;
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('builder') === '1' || params.get('builder') === 'true' || params.get('tab') === 'builder') {
-        return true;
-      }
-      return sessionStorage.getItem('unityteck_visual_builder_open') === '1';
-    } catch {
-      return false;
-    }
-  });
-
-  const [visualBuilderThemeId, setVisualBuilderThemeId] = useState<string | undefined>(() => {
-    try {
-      if (typeof window === 'undefined') return undefined;
-      const params = new URLSearchParams(window.location.search);
-      const urlTheme = params.get('themeId');
-      if (urlTheme && !urlTheme.includes('[object') && urlTheme !== 'undefined' && urlTheme !== 'null') {
-        return urlTheme.trim();
-      }
-      const saved = sessionStorage.getItem('unityteck_visual_builder_theme');
-      if (saved && !saved.includes('[object') && saved !== 'undefined' && saved !== 'null') {
-        return saved.trim();
-      }
-      return undefined;
-    } catch {
-      return undefined;
-    }
-  });
-
-  // Dynamically sync theme ID per store and self-heal any corrupted [object Object] URL or storage
-  useEffect(() => {
-    if (!activeStore?.id) return;
-    const defaultTheme = getDefaultStoreTheme(activeStore.id);
-    const currentStoreTheme = storeActiveTheme[activeStore.id] || defaultTheme;
-
-    // Check URL query parameters and sanitize if corrupted or outdated
-    if (typeof window !== 'undefined') {
-      try {
-        const url = new URL(window.location.href);
-        const urlTheme = url.searchParams.get('themeId');
-        const isCorrupt = urlTheme && (urlTheme.includes('[object') || urlTheme === 'undefined' || urlTheme === 'null');
-        
-        if (isCorrupt) {
-          url.searchParams.set('themeId', currentStoreTheme);
-          window.history.replaceState({}, '', url.toString());
-          sessionStorage.setItem('unityteck_visual_builder_theme', currentStoreTheme);
-          sessionStorage.setItem(`unityteck_visual_builder_theme_${activeStore.id}`, currentStoreTheme);
-          setVisualBuilderThemeId(currentStoreTheme);
-        } else if (url.searchParams.get('builder') === '1' && (!urlTheme || urlTheme !== currentStoreTheme)) {
-          // Builder active — keep theme in state/session; omit default coffee themeId from URL
-          if (currentStoreTheme === 'theme-coffee-artisan') {
-            url.searchParams.delete('themeId');
-          } else {
-            url.searchParams.set('themeId', currentStoreTheme);
-          }
-          url.searchParams.delete('page');
-          url.searchParams.delete('product');
-          url.searchParams.delete('productId');
-          window.history.replaceState({}, '', `${url.pathname}?${url.searchParams.toString()}`);
-          setVisualBuilderThemeId(currentStoreTheme);
-        } else if (visualBuilderThemeId !== currentStoreTheme && (!visualBuilderThemeId || visualBuilderThemeId.includes('[object'))) {
-          setVisualBuilderThemeId(currentStoreTheme);
-        }
-      } catch {}
-    }
-  }, [activeStore?.id, storeActiveTheme, visualBuilderThemeId]);
-
-  const handleOpenCustomizeTheme = useCallback((targetThemeId?: string | unknown, targetPage?: string) => {
-    preloadVisualThemeBuilder();
-    // Strictly validate: never allow React click events or '[object Object]'
-    const cleanTargetThemeId =
-      typeof targetThemeId === 'string' &&
-      targetThemeId.trim() &&
-      !targetThemeId.includes('[object') &&
-      targetThemeId !== 'undefined' &&
-      targetThemeId !== 'null'
-        ? targetThemeId.trim()
-        : undefined;
-
-    const currentStoreTheme =
-      (activeStore ? storeActiveTheme[activeStore.id] : undefined) ||
-      getDefaultStoreTheme(activeStore?.id);
-
-    const selectedThemeId = cleanTargetThemeId || currentStoreTheme;
-    setVisualBuilderThemeId(selectedThemeId);
-    setIsVisualBuilderOpen(true);
-    try {
-      sessionStorage.setItem('unityteck_visual_builder_open', '1');
-      if (activeStore?.id) {
-        sessionStorage.setItem(`unityteck_visual_builder_theme_${activeStore.id}`, selectedThemeId);
-      }
-      sessionStorage.setItem('unityteck_visual_builder_theme', selectedThemeId);
-      const page = targetPage || 'home';
-      sessionStorage.setItem('unityteck_visual_builder_page', page);
-      if (typeof window !== 'undefined') {
-        const url = new URL(window.location.href);
-        // Short clean builder URL — drop storefront preview junk + dashboard clutter
-        url.searchParams.delete('page');
-        url.searchParams.delete('product');
-        url.searchParams.delete('productId');
-        url.searchParams.delete('tab');
-        url.searchParams.delete('customizer');
-        url.searchParams.delete('customize');
-        url.searchParams.delete('section');
-        url.searchParams.set('builder', '1');
-        url.searchParams.set('builderPage', page);
-        // theme stays in sessionStorage; keep themeId only when non-default coffee artisan
-        if (selectedThemeId && selectedThemeId !== 'theme-coffee-artisan') {
-          url.searchParams.set('themeId', selectedThemeId);
-        } else {
-          url.searchParams.delete('themeId');
-        }
-        window.history.replaceState({}, '', `${url.pathname}?${url.searchParams.toString()}`);
-      }
-    } catch {}
-  }, [activeStore, storeActiveTheme]);
-
-  const handleCloseVisualBuilder = useCallback(() => {
-    setIsVisualBuilderOpen(false);
-    try {
-      sessionStorage.removeItem('unityteck_visual_builder_open');
-      sessionStorage.removeItem('unityteck_visual_builder_theme');
-      sessionStorage.removeItem('unityteck_visual_builder_page');
-      if (typeof window !== 'undefined') {
-        const url = new URL(window.location.href);
-        url.searchParams.delete('builder');
-        url.searchParams.delete('themeId');
-        url.searchParams.delete('builderPage');
-        url.searchParams.set('tab', 'themes');
-        window.history.replaceState({}, '', url.toString());
-        localStorage.setItem('unityteck_store_tab', 'themes');
-      }
-    } catch {}
-  }, []);
-
-  const { requestClose: requestCloseVisualBuilder } = useAdminInnerLayer(
-    isVisualBuilderOpen,
-    handleCloseVisualBuilder,
-  );
-
-  const [isThemeCustomizerOpen, setIsThemeCustomizerOpen] = useState(() => {
-    try {
-      if (typeof window === 'undefined') return false;
-      const params = new URLSearchParams(window.location.search);
-      return (
-        params.get('customizer') === '1' ||
-        params.get('customize') === '1' ||
-        params.get('tab') === 'customizer'
-      );
-    } catch {
-      return false;
-    }
-  });
-
-  const [customizerSectionId, setCustomizerSectionId] = useState<string | null>(() => {
-    try {
-      if (typeof window === 'undefined') return null;
-      return new URLSearchParams(window.location.search).get('section');
-    } catch {
-      return null;
-    }
-  });
-
-  const handleOpenThemeCustomizer = useCallback((sectionId?: string) => {
-    setCustomizerSectionId(sectionId || null);
-    setIsThemeCustomizerOpen(true);
-    try {
-      if (typeof window !== 'undefined') {
-        const url = new URL(window.location.href);
-        url.searchParams.set('customizer', '1');
-        if (sectionId) url.searchParams.set('section', sectionId);
-        window.history.replaceState({}, '', url.toString());
-      }
-    } catch {}
-  }, []);
-
-  const handleCloseThemeCustomizer = useCallback(() => {
-    setIsThemeCustomizerOpen(false);
-    setCustomizerSectionId(null);
-    try {
-      if (typeof window !== 'undefined') {
-        const url = new URL(window.location.href);
-        url.searchParams.delete('customizer');
-        url.searchParams.delete('customize');
-        url.searchParams.delete('section');
-        if (url.searchParams.get('tab') === 'customizer') {
-          url.searchParams.set('tab', 'themes');
-        }
-        window.history.replaceState({}, '', url.toString());
-      }
-    } catch {}
-  }, []);
-
-  const { requestClose: requestCloseThemeCustomizer } = useAdminInnerLayer(
-    isThemeCustomizerOpen,
-    handleCloseThemeCustomizer,
-  );
-
-  // Sidebar → Theme Settings opens the real customizer page (not a dead click)
-  useEffect(() => {
-    const openFromSidebar = () => {
-      try {
-        sessionStorage.removeItem('unityteck-theme-intent');
-      } catch {
-        /* storage may be unavailable */
-      }
-      handleOpenThemeCustomizer('01_store_identity');
-    };
-    window.addEventListener('unityteck-open-theme-settings', openFromSidebar as EventListener);
-    try {
-      if (sessionStorage.getItem('unityteck-theme-intent') === 'theme-settings') {
-        openFromSidebar();
-      }
-    } catch {
-      /* storage may be unavailable */
-    }
-    return () => {
-      window.removeEventListener('unityteck-open-theme-settings', openFromSidebar as EventListener);
-    };
-  }, [handleOpenThemeCustomizer]);
 
   const [path, navigate] = useSoftPath();
   const [session, setSession] = useState<AuthSession | null>(() => readAuthSession());
@@ -1165,18 +924,6 @@ function AdminContent() {
     window.addEventListener('unityteck-open-store-tab', onOpenStoreTab);
     return () => window.removeEventListener('unityteck-open-store-tab', onOpenStoreTab);
   }, [setStoreTab]);
-
-  const builderExitRef = React.useRef(false);
-  useEffect(() => {
-    if (isVisualBuilderOpen) {
-      builderExitRef.current = true;
-      return;
-    }
-    if (!builderExitRef.current) return;
-    builderExitRef.current = false;
-    // Return to Themes (not Dashboard) so Store Overview never overlaps builder exit
-    setStoreTab('themes');
-  }, [isVisualBuilderOpen, setStoreTab]);
 
   useEffect(() => {
     if (storeTab === 'storefront') {
@@ -1946,20 +1693,11 @@ function AdminContent() {
     if (mode === 'store' && !isPublicStorefront && session?.portal) {
       // Wait for dashboard data first so ~1 MB of editor code never competes with it.
       const timer = setTimeout(() => {
-        preloadVisualThemeBuilder();
-        preloadWordPressThemeCustomizer();
         void import('./components/store/StoreCanvaStudio');
       }, 5000);
       return () => clearTimeout(timer);
     }
   }, [mode, isPublicStorefront, session?.portal]);
-
-  // Deep-link ?customizer=1 — start chunk fetch immediately
-  useEffect(() => {
-    if (isThemeCustomizerOpen) {
-      void preloadWordPressThemeCustomizer();
-    }
-  }, [isThemeCustomizerOpen]);
 
   const handleLoginSuccess = useCallback(
     (portal: AuthPortal, storeId?: string | null, liveSession?: AuthSession | null) => {
@@ -2622,7 +2360,6 @@ function AdminContent() {
               <main
                 className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden pb-5 touch-pan-y overscroll-y-contain"
                 data-has-tab-header={
-                  !isThemeCustomizerOpen &&
                   storeTab &&
                   storeTab !== 'dashboard' &&
                   storeTab !== 'canva' &&
@@ -2636,8 +2373,7 @@ function AdminContent() {
                 }
               >
                 {/* Home-style icon + page title — every store tab except dashboard (locked overview header) */}
-                {!isThemeCustomizerOpen &&
-                storeTab &&
+                {storeTab &&
                 storeTab !== 'dashboard' &&
                 storeTab !== 'canva' &&
                 storeTab !== 'canva-studio' &&
@@ -2740,8 +2476,6 @@ function AdminContent() {
                     </Suspense>
                   </div>
                 ) : null}
-                {/* Unmount heavy store tabs while customizer fullscreen is open */}
-                {isThemeCustomizerOpen ? null : (
                 <Suspense fallback={<TabFallback />}>
                   {!isStoreControlEnabled(activeStore?.id, storeTab) &&
                   !CORE_STORE_CONTROL_IDS.has(storeTab) ? (
@@ -2772,8 +2506,6 @@ function AdminContent() {
                       <KeepAlivePane tabId="dashboard" activeTab={storeTab} kept={storeKeptTabs}>
                         <StoreDashboard
                           onNavigateTab={setStoreTab}
-                          onCustomizeTheme={handleOpenCustomizeTheme}
-                          onOpenThemeCustomizer={handleOpenThemeCustomizer}
                         />
                       </KeepAlivePane>
                       <KeepAlivePane tabId="notifications" activeTab={storeTab} kept={storeKeptTabs}>
@@ -2932,9 +2664,6 @@ function AdminContent() {
                               'noopener,noreferrer',
                             );
                           }}
-                          /* Always pass dashboard Customize — StoreThemes routes Selia Edit to Selia Studio by theme id. */
-                          onCustomizeTheme={(tid, page) => handleOpenCustomizeTheme(tid, page)}
-                          onOpenThemeCustomizer={handleOpenThemeCustomizer}
                         />
                       </KeepAlivePane>
                       <KeepAlivePane tabId="pages" activeTab={storeTab} kept={storeKeptTabs}>
@@ -3010,7 +2739,6 @@ function AdminContent() {
                     </>
                   )}
                 </Suspense>
-                )}
               </main>
             </div>
           </>
@@ -3026,45 +2754,6 @@ function AdminContent() {
           <StoreHelpChatbot />
         </Suspense>
       ) : null}
-
-      {/* Unified Fullscreen Theme Page Builder */}
-      {isVisualBuilderOpen && (
-        <Suspense fallback={<ThemeBuilderLoadingShell />}>
-          <VisualThemeBuilder
-            isOpen={isVisualBuilderOpen}
-            themeId={
-              visualBuilderThemeId && !visualBuilderThemeId.includes('[object')
-                ? visualBuilderThemeId
-                : (activeStore ? storeActiveTheme[activeStore.id] : undefined) || getDefaultStoreTheme(activeStore?.id)
-            }
-            onClose={requestCloseVisualBuilder}
-            onPublishSuccess={() => {
-              toast(
-                locale === 'ar'
-                  ? 'تم تطبيق ونشر التعديلات بنجاح على المتجر المباشر!'
-                  : 'Changes published successfully to live storefront!',
-                'success',
-              );
-            }}
-          />
-        </Suspense>
-      )}
-
-      {/* Dedicated WordPress-Style Live Theme Customizer */}
-      {isThemeCustomizerOpen && (
-        <Suspense fallback={<ThemeBuilderLoadingShell />}>
-          <WordPressThemeCustomizer
-            isOpen={isThemeCustomizerOpen}
-            initialSectionId={customizerSectionId}
-            targetThemeId={
-              visualBuilderThemeId && !String(visualBuilderThemeId).includes('[object')
-                ? visualBuilderThemeId
-                : undefined
-            }
-            onClose={requestCloseThemeCustomizer}
-          />
-        </Suspense>
-      )}
     </div>
     </StatusErrorBoundary>
   );

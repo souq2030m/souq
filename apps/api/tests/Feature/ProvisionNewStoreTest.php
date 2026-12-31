@@ -9,7 +9,6 @@ use App\Models\StoreThemeEntitlement;
 use App\Models\User;
 use App\Services\Store\ProvisionNewStoreService;
 use App\Support\DefaultTheme;
-use App\Support\SouqCommonThemes;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -24,11 +23,10 @@ class ProvisionNewStoreTest extends TestCase
     {
         parent::setUp();
         $this->seedPlans();
-        SouqCommonThemes::ensureCatalogRows();
         DefaultTheme::ensureCatalogRow();
     }
 
-    public function test_new_store_defaults_to_premium_with_common_theme_and_catalog(): void
+    public function test_new_store_defaults_to_premium_with_default_theme_and_catalog(): void
     {
         Sanctum::actingAs($this->masterUser());
 
@@ -61,22 +59,17 @@ class ProvisionNewStoreTest extends TestCase
             ->value('settings');
         $settings = is_string($settings) ? json_decode($settings, true) : $settings;
         $this->assertIsArray($settings);
-        $this->assertArrayHasKey('general', $settings);
-        $this->assertArrayHasKey('colors', $settings);
-        $this->assertArrayHasKey('builder', $settings);
-        $blocks = $settings['builder']['published_blocks'] ?? [];
-        $this->assertNotEmpty($blocks);
-        $this->assertCount(23, $blocks, 'New merchants get full Souq home pack (header→footer)');
+        $this->assertArrayHasKey('branding', $settings);
+        $this->assertArrayHasKey(DefaultTheme::CATALOG_ID, $settings['by_theme']);
+        $this->assertArrayNotHasKey('builder', $settings);
         $encoded = json_encode($settings, JSON_UNESCAPED_UNICODE);
         $this->assertIsString($encoded);
         $this->assertStringNotContainsString('unsplash.com', $encoded);
         $this->assertStringNotContainsString('theme-flora-luxe', $encoded);
-        $this->assertStringContainsString('souq-placeholder', $encoded);
-        $this->assertSame('header-souq-common', $blocks[0]['templateStyle'] ?? null);
 
         if (Schema::hasTable('store_theme_entitlements')) {
             $ents = StoreThemeEntitlement::query()->where('store_id', $storeId)->count();
-            $this->assertGreaterThanOrEqual(4, $ents);
+            $this->assertSame(1, $ents);
         }
 
         $products = Product::withoutGlobalScope('store')->where('store_id', $storeId)->count();
@@ -97,6 +90,17 @@ class ProvisionNewStoreTest extends TestCase
         ]);
 
         app(ProvisionNewStoreService::class)->bootstrap($store, true);
+        DB::table('themes_catalog')->insert([
+            'id' => 'theme-test-paid',
+            'name' => 'Test Paid',
+            'tier' => 'full',
+            'price_sar' => 149,
+            'included_in_tiers' => json_encode(['premium', 'custom']),
+            'is_default' => false,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         $before = Product::withoutGlobalScope('store')->where('store_id', $store->id)->count();
         $this->assertSame(6, $before);
@@ -105,10 +109,10 @@ class ProvisionNewStoreTest extends TestCase
 
         $this->withHeader('X-Store-Id', $store->id)
             ->putJson('/api/theme-settings', [
-                'theme_id' => 'theme-souq-common-boutique',
+                'theme_id' => 'theme-test-paid',
             ])
             ->assertOk()
-            ->assertJsonPath('data.theme_id', 'theme-souq-common-boutique');
+            ->assertJsonPath('data.theme_id', 'theme-test-paid');
 
         $after = Product::withoutGlobalScope('store')->where('store_id', $store->id)->count();
         $this->assertSame($before, $after);
@@ -116,7 +120,7 @@ class ProvisionNewStoreTest extends TestCase
         $active = StoreTheme::withoutGlobalScope('store')
             ->where('store_id', $store->id)
             ->value('theme_id');
-        $this->assertSame('theme-souq-common-boutique', $active);
+        $this->assertSame('theme-test-paid', $active);
     }
 
     public function test_flagship_bootstrap_is_noop(): void
@@ -137,25 +141,13 @@ class ProvisionNewStoreTest extends TestCase
         }
     }
 
-    public function test_default_builder_blocks_are_placeholder_only(): void
+    public function test_removed_themes_are_purged_from_catalog(): void
     {
-        $blocks = \App\Support\SouqCommonSettingsDefaults::defaultBuilderBlocks(
-            'Smoke Store',
-            'متجر اختبار',
-            '#0f766e',
-        );
-        $this->assertCount(23, $blocks);
-        $json = json_encode($blocks, JSON_UNESCAPED_UNICODE);
-        $this->assertIsString($json);
-        $this->assertStringNotContainsString('unsplash.com', $json);
-        $this->assertStringContainsString('/images/souq-placeholder-hero.svg', $json);
-        $types = array_column($blocks, 'type');
-        $this->assertContains('header', $types);
-        $this->assertContains('footer', $types);
-        $this->assertContains('shop_by_category', $types);
-        $this->assertContains('detailed_products', $types);
-        $this->assertNotContains('flora_hero', $types);
-        $this->assertStringContainsString('/images/souq-placeholder-product.svg', $json);
+        DB::table('themes_catalog')->insert(['id' => 'theme-flora-luxe', 'name' => 'Old', 'is_default' => false]);
+        DefaultTheme::ensureCatalogRow();
+
+        $this->assertFalse(DB::table('themes_catalog')->where('id', 'theme-flora-luxe')->exists());
+        $this->assertTrue(DB::table('themes_catalog')->where('id', DefaultTheme::CATALOG_ID)->exists());
     }
 
     private function seedPlans(): void

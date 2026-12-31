@@ -18,7 +18,6 @@ import { resolveStoreFaviconHref } from '../../utils/storeLogo';
 import { DashboardLoader } from '../common/DashboardLoader';
 import { SkeletonPage } from '../common/skeleton';
 import { StorefrontBootSkeleton } from '../../themes/souqSelia/components/storefront/StorefrontSkeleton';
-import { SouqFoundationShellSkeleton } from '../../themes/souqCommon/components/SouqFoundationShellSkeleton';
 import { storeIdFromPublicLocation, storeSlugFromStorePath } from '../../utils/storefrontLinks';
 
 export interface DynamicThemeRendererProps {
@@ -107,17 +106,6 @@ function LightThemeFallback() {
 /** Selia / DEFULTTHMES — same-to-same theme UI bones (not old SkeletonPage). */
 function SeliaThemeFallback({ isMobilePreview = false }: { isMobilePreview?: boolean }) {
   return <StorefrontBootSkeleton isMobilePreview={isMobilePreview} />;
-}
-
-function FoundationTopBarFallback({ locale }: { locale?: string }) {
-  return (
-    <SouqFoundationShellSkeleton
-      locale={locale === 'en' ? 'en' : 'ar'}
-      showTopBar
-      showNavbar
-      showHero
-    />
-  );
 }
 
 export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
@@ -507,18 +495,10 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
     (Boolean(forcedSessionTheme) && forcedSessionTheme.toLowerCase().includes('selia')) ||
     (hostHint.includes('giftshop') && themeIdHint.includes('selia'));
 
-  // Old Souq foundation pill skeleton — only for true foundation theme (never Selia / ahad).
-  const isSouqFoundation =
-    !isSeliaStorefront &&
-    (String(effectiveThemeId || manifest?.id || '').includes('global-foundation') ||
-      String(manifest?.slug || '') === 'souqGlobalFoundation');
-
   const suspenseFallback = isPreviewEmbed ? (
     <div className="min-h-[40vh] w-full bg-[#FAF7F2]" aria-busy="true" aria-hidden />
   ) : isSeliaStorefront ? (
     <SeliaThemeFallback />
-  ) : isSouqFoundation ? (
-    <FoundationTopBarFallback locale={locale} />
   ) : brandSplashOn ? (
     <DashboardLoader storeId={effectiveStoreId} storeName={activeStore?.name} />
   ) : (

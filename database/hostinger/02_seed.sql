@@ -30,11 +30,7 @@ ON DUPLICATE KEY UPDATE
 
 -- Theme catalog
 INSERT INTO `themes_catalog` (`id`,`name`,`category`,`preview_color`,`is_default`,`created_at`,`updated_at`) VALUES
-  ('theme-flora-luxe','Mecca Gifts — Luxury Flowers Theme','Flowers & Luxury','#102a1c',1,NOW(),NOW()),
-  ('theme-makkah-royal','Makkah Royal Rose','Luxury','#064e3b',0,NOW(),NOW()),
-  ('theme-blossom-cream','Blossom Cream & Blush','Minimal','#f43f5e',0,NOW(),NOW()),
-  ('theme-umrah-spiritual','Spiritual Umrah & Eid','Ramadan','#1e1b4b',0,NOW(),NOW()),
-  ('theme-bridal-elegance','Bridal Elegance','Luxury','#c084fc',0,NOW(),NOW()),
+  ('theme-souq-selia-default','Selia — Default Theme','Default','#593342',1,NOW(),NOW()),
   ('theme-coffee-artisan','HiBrew Specialty Coffee & Roasters','Artisan & Coffee','#7c2d12',0,NOW(),NOW()),
   ('theme-automotive-luxury','Al-Saeedi Modern Luxury Automotive','Automotive & Tech','#0b1120',0,NOW(),NOW())
 ON DUPLICATE KEY UPDATE

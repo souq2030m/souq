@@ -509,16 +509,8 @@ const files = [
     remote: 'app/Support/SouqAddOns.php',
   },
   {
-    local: 'apps/api/app/Support/SouqCommonThemes.php',
-    remote: 'app/Support/SouqCommonThemes.php',
-  },
-  {
     local: 'apps/api/app/Support/DefaultTheme.php',
     remote: 'app/Support/DefaultTheme.php',
-  },
-  {
-    local: 'apps/api/app/Support/SouqCommonSettingsDefaults.php',
-    remote: 'app/Support/SouqCommonSettingsDefaults.php',
   },
   {
     local: 'apps/api/app/Support/HostingerCloud.php',
@@ -581,8 +573,8 @@ const files = [
     remote: 'database/hostinger/14_starter_theme_entitlements.sql',
   },
   {
-    local: 'database/hostinger/15_souq_common_themes.sql',
-    remote: 'database/hostinger/15_souq_common_themes.sql',
+    local: 'database/hostinger/15_selia_default_theme.sql',
+    remote: 'database/hostinger/15_selia_default_theme.sql',
   },
   {
     local: 'apps/api/app/Support/StoreAiSuiteAccess.php',

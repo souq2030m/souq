@@ -1,5 +1,5 @@
 import { getApiBase } from '../api/client';
-import { writeSfCustomer } from '../themes/flowersPremium/sfCustomerSession';
+import { writeSfCustomer } from './sfCustomerSession';
 
 export type StorefrontCustomerInput = {
   storeId: string;

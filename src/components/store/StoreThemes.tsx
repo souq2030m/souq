@@ -1,15 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
-import { ExternalLink, Globe, LayoutTemplate, Lock, Sparkles } from 'lucide-react';
+import { ExternalLink, Globe, Lock, Sparkles } from 'lucide-react';
 import { planHasFullThemes, planInfoForStore } from '../../auth/plans';
 import { getDefaultStoreTheme } from '../../auth/defaultTheme';
 import { useToast } from '../common/ToastProvider';
-import { preloadVisualThemeBuilder } from './visualBuilder/preloadVisualBuilder';
-import { ThemeBuilderLoadingShell } from './visualBuilder/ThemeBuilderLoadingShell';
 import { buildStorefrontHomeUrl } from '../../utils/storefrontLinks';
-import { useAdminInnerLayer } from '../../hooks/useAdminInnerLayer';
-import { isSouqCommonTenant } from '../../themes/souqCommon/isSouqCommonTenant';
 import { ThemeStoreGrid } from '../common/ThemeStoreGrid';
 import {
   COFFEE_OFFICIAL_THEME_ID,
@@ -19,33 +15,16 @@ import {
   isCoffeeStoreId,
   isCoffeeThemeId,
   isInstalledForStore,
+  isSeliaThemeId,
   platformFreeDefaultThemeCards,
   sortThemesForStoreMarket,
 } from '../../auth/themeMarketplace';
 import { isThemeCopy } from '../../auth/themeCopyRules';
 import { applyInstantThemeInstall } from '../../themes/applyInstantThemeInstall';
-import {
-  markThemeEditTarget,
-  openSeliaCustomizePreview,
-  resolveThemeEditSurface,
-} from '../../themes/openThemeEditSurface';
+import { canEditTheme, openSeliaCustomizePreview } from '../../themes/openThemeEditSurface';
 import type { ThemeItem } from '../../types';
 
-const VisualThemeBuilder = React.lazy<React.ComponentType<any>>(() =>
-  preloadVisualThemeBuilder().then((m: any) => ({ default: m.VisualThemeBuilder })),
-);
-
-interface StoreThemesProps {
-  onOpenStorefront?: () => void;
-  onCustomizeTheme?: (targetThemeId?: string, targetPage?: string) => void;
-  onOpenThemeCustomizer?: (sectionId?: string) => void;
-}
-
-export const StoreThemes: React.FC<StoreThemesProps> = ({
-  onOpenStorefront,
-  onCustomizeTheme,
-  onOpenThemeCustomizer,
-}) => {
+export const StoreThemes = ({ onOpenStorefront }: { onOpenStorefront?: () => void }) => {
   const {
     activeStore,
     storeActiveTheme,
@@ -116,10 +95,7 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
   const isSouqStore =
     (!isCarStore && !isCoffeeStore && activeStore.id !== 'store-1');
 
-  /** Selia pack: Customize + Page Builder live in theme StudioBar (merchant login only). */
-  const hideDashboardThemeBuilder =
-    currentThemeId === 'theme-souq-selia-default' ||
-    String(currentThemeId || '').includes('selia');
+  const canCustomize = isSeliaThemeId(currentThemeId);
 
   const storeSlug = isCarStore
     ? 'car'
@@ -153,164 +129,6 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
             ? `https://${activeStore.domain}/`
             : localStorefrontUrl;
 
-  const [isVisualBuilderOpen, setIsVisualBuilderOpen] = useState(() => {
-    try {
-      if (typeof window === 'undefined') return false;
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('builder') === '1' || params.get('builder') === 'true') return true;
-      return sessionStorage.getItem('unityteck_visual_builder_open') === '1';
-    } catch {
-      return false;
-    }
-  });
-
-  const [builderThemeId, setBuilderThemeId] = useState<string>(() => {
-    try {
-      if (typeof window !== 'undefined') {
-        const q = new URLSearchParams(window.location.search).get('themeId');
-        if (q && !q.includes('[object') && q !== 'undefined' && q !== 'null') return q.trim();
-        const saved =
-          sessionStorage.getItem(`unityteck_visual_builder_theme_${activeStore.id}`) ||
-          sessionStorage.getItem('unityteck_visual_builder_theme');
-        if (saved && !saved.includes('[object') && saved !== 'undefined' && saved !== 'null') {
-          return saved.trim();
-        }
-      }
-    } catch {
-      /* ignore */
-    }
-    return currentThemeId;
-  });
-
-  const [builderInitialPage, setBuilderInitialPage] = useState<string | undefined>(() => {
-    try {
-      if (typeof window === 'undefined') return undefined;
-      return (
-        new URLSearchParams(window.location.search).get('builderPage') ||
-        sessionStorage.getItem('unityteck_visual_builder_page') ||
-        undefined
-      );
-    } catch {
-      return undefined;
-    }
-  });
-
-  useEffect(() => {
-    // Souq Phase 1: do not eager-download Flora/Coffee builder stacks on Themes tab mount
-    if (isSouqCommonTenant(activeStore)) return;
-    // Defer the 400KB+ builder chunk until the page is idle so the Themes page paints instantly.
-    const w = window as any;
-    const run = () => { preloadVisualThemeBuilder().catch(() => {}); };
-    const handle = w.requestIdleCallback ? w.requestIdleCallback(run, { timeout: 4000 }) : setTimeout(run, 2500);
-    return () => {
-      if (w.requestIdleCallback && w.cancelIdleCallback) w.cancelIdleCallback(handle);
-      else clearTimeout(handle);
-    };
-  }, [activeStore.id]);
-
-  useEffect(() => {
-    setBuilderThemeId(currentThemeId);
-  }, [currentThemeId, activeStore.id]);
-
-  const openVisualBuilder = (targetThemeId?: string, builderPage?: string) => {
-    if (hideDashboardThemeBuilder) return;
-    const resolvedPage = builderPage || 'home';
-    preloadVisualThemeBuilder();
-    const cleanTarget =
-      typeof targetThemeId === 'string' &&
-      targetThemeId.trim() &&
-      !targetThemeId.includes('[object') &&
-      targetThemeId !== 'undefined' &&
-      targetThemeId !== 'null'
-        ? targetThemeId.trim()
-        : undefined;
-
-    const tid = cleanTarget || currentThemeId;
-    setBuilderInitialPage(resolvedPage);
-    if (onCustomizeTheme) {
-      onCustomizeTheme(tid, resolvedPage);
-      return;
-    }
-
-    if (tid) setBuilderThemeId(tid);
-    setIsVisualBuilderOpen(true);
-    try {
-      sessionStorage.setItem('unityteck_visual_builder_open', '1');
-      if (tid) {
-        sessionStorage.setItem(`unityteck_visual_builder_theme_${activeStore.id}`, tid);
-        sessionStorage.setItem('unityteck_visual_builder_theme', tid);
-      }
-      sessionStorage.setItem('unityteck_visual_builder_page', resolvedPage);
-      if (typeof window !== 'undefined') {
-        const url = new URL(window.location.href);
-        url.searchParams.set('builder', '1');
-        if (tid) url.searchParams.set('themeId', tid);
-        url.searchParams.set('builderPage', resolvedPage);
-        window.history.replaceState({}, '', url.toString());
-      }
-    } catch {
-      /* ignore */
-    }
-  };
-
-  const closeVisualBuilder = useCallback(() => {
-    setIsVisualBuilderOpen(false);
-    try {
-      sessionStorage.removeItem('unityteck_visual_builder_open');
-      sessionStorage.removeItem('unityteck_visual_builder_theme');
-      sessionStorage.removeItem('unityteck_visual_builder_page');
-      if (typeof window !== 'undefined') {
-        const url = new URL(window.location.href);
-        url.searchParams.delete('builder');
-        url.searchParams.delete('themeId');
-        url.searchParams.delete('builderPage');
-        window.history.replaceState({}, '', url.toString());
-      }
-    } catch {
-      /* ignore */
-    }
-  }, [activeStore.id]);
-
-  const { requestClose: requestCloseVisualBuilder } = useAdminInnerLayer(
-    isVisualBuilderOpen && !onCustomizeTheme,
-    closeVisualBuilder,
-  );
-
-  useEffect(() => {
-    const openFromSidebar = (e: Event) => {
-      const detail = (e as CustomEvent<{ page?: string }>).detail;
-      openVisualBuilder(undefined, detail?.page);
-    };
-    window.addEventListener('unityteck-open-visual-builder', openFromSidebar as EventListener);
-    try {
-      const intentRaw = sessionStorage.getItem('unityteck-theme-intent');
-      if (intentRaw) {
-        sessionStorage.removeItem('unityteck-theme-intent');
-        if (intentRaw === 'theme-settings') {
-          onOpenThemeCustomizer?.('01_store_identity');
-        } else if (intentRaw !== 'installed') {
-          try {
-            const parsed = JSON.parse(intentRaw) as { type?: string; page?: string };
-            if (parsed?.type === 'builder') {
-              openFromSidebar(
-                new CustomEvent('unityteck-open-visual-builder', {
-                  detail: { page: parsed.page },
-                }),
-              );
-            }
-          } catch {
-            /* ignore bad intent */
-          }
-        }
-      }
-    } catch {
-      /* storage may be unavailable */
-    }
-    return () => {
-      window.removeEventListener('unityteck-open-visual-builder', openFromSidebar as EventListener);
-    };
-  }, [currentThemeId, onCustomizeTheme, onOpenThemeCustomizer, activeStore.id]);
-
   const installedThemesGrid = (
     <ThemeStoreGrid
       themes={installedThemes}
@@ -332,40 +150,12 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
         return duplicateStoreTheme(activeStore.id, theme.id);
       }}
       onEditTheme={(theme) => {
-        // Route by THEME BEING EDITED — not by Active. Selia Studio ≠ Coffee Customize.
-        markThemeEditTarget(activeStore.id, theme.id);
-        const surface = resolveThemeEditSurface(theme.id, theme.parentThemeId);
-
-        if (surface === 'selia-studio') {
-          openSeliaCustomizePreview({ storeSlug, themeId: theme.id });
-          toast(
-            isAr
-              ? 'تم فتح تخصيص سيليا — الواجهة العامة تبقى على النشط حتى التفعيل'
-              : 'Selia Customize opened — public storefront stays on Active until you Activate',
-            'success',
-          );
-          return;
-        }
-
-        // Coffee / Flora / other → dashboard Customize for THIS theme id (not Active).
-        if (onCustomizeTheme) {
-          onCustomizeTheme(theme.id);
-          toast(
-            isAr
-              ? 'تم فتح التعديل — لن يظهر للمتجر حتى تفعّله'
-              : 'Edit opened — storefront stays unchanged until Active',
-            'success',
-          );
-          return;
-        }
-        if (onOpenThemeCustomizer) {
-          onOpenThemeCustomizer('01_store_identity');
-        }
-        openVisualBuilder(theme.id);
+        if (!canEditTheme(theme.id, theme.parentThemeId)) return;
+        openSeliaCustomizePreview({ storeSlug, themeId: theme.id });
         toast(
           isAr
-            ? 'تم فتح المنشئ لهذه النسخة — فعّلها لإظهارها للمتجر'
-            : 'Builder opened for this copy — Activate to show on storefront',
+            ? 'تم فتح تخصيص سيليا — الواجهة العامة تبقى على النشط حتى التفعيل'
+            : 'Selia Customize opened — public storefront stays on Active until you Activate',
           'success',
         );
       }}
@@ -419,19 +209,19 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
             </span>
           </div>
           <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-            {hideDashboardThemeBuilder
+            {canCustomize
               ? isAr
                 ? 'التخصيص من المتجر المباشر بعد تسجيل دخول التاجر — زر التخصيص داخل الثيم فقط'
                 : 'Customize from the live store after merchant login — theme Customize button only'
               : isAr
-                ? 'تخصيص الثيم أو محرر الصفحات — ثم معاينة المتجر المباشر'
-                : 'Customize theme or edit pages — then preview the live store'}
+                ? 'التخصيص متاح لثيم سيليا فقط'
+                : 'Customization is available for the Selia theme only'}
           </p>
         </div>
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-2.5 w-full lg:w-auto shrink-0">
           {/* Selia / default: Customize lives on live storefront StudioBar — CTA always visible for ALL merchants */}
-          {hideDashboardThemeBuilder ? (
+          {canCustomize ? (
             <a
               href={liveStoreHref}
               target="_blank"
@@ -453,31 +243,6 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
               <span>{isAr ? 'تخصيص الثيم' : 'Customize Theme'}</span>
             </a>
           ) : null}
-
-          {!hideDashboardThemeBuilder && onOpenThemeCustomizer && (
-            <button
-              type="button"
-              onClick={() => onOpenThemeCustomizer('01_store_identity')}
-              className="unity-btn-primary w-full sm:w-auto justify-center px-5 py-3.5 sm:py-2.5 rounded-xl text-sm sm:text-xs font-bold flex items-center gap-2.5 sm:gap-2 transition-all hover:opacity-95 cursor-pointer min-h-[48px] sm:min-h-0"
-              title={isAr ? 'فتح مخصص الثيم' : 'Open Theme Customizer'}
-            >
-              <Sparkles className="w-5 h-5 sm:w-4 sm:h-4 shrink-0" />
-              <span>{isAr ? 'تخصيص الثيم' : 'Customize Theme'}</span>
-            </button>
-          )}
-
-          {!hideDashboardThemeBuilder && (
-            <button
-              type="button"
-              onClick={() => openVisualBuilder()}
-              className="w-full sm:w-auto justify-center px-5 py-3.5 sm:py-2.5 rounded-xl text-sm sm:text-xs font-bold text-white flex items-center gap-2.5 sm:gap-2 transition-all hover:opacity-95 cursor-pointer min-h-[48px] sm:min-h-0"
-              style={{ background: 'var(--portal-cta)' }}
-              title={isAr ? 'فتح محرر الصفحات البصري' : 'Open Visual Page Builder'}
-            >
-              <LayoutTemplate className="w-5 h-5 sm:w-4 sm:h-4 shrink-0" />
-              <span>{isAr ? 'محرر الصفحات' : 'Page Builder'}</span>
-            </button>
-          )}
 
           <a
             href={liveStoreHref}
@@ -506,23 +271,6 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
       </div>
 
       {installedThemesGrid}
-
-      {!hideDashboardThemeBuilder && !onCustomizeTheme && isVisualBuilderOpen && (
-        <React.Suspense fallback={<ThemeBuilderLoadingShell />}>
-          <VisualThemeBuilder
-            isOpen={isVisualBuilderOpen}
-            themeId={builderThemeId}
-            initialPage={builderInitialPage as any}
-            onClose={requestCloseVisualBuilder}
-            onPublishSuccess={() => {
-              toast(
-                isAr ? 'تم نشر التعديلات بنجاح على المتجر المباشر!' : 'Changes published successfully to live store!',
-                'success',
-              );
-            }}
-          />
-        </React.Suspense>
-      )}
     </div>
   );
 };

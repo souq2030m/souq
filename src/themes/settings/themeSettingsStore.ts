@@ -10,11 +10,6 @@ import { getThemeManifest } from '../registry';
 import { bumpStore } from '../../api/cacheTags';
 import { resolveStoreLogoSrc } from '../../utils/storeLogo';
 import type { CoffeeModularSlice } from './coffeeModularSettings';
-import {
-  applySouqApiBagToUiSettings,
-  isSouqCommonThemeId,
-  mergeUiIntoSouqApiBag,
-} from '../souqCommon/souqSettingsBridge';
 
 export interface CustomMenuItem {
   id: string;
@@ -1783,7 +1778,7 @@ export function readAllThemeSettings(
         ? defaults.slider
         : (parsed.slider || defaults.slider);
 
-      let merged: AllThemeSettings = {
+      const merged: AllThemeSettings = {
         ...defaults,
         ...parsed,
         identity: { ...defaults.identity, ...(parsed.identity || {}) },
@@ -1821,10 +1816,6 @@ export function readAllThemeSettings(
           ...(parsed.customCode && typeof parsed.customCode === 'object' ? parsed.customCode : {}),
         },
       };
-      // docs/37 bag on API/local → UI form fields (Souq common only)
-      if (isSouqCommonThemeId(targetThemeId) || parsed.productCard || parsed.whatsapp) {
-        merged = applySouqApiBagToUiSettings(merged as any, parsed) as AllThemeSettings;
-      }
       return merged;
     }
   } catch {
@@ -1858,9 +1849,7 @@ function scheduleThemeSettingsApiSync(
           // Edit inactive theme: keep local composite key only — never switch live Active.
           if (tid && activeId && tid !== activeId) return;
           const { updatedAt: _u, ...payload } = settings as AllThemeSettings & { updatedAt?: string };
-          const settingsOut = isSouqCommonThemeId(tid)
-            ? mergeUiIntoSouqApiBag(payload as Record<string, unknown>, payload as Record<string, unknown>)
-            : (payload as Record<string, unknown>);
+          const settingsOut = payload as Record<string, unknown>;
           await updateThemeSettingsApi(storeId, {
             theme_id: tid,
             settings: settingsOut,
@@ -1934,9 +1923,7 @@ export async function persistAllThemeSettingsNow(
   // Editing a non-Active theme: local save only until merchant clicks Active.
   if (targetThemeId && activeId && targetThemeId !== activeId) return;
   const { updatedAt: _u, ...payload } = settings as AllThemeSettings & { updatedAt?: string };
-  const settingsOut = isSouqCommonThemeId(targetThemeId)
-    ? mergeUiIntoSouqApiBag(payload as Record<string, unknown>, payload as Record<string, unknown>)
-    : (payload as Record<string, unknown>);
+  const settingsOut = payload as Record<string, unknown>;
   await updateThemeSettingsApi(storeId, {
     theme_id: targetThemeId,
     settings: settingsOut,

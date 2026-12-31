@@ -6,10 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Store;
 use App\Models\ThemeCatalog;
 use App\Services\Theme\ThemeEntitlementService;
+use App\Support\DefaultTheme;
 use App\Support\Plans;
 use App\Support\SouqAddOns;
 use App\Support\SouqBilling;
-use App\Support\SouqCommonThemes;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -59,7 +59,7 @@ class SouqMarketplaceController extends Controller
     /** Public: theme gallery with prices (locked until login + entitlement). */
     public function publicThemes(): JsonResponse
     {
-        SouqCommonThemes::ensureCatalogRows();
+        DefaultTheme::ensureCatalogRow();
 
         $query = ThemeCatalog::query()->orderBy('is_default', 'desc');
         if (Schema::hasColumn('themes_catalog', 'is_active')) {

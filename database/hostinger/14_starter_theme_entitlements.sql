@@ -67,14 +67,6 @@ SET @sql := IF(@col_exists = 0,
   'SELECT 1');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
-UPDATE `themes_catalog`
-SET
-  `name_ar` = COALESCE(`name_ar`, 'بداية التجارة'),
-  `price_sar` = COALESCE(`price_sar`, 0),
-  `included_in_tiers` = COALESCE(`included_in_tiers`, JSON_ARRAY('starter','pro','premium','custom','free','paid')),
-  `is_active` = 1
-WHERE `id` = 'theme-commerce-starter';
-
 CREATE TABLE IF NOT EXISTS `store_theme_entitlements` (
   `id` varchar(64) NOT NULL,
   `store_id` varchar(64) NOT NULL,

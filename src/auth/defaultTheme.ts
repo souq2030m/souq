@@ -9,6 +9,12 @@ export const getDefaultStoreTheme = (_storeId?: string): string => {
   return DEFAULT_COMMERCE_THEME_ID;
 };
 
+/** Themes removed from the platform; stale browser caches may still hold them. */
+export function isRemovedThemeId(themeId?: string | null): boolean {
+  const id = String(themeId || '').toLowerCase().replace(/-copy-\d+$/, '');
+  return /souq-common|global-foundation|global-color-fonts|commerce-starter|flora-luxe|makkah-royal|blossom-cream|bridal-elegance|umrah-spiritual|^souq-(retail|catalog|services|boutique)$|mecca-gifts|^theme-gifts$|^theme-store-1-(official|modern)$/.test(id);
+}
+
 export type ThemeMode = 'basic' | 'full';
 
 export type DefaultThemeSettings = {

@@ -15,7 +15,7 @@ class ThemePagePolicyTenTest extends TestCase
     public function test_page_policy_visitor_css_and_isolation(): void
     {
         DB::table('themes_catalog')->insert([
-            'id' => 'theme-commerce-starter',
+            'id' => 'theme-test-starter',
             'name' => 'Starter',
             'created_at' => now(),
             'updated_at' => now(),

@@ -2364,14 +2364,10 @@ function souq_provision_onboard_store(PDO $pdo, array $invite, string $storeId, 
 
     $plan = strtolower((string) (($existing['plan'] ?? null) ?: ($invite['plan'] ?? 'premium')));
     if (souq_table_exists($pdo, 'store_theme_entitlements')) {
-        $defs = function_exists('souq_mp_common_themes')
-            ? souq_mp_common_themes()
+        $defs = function_exists('souq_mp_default_themes')
+            ? souq_mp_default_themes()
             : [
                 ['id' => 'theme-souq-selia-default', 'included_in_tiers' => ['starter', 'pro', 'premium', 'custom', 'free', 'paid']],
-                ['id' => 'theme-souq-common-retail', 'included_in_tiers' => ['starter', 'pro', 'premium', 'custom', 'free', 'paid']],
-                ['id' => 'theme-souq-common-catalog', 'included_in_tiers' => ['pro', 'premium', 'custom']],
-                ['id' => 'theme-souq-common-services', 'included_in_tiers' => ['pro', 'premium', 'custom']],
-                ['id' => 'theme-souq-common-boutique', 'included_in_tiers' => ['premium', 'custom']],
             ];
         foreach ($defs as $def) {
             $tiers = $def['included_in_tiers'] ?? [];

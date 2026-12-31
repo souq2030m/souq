@@ -28,7 +28,7 @@ class ThemeEntitlementCatalogTest extends TestCase
             ->assertOk();
 
         $data = collect($res->json('data'));
-        $starter = $data->firstWhere('id', 'theme-commerce-starter');
+        $starter = $data->firstWhere('id', 'theme-test-starter');
         $luxury = $data->firstWhere('id', 'theme-souq-luxury-paid');
 
         $this->assertTrue((bool) ($starter['unlocked'] ?? false));
@@ -87,7 +87,7 @@ class ThemeEntitlementCatalogTest extends TestCase
 
         // Still on starter
         $this->assertSame(
-            'theme-commerce-starter',
+            'theme-test-starter',
             DB::table('store_themes')->where('store_id', 'store-a')->value('theme_id')
         );
     }
@@ -129,7 +129,7 @@ class ThemeEntitlementCatalogTest extends TestCase
     {
         DB::table('themes_catalog')->insert([
             [
-                'id' => 'theme-commerce-starter',
+                'id' => 'theme-test-starter',
                 'name' => 'Commerce Starter',
                 'name_ar' => 'بداية التجارة',
                 'tier' => 'basic',
@@ -190,7 +190,7 @@ class ThemeEntitlementCatalogTest extends TestCase
         DB::table('store_themes')->insert([
             'id' => 'sth-'.$storeId,
             'store_id' => $storeId,
-            'theme_id' => 'theme-commerce-starter',
+            'theme_id' => 'theme-test-starter',
             'settings' => json_encode(['mode' => 'basic']),
             'created_at' => now(),
             'updated_at' => now(),

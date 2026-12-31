@@ -84,8 +84,8 @@ const SOUQ_PLANS: Array<{
     nameAr: 'أساسي',
     badgeEn: '100 SAR',
     badgeAr: '١٠٠ ر.س',
-    featuresEn: ['Catalog & orders', 'Basic SEO', '1 common theme', 'WhatsApp chrome'],
-    featuresAr: ['كتالوج وطلبات', 'تحسين محركات بحث أساسي', 'ثيم مشترك واحد', 'واجهة واتساب'],
+    featuresEn: ['Catalog & orders', 'Basic SEO', 'Selia default theme', 'WhatsApp chrome'],
+    featuresAr: ['كتالوج وطلبات', 'تحسين محركات بحث أساسي', 'ثيم سيليا الافتراضي', 'واجهة واتساب'],
   },
   {
     id: 'pro',
@@ -94,8 +94,8 @@ const SOUQ_PLANS: Array<{
     nameAr: 'احترافي',
     badgeEn: 'Recommended',
     badgeAr: 'موصى به',
-    featuresEn: ['Page builder', 'Full customize', 'Custom domain', 'Social (real connect)'],
-    featuresAr: ['منشئ الصفحات', 'تخصيص كامل', 'نطاق مخصص', 'وسائل تواصل (ربط حقيقي)'],
+    featuresEn: ['Theme studio', 'Full customize', 'Custom domain', 'Social (real connect)'],
+    featuresAr: ['استوديو الثيم', 'تخصيص كامل', 'نطاق مخصص', 'وسائل تواصل (ربط حقيقي)'],
   },
   {
     id: 'premium',

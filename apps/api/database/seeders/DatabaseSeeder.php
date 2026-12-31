@@ -110,54 +110,8 @@ class DatabaseSeeder extends Seeder
 
     protected function seedThemes(): void
     {
-        // Universal default dummy e-commerce theme for every new client
         DefaultTheme::ensureCatalogRow();
 
-        // Demo boutique theme (store-1 can keep / switch — not the platform default)
-        ThemeCatalog::query()->updateOrCreate(
-            ['id' => 'theme-makkah-royal'],
-            [
-                'name' => 'Makkah Royal Rose',
-                'category' => 'Luxury',
-                'tier' => 'full',
-                'preview_color' => '#064e3b',
-                'is_default' => false,
-            ]
-        );
-
-        ThemeCatalog::query()->updateOrCreate(
-            ['id' => 'theme-blossom-cream'],
-            [
-                'name' => 'Blossom Cream & Blush',
-                'category' => 'Minimal',
-                'tier' => 'full',
-                'preview_color' => '#f43f5e',
-                'is_default' => false,
-            ]
-        );
-
-        ThemeCatalog::query()->updateOrCreate(
-            ['id' => 'theme-umrah-spiritual'],
-            [
-                'name' => 'Spiritual Umrah & Eid',
-                'category' => 'Ramadan',
-                'tier' => 'full',
-                'preview_color' => '#1e1b4b',
-                'is_default' => false,
-            ]
-        );
-
-        ThemeCatalog::query()->updateOrCreate(
-            ['id' => 'theme-bridal-elegance'],
-            [
-                'name' => 'Bridal Elegance',
-                'category' => 'Luxury',
-                'tier' => 'full',
-                'preview_color' => '#c084fc',
-                'is_default' => false,
-            ]
-        );
-    
         ThemeCatalog::query()->updateOrCreate(
             ['id' => 'theme-coffee-artisan'],
             [
@@ -1230,21 +1184,7 @@ class DatabaseSeeder extends Seeder
             'payment_transaction_id' => 'tx-103',
         ]);
 
-        // Default dummy theme row (Pro → full pack). Demo store keeps Luxury catalog pick.
-        $themeRow = DefaultTheme::assignToStore($store, true);
-        $themeRow->fill([
-            'theme_id' => 'theme-makkah-royal',
-            'homepage_style' => 'Eid Home',
-            'settings' => array_merge(
-                DefaultTheme::settingsForPlan('pro', $store),
-                [
-                    'mode' => 'full',
-                    'homepage_style' => 'Eid Home',
-                    'homepage_styles' => ['Eid Home', 'Ramadan Home', 'Valentine Home'],
-                    'pack' => 'flowers_premium_v1',
-                ]
-            ),
-        ])->save();
+        DefaultTheme::assignToStore($store, true);
     }
     protected function seedStoreCoffee(): void
     {

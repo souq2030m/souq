@@ -171,7 +171,7 @@ export async function redeemInviteToken(
     defaultThemeId:
       typeof res.default_theme_id === 'string'
         ? res.default_theme_id
-        : 'theme-souq-common-retail',
+        : 'theme-souq-selia-default',
     provisioned: Boolean(res.provisioned),
   };
 }

@@ -2,7 +2,7 @@ import { invoiceService } from '../src/services/invoiceService';
 import { generateZatcaTlvBase64, parseAndVerifyZatcaTlv, isValidSaudiVatNumber } from '../src/utils/zatca';
 import { normalizeSaudiPhone, isValidSaudiMobile, formatSaudiDisplay, getWhatsAppChatUrl } from '../src/utils/phone';
 import { getCarrierBrand, generateCode128Svg } from '../src/utils/courierBarcode';
-import { resolveStoreTheme, getAllThemes } from '../src/themes/registry';
+import { resolveStoreTheme } from '../src/themes/registry';
 
 function assert(condition: boolean, message: string) {
   if (!condition) {
@@ -70,17 +70,14 @@ async function runEndToEndVerification() {
 
   // 4. Multi-Store Theme Resolution & Storefront Isolation
   console.log('\n--- 4. Multi-Store Theme Routing & Storefront Isolation ---');
-  const allThemes = getAllThemes();
-  assert(allThemes.length >= 3, `All 3 flagship themes registered in theme registry (found: ${allThemes.length})`);
-
-  const tCoffee = resolveStoreTheme('store-coffee');
+  const tCoffee = resolveStoreTheme('store-coffee', 'theme-coffee-artisan');
   assert(tCoffee.id === 'theme-coffee' || tCoffee.slug === 'coffeeRoasters', `Store "store-coffee" maps to Coffee theme: ${tCoffee.name}`);
 
-  const tCar = resolveStoreTheme('store-bleco');
+  const tCar = resolveStoreTheme('store-bleco', 'theme-saudia-transport');
   assert(tCar.id === 'theme-transport' || tCar.slug === 'saudiaTransport', `Store "store-bleco" maps to Saudia Transport theme: ${tCar.name}`);
 
   const tGifts = resolveStoreTheme('store-1');
-  assert(tGifts.id === 'theme-gifts' || tGifts.slug === 'meccaGifts', `Store "store-1" maps to Mecca Gifts theme: ${tGifts.name}`);
+  assert(tGifts.id === 'theme-souq-selia-default', `Store "store-1" maps to Selia theme: ${tGifts.name}`);
 
   // 5. Invoicing Multi-Tenancy & Documents Lifecycle
   console.log('\n--- 5. Invoicing Multi-Tenancy & Document Types Lifecycle ---');

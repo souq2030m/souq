@@ -69,12 +69,21 @@ Restore any tracked file with `git checkout a7625a5 -- <path>`.
 
 ## P5-07 store removal + speed (2026-12-31, Owner ask)
 
-- `store-souq-default` and `store-ahadstore` deleted from the live DB (3,225 rows, 44 tables). Backup: `backups/deleted-stores-souq-default-ahadstore-2026-12-31.sql.gz`.
-- Their code paths, scripts, `stores/` folders, rules, and docs 41/46/47 removed. Shared common-theme code and `souq_default_*` images stay.
+- `store-souq-default` and `store-ahadstore` deleted from the live DB (3,225 rows, 44 tables). Backup permanently deleted in P5-08.
+- Their code paths, scripts, `stores/` folders, rules, and docs 41/46/47 removed. `souq_default_*` images stay.
 - Admin sidebar, top bar, page header, register, password reset, and social OAuth dialog load on demand. Initial JS 1,798 → 1,556 KB.
 - Theme preload follows `?theme=` or the cached active theme, so Selia stores skip legacy theme downloads.
 - Editor prefetch waits 5 s after dashboard load and no longer pulls the coffee theme.
 - Kept: duplicate Tailwind inside `souqSelia.css` (trimming it can shift admin styles after the customizer loads) and the locked chunk config.
+
+## P5-08 old themes + Page Builder removal (2026-12-31, Owner ask)
+
+- Deleted `src/themes/{meccaGifts,flowersPremium,souqCommon,souqGlobalFoundation}` and `src/components/store/{visualBuilder,themeCustomizer,themeSettings}`: ~230 files, ~89.6k lines.
+- Selia Theme Studio is the only editor. Legacy coffee and car themes still render but have no editor.
+- 11 rows removed from live `themes_catalog`. `DefaultTheme` and `souq_marketplace.php` purge any re-seeded rows.
+- Shared helpers moved to `src/auth/sfCustomerSession.ts` and `src/components/storefront/offers/`.
+- Kept: `hadaya_*` images, `themeSettingsStore`, backend `builder-layout` routes, store settings data.
+- Initial JS 1,556 → 1,542 KB. Type errors 666 → 411.
 
 ## P5-06 candidates (need Owner approval)
 

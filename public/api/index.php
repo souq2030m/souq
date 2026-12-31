@@ -2714,7 +2714,7 @@ $souqDefaultThemeId = static function (string $sid): string {
     if (str_contains($s, 'bleco') || str_contains($s, 'car') || str_contains($s, 'transport')) {
         return 'theme-saudia-transport';
     }
-    return 'theme-flora-luxe';
+    return 'theme-souq-selia-default';
 };
 
 $souqDecodeSettings = static function ($raw): array {
@@ -2757,10 +2757,9 @@ if ($uri === '/themes-catalog' && in_array($method, ['GET', 'HEAD'], true)) {
     echo json_encode([
         'success' => true,
         'data' => [
-            ['id' => 'theme-flora-luxe', 'name' => 'Flora Luxe', 'category' => 'Gifts', 'is_default' => 1, 'preview_color' => '#059669'],
+            ['id' => 'theme-souq-selia-default', 'name' => 'Selia — Default Theme', 'category' => 'Default', 'is_default' => 1, 'preview_color' => '#593342'],
             ['id' => 'theme-coffee-artisan', 'name' => 'Coffee Artisan', 'category' => 'Coffee', 'is_default' => 0, 'preview_color' => '#6F4E37'],
             ['id' => 'theme-saudia-transport', 'name' => 'Saudia Transport', 'category' => 'Cars', 'is_default' => 0, 'preview_color' => '#0F766E'],
-            ['id' => 'theme-commerce-starter', 'name' => 'Commerce Starter', 'category' => 'General', 'is_default' => 0, 'preview_color' => '#1d8b94'],
         ],
     ]);
     exit;
@@ -3732,7 +3731,6 @@ if ($uri === '/storefront/resolve-domain' && $method === 'GET') {
         $themeId = match ($resolved) {
             'store-coffee' => 'coffee-roasters',
             'store-bleco' => 'saudia-transport',
-            'store-1' => 'theme-flora-luxe',
             default => 'theme-souq-selia-default',
         };
     }

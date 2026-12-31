@@ -177,7 +177,7 @@ function souq_mp_addons_catalog(): array
     return $rows;
 }
 
-function souq_mp_common_themes(): array
+function souq_mp_default_themes(): array
 {
     return [
         [
@@ -190,50 +190,6 @@ function souq_mp_common_themes(): array
             'included_in_tiers' => ['starter', 'pro', 'premium', 'custom', 'free', 'paid'],
             'preview_color' => '#593342',
             'is_default' => true,
-        ],
-        [
-            'id' => 'theme-souq-common-retail',
-            'name' => 'Souq Common Retail',
-            'name_ar' => 'سوق المشترك — تجزئة',
-            'category' => 'General',
-            'tier' => 'basic',
-            'price_sar' => 0,
-            'included_in_tiers' => ['starter', 'pro', 'premium', 'custom', 'free', 'paid'],
-            'preview_color' => '#0f766e',
-            'is_default' => false,
-        ],
-        [
-            'id' => 'theme-souq-common-catalog',
-            'name' => 'Souq Common Catalog',
-            'name_ar' => 'سوق المشترك — كتالوج',
-            'category' => 'General',
-            'tier' => 'full',
-            'price_sar' => 79,
-            'included_in_tiers' => ['pro', 'premium', 'custom'],
-            'preview_color' => '#1e3a5f',
-            'is_default' => false,
-        ],
-        [
-            'id' => 'theme-souq-common-services',
-            'name' => 'Souq Common Services',
-            'name_ar' => 'سوق المشترك — خدمات',
-            'category' => 'Services',
-            'tier' => 'full',
-            'price_sar' => 79,
-            'included_in_tiers' => ['pro', 'premium', 'custom'],
-            'preview_color' => '#7c2d12',
-            'is_default' => false,
-        ],
-        [
-            'id' => 'theme-souq-common-boutique',
-            'name' => 'Souq Common Boutique',
-            'name_ar' => 'سوق المشترك — بوتيك',
-            'category' => 'Luxury',
-            'tier' => 'full',
-            'price_sar' => 149,
-            'included_in_tiers' => ['premium', 'custom'],
-            'preview_color' => '#581c87',
-            'is_default' => false,
         ],
     ];
 }
@@ -468,7 +424,7 @@ function souq_mp_addons_for_store(PDO $pdo, string $storeId): array
 
 function souq_mp_public_themes(PDO $pdo): array
 {
-    $static = souq_mp_common_themes();
+    $static = souq_mp_default_themes();
     if (!function_exists('souq_table_exists') || !souq_table_exists($pdo, 'themes_catalog')) {
         return array_map(static function (array $t) {
             return array_merge($t, [
@@ -563,7 +519,7 @@ function souq_mp_ensure_schema(PDO $pdo): void
             );
         }
         if (function_exists('souq_table_exists') && souq_table_exists($pdo, 'themes_catalog')) {
-            foreach (souq_mp_common_themes() as $t) {
+            foreach (souq_mp_default_themes() as $t) {
                 $st = $pdo->prepare('SELECT id FROM themes_catalog WHERE id = ? LIMIT 1');
                 $st->execute([$t['id']]);
                 $exists = (bool) $st->fetchColumn();
@@ -605,6 +561,17 @@ function souq_mp_ensure_schema(PDO $pdo): void
             try {
                 $pdo->exec("UPDATE themes_catalog SET is_default = 0 WHERE id <> 'theme-souq-selia-default'");
                 $pdo->exec("UPDATE themes_catalog SET is_default = 1 WHERE id = 'theme-souq-selia-default'");
+                // Themes permanently removed from the platform
+                $removed = implode(',', [
+                    'theme-flora-luxe', 'theme-makkah-royal', 'theme-blossom-cream',
+                    'theme-bridal-elegance', 'theme-umrah-spiritual', 'theme-commerce-starter',
+                    'theme-souq-global-foundation', 'theme-souq-common-retail', 'theme-souq-common-catalog',
+                    'theme-souq-common-services', 'theme-souq-common-boutique',
+                ]);
+                $removed = "'".str_replace(',', "','", $removed)."'";
+                $pdo->exec("DELETE FROM store_theme_entitlements WHERE theme_id IN ({$removed})");
+                $pdo->exec("UPDATE store_themes SET theme_id = 'theme-souq-selia-default' WHERE theme_id IN ({$removed})");
+                $pdo->exec("DELETE FROM themes_catalog WHERE id IN ({$removed})");
             } catch (Throwable) {
                 /* ignore */
             }

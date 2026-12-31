@@ -4662,50 +4662,6 @@ export async function updateThemeSettingsApi(
   return res.data;
 }
 
-export async function fetchBuilderLayoutApi(storeId: string): Promise<any> {
-  try {
-    const res = await apiFetch<{ success: boolean; data: any; store_id?: string }>(
-      `/stores/${storeId}/builder-layout`,
-      { storeId },
-    );
-    if (typeof res.store_id === 'string' && res.store_id !== storeId) {
-      throw new Error('Store mismatch');
-    }
-    const data = res.data;
-    if (data == null || Array.isArray(data)) {
-      return { theme_id: undefined, blocks: [], published_blocks: [] };
-    }
-    return {
-      ...data,
-      blocks: Array.isArray(data.blocks) ? data.blocks : [],
-      published_blocks: Array.isArray(data.published_blocks) ? data.published_blocks : [],
-    };
-  } catch {
-    // Never crash Themes / Page Builder on API 500 / missing route
-    return { theme_id: undefined, blocks: [], published_blocks: [] };
-  }
-}
-
-export async function saveBuilderLayoutApi(
-  storeId: string,
-  payload: {
-    theme_id?: string;
-    blocks: any[];
-    is_published?: boolean;
-    seasonal_theme?: any;
-    typography_settings?: any;
-    header_settings?: any;
-    mobile_menu_icon?: any;
-  }
-): Promise<any> {
-  const res = await apiFetch<{ success: boolean; data: any }>(`/stores/${storeId}/builder-layout`, {
-    method: 'PUT',
-    storeId,
-    body: payload,
-  });
-  return res.data;
-}
-
 /** One page of one store. Never the whole 10,000-row catalog. */
 export async function fetchStorefrontCatalogPage(
   storeId: string,

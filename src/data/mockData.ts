@@ -2099,69 +2099,33 @@ export const INITIAL_COUPONS: Record<string, CouponItem[]> = {
   ],
 };
 
+const seliaThemeCard = (storeId: string): ThemeItem => ({
+  id: 'theme-souq-selia-default',
+  storeId,
+  name: 'سيليا — الثيم الافتراضي',
+  nameAr: 'سيليا — الثيم الافتراضي',
+  nameEn: 'Selia — Default Theme',
+  category: 'Default',
+  categoryAr: 'افتراضي',
+  categoryEn: 'Default',
+  tagline: 'ثيم سيليا الافتراضي المجاني — تثبيت فوري لكل التجار.',
+  taglineAr: 'ثيم سيليا الافتراضي المجاني — تثبيت فوري لكل التجار.',
+  taglineEn: 'Free Selia default pack — instant Install for every merchant.',
+  previewColor: '#0f766e',
+  thumbnail: '/theme-mockups/device_selia.jpg',
+  badge: 'مجاني',
+  badgeAr: 'مجاني',
+  badgeEn: 'Included Free',
+  homepageStyles: ['Selia Maison'],
+  tier: 'full',
+  activeStoresCount: 1,
+  isDefault: true,
+  rating: 5,
+});
+
 export const INITIAL_STORE_THEMES: Record<string, ThemeItem[]> = {
   'store-1': [
-    {
-      id: 'theme-flora-luxe',
-      storeId: 'store-1',
-      name: 'هدايا مكة — ثيم الزهور الفاخرة',
-      nameAr: 'هدايا مكة — ثيم الزهور الفاخرة',
-      nameEn: 'Flora Luxe — Mecca Luxury Flower & Gifts Theme',
-      category: 'Luxury Floral & Gifts',
-      categoryAr: 'زهور وهدايا فاخرة',
-      categoryEn: 'Luxury Floral & Gifts',
-      tagline:
-        'الثيم الحصري المعتمد لمتجر هدايا مكة ومحلات الزهور الفاخرة. يضم ٢٠ قسماً تفاعلياً، سلايدر ثلاثي الأبعاد، ريلز وفيديوهات تفاعلية، طلب واتساب وفواتير إلكترونية معتمدة.',
-      taglineAr:
-        'الثيم الحصري المعتمد لمتجر هدايا مكة ومحلات الزهور الفاخرة. يضم ٢٠ قسماً تفاعلياً، سلايدر ثلاثي الأبعاد، ريلز وفيديوهات تفاعلية، طلب واتساب وفواتير إلكترونية معتمدة.',
-      taglineEn:
-        'Exclusive verified theme for Mecca Gifts & luxury flower shops. Features 20 interactive sections, 3D slider, video reels, 1-click WhatsApp orders & ZATCA e-invoicing.',
-      previewColor: '#102a1c',
-      thumbnail: '/theme-mockups/device_flora_luxe.jpg',
-      badge: 'الثيم المعتمد الحصري النشط',
-      badgeAr: 'الثيم المعتمد الحصري النشط',
-      badgeEn: 'Verified Active Theme',
-      homepageStyles: [
-        'Default Commerce',
-        'Eid Home',
-        'Ramadan Home',
-        'Valentine Home',
-      ],
-      tier: 'full',
-      activeStoresCount: 1,
-      isDefault: true,
-      rating: 5.0,
-    },
-    {
-      id: 'theme-makkah-royal',
-      storeId: 'store-1',
-      name: 'هدايا مكة — البوتيك الملكي الراقي',
-      nameAr: 'هدايا مكة — البوتيك الملكي الراقي',
-      nameEn: 'Mecca Gifts — Royal Boutique Theme',
-      category: 'بوتيك راقي',
-      categoryAr: 'بوتيك راقي',
-      categoryEn: 'Royal Boutique',
-      tagline:
-        'تصميم ملكي خاص بمتجر هدايا مكة للباقات الحصرية، التغليف الفاخر، وتنسيقات مناسبات الحرم المكي الشريف.',
-      taglineAr:
-        'تصميم ملكي خاص بمتجر هدايا مكة للباقات الحصرية، التغليف الفاخر، وتنسيقات مناسبات الحرم المكي الشريف.',
-      taglineEn:
-        'Royal boutique theme tailored for Mecca Gifts exclusive floral arrangements and VIP hospitality gifts.',
-      previewColor: '#059669',
-      thumbnail: '/theme-mockups/device_makkah_royal.jpg',
-      badge: 'ثيم البوتيك الفاخر',
-      badgeAr: 'ثيم البوتيك الفاخر',
-      badgeEn: 'VIP Boutique Theme',
-      homepageStyles: [
-        'Default Commerce',
-        'Ramadan Home',
-        'Eid Home',
-      ],
-      tier: 'full',
-      activeStoresCount: 1,
-      isDefault: false,
-      rating: 4.9,
-    },
+    seliaThemeCard('store-1'),
   ],
   // Coffee store: ONE official coffee theme only (active/free). Other stores’ themes appear paid in marketplace — no coffee catalog duplicates.
   'store-coffee': [
@@ -2242,35 +2206,11 @@ export function createDefaultStoreThemes(store: Store): ThemeItem[] {
   const categoryAr = store.categoryAr || store.category || 'متجر إلكتروني متكامل';
   const categoryEn = store.categoryEn || store.category || 'E-Commerce Store';
   const isFlagship =
-    store.id === 'store-1' || store.id === 'store-coffee' || store.id === 'store-bleco';
+    store.id === 'store-coffee' || store.id === 'store-bleco';
 
-  // Post-pilot / template stores → real Souq common theme IDs (docs/36–38)
+  // New merchants and Flowers → Selia default
   if (!isFlagship) {
-    return [
-      {
-        id: 'theme-souq-common-retail',
-        storeId: store.id,
-        name: 'سوق المشترك — تجزئة',
-        nameAr: 'سوق المشترك — تجزئة',
-        nameEn: 'Souq Common Retail',
-        category: categoryAr,
-        categoryAr,
-        categoryEn,
-        tagline: 'القالب الافتراضي لجميع المتاجر الجديدة — إعدادات مشتركة مع منشئ الصفحات.',
-        taglineAr: 'القالب الافتراضي لجميع المتاجر الجديدة — إعدادات مشتركة مع منشئ الصفحات.',
-        taglineEn: 'Default pack for every new merchant — shared settings + page builder.',
-        previewColor: accent || '#0f766e',
-        thumbnail: '/theme-mockups/device_common_retail.jpg',
-        badge: 'مدرج',
-        badgeAr: 'مدرج',
-        badgeEn: 'Included',
-        homepageStyles: ['Modern Bento', 'Grid Showcase', 'Soft Minimalist'],
-        tier: 'full',
-        activeStoresCount: 1,
-        isDefault: true,
-        rating: 5.0,
-      },
-    ];
+    return [seliaThemeCard(store.id)];
   }
 
   return [
@@ -2330,9 +2270,6 @@ export function createDefaultStoreThemes(store: Store): ThemeItem[] {
     },
   ];
 }
-
-/** Backward compatibility alias - points to store-1 primary themes */
-export const INITIAL_THEMES: ThemeItem[] = INITIAL_STORE_THEMES['store-1'];
 
 export const INITIAL_DOMAINS: DomainRecord[] = [
   {

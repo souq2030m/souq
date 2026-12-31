@@ -17,7 +17,7 @@ class ThemeGlobalStylesTest extends TestCase
         $this->insertStore('store-a', 'store-a');
         $this->insertStore('store-b', 'store-b');
         DB::table('themes_catalog')->insert([
-            'id' => 'theme-commerce-starter',
+            'id' => 'theme-test-starter',
             'name' => 'Starter',
             'is_default' => true,
             'created_at' => now(),
@@ -102,7 +102,7 @@ class ThemeGlobalStylesTest extends TestCase
         DB::table('store_themes')->insert([
             'id' => 'sth-'.$storeId,
             'store_id' => $storeId,
-            'theme_id' => 'theme-commerce-starter',
+            'theme_id' => 'theme-test-starter',
             'settings' => json_encode($settings),
             'created_at' => now(),
             'updated_at' => now(),

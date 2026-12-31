@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTenant } from '../../context/TenantContext';
+import { getDefaultStoreTheme } from '../../auth/defaultTheme';
+import { adminSlugFromStoreId } from '../../auth/storeTenantSlug';
+import { canEditTheme, openSeliaCustomizePreview } from '../../themes/openThemeEditSurface';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { labelForNav, STORE_NAV_KEYS } from '../../i18n/nav';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -108,7 +111,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
   mobileOpen = false,
   onMobileClose,
 }) => {
-  const { activeStore, switchToMaster, canAccessMaster } = useTenant();
+  const { activeStore, switchToMaster, canAccessMaster, storeActiveTheme } = useTenant();
   const { t, locale } = usePrefs();
   const { toast } = useToast();
   const isAr = locale === 'ar';
@@ -327,55 +330,18 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
   /** Themes hub + Theme Store stay under one sidebar family. App Market is top-level. */
   const isThemesFamily = currentTab === 'themes' || currentTab === 'theme-store';
 
-  const readThemeSub = (): 'installed' | 'settings' | 'store' => {
-    if (currentTab === 'theme-store') return 'store';
-    try {
-      const intent = sessionStorage.getItem('unityteck-theme-intent');
-      if (intent === 'theme-settings') return 'settings';
-    } catch {
-      /* storage may be unavailable */
-    }
-    return 'installed';
-  };
-  const [themeSub, setThemeSub] = useState<'installed' | 'settings' | 'store'>(() => readThemeSub());
+  const themeSub = currentTab === 'theme-store' ? 'store' : 'installed';
+  const activeThemeId = storeActiveTheme[activeStore?.id] || getDefaultStoreTheme(activeStore?.id);
 
-  useEffect(() => {
-    setThemeSub(readThemeSub());
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync highlight when tab / intent changes
-  }, [currentTab]);
+  const openThemesInstalled = () => selectTab('themes');
 
-  const openThemesInstalled = () => {
-    try {
-      sessionStorage.setItem('unityteck-theme-intent', 'installed');
-    } catch {
-      /* storage may be unavailable */
-    }
-    setThemeSub('installed');
-    selectTab('themes');
-  };
+  const openThemeSettings = () =>
+    openSeliaCustomizePreview({
+      storeSlug: adminSlugFromStoreId(activeStore?.id) || activeStore?.slug || '',
+      themeId: activeThemeId,
+    });
 
-  const openThemeSettings = () => {
-    try {
-      sessionStorage.setItem('unityteck-theme-intent', 'theme-settings');
-    } catch {
-      /* storage may be unavailable */
-    }
-    setThemeSub('settings');
-    selectTab('themes');
-    window.setTimeout(() => {
-      window.dispatchEvent(new CustomEvent('unityteck-open-theme-settings'));
-    }, 60);
-  };
-
-  const openThemeStore = () => {
-    try {
-      sessionStorage.setItem('unityteck-theme-intent', 'theme-store');
-    } catch {
-      /* storage may be unavailable */
-    }
-    setThemeSub('store');
-    selectTab('theme-store');
-  };
+  const openThemeStore = () => selectTab('theme-store');
   const isMarketingFamily = [
     'marketing',
     'coupons',
@@ -1248,7 +1214,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                         labelAr: 'إعدادات المظهر',
                         labelEn: 'Theme Settings',
                         color: 'bg-cyan-400',
-                        show: canShowStoreTab('themes'),
+                        show: canShowStoreTab('themes') && canEditTheme(activeThemeId),
                         onClick: openThemeSettings,
                       },
                       {

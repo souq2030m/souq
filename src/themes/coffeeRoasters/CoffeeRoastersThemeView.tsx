@@ -26,7 +26,7 @@ import './themeFlow.css';
 import { captureTrafficSource } from '../../utils/trafficSource';
 import { trackStorefrontEvent } from '../../utils/storefrontAnalytics';
 import { LoyaltyGiftPointsPopup } from '../../components/storefront/LoyaltyGiftPointsPopup';
-import { readSfCustomer } from '../flowersPremium/sfCustomerSession';
+import { readSfCustomer } from '../../auth/sfCustomerSession';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
 /** Home pulls HeroSlider3D + rails — keep off buy/PDP sync graph for ultra-fast deep links. */

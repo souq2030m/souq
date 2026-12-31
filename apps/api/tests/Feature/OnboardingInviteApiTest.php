@@ -6,7 +6,6 @@ use App\Models\OnboardingInvite;
 use App\Models\StoreTheme;
 use App\Models\StoreThemeEntitlement;
 use App\Support\DefaultTheme;
-use App\Support\SouqCommonThemes;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -20,7 +19,6 @@ class OnboardingInviteApiTest extends TestCase
     {
         parent::setUp();
         $this->seedPlans();
-        SouqCommonThemes::ensureCatalogRows();
         DefaultTheme::ensureCatalogRow();
     }
 

@@ -17,7 +17,7 @@ class ThemeBuilderDraftTest extends TestCase
         $this->insertStore('store-a', 'store-a');
         $this->insertStore('store-b', 'store-b');
         DB::table('themes_catalog')->insert([
-            'id' => 'theme-commerce-starter',
+            'id' => 'theme-test-starter',
             'name' => 'Commerce Starter',
             'category' => 'General',
             'preview_color' => '#1d8b94',
@@ -29,7 +29,7 @@ class ThemeBuilderDraftTest extends TestCase
         Sanctum::actingAs($this->memberOf('store-a'));
         $this->withHeader('X-Store-Id', 'store-a')
             ->putJson('/api/stores/store-a/builder-layout', [
-                'theme_id' => 'theme-commerce-starter',
+                'theme_id' => 'theme-test-starter',
                 'blocks' => [[
                     'id' => 'hero',
                     'type' => 'heading',

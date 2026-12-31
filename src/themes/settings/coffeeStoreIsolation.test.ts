@@ -11,7 +11,6 @@ import {
   themeSettingsKey,
   themeSettingsKeysDiffer,
 } from './coffeeStoreIsolation.ts';
-import { isFixedChromeBlock, applyChromeSafeDrop } from '../../components/store/visualBuilder/builderInteractions.ts';
 
 const COFFEE = 'store-coffee';
 const OTHER = 'store-bleco';
@@ -62,27 +61,5 @@ assert.equal(sliceLacksForeignMarkers(coffeeSlice, ['BLECO-ANN-ONLY', 'BLECO-FOO
 
 const mergedOther = applyStoreThemeSlice({}, otherSlice);
 assert.equal(JSON.stringify(mergedOther).includes('COFFEE'), false);
-
-const tree = [
-  { id: 'header', type: 'header' },
-  { id: 'hero_banners', type: 'hero_banners' },
-  { id: 'footer', type: 'footer' },
-];
-assert.equal(isFixedChromeBlock(tree[0]), true);
-assert.equal(isFixedChromeBlock(tree[1]), false);
-assert.equal(applyChromeSafeDrop(tree, 0, 1).accepted, false);
-assert.equal(
-  applyChromeSafeDrop(
-    [
-      { id: 'header', type: 'header' },
-      { id: 'hero_banners', type: 'hero_banners' },
-      { id: 'featured_products', type: 'featured_products' },
-      { id: 'footer', type: 'footer' },
-    ],
-    1,
-    2,
-  ).accepted,
-  true,
-);
 
 console.log('coffee store isolation matrix ok');

@@ -49,9 +49,9 @@ export interface ThemeColorPalette {
 }
 
 export interface ThemeManifest {
-  /** Unique catalog identifier, e.g. 'theme-coffee', 'theme-transport', 'theme-gifts' */
+  /** Unique catalog identifier, e.g. 'theme-coffee', 'theme-transport', 'theme-souq-selia-default' */
   id: string;
-  /** Internal folder and slug key, e.g. 'coffeeRoasters', 'saudiaTransport', 'meccaGifts' */
+  /** Internal folder and slug key, e.g. 'coffeeRoasters', 'saudiaTransport', 'souqSelia' */
   slug: string;
   /** Display title (English) */
   name: string;

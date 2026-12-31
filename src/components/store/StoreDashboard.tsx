@@ -42,14 +42,10 @@ const DashboardOrdersTable = lazyWithRetry(() =>
 
 interface StoreDashboardProps {
   onNavigateTab: (tab: string) => void;
-  onCustomizeTheme?: () => void;
-  onOpenThemeCustomizer?: (sectionId?: string) => void;
 }
 
 export const StoreDashboard: React.FC<StoreDashboardProps> = ({
   onNavigateTab,
-  onCustomizeTheme,
-  onOpenThemeCustomizer,
 }) => {
   const {
     activeStore,

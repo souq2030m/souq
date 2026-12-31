@@ -5,6 +5,8 @@ alwaysApply: true
 
 # Default Themes · Buy / Unlock · Data Keep (LIFETIME)
 
+> **Owner update 2026-12-31 (P5-08):** Hadaya/Flora, `theme-souq-common-*`, Global Foundation themes and the old Page Builder / Customizer are permanently removed. Default theme = `theme-souq-selia-default`; the only editor = Selia Theme Studio. Older references below to those are void.
+
 **Owner order:** Google AI Studio se banaye hue **default themes** = naye merchants ka install pack. Extra themes = **pay → unlock → install**. Theme badalne se **data/content kabhi wipe nahi**.
 
 **Related (do not weaken):** `souq-common-theme-subscription-lock.mdc` · `docs/36` · `docs/37` · `docs/38` · `ProvisionNewStoreService` · `StoreThemeController` · zero-mock · `store_id` isolation
@@ -13,7 +15,7 @@ alwaysApply: true
 
 | Law | Detail |
 |-----|--------|
-| **After install / provision** | Naya merchant → **sirf** plan-included **default / common Souq themes** milte hain (`theme-souq-common-*` / Owner-delivered pack) |
+| **After install / provision** | Naya merchant → **sirf** plan-included **default / common Souq themes** milte hain (`theme-souq-selia-default` / Owner-delivered pack) |
 | **Source pack** | Owner Google AI Studio / designs folder se deta hai → agent inspect → registry + Customize + Page Builder + storefront wire — **rebuild from scratch banned** jab pack already milay |
 | **Showcase / living template** | `ProvisionNewStoreService` + defaults → same theme pack / builder blocks |
 | **Not flagship default** | Unknown / new tenant → **no** Flora / coffee / Bleco fallback. Flagship look sirf unke `store_id` pe (jab tak Owner migrate na bole) |

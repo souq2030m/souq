@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use App\Support\SouqCommonThemes;
+use App\Support\DefaultTheme;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
@@ -28,17 +28,13 @@ class SouqMarketplaceCt457Test extends TestCase
         $this->assertSame(600, (int) $premium['price_sar']);
     }
 
-    public function test_public_themes_seed_common_pack_with_prices(): void
+    public function test_public_themes_list_default_theme_only(): void
     {
-        SouqCommonThemes::ensureCatalogRows();
-
         $res = $this->getJson('/api/storefront/marketplace/themes')->assertOk();
-        $ids = collect($res->json('data'))->pluck('id');
-        $this->assertTrue($ids->contains('theme-souq-common-retail'));
-        $this->assertTrue($ids->contains('theme-souq-common-boutique'));
-        $boutique = collect($res->json('data'))->firstWhere('id', 'theme-souq-common-boutique');
-        $this->assertSame(149, (int) $boutique['price_sar']);
-        $this->assertFalse((bool) ($boutique['unlocked'] ?? true));
+        $themes = collect($res->json('data'));
+        $this->assertSame([DefaultTheme::CATALOG_ID], $themes->pluck('id')->all());
+        $this->assertSame(0, (int) $themes[0]['price_sar']);
+        $this->assertFalse((bool) ($themes[0]['unlocked'] ?? true));
     }
 
     public function test_public_addons_price_first(): void
@@ -51,24 +47,35 @@ class SouqMarketplaceCt457Test extends TestCase
 
     public function test_purchase_theme_pending_then_master_grant_unlocks(): void
     {
-        SouqCommonThemes::ensureCatalogRows();
+        DefaultTheme::ensureCatalogRow();
+        DB::table('themes_catalog')->insert([
+            'id' => 'theme-test-paid',
+            'name' => 'Test Paid',
+            'tier' => 'full',
+            'price_sar' => 149,
+            'included_in_tiers' => json_encode(['premium', 'custom']),
+            'is_default' => false,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
         $this->insertStore('store-a', 'starter');
 
         Sanctum::actingAs($this->memberOf('store-a'));
 
         $pending = $this->withHeader('X-Store-Id', 'store-a')
-            ->postJson('/api/themes/theme-souq-common-boutique/purchase')
+            ->postJson('/api/themes/theme-test-paid/purchase')
             ->assertOk();
         $this->assertTrue((bool) $pending->json('pending_payment'));
 
         // Still locked
         $this->withHeader('X-Store-Id', 'store-a')
-            ->putJson('/api/theme-settings', ['theme_id' => 'theme-souq-common-boutique'])
+            ->putJson('/api/theme-settings', ['theme_id' => 'theme-test-paid'])
             ->assertForbidden();
 
         Sanctum::actingAs($this->masterUser());
         $this->withHeader('X-Store-Id', 'store-a')
-            ->postJson('/api/themes/theme-souq-common-boutique/purchase', [
+            ->postJson('/api/themes/theme-test-paid/purchase', [
                 'source' => 'master_grant',
             ])
             ->assertCreated();
@@ -78,16 +85,16 @@ class SouqMarketplaceCt457Test extends TestCase
         DB::table('store_themes')->insert([
             'id' => 'sth-store-a',
             'store_id' => 'store-a',
-            'theme_id' => 'theme-souq-common-retail',
+            'theme_id' => DefaultTheme::CATALOG_ID,
             'settings' => json_encode(['mode' => 'basic']),
             'created_at' => now(),
             'updated_at' => now(),
         ]);
 
         $this->withHeader('X-Store-Id', 'store-a')
-            ->putJson('/api/theme-settings', ['theme_id' => 'theme-souq-common-boutique'])
+            ->putJson('/api/theme-settings', ['theme_id' => 'theme-test-paid'])
             ->assertOk()
-            ->assertJsonPath('data.theme_id', 'theme-souq-common-boutique');
+            ->assertJsonPath('data.theme_id', 'theme-test-paid');
     }
 
     public function test_store_addons_show_pricing_for_starter(): void

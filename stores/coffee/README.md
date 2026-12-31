@@ -21,8 +21,6 @@ Create a subfolder only when it gets its first file. Shared features stay in the
 | Path | What |
 |---|---|
 | [`src/themes/coffeeRoasters/`](../../src/themes/coffeeRoasters/) | Flagship theme `theme-coffee` (look locked) |
-| [`src/components/store/themeSettings/coffee/`](../../src/components/store/themeSettings/coffee/) | Theme settings forms |
-| [`src/components/store/visualBuilder/`](../../src/components/store/visualBuilder/) | Page builder files named `coffee*` / `Coffee*` |
 | [`public/images/coffee-brands/`](../../public/images/coffee-brands/) | Brand images |
 | [`public/images/`](../../public/images/) | Files named `coffee_*` / `hibrew_*` |
 | [`designs/Coffee_Theme_Settings_UIUX/`](../../designs/Coffee_Theme_Settings_UIUX/) | Design references |
@@ -32,8 +30,6 @@ Create a subfolder only when it gets its first file. Shared features stay in the
 ### Frontend
 
 - [`src/components/store/CoffeeLearnMoreProductSection.tsx`](../../src/components/store/CoffeeLearnMoreProductSection.tsx)
-- [`src/components/store/themeCustomizer/coffeeChromeLanguage.test.ts`](../../src/components/store/themeCustomizer/coffeeChromeLanguage.test.ts)
-- [`src/components/store/themeCustomizer/coffeeCustomizerCatalog.ts`](../../src/components/store/themeCustomizer/coffeeCustomizerCatalog.ts)
 - [`src/data/coffeeStoreData.ts`](../../src/data/coffeeStoreData.ts)
 - [`src/themes/settings/coffeeModularSettings.ts`](../../src/themes/settings/coffeeModularSettings.ts)
 - [`src/themes/settings/coffeeStoreIsolation.test.ts`](../../src/themes/settings/coffeeStoreIsolation.test.ts)

@@ -16,15 +16,11 @@ use App\Services\Theme\ThemeEntitlementService;
 use App\Support\DefaultTheme;
 use App\Support\HostingerCloud;
 use App\Support\Plans;
-use App\Support\SouqCommonSettingsDefaults;
-use App\Support\SouqCommonThemes;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
- * Bootstrap every NEW post-pilot store with Souq common defaults.
- * Theme settings source: docs/37 + docs/_incoming/store-themes-doc.txt (ثيمات المتجر.docx @ D:\sueman).
- * docs/36 · docs/38 — Premium 500 unlocks full common theme pack + Pro features.
+ * Bootstrap every NEW post-pilot store with the Selia default theme.
  *
  * Theme switch never deletes products/orders/customers — only theme_id + settings.by_theme.
  */
@@ -62,8 +58,6 @@ final class ProvisionNewStoreService
             ];
         }
 
-        SouqCommonThemes::ensureCatalogRows();
-
         $theme = $this->installDefaultTheme($store);
         $entitled = $this->grantIncludedThemes($store);
         $this->assignCentralDomain($store);
@@ -96,38 +90,13 @@ final class ProvisionNewStoreService
 
     public function installDefaultTheme(Store $store): StoreTheme
     {
-        $nameEn = (string) ($store->name ?: 'My Store');
-        $nameAr = (string) ($store->name ?: 'متجري');
         $accent = $store->accent_color ?: '#0f766e';
-        $planCode = Plans::effectiveCode($store);
-        $planMeta = DefaultTheme::settingsForPlan($planCode, $store);
-        $common = SouqCommonSettingsDefaults::all();
-        $blocks = SouqCommonSettingsDefaults::defaultBuilderBlocks($nameEn, $nameAr, $accent);
+        $planMeta = DefaultTheme::settingsForPlan(Plans::effectiveCode($store), $store);
+        $branding = array_merge($planMeta['branding'], ['primaryColor' => $accent]);
 
-        $settings = array_merge($common, [
-            'mode' => $planMeta['mode'],
-            'homepage_style' => $planMeta['homepage_style'],
-            'homepage_styles' => $planMeta['homepage_styles'],
-            'sections' => $planMeta['sections'],
-            'customizable' => $planMeta['customizable'],
-            'branding' => array_merge($common['branding'], [
-                'primaryColor' => $accent,
-                'store_name' => $store->name,
-                'logo' => $store->logo,
-            ]),
-            'builder' => [
-                'published_blocks' => $blocks,
-                'draft_blocks' => $blocks,
-                'published_at' => now()->toIso8601String(),
-            ],
-            'by_theme' => [
-                DefaultTheme::CATALOG_ID => array_merge($common, [
-                    'branding' => array_merge($common['branding'], [
-                        'primaryColor' => $accent,
-                        'store_name' => $store->name,
-                    ]),
-                ]),
-            ],
+        $settings = array_merge($planMeta, [
+            'branding' => $branding,
+            'by_theme' => [DefaultTheme::CATALOG_ID => ['branding' => $branding]],
             'theme_published_at' => now()->toIso8601String(),
         ]);
 
@@ -136,9 +105,9 @@ final class ProvisionNewStoreService
         $existing = StoreTheme::withoutGlobalScope('store')->where('store_id', $store->id)->first();
         if ($existing) {
             $prev = is_array($existing->settings) ? $existing->settings : [];
-            // Platform template store always refreshes default home blocks (easiest styles).
-            // Other merchants: never wipe customize/builder if already customized.
-            $hasMerchantWork = ! empty($prev['draft']) || ! empty($prev['builder']['draft_blocks'] ?? null);
+            // Never wipe an already installed or customized theme.
+            $hasMerchantWork = ! empty($prev['draft']) || ! empty($prev['theme_published_at'])
+                || ! empty($prev['builder']['draft_blocks'] ?? null);
             if ($hasMerchantWork && $existing->theme_id) {
                 return $existing;
             }
@@ -161,7 +130,7 @@ final class ProvisionNewStoreService
     }
 
     /**
-     * Grant every common theme included in the store's plan (subscription source).
+     * Grant the included default theme (subscription source).
      */
     public function grantIncludedThemes(Store $store): int
     {
@@ -169,24 +138,15 @@ final class ProvisionNewStoreService
             return 0;
         }
 
-        $plan = Plans::effectiveCode($store);
-        $count = 0;
-        foreach (SouqCommonThemes::definitions() as $def) {
-            $tiers = $def['included_in_tiers'] ?? [];
-            if (! in_array($plan, $tiers, true) && $plan !== 'custom') {
-                continue;
-            }
-            $this->entitlements->grant(
-                $store,
-                $def['id'],
-                ThemeEntitlementService::SOURCE_SUBSCRIPTION,
-                0,
-                'provision'
-            );
-            $count++;
-        }
+        $this->entitlements->grant(
+            $store,
+            DefaultTheme::CATALOG_ID,
+            ThemeEntitlementService::SOURCE_SUBSCRIPTION,
+            0,
+            'provision'
+        );
 
-        return $count;
+        return 1;        return $count;
     }
 
     /**

@@ -47,10 +47,7 @@ final class ThemeEntitlementService
      */
     public static function platformFreeDefaultThemeIds(): array
     {
-        return [
-            'theme-souq-selia-default',
-            'theme-souq-common-retail',
-        ];
+        return ['theme-souq-selia-default'];
     }
 
     /**

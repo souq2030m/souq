@@ -1,5 +1,5 @@
 import React from 'react';
-import { RefreshCw, Car, Coffee, ShieldCheck, Flower2, Store as StoreIcon } from 'lucide-react';
+import { RefreshCw, Car, Coffee, ShieldCheck, Store as StoreIcon } from 'lucide-react';
 import hibrewFlagshipImg from '../../themes/coffeeRoasters/assets/images/hibrew_h7a_flagship_machine.png';
 
 export interface DashboardLoaderProps {
@@ -15,7 +15,6 @@ export interface DashboardLoaderProps {
 }
 
 const ALSAEEDI_REAL_LOGO = 'https://cdn.salla.sa/cdn-cgi/image/fit=scale-down,width=400,height=400,onerror=redirect,format=auto/wYYVD/OZbzrkkW0icMZlcDNOiZnU4PSjwq6WxXgCkwT0PQ.png';
-const MECCA_REAL_LOGO = 'https://cdn.salla.sa/cdn-cgi/image/fit=scale-down,width=400,height=400,onerror=redirect,format=auto/NKOjvD/2Cnfzx8q23nZJ0tRXo8cUjOa6GP3vTWdrOePAhRl.png';
 const HIBREW_FLAGSHIP_IMG = hibrewFlagshipImg;
 
 export const DashboardLoader: React.FC<DashboardLoaderProps> = ({
@@ -67,23 +66,6 @@ export const DashboardLoader: React.FC<DashboardLoaderProps> = ({
       urlPath.startsWith('/master')
     );
 
-  const isFlowers =
-    !isCar &&
-    !isCoffee &&
-    !isMaster && (
-      storeId === 'store-1' ||
-      storeId === 'giftshop-sa' ||
-      logoUrl?.includes('flower') ||
-      logoUrl?.includes('gift') ||
-      urlSearch.includes('store=flowers') ||
-      urlSearch.includes('store=makkah') ||
-      urlSearch.includes('store=hadaya') ||
-      urlSearch.includes('store=1') ||
-      urlPath.startsWith('/flowers') ||
-      urlPath.startsWith('/hadaya') ||
-      true
-    );
-
   // Sanitize Logo per store brand
   const effectiveLogo = React.useMemo(() => {
     if (isCar) {
@@ -98,14 +80,8 @@ export const DashboardLoader: React.FC<DashboardLoaderProps> = ({
       }
       return logoUrl;
     }
-    if (isFlowers) {
-      if (!logoUrl || logoUrl.includes('brand-logo')) {
-        return MECCA_REAL_LOGO;
-      }
-      return logoUrl;
-    }
     return logoUrl;
-  }, [isCar, isCoffee, isFlowers, logoUrl]);
+  }, [isCar, isCoffee, logoUrl]);
 
   // Inline Minimalist Spinner (English single line only)
   if (inline) {
@@ -272,8 +248,8 @@ export const DashboardLoader: React.FC<DashboardLoaderProps> = ({
     );
   }
 
-  // 4. Hadaya Makkah Flowers & Luxury Gifts Page Loader (Default for floral/gift storefronts)
-  const flowersTagline = taglineEn || messageEn || (storeName ? `${storeName} · Online Store` : 'Your Store · Online Store');
+  // 4. Generic store loader
+  const storeTagline = taglineEn || messageEn || (storeName ? `${storeName} · Online Store` : 'Your Store · Online Store');
 
   return (
     <div
@@ -295,12 +271,12 @@ export const DashboardLoader: React.FC<DashboardLoaderProps> = ({
             {effectiveLogo && !imgError ? (
               <img
                 src={effectiveLogo}
-                alt={storeName || "Makkah Flowers & Gifts"}
+                alt={storeName || "Store"}
                 onError={() => setImgError(true)}
                 className="w-full h-full object-cover filter drop-shadow-sm"
               />
             ) : (
-              <Flower2 className="w-8 h-8 text-emerald-300 animate-pulse" />
+              <StoreIcon className="w-8 h-8 text-emerald-300 animate-pulse" />
             )}
           </div>
         </div>
@@ -312,7 +288,7 @@ export const DashboardLoader: React.FC<DashboardLoaderProps> = ({
 
         {/* Exactly ONE Line: English Company Tagline */}
         <p className="text-xs sm:text-sm font-semibold tracking-wide text-neutral-800 dark:text-neutral-200 font-sans truncate max-w-full">
-          {flowersTagline}
+          {storeTagline}
         </p>
       </div>
     </div>

@@ -810,13 +810,12 @@ export const AUTO_HEADER_SETTINGS: HeaderCustomSettings = {
   },
 };
 
-/** Souq common retail — NOT flora #102a1c / gold #d4af37 (docs/37 · SDT-09-02). */
+/** Neutral header accent for new merchants. */
 export const SOUQ_HEADER_ACCENT = '#0d9488';
 
 export function getDefaultHeaderSettings(store?: any, themeId?: string): HeaderCustomSettings {
   const tid = String(themeId || '').toLowerCase();
-  const isSouqCommon =
-    tid.includes('souq-common') ||
+  const isNewMerchant =
     (typeof store?.id === 'string' &&
       store.id.startsWith('store-') &&
       store.id !== 'store-1' &&
@@ -824,7 +823,7 @@ export function getDefaultHeaderSettings(store?: any, themeId?: string): HeaderC
       store.id !== 'store-bleco' &&
       tid.includes('souq'));
 
-  if (isSouqCommon) {
+  if (isNewMerchant) {
     const sNameAr = store?.nameAr || store?.name || 'متجري';
     const sNameEn = store?.nameEn || store?.name || 'My Store';
     const accent = String(store?.accentColor || SOUQ_HEADER_ACCENT);
@@ -1070,7 +1069,6 @@ export function getDefaultHeaderSettings(store?: any, themeId?: string): HeaderC
 
   const isHadayaFlowers =
     store?.id === 'store-1' ||
-    (themeId && (themeId.includes('flora') || themeId.includes('makkah'))) ||
     store?.slug?.includes('flower') ||
     store?.slug?.includes('makkah') ||
     store?.slug?.includes('hadaya') ||

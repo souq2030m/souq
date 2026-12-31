@@ -1,13 +1,13 @@
 <?php
 
-use App\Support\SouqCommonThemes;
+use App\Support\DefaultTheme;
 use Illuminate\Database\Migrations\Migration;
 
 return new class extends Migration
 {
     public function up(): void
     {
-        SouqCommonThemes::ensureCatalogRows();
+        DefaultTheme::ensureCatalogRow();
     }
 
     public function down(): void

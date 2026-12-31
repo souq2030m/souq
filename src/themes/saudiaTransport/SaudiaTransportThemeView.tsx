@@ -40,7 +40,7 @@ import { useTenant } from '../../context/TenantContext';
 import { submitPublicStorefrontOrder } from '../../utils/submitStorefrontOrder';
 import { readTrafficSource } from '../../utils/trafficSource';
 import { trackStorefrontEvent } from '../../utils/storefrontAnalytics';
-import { readSfCustomer } from '../flowersPremium/sfCustomerSession';
+import { readSfCustomer } from '../../auth/sfCustomerSession';
 import {
   blecoPageFromLocation,
   blecoProductIdFromLocation,

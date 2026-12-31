@@ -5,6 +5,8 @@ alwaysApply: true
 
 # Souq Common Theme · Subscription · Marketplace (LOCKED)
 
+> **Owner update 2026-12-31 (P5-08):** Hadaya/Flora, `theme-souq-common-*`, Global Foundation themes and the old Page Builder / Customizer are permanently removed. Default theme = `theme-souq-selia-default`; the only editor = Selia Theme Studio. Older references below to those are void.
+
 **Brand:** منصة سوق / Souq Platform · **Market:** KSA · **Scale target:** **50 active Saudi stores** (then 100+).  
 **Full spec:** `docs/36-souq-common-theme-subscription-marketplace.md`
 
@@ -15,7 +17,7 @@ alwaysApply: true
 | **Flagship locked** | Flowers (`store-1`), Coffee (`store-coffee`), Car/Bleco (`store-bleco`) | Keep pilot look + tenant rules (`coffee-frontend-ui-lock.mdc`). **No** force-migrate to common pack. |
 | **Common Souq themes** | **Every new store after pilots** | On active subscription → show **included** themes for that SAR tier only. Extra themes = **purchase** (catalog + `store_id` entitlement). |
 
-**Ban:** New generic tenants defaulting to Flora/coffee/car via `resolveStoreTheme` URL heuristics. Default = **`theme-souq-common-*`** from API entitlement, not flagship fallback.
+**Ban:** New generic tenants defaulting to Flora/coffee/car via `resolveStoreTheme` URL heuristics. Default = **`theme-souq-selia-default`**, not flagship fallback.
 
 ## Subscription tiers (SAR / month)
 
@@ -47,7 +49,7 @@ List all add-ons with SAR; **greyed + pricing** until `plan.feature:*` or purcha
 ## Build order (agents)
 
 1. Entitlements API + theme catalog filter by plan/purchase  
-2. Common theme pack(s) in `src/themes/souqCommon/` + registry (no flagship default for unknown `store_id`)  
+2. Selia pack in `src/themes/souqSelia/` + registry (no flagship default for unknown `store_id`)  
 3. Souq public pricing / themes pages ↔ dashboard **Plans & Add-ons** parity  
 4. Master: theme publish, included_tiers, optional_sku_price, hidden_fees  
 

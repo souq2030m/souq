@@ -71,13 +71,6 @@ if (Schema::hasTable('themes_catalog')) {
             $table->boolean('is_active')->default(true)->after('is_default');
         }
     });
-    DB::table('themes_catalog')->where('id', 'theme-commerce-starter')->update([
-        'name_ar' => 'بداية التجارة',
-        'price_sar' => 0,
-        'included_in_tiers' => json_encode(['starter', 'pro', 'premium', 'custom', 'free', 'paid']),
-        'is_active' => 1,
-        'updated_at' => now(),
-    ]);
     echo "themes_catalog marketplace columns ok\n";
 }
 

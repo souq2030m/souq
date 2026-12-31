@@ -5,10 +5,11 @@ namespace App\Support;
 use App\Models\Store;
 use App\Models\StoreTheme;
 use App\Models\ThemeCatalog;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Every new store gets Souq common retail + docs/37 shared settings.
+ * Every new store gets the Selia default theme.
  * Starter → basic pack; Pro / Premium / Custom → full pack + builder.
  * Prefer ProvisionNewStoreService::bootstrap for full install (entitlements, catalog, domain).
  */
@@ -22,6 +23,14 @@ final class DefaultTheme
     public const CATEGORY = 'Default';
 
     public const PREVIEW_COLOR = '#593342';
+
+    /** Themes permanently removed from the platform. */
+    private const REMOVED_IDS = [
+        'theme-flora-luxe', 'theme-makkah-royal', 'theme-blossom-cream',
+        'theme-bridal-elegance', 'theme-umrah-spiritual', 'theme-commerce-starter',
+        'theme-souq-global-foundation', 'theme-souq-common-retail', 'theme-souq-common-catalog',
+        'theme-souq-common-services', 'theme-souq-common-boutique',
+    ];
 
     /**
      * @return array{mode: string, homepage_style: string, homepage_styles: list<string>, sections: list<string>, customizable: list<string>, branding: array<string, mixed>}
@@ -90,8 +99,6 @@ final class DefaultTheme
 
     public static function ensureCatalogRow(): ThemeCatalog
     {
-        SouqCommonThemes::ensureCatalogRows();
-
         $attrs = [
             'name' => self::NAME,
             'category' => self::CATEGORY,
@@ -118,20 +125,24 @@ final class DefaultTheme
             $attrs
         );
 
-        // Legacy ID kept for existing store_themes FK rows (tests + Hostinger)
-        $legacy = array_merge($attrs, [
-            'name' => 'Commerce Starter (Legacy)',
-            'is_default' => false,
-        ]);
-        if (Schema::hasColumn('themes_catalog', 'name_ar')) {
-            $legacy['name_ar'] = 'بداية التجارة (قديم)';
-        }
-        ThemeCatalog::query()->updateOrCreate(
-            ['id' => 'theme-commerce-starter'],
-            $legacy
-        );
+        ThemeCatalog::query()->where('id', '!=', self::CATALOG_ID)->where('is_default', true)->update(['is_default' => false]);
+        self::purgeRemovedThemes();
 
         return $row;
+    }
+
+    /** Drop removed catalog rows; a store still on one moves to Selia with its settings intact. */
+    private static function purgeRemovedThemes(): void
+    {
+        $ids = DB::table('themes_catalog')->whereIn('id', self::REMOVED_IDS)->pluck('id')->all();
+        if ($ids === []) {
+            return;
+        }
+        if (Schema::hasTable('store_theme_entitlements')) {
+            DB::table('store_theme_entitlements')->whereIn('theme_id', $ids)->delete();
+        }
+        DB::table('store_themes')->whereIn('theme_id', $ids)->update(['theme_id' => self::CATALOG_ID]);
+        DB::table('themes_catalog')->whereIn('id', $ids)->delete();
     }
 
     /**

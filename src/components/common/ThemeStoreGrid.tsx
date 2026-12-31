@@ -15,7 +15,7 @@ import {
 import type { ThemeItem } from '../../types';
 import type { Store } from '../../types';
 import { planHasFullThemes, planInfoForStore } from '../../auth/plans';
-import { FLOWERS_THEME_ID, FLOWERS_HOMEPAGES } from '../../themes/flowersPremium/pack';
+import { canEditTheme } from '../../themes/openThemeEditSurface';
 import {
   isIncludedFreeTheme,
   isThemeDeviceMockupUrl,
@@ -197,10 +197,7 @@ export const ThemeStoreGrid: React.FC<Props> = ({
       });
   }, [themes, q, store]);
 
-  const styleFor = (theme: ThemeItem) =>
-    theme.id === FLOWERS_THEME_ID
-      ? FLOWERS_HOMEPAGES[0]
-      : theme.homepageStyles?.[0] || 'Modern Bento';
+  const styleFor = (theme: ThemeItem) => theme.homepageStyles?.[0] || 'Modern Bento';
 
   const activateOrInstall = async (theme: ThemeItem, meta: ThemeStoreMeta) => {
     if (meta.isProOnly && !full) {
@@ -441,7 +438,7 @@ export const ThemeStoreGrid: React.FC<Props> = ({
                       const target = e.target as HTMLImageElement;
                       if (!target.dataset.fallback) {
                         target.dataset.fallback = '1';
-                        target.src = '/theme-mockups/device_common_retail.jpg';
+                        target.src = '/theme-mockups/device_selia.jpg';
                       }
                     }}
                     className="absolute inset-0 w-full h-full object-contain object-center"
@@ -456,7 +453,7 @@ export const ThemeStoreGrid: React.FC<Props> = ({
                       const target = e.target as HTMLImageElement;
                       if (!target.dataset.fallback) {
                         target.dataset.fallback = '1';
-                        target.src = '/theme-mockups/device_common_retail.jpg';
+                        target.src = '/theme-mockups/device_selia.jpg';
                       }
                     }}
                   />
@@ -580,7 +577,7 @@ export const ThemeStoreGrid: React.FC<Props> = ({
                       </button>
                       <button
                         type="button"
-                        disabled={busyId === theme.id || !onEditTheme}
+                        disabled={busyId === theme.id || !onEditTheme || !canEditTheme(theme.id, theme.parentThemeId)}
                         onClick={() => onEditTheme?.(theme)}
                         className="px-1 py-2 rounded-lg text-[10px] sm:text-[11px] font-extrabold inline-flex items-center justify-center gap-0.5 cursor-pointer hover:opacity-95 disabled:opacity-45 shadow-sm ring-1"
                         style={{

@@ -9,10 +9,6 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const home = fs.readFileSync(path.join(here, 'components/HomePage.tsx'), 'utf8');
 const hero = fs.readFileSync(path.join(here, 'components/HeroSlider3D.tsx'), 'utf8');
-const blocks = fs.readFileSync(
-  path.join(here, '../../components/store/visualBuilder/CoffeeBuilderBlocks.tsx'),
-  'utf8',
-);
 
 assert.equal(home.includes('HONOR_EVENTS'), false, 'HomePage must not use HONOR_EVENTS');
 assert.equal(home.includes('mixkit.co'), false, 'HomePage must not use Mixkit invent video');
@@ -24,12 +20,6 @@ assert.equal(
   /fallback = ORIGINAL_HOME_SLIDES/.test(hero),
   false,
   'Hero must not fill merchant gaps from ORIGINAL slides',
-);
-
-assert.equal(
-  blocks.includes('catalog.slice(0, count)'),
-  false,
-  'Builder must not decorate category miss with catalog.slice',
 );
 
 const perks = fs.readFileSync(path.join(here, 'components/ExclusivePerksBar.tsx'), 'utf8');

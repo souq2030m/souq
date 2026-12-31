@@ -20,14 +20,11 @@ Create a subfolder only when it gets its first file. Shared features stay in the
 
 | Path | What |
 |---|---|
-| [`src/themes/meccaGifts/`](../../src/themes/meccaGifts/) | Flagship theme `theme-gifts` |
-| [`src/themes/flowersPremium/`](../../src/themes/flowersPremium/) | Older flowers theme pack (`pack.ts` and `sfCustomerSession.ts` are still used by shared code) |
 | [`public/images/`](../../public/images/) | Files named `hadaya_*` |
 | [`.cursor/rules/flowers-selia-theme-memory.mdc`](../../.cursor/rules/flowers-selia-theme-memory.mdc) | Live theme rule |
 
 ### Frontend
 
-- [`src/components/store/visualBuilder/flowersBuilderStoreIsolation.test.ts`](../../src/components/store/visualBuilder/flowersBuilderStoreIsolation.test.ts)
 - [`src/data/hadayaMeccaData.ts`](../../src/data/hadayaMeccaData.ts)
 
 ### Backend

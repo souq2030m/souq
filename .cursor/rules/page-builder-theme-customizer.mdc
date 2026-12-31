@@ -5,6 +5,8 @@ alwaysApply: true
 
 # Page builder · Theme customizer (LOCKED)
 
+> **Owner update 2026-12-31 (P5-08):** Hadaya/Flora, `theme-souq-common-*`, Global Foundation themes and the old Page Builder / Customizer are permanently removed. Default theme = `theme-souq-selia-default`; the only editor = Selia Theme Studio. Older references below to those are void.
+
 **Execution doc:** `docs/31-page-builder-theme-customizer-execution.md`  
 **Concept spec:** `docs/09-visual-theme-builder.md`  
 **Coffee visual lock:** `.cursor/rules/coffee-frontend-ui-lock.mdc` still wins for HiBrew layout, spacing, colors, section order.
@@ -15,7 +17,7 @@ Any change to theme customizer, visual page builder, theme settings, builder lay
 ## How to work
 - Read docs/31. Do **one** step whose status is `NEXT`, then the following `PENDING` steps only after that step is `DONE`.
 - Do not skip, batch later steps, or mark `DONE` before the step’s test gate passes.
-- Inspect → reuse `VisualThemeBuilder`, `WordPressThemeCustomizer`, `StoreThemeController`. Do not create a second editor or a second storefront.
+- Inspect → reuse Selia Theme Studio (`src/themes/souqSelia/`), `StoreThemeController`. Do not create a second editor or a second storefront.
 - Coffee home/header/hero/footer/shop/product/cart/checkout **look** stays. Bind text, images, links, enable, order. New custom pages use global header/footer + rows.
 - C-BAN (`settings.banners` / block `banners`) stays retired.
 - Every tenant row is `store_id`. Missing store → empty / 404. Never `Store::first()` or another store’s theme, images, SEO, or copy.

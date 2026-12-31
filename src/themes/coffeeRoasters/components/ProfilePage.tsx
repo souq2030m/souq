@@ -40,7 +40,7 @@ import {
   type StorefrontCustomerOrderRow,
   type StorefrontCustomerNotificationRow,
 } from '../../../api/tenantApi';
-import { readSfCustomer } from '../../flowersPremium/sfCustomerSession';
+import { readSfCustomer } from '../../../auth/sfCustomerSession';
 import {
   customerNotificationEventLabel,
   customerOrderStatusLabel,

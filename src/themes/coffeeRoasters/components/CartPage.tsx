@@ -6,7 +6,7 @@ import { useTenant } from '../../../context/TenantContext';
 import { resolveCoffeeThemeSettings } from '../../settings/coffeeThemeDefaults';
 import { moneySar } from '../cartFulfillment';
 import { Trash2, ArrowRight, Tag, Coffee } from 'lucide-react';
-import { SpecialOfferStorefrontBanner } from '../../meccaGifts/components/SpecialOfferStorefrontBanner';
+import { SpecialOfferStorefrontBanner } from '../../../components/storefront/offers/SpecialOfferStorefrontBanner';
 
 /** Full cart page — no shipping fees here; Pickup/Shipping/COD only on Checkout. */
 export const CartPage: React.FC = () => {

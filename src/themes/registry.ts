@@ -1,14 +1,6 @@
 import type { ThemeManifest } from './types';
 import { coffeeRoastersThemeConfig } from './coffeeRoasters/theme.config';
 import { saudiaTransportThemeConfig } from './saudiaTransport/theme.config';
-import { meccaGiftsThemeConfig } from './meccaGifts/theme.config';
-import {
-  souqCommonBoutiqueThemeConfig,
-  souqCommonCatalogThemeConfig,
-  souqCommonRetailThemeConfig,
-  souqCommonServicesThemeConfig,
-} from './souqCommon/theme.config';
-import { souqGlobalFoundationThemeConfig } from './souqGlobalFoundation/theme.config';
 import { souqSeliaThemeConfig } from './souqSelia/theme.config';
 
 /**
@@ -27,17 +19,6 @@ export function registerTheme(manifest: ThemeManifest, aliases: string[] = []): 
   }
 }
 
-// Common Souq pack (post-pilot default) — docs/36 CT-4
-registerTheme(souqCommonRetailThemeConfig, [
-  'souq-common',
-  'souq-retail',
-  'theme-commerce-starter',
-  'commerce-starter',
-]);
-registerTheme(souqCommonCatalogThemeConfig, ['souq-catalog']);
-registerTheme(souqCommonServicesThemeConfig, ['souq-services']);
-registerTheme(souqCommonBoutiqueThemeConfig, ['souq-boutique']);
-registerTheme(souqGlobalFoundationThemeConfig, ['souq-global-foundation', 'global-color-fonts']);
 registerTheme(souqSeliaThemeConfig, [
   'souq-selia',
   'selia',
@@ -61,15 +42,6 @@ registerTheme(saudiaTransportThemeConfig, [
   'saeedi',
   'theme-saudia-transport',
 ]);
-registerTheme(meccaGiftsThemeConfig, [
-  'gifts',
-  'flowers',
-  'theme-flora-luxe',
-  'flora-luxe',
-  'theme-makkah-royal',
-  'theme-gifts',
-]);
-
 /** Strip merchant custom-copy suffix (`…-copy-1234`) so pack lookup uses the base theme. */
 export function resolveRegistryThemeId(idOrSlug?: string): string {
   const raw = String(idOrSlug || '').trim();
@@ -92,15 +64,7 @@ export function getThemeManifest(idOrSlug?: string): ThemeManifest | undefined {
   return undefined;
 }
 
-/**
- * Return a list of all distinct registered themes.
- */
-export function getAllThemes(): ThemeManifest[] {
-  const distinct = new Set<ThemeManifest>(registryMap.values());
-  return Array.from(distinct);
-}
-
-/** Instant theme hint from session/local — kills Flora→Selia 2s flash after Install. */
+/** Instant theme hint from session/local — avoids a theme flash after Install. */
 function readCachedActiveThemeId(storeId: string): string {
   if (typeof window === 'undefined' || !storeId) return '';
   try {
@@ -124,7 +88,7 @@ function isSeliaThemeId(themeId: string): boolean {
 /**
  * Resolve theme for a store:
  * 1. Explicit URL `?theme=` preview override (always respected for QA/preview)
- * 2. MySQL / activeThemeId truth — coffee flagship, Selia, Flora, etc. all switchable
+ * 2. MySQL / activeThemeId truth — coffee flagship, Selia, car switchable
  * 3. Empty / unknown → Selia platform default (no data wipe; look only)
  *
  * NEVER remap an explicit active flagship id (e.g. theme-coffee-artisan) to Selia.
@@ -177,7 +141,7 @@ export function resolveStoreTheme(
     return souqSeliaThemeConfig;
   }
 
-  // 3) Active theme_id wins (coffee artisan, Flora, Bleco, common pack, …)
+  // 3) Active theme_id wins (coffee artisan, Bleco); removed ids fall back to Selia
   const found = getThemeManifest(effectiveTid);
   if (found) return found;
 
@@ -211,9 +175,7 @@ if (typeof window !== 'undefined') {
           ? import('./coffeeRoasters/CoffeeRoastersThemeView')
           : /transport|car|bleco|saeedi/.test(tid)
             ? import('./saudiaTransport/SaudiaTransportThemeView')
-            : /flora|gift|flowers|makkah/.test(tid)
-              ? import('./meccaGifts/MeccaGiftsThemeView')
-              : null;
+            : null;
       void load?.catch(() => undefined);
     }
   } catch {

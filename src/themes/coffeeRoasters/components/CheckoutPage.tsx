@@ -38,7 +38,7 @@ import { useSaudiCityOptions } from '../../../hooks/useSaudiCityOptions';
 import { SaudiMobileInput } from '../../../components/common/SaudiMobileInput';
 import { isValidSaudiMobile, toSaudi00966 } from '../../../utils/phone';
 import { mapApiLineToCartItem } from '../thankYouOrder';
-import { readSfCustomer } from '../../flowersPremium/sfCustomerSession';
+import { readSfCustomer } from '../../../auth/sfCustomerSession';
 import { filterCheckoutShippingMethods } from '../checkoutShippingFilters';
 import {
   clearCoffeeCheckoutDraft,

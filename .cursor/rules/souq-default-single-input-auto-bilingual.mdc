@@ -6,6 +6,8 @@ alwaysApply: true
 
 # Souq Default · Single Input · Auto Bilingual (LOCKED)
 
+> **Owner update 2026-12-31 (P5-08):** Hadaya/Flora, `theme-souq-common-*`, Global Foundation themes and the old Page Builder / Customizer are permanently removed. Default theme = `theme-souq-selia-default`; the only editor = Selia Theme Studio. Older references below to those are void.
+
 **Path:** Default / common themes only (`theme-souq-common-*` · Customize Themes + Page Builder).  
 **Helper (reuse — do not fork):** `src/i18n/autoBilingual.ts` → `autoBilingualPair` / `autoBilingualLabels`  
 **UI pattern:** coffee `BiFields` in `coffeeFormKit.tsx` (one box → writes both EN + AR).

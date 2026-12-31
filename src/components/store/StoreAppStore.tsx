@@ -190,32 +190,6 @@ export const StoreAppStore: React.FC<StoreAppStoreProps> = ({
           coffeeCards.find((t) => t.id === COFFEE_OFFICIAL_THEME_ID) || coffeeCards[0],
         ];
       }
-      // Paid Common Retail card for coffee Theme Store
-      if (!unique.some((t) => t.id === 'theme-souq-common-retail')) {
-        unique.push({
-          id: 'theme-souq-common-retail',
-          storeId: activeStore.id,
-          name: 'سوق المشترك — تجزئة',
-          nameAr: 'سوق المشترك — تجزئة',
-          nameEn: 'Souq Common Retail',
-          category: 'General',
-          categoryAr: 'عام',
-          categoryEn: 'General',
-          tagline: 'قالب مدفوع — شراء ثم تفعيل.',
-          taglineAr: 'قالب مدفوع — شراء ثم تفعيل.',
-          taglineEn: 'Paid pack — purchase then activate.',
-          previewColor: '#0f766e',
-          thumbnail: '/theme-mockups/device_common_retail.jpg',
-          badge: `${THEME_MARKET_PRICE_SAR} SAR`,
-          badgeAr: `${THEME_MARKET_PRICE_SAR} ر.س`,
-          badgeEn: `${THEME_MARKET_PRICE_SAR} SAR`,
-          homepageStyles: ['Modern Bento', 'Grid Showcase', 'Soft Minimalist'],
-          tier: 'full',
-          activeStoresCount: 1,
-          isDefault: false,
-          rating: 5,
-        });
-      }
     }
 
     return sortThemesForStoreMarket(unique, activeStore.id, activeThemeId);

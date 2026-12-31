@@ -133,7 +133,7 @@ class OnboardingInviteController extends Controller
     /**
      * Public: redeem invite + provision reserved store with Souq common default themes.
      * Register wizard sends merchant fields → creates store + ProvisionNewStoreService
-     * (theme-souq-common-retail + plan entitlements).
+     * (Selia default theme + entitlement).
      */
     public function redeem(Request $request, string $token): JsonResponse
     {

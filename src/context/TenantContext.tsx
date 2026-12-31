@@ -97,7 +97,7 @@ import * as tenantApi from '../api/tenantApi';
 import { readAuthSession, writeAuthSession, hasLiveApiAuth, clearAuthSession } from '../auth/session';
 import { exchangeClerkForSanctum } from '../auth/api';
 import { hydrateStoreLoginEmailAccess } from '../auth/storeEmailAccess';
-import { DEFAULT_COMMERCE_THEME_ID, defaultThemeSettings } from '../auth/defaultTheme';
+import { DEFAULT_COMMERCE_THEME_ID, defaultThemeSettings, isRemovedThemeId } from '../auth/defaultTheme';
 import { effectivePlanCode } from '../auth/plans';
 import { canDeleteEntities, canDeleteStoreOrders } from '../auth/roles';
 import { toUserFriendlyError } from '../utils/userFriendlyError';
@@ -1396,7 +1396,16 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const saved = localStorage.getItem('unityteck_store_themes_map');
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (parsed && typeof parsed === 'object') return healCoffeeOneTheme(parsed);
+          if (parsed && typeof parsed === 'object') {
+            for (const [sid, list] of Object.entries(parsed as Record<string, ThemeItem[]>)) {
+              const kept = (list || []).filter((t) => !isRemovedThemeId(t?.id) && !isRemovedThemeId(t?.parentThemeId));
+              if (kept.length === (list || []).length) continue;
+              if (kept.length) parsed[sid] = kept;
+              else if (INITIAL_STORE_THEMES[sid]) parsed[sid] = INITIAL_STORE_THEMES[sid];
+              else delete parsed[sid];
+            }
+            return healCoffeeOneTheme(parsed);
+          }
         }
       }
     } catch {}
@@ -1422,19 +1431,9 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const saved = localStorage.getItem('unityteck_store_active_theme_map');
         if (saved) {
           const parsed = JSON.parse(saved) as Record<string, string>;
-          // Only rewrite retired / incomplete shells → Selia.
-          // NEVER rewrite live flagships (coffee-artisan / flora / bleco) — merchants switch those.
-          const retiredIds = new Set([
-            'theme-souq-global-foundation',
-            'theme-commerce-starter',
-            'souq-global-foundation',
-            'global-color-fonts',
-          ]);
-          for (const key of Object.keys(defaults)) {
-            const cur = parsed[key];
-            if (!cur || retiredIds.has(cur)) {
-              parsed[key] = 'theme-souq-selia-default';
-            }
+          // Only rewrite removed themes → Selia. Coffee / car flagships stay switchable.
+          for (const key of new Set([...Object.keys(defaults), ...Object.keys(parsed)])) {
+            if (!parsed[key] || isRemovedThemeId(parsed[key])) parsed[key] = DEFAULT_COMMERCE_THEME_ID;
           }
           try {
             localStorage.setItem('unityteck_store_active_theme_map', JSON.stringify(parsed));
@@ -3013,7 +3012,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           const primaryThemeId =
             storeSpecificThemes.find((t) => t.isDefault)?.id ||
             storeSpecificThemes[0]?.id ||
-            'theme-souq-common-retail';
+            DEFAULT_COMMERCE_THEME_ID;
           setStoreActiveTheme((prev) => ({ ...prev, [created.id]: primaryThemeId }));
           setStoreActiveHomepage((prev) => ({ ...prev, [created.id]: 'Modern Bento' }));
         })

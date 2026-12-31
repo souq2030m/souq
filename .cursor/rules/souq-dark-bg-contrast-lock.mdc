@@ -6,9 +6,8 @@
 
 1. Agar surface **dark** hai (utility Top Bar, promo strip, header chip, dark mode strip) → foreground = **light** (`#f8fafc` / `#e2e8f0` / white-tint).
 2. Agar surface **light** hai → foreground = **dark** (`#0f172a` / `#334155`).
-3. Global CSS vars (`--souq-text`, `--souq-link`, `--souq-icon`, `a { color }`) **kabhi** dark-on-dark override na karen — strip pe local `color` + inherit / `readableOnBackground`.
-4. Helper reuse: `src/themes/souqCommon/souqContrast.ts` (`isDarkBackground`, `readableOnBackground`) — naya duplicate luminance system mat banao.
-5. Empty / placeholder chrome (`Add phone`) bhi readable — low opacity dark gray banned on dark bg.
+3. Global CSS vars (`--souq-text`, `--souq-link`, `--souq-icon`, `a { color }`) **kabhi** dark-on-dark override na karen — strip pe local `color` + inherit.
+4. Empty / placeholder chrome (`Add phone`) bhi readable — low opacity dark gray banned on dark bg.
 
 ## Ban
 
