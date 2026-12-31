@@ -11,7 +11,7 @@
 | Field | Value |
 |-------|--------|
 | **NOW** | Owner asked ultra-fast deploy + souq push + test. Live both hosts `index-0LFX3V4P.js`. Onboarding OTP send `delivery:email`. Steps 2–5 need Owner inbox code. NEXT: merchant OTP QA on admin pages. |
-| **Branch tip** | `fix/product-discount-types` tracks `souq` · today's slice deploying + commit this turn |
+| **Branch tip** | `fix/product-discount-types` @ **`f806604`** tracks `souq` · today's slice pushed |
 | **PRIMARY chat** | Owner “NEXT” chat · LOG is truth |
 | **Other chats** | Do not re-code same P0 id · done kaam mat chhedo |
 | **Do NOT** | Parallel same task · `git add .` · locked look · Gitleaks/ultra-fast reopen · deploy bina ask · koi AI done kaam touch bina Owner ijazat |
