@@ -15,6 +15,7 @@ import {
   AR_FONTS,
   isBrandFontId,
   isBrandPaletteId,
+  isAdminChromePath,
   resolveFontForLocale,
 } from './branding';
 
@@ -51,7 +52,11 @@ export type PrefsState = {
   locale: AppLocale;
   currency: DisplayCurrency;
   brand: BrandState;
+  /** 2 = Holst Arabic default Tajawal (old auto-saved sf-arabic migrates once). */
+  fontArRev?: number;
 };
+
+const FONT_AR_REV = 2;
 
 export const DEFAULT_PREFS: PrefsState = {
   theme: 'light',
@@ -59,6 +64,7 @@ export const DEFAULT_PREFS: PrefsState = {
   locale: 'ar',
   currency: 'SAR',
   brand: { ...DEFAULT_BRAND },
+  fontArRev: FONT_AR_REV,
 };
 
 function parseBrand(raw: unknown): BrandState {
@@ -136,12 +142,18 @@ export function readPrefs(): PrefsState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_PREFS, brand: { ...DEFAULT_BRAND } };
     const parsed = JSON.parse(raw) as Partial<PrefsState>;
+    const brand = parseBrand(parsed.brand);
+    const rev = typeof parsed.fontArRev === 'number' ? parsed.fontArRev : 1;
+    if (rev < FONT_AR_REV && (!parsed.brand || (parsed.brand as BrandState).fontAr === 'sf-arabic' || !(parsed.brand as BrandState).fontAr)) {
+      brand.fontAr = 'tajawal';
+    }
     return {
       // Admin chrome is light-only — never restore dark from localStorage.
       theme: 'light',
       locale: parsed.locale === 'ar' ? 'ar' : 'en',
       currency: 'SAR',
-      brand: parseBrand(parsed.brand),
+      brand,
+      fontArRev: FONT_AR_REV,
     };
   } catch {
     return { ...DEFAULT_PREFS, brand: { ...DEFAULT_BRAND } };
@@ -149,7 +161,7 @@ export function readPrefs(): PrefsState {
 }
 
 export function writePrefs(prefs: PrefsState): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...prefs, theme: 'light', currency: 'SAR' }));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...prefs, theme: 'light', currency: 'SAR', fontArRev: FONT_AR_REV }));
 }
 
 export function applyDocumentPrefs(
@@ -163,6 +175,8 @@ export function applyDocumentPrefs(
   root.setAttribute('lang', prefs.locale);
   root.setAttribute('dir', prefs.locale === 'ar' ? 'rtl' : 'ltr');
   if (portal) root.setAttribute('data-portal', portal);
+  if (isAdminChromePath()) root.setAttribute('data-admin-chrome', '1');
+  else root.removeAttribute('data-admin-chrome');
   const resolvedFont = resolveFontForLocale(prefs.brand.font, prefs.locale);
   applyBrandCss({ ...prefs.brand, font: resolvedFont }, prefs.locale);
   try {

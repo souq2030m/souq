@@ -11,7 +11,46 @@ import { isRetiredContactDigits, scrubPublicEmail, syncStoreContactIntoTheme } f
  * Platform default portal login full-bleed BG (Souq pack scene).
  * Stable public/ path — never a Vite content-hash URL (those break after every rebuild).
  */
-export const DEFAULT_LOGIN_SIDE_IMAGE = '/images/shared/login-souq-pack.webp';
+export const DEFAULT_LOGIN_SIDE_IMAGE = '/images/shared/login-souq-pack.webp?v=20270101b';
+
+export type LoginBgSize = 'cover' | 'contain';
+export type LoginBgPosition = 'crop' | 'center';
+export type LoginBgRepeat = 'no-repeat' | 'repeat';
+
+export type LoginBgFit = {
+  loginBgSize: LoginBgSize;
+  loginBgPosition: LoginBgPosition;
+  loginBgRepeat: LoginBgRepeat;
+};
+
+/** Default login photo look: cover, centered full scene, no repeat. */
+export const DEFAULT_LOGIN_BG_FIT: LoginBgFit = {
+  loginBgSize: 'cover',
+  loginBgPosition: 'center',
+  loginBgRepeat: 'no-repeat',
+};
+
+export function normalizeLoginBgFit(raw: unknown): LoginBgFit {
+  const src = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  return {
+    loginBgSize: src.loginBgSize === 'contain' ? 'contain' : 'cover',
+    loginBgPosition: src.loginBgPosition === 'crop' ? 'crop' : 'center',
+    loginBgRepeat: src.loginBgRepeat === 'repeat' ? 'repeat' : 'no-repeat',
+  };
+}
+
+/** CSS values for the login full-bleed photo. Cover + center keeps the full scene. */
+export function loginBgFitCss(fit: LoginBgFit): {
+  size: LoginBgSize;
+  position: string;
+  repeat: LoginBgRepeat;
+} {
+  return {
+    size: fit.loginBgSize,
+    position: fit.loginBgPosition === 'crop' ? '62% 42%' : 'center',
+    repeat: fit.loginBgRepeat,
+  };
+}
 
 /** True when URL is empty or any known platform/legacy login BG (not a merchant upload). */
 export function isDefaultLoginSideImage(url: unknown): boolean {
@@ -21,6 +60,7 @@ export function isDefaultLoginSideImage(url: unknown): boolean {
   if (t === DEFAULT_LOGIN_SIDE_IMAGE) return true;
   // public/ aliases + old login art + any Vite-hashed /assets/login-side-* copy
   return /(^|\/)(images\/)?login-side-saudi-(modern-devices|sheikh-laptop)\.(jpe?g|webp|png)(\?|#|$)/i.test(t)
+    || /(^|\/)(images\/)?login-side-general\.svg(\?|#|$)/i.test(t)
     || /(^|\/)images\/shared\/login-souq-pack\.(jpe?g|webp|png)(\?|#|$)/i.test(t)
     || /(^|\/)assets\/login-side-saudi-[^/?#]+\.(jpe?g|webp|png)(\?|#|$)/i.test(t);
 }

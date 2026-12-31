@@ -24,11 +24,11 @@ class OtpBrandMail
             || str_contains($logo, '/media/');
     }
 
-    private static function logoForEmail(string $logo): string
+    private static function isPlatformLogo(string $logo): bool
     {
-        $swapped = preg_replace('#hibrew_ksa_logo_dark(\.(?:png|svg))#i', 'hibrew_ksa_logo_light$1', $logo);
+        $logo = strtolower($logo);
 
-        return is_string($swapped) && $swapped !== '' ? $swapped : $logo;
+        return str_contains($logo, 'souq-point-logo') || str_contains($logo, 'souq-placeholder');
     }
 
     private static function absLogo(string $logo): string
@@ -41,21 +41,28 @@ class OtpBrandMail
         return $base . '/' . ltrim($logo, '/');
     }
 
+    /** @return array<string, mixed> */
+    private static function payload(?Store $store): array
+    {
+        if (!$store) {
+            return [];
+        }
+        $raw = $store->getAttribute('data');
+        if (is_string($raw) && $raw !== '') {
+            $decoded = json_decode($raw, true);
+
+            return is_array($decoded) ? $decoded : [];
+        }
+
+        return is_array($raw) ? $raw : [];
+    }
+
     private static function storeName(?Store $store): string
     {
         if (!$store) {
             return '';
         }
-        $payload = [];
-        $raw = $store->getAttribute('data');
-        if (is_string($raw) && $raw !== '') {
-            $decoded = json_decode($raw, true);
-            if (is_array($decoded)) {
-                $payload = $decoded;
-            }
-        } elseif (is_array($raw)) {
-            $payload = $raw;
-        }
+        $payload = self::payload($store);
         foreach ([
             $payload['name_ar'] ?? '',
             $payload['nameAr'] ?? '',
@@ -76,16 +83,7 @@ class OtpBrandMail
         if (!$store) {
             return '';
         }
-        $payload = [];
-        $raw = $store->getAttribute('data');
-        if (is_string($raw) && $raw !== '') {
-            $decoded = json_decode($raw, true);
-            if (is_array($decoded)) {
-                $payload = $decoded;
-            }
-        } elseif (is_array($raw)) {
-            $payload = $raw;
-        }
+        $payload = self::payload($store);
         $branding = is_array($payload['settings']['branding'] ?? null) ? $payload['settings']['branding'] : [];
         $theme = [];
         try {
@@ -98,29 +96,43 @@ class OtpBrandMail
         $identity = is_array($theme['identity'] ?? null) ? $theme['identity'] : [];
         $themeBranding = is_array($theme['branding'] ?? null) ? $theme['branding'] : [];
         foreach ([
-            $published['altWhiteLogoUrl'] ?? '',
-            $identity['altWhiteLogoUrl'] ?? '',
-        ] as $candidate) {
-            $logo = trim((string) $candidate);
-            if (self::logoUsable($logo)) {
-                return self::logoForEmail($logo);
-            }
-        }
-        foreach ([
             $store->logo ?? '',
             $payload['logo'] ?? '',
             $branding['logo'] ?? '',
             $published['logoUrl'] ?? '',
             $identity['logoUrl'] ?? '',
             $themeBranding['logo'] ?? '',
+            $published['altWhiteLogoUrl'] ?? '',
+            $identity['altWhiteLogoUrl'] ?? '',
         ] as $candidate) {
             $logo = trim((string) $candidate);
-            if (self::logoUsable($logo)) {
-                return self::logoForEmail($logo);
+            if (self::logoUsable($logo) && !self::isPlatformLogo($logo) && !preg_match('#hibrew_ksa_logo_(?:dark|light)#i', $logo)) {
+                return $logo;
             }
         }
 
         return '';
+    }
+
+    private static function headerHtml(string $platformLogo, string $merchantLogo, string $merchantName): string
+    {
+        $platImg = $platformLogo !== ''
+            ? '<div style="display:inline-block;background:#ffffff;border-radius:12px;padding:8px 12px;"><img src="' . e($platformLogo) . '" alt="سوق بوينت" width="220" style="display:block;margin:0 auto;max-height:72px;max-width:240px;height:auto;width:auto;border:0;"></div>'
+            : '<div style="color:#ffffff;font-size:20px;font-weight:800;line-height:1.5;">سوق بوينت</div>';
+        $merchantHtml = '';
+        if ($merchantLogo !== '') {
+            $alt = e($merchantName !== '' ? $merchantName : 'المتجر');
+            $merchantHtml = '<img src="' . e($merchantLogo) . '" alt="' . $alt . '" style="display:block;margin:0 auto;max-height:56px;max-width:220px;height:auto;width:auto;border:0;">';
+        } elseif ($merchantName !== '') {
+            $merchantHtml = '<div style="color:#102848;font-size:22px;font-weight:800;line-height:1.4;text-align:center;">' . e($merchantName) . '</div>';
+        }
+        $gap = $merchantHtml !== '' ? '10' : '0';
+
+        return '<tr><td dir="rtl" align="center" bgcolor="#102848" style="background:#102848;padding:20px 16px;text-align:center;direction:rtl;">' . $platImg . '</td></tr>'
+            . '<tr><td dir="rtl" align="center" bgcolor="#ffffff" style="background:#ffffff;padding:18px 20px 10px;text-align:center;direction:rtl;">'
+            . $merchantHtml
+            . '<div style="color:#8a7040;font-size:14px;font-weight:700;margin-top:' . $gap . 'px;text-align:center;line-height:1.5;">منصة المتاجر السعودية</div>'
+            . '</td></tr>';
     }
 
     /**
@@ -130,47 +142,39 @@ class OtpBrandMail
     {
         $brand = 'سوق بوينت';
         $logo = self::absLogo('/images/souq-point-logo.png?v=20261218a');
-        $who = $brand;
+        $storeName = $portal === 'master' ? '' : self::storeName($store);
+        $picked = $portal === 'master' ? '' : self::storeLogo($store);
+        $storeLogo = $picked !== '' ? self::absLogo($picked) : '';
         $ttlMin = max(1, $ttlMin);
 
         if ($purpose === 'reset') {
             $subject = $brand . ' — رمز إعادة تعيين كلمة المرور';
             $lead = 'رمز إعادة تعيين كلمة المرور الخاص بك:';
         } elseif ($purpose === 'email_agent') {
-            $subject = $who . ' — رمز توثيق بريد المتجر';
+            $subject = $brand . ' — رمز توثيق بريد المتجر';
             $lead = 'رمز توثيق بريد المتجر الخاص بك:';
         } elseif ($purpose === 'register') {
             $subject = $brand . ' — رمز التحقق لتسجيل التاجر';
             $lead = 'رمز التحقق لتسجيل متجرك:';
         } else {
-            $subject = $who . ' — رمز التحقق لتسجيل الدخول';
+            $subject = $brand . ' — رمز التحقق لتسجيل الدخول';
             $lead = 'رمز تسجيل الدخول الخاص بك:';
         }
 
         $safeCode = e($code);
-        $safeWho = e($who);
         $safeBrand = e($brand);
         $safeLead = e($lead);
-        $safeLogo = e($logo);
-        $logoAlt = $safeBrand;
-        $logoImg = '<img src="' . $safeLogo . '" alt="' . $logoAlt . '" width="220" style="display:block;margin:0 auto;max-height:72px;max-width:240px;height:auto;width:auto;border:0;">';
-        $logoBlock = '<div style="display:inline-block;background:#ffffff;border-radius:12px;padding:8px 12px;margin:0 auto 12px;">' . $logoImg . '</div>';
-
-        $headerTitle = $safeBrand;
-        $headerSub = '<div style="color:#c0a870;font-size:12px;margin-top:6px;text-align:center;line-height:1.5;">منصة المتاجر السعودية</div>';
+        $headerHtml = self::headerHtml($logo, $storeLogo, $storeName);
         $footer = $safeBrand . ' · منصة المتاجر';
         $rtl = 'dir="rtl" align="right"';
+        $textWho = $storeName !== '' ? ($brand . "\n" . $storeName) : $brand;
 
-        $text = "{$who}\n{$lead} {$code}\nينتهي خلال {$ttlMin} دقائق.\nلا تشارك هذا الرمز مع أي شخص.\n{$brand}";
+        $text = "{$textWho}\n{$lead} {$code}\nينتهي خلال {$ttlMin} دقائق.\nلا تشارك هذا الرمز مع أي شخص.\n{$brand}";
         $html = '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
             . '<body dir="rtl" style="margin:0;padding:0;background:#f4f6f8;font-family:Tahoma,Arial,sans-serif;direction:rtl;">'
             . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="background:#f4f6f8;padding:24px 12px;"><tr><td align="center">'
             . '<table role="presentation" width="560" cellpadding="0" cellspacing="0" dir="rtl" style="max-width:560px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e5e7eb;">'
-            . '<tr><td dir="rtl" align="center" bgcolor="#102848" style="background:#102848;padding:22px 20px;text-align:center;direction:rtl;">'
-            . $logoBlock
-            . '<div style="color:#ffffff;font-size:20px;font-weight:800;text-align:center;line-height:1.5;">' . $headerTitle . '</div>'
-            . $headerSub
-            . '</td></tr>'
+            . $headerHtml
             . '<tr><td dir="rtl" align="right" style="padding:24px;color:#0f172a;text-align:right;direction:rtl;line-height:1.8;">'
             . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="width:100%;">'
             . '<tr><td ' . $rtl . ' style="text-align:right;direction:rtl;unicode-bidi:embed;font-size:20px;font-weight:800;padding:0 0 8px;color:#0f172a;">رمز التحقق</td></tr>'

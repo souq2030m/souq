@@ -157,6 +157,12 @@ html[dir="ltr"]:not([lang="ar"]) {
   --font-ui: var(--font-ui-en) !important;
 }
 
+/* Master + Store admin + login only — storefront keeps :root stacks */
+html[data-admin-chrome="1"] {
+  --font-ui-en: 'SaudiRiyalSign', 'Plus Jakarta Sans', 'Tajawal', 'SF Arabic', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans Arabic', system-ui, sans-serif;
+  --font-ui-ar: 'SaudiRiyalSign', 'Tajawal', 'SF Arabic', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Segoe UI Historic', 'Noto Sans Arabic', 'IBM Plex Sans Arabic', 'Cairo', 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
 /* One global Holst face for Master + Store + modals (not storefront theme preview) */
 html,
 body,
@@ -7737,7 +7743,7 @@ html[data-theme="dark"][data-portal="store"] [data-floating-popover="true"] .dar
   overflow: hidden;
   background-color: #1e293b;
   background-size: cover;
-  background-position: 62% 42%;
+  background-position: center;
   background-repeat: no-repeat;
 }
 
@@ -7747,7 +7753,7 @@ html[data-theme="dark"][data-portal="store"] [data-floating-popover="true"] .dar
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 62% 42%;
+  object-position: center;
   display: block;
 }
 
@@ -7872,7 +7878,7 @@ html[data-theme="dark"][data-portal="store"] [data-floating-popover="true"] .dar
       inset 0 1px 0 rgba(255, 255, 255, 0.7) !important;
   }
   .portal-auth-shell .portal-auth-full-bg-img {
-    object-position: 68% center;
+    object-position: center;
   }
   /* Softer veil — less black wash over login photo */
   .portal-auth-shell .portal-auth-full-bg-veil {

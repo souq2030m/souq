@@ -221,9 +221,28 @@ function souq_lite_onboard_otp_request(PDO $pdo, string $token, array $input): v
         echo json_encode(['ok' => false, 'message' => 'email is required.']);
         return;
     }
+    if (!function_exists('souq_onboard_guard_email')) {
+        require_once __DIR__ . '/onboard_public.php';
+    }
     if (souq_lite_otp_ip_limited()) {
         http_response_code(429);
         echo json_encode(['ok' => false, 'message' => 'محاولات كثيرة. انتظر قليلاً ثم أعد طلب رمز التحقق.', 'retry_after' => 600], JSON_UNESCAPED_UNICODE);
+        return;
+    }
+    if (souq_onboard_bot_blocked($input)) {
+        http_response_code(422);
+        echo json_encode(['ok' => false, 'code' => 'bot_blocked', 'message' => 'Could not complete this request.']);
+        return;
+    }
+    $guard = souq_onboard_guard_email($email);
+    if ($guard !== null) {
+        http_response_code(422);
+        echo json_encode($guard, JSON_UNESCAPED_UNICODE);
+        return;
+    }
+    if (souq_onboard_window_limited('otp_email_rl.json', sha1($email), 5, 3600)) {
+        http_response_code(429);
+        echo json_encode(['ok' => false, 'message' => 'Too many codes for this email. Wait an hour and try again.', 'retry_after' => 3600], JSON_UNESCAPED_UNICODE);
         return;
     }
     if (!souq_lite_open_invite($pdo, $token)) {
@@ -920,7 +939,8 @@ function souq_proof_ext(string $bin): ?string
 
 function souq_gate_is_public(string $uri, string $method): bool
 {
-    if (preg_match('#^/(auth|storefront|onboarding/invites)/#', $uri) || preg_match('#^/support-chat(/|$)#', $uri)
+    if (preg_match('#^/(auth|storefront|onboarding/invites|onboarding/register)/#', $uri) || preg_match('#^/support-chat(/|$)#', $uri)
+        || $uri === '/onboarding/register'
         || in_array($uri, ['/health', '/email-center/unsubscribe', '/whatsapp/webhook'], true)) {
         return true;
     }
@@ -1942,6 +1962,21 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             $incoming = [];
         }
         $prev = is_array($data['settings'] ?? null) ? $data['settings'] : [];
+        $appearanceOn = false;
+        if (array_key_exists('appearance_customize', $row) && $row['appearance_customize'] !== null) {
+            $appearanceOn = filter_var($row['appearance_customize'], FILTER_VALIDATE_BOOLEAN);
+        }
+        if (!$appearanceOn && isset($incoming['chromeBrand']) && is_array($incoming['chromeBrand'])) {
+            $prevChrome = is_array($prev['chromeBrand'] ?? null) ? $prev['chromeBrand'] : [];
+            $fontKeys = ['fontAr', 'fontWeight', 'customFontFamilyAr', 'customFontUrlAr', 'fontSizePx'];
+            $kept = $prevChrome;
+            foreach ($fontKeys as $fk) {
+                if (array_key_exists($fk, $incoming['chromeBrand'])) {
+                    $kept[$fk] = $incoming['chromeBrand'][$fk];
+                }
+            }
+            $incoming['chromeBrand'] = $kept;
+        }
         $data['settings'] = array_replace_recursive($prev, $incoming);
         if ($hasDataCol) {
             $pdo->prepare('UPDATE stores SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')

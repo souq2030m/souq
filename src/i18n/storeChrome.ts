@@ -397,7 +397,10 @@ const cacheKey = (storeId: string) => `unityteck_chrome_${storeId}`;
 let boundStoreId: string | null = null;
 let boundChrome: StoreChromeBrand | null = null;
 let chromeRevision = 0;
-/** Master Appearance OFF → paint Holst colors/fonts; saved chromeBrand stays in MySQL. */
+/** Owner 2027-01-01: Settings fonts unlocked for now; colors stay Master-gated. */
+export const STORE_FONTS_CUSTOMIZE_OPEN = true;
+
+/** Master Appearance OFF → paint Holst colors; saved chromeBrand stays in MySQL. */
 let appearanceCustomizeAllowed = false;
 
 export function setStoreAppearanceCustomizeAllowed(storeId: string, allowed: boolean): void {
@@ -425,11 +428,11 @@ function chromeForPaint(chrome: StoreChromeBrand): StoreChromeBrand {
     pageHoverTextColor: '',
     pageScrollbarColor: '',
     shellTextMode: 'light',
-    fontAr: undefined,
-    fontWeight: undefined,
-    customFontFamilyAr: null,
-    customFontUrlAr: null,
-    fontSizePx: 16,
+    fontAr: STORE_FONTS_CUSTOMIZE_OPEN ? chrome.fontAr : undefined,
+    fontWeight: STORE_FONTS_CUSTOMIZE_OPEN ? chrome.fontWeight : undefined,
+    customFontFamilyAr: STORE_FONTS_CUSTOMIZE_OPEN ? chrome.customFontFamilyAr : null,
+    customFontUrlAr: STORE_FONTS_CUSTOMIZE_OPEN ? chrome.customFontUrlAr : null,
+    fontSizePx: STORE_FONTS_CUSTOMIZE_OPEN ? chrome.fontSizePx : 16,
   };
 }
 
@@ -1932,6 +1935,13 @@ export async function saveStoreChrome(storeId: string, chrome: StoreChromeBrand)
 
   const remoteMatches = (remote: StoreChromeBrand | null): boolean => {
     if (!remote) return false;
+    if ((remote.fontAr || '') !== (apiBody.fontAr || '')) return false;
+    if ((remote.fontWeight || '') !== (apiBody.fontWeight || '')) return false;
+    if ((remote.fontSizePx || 16) !== (apiBody.fontSizePx || 16)) return false;
+    if ((remote.customFontFamilyAr || '') !== (apiBody.customFontFamilyAr || '')) return false;
+    if ((remote.customFontUrlAr || '') !== (apiBody.customFontUrlAr || '')) return false;
+    // Appearance OFF: server keeps previous colors/wallpaper; fonts are the writable keys.
+    if (!appearanceCustomizeAllowed && STORE_FONTS_CUSTOMIZE_OPEN) return true;
     const sameHex = (a?: string, b?: string) => (a || '').toLowerCase() === (b || '').toLowerCase();
     if (!sameHex(remote.pageBgColor, apiBody.pageBgColor)) return false;
     if (!sameHex(remote.pageTextColor, apiBody.pageTextColor)) return false;
@@ -1941,9 +1951,6 @@ export async function saveStoreChrome(storeId: string, chrome: StoreChromeBrand)
     if (!sameHex(remote.pageSidebarColor, apiBody.pageSidebarColor)) return false;
     if (!sameHex(remote.pageHoverTextColor, apiBody.pageHoverTextColor)) return false;
     if (!sameHex(remote.pageScrollbarColor, apiBody.pageScrollbarColor)) return false;
-    if ((remote.fontAr || '') !== (apiBody.fontAr || '')) return false;
-    if ((remote.fontWeight || '') !== (apiBody.fontWeight || '')) return false;
-    if ((remote.fontSizePx || 16) !== (apiBody.fontSizePx || 16)) return false;
     if (chromeUrlKey(remote.shellWallpaper) !== chromeUrlKey(apiBody.shellWallpaper)) return false;
     if (chromeUrlKey(remote.bgImage) !== chromeUrlKey(apiBody.bgImage)) return false;
     return true;

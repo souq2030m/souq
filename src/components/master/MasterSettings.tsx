@@ -38,6 +38,11 @@ import { MediaUploadField } from '../common/MediaUploadField';
 import { SkeletonSettingsCard } from '../common/skeleton';
 import { DbSyncSettingsCard } from '../common/DbSyncSettingsCard';
 import { bumpCacheTag, platformTag } from '../../api/cacheTags';
+import {
+  DEFAULT_LOGIN_BG_FIT,
+  normalizeLoginBgFit,
+  type LoginBgFit,
+} from '../../themes/settings/storeIdentity';
 import { useToast } from '../common/ToastProvider';
 import { CURRENCIES, type DisplayCurrency } from '../../i18n/prefs';
 import { MasterControlCenter } from './MasterControlCenter';
@@ -262,6 +267,7 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
   const [platformTaglineAr, setPlatformTaglineAr] = useState('');
   const [platformLogo, setPlatformLogo] = useState('/favicon.svg');
   const [loginSideImageUrl, setLoginSideImageUrl] = useState('');
+  const [loginBgFit, setLoginBgFit] = useState<LoginBgFit>(DEFAULT_LOGIN_BG_FIT);
   const [supportEmail, setSupportEmail] = useState('admin@unityteck.sa');
   const [timezone, setTimezone] = useState('Asia/Riyadh');
 
@@ -295,6 +301,7 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
         if (typeof d.platformTaglineAr === 'string') setPlatformTaglineAr(d.platformTaglineAr);
         if (typeof d.platformLogo === 'string' && d.platformLogo) setPlatformLogo(d.platformLogo);
         if (typeof d.loginSideImageUrl === 'string') setLoginSideImageUrl(d.loginSideImageUrl);
+        setLoginBgFit(normalizeLoginBgFit(d));
         if (typeof d.supportEmail === 'string' && d.supportEmail) setSupportEmail(d.supportEmail);
         if (typeof d.timezone === 'string' && d.timezone) setTimezone(d.timezone);
         if (typeof d.whatsappEnabled === 'boolean') setWhatsappEnabled(d.whatsappEnabled);
@@ -340,6 +347,7 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
         platformTaglineAr: platformTaglineAr,
         platformLogo,
         loginSideImageUrl,
+        ...loginBgFit,
         supportEmail,
         timezone,
         defaultLocale: locale,
@@ -406,8 +414,8 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
       id: 'appearance' as const,
       labelEn: 'Theme & Fonts',
       labelAr: 'الألوان والخطوط',
-      descEn: 'Global Holst colors and typography.',
-      descAr: 'ألوان Holst العامة والخطوط.',
+      descEn: 'Holst colors, fonts, and login background.',
+      descAr: 'ألوان وخطوط المنصة وخلفية تسجيل الدخول.',
       icon: Palette,
     },
     {
@@ -1077,10 +1085,64 @@ export const MasterSettings: React.FC<MasterSettingsProps> = ({ onNavigateTab })
               initialFolder="branding"
               showUrlInput
             />
+            {(
+              [
+                {
+                  key: 'loginBgSize' as const,
+                  label: isAr ? 'حجم الخلفية' : 'Background size',
+                  options: [
+                    { id: 'cover', en: 'Cover', ar: 'تغطية' },
+                    { id: 'contain', en: 'Contain', ar: 'احتواء' },
+                  ],
+                },
+                {
+                  key: 'loginBgPosition' as const,
+                  label: isAr ? 'موضع الصورة' : 'Image position',
+                  options: [
+                    { id: 'crop', en: 'Photo crop', ar: 'قص الصورة' },
+                    { id: 'center', en: 'Center', ar: 'توسيط' },
+                  ],
+                },
+                {
+                  key: 'loginBgRepeat' as const,
+                  label: isAr ? 'تكرار الصورة' : 'Image repeat',
+                  options: [
+                    { id: 'no-repeat', en: 'No repeat', ar: 'بدون تكرار' },
+                    { id: 'repeat', en: 'Repeat', ar: 'تكرار' },
+                  ],
+                },
+              ] as const
+            ).map((group) => (
+              <div key={group.key} className="space-y-1.5">
+                <p className="text-[11px] font-bold">{group.label}</p>
+                <div className="flex flex-wrap gap-2">
+                  {group.options.map((opt) => {
+                    const active = loginBgFit[group.key] === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          setLoginBgFit((prev) => normalizeLoginBgFit({ ...prev, [group.key]: opt.id }))
+                        }
+                        className="px-3 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer"
+                        style={{
+                          borderColor: active ? 'var(--accent)' : 'var(--border)',
+                          background: active ? 'color-mix(in srgb, var(--accent) 14%, var(--surface))' : 'var(--surface)',
+                          color: active ? 'var(--accent)' : 'var(--text)',
+                        }}
+                      >
+                        {isAr ? opt.ar : opt.en}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
             <button
               type="button"
               disabled={platformSaving}
-              onClick={() => void handleSavePlatform(undefined, { loginSideImageUrl })}
+              onClick={() => void handleSavePlatform(undefined, { loginSideImageUrl, ...loginBgFit })}
               className="unity-btn-primary px-4 py-2 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-60"
             >
               {platformSaving

@@ -185,11 +185,12 @@ export type InviteRedeemResult = InvitePublicCheck & {
 export async function requestOnboardingEmailOtpApi(
   token: string,
   email: string,
+  hpUrl = '',
 ): Promise<{ ok?: boolean; delivery?: string; message?: string }> {
   return apiFetch(`/onboarding/invites/${encodeURIComponent(token)}/email-otp`, {
     method: 'POST',
     skipAuth: true,
-    body: { email },
+    body: { email, hp_url: hpUrl },
   });
 }
 
@@ -202,6 +203,49 @@ export async function verifyOnboardingEmailOtpApi(
     method: 'POST',
     skipAuth: true,
     body: { email, code },
+  });
+}
+
+export async function requestPublicRegisterOtpApi(
+  email: string,
+  hpUrl = '',
+): Promise<{ ok?: boolean; delivery?: string; message?: string }> {
+  return apiFetch(`/onboarding/register/email-otp`, {
+    method: 'POST',
+    skipAuth: true,
+    body: { email, hp_url: hpUrl },
+  });
+}
+
+export async function verifyPublicRegisterOtpApi(
+  email: string,
+  code: string,
+  hpUrl = '',
+): Promise<{ ok?: boolean; verified?: boolean; message?: string }> {
+  return apiFetch(`/onboarding/register/email-otp/verify`, {
+    method: 'POST',
+    skipAuth: true,
+    body: { email, code, hp_url: hpUrl },
+  });
+}
+
+export async function publicRegisterStoreApi(payload: {
+  name: string;
+  slug?: string;
+  owner_name?: string;
+  email: string;
+  category?: string;
+  phone?: string;
+  city?: string;
+  locale?: string;
+  accept_terms: boolean;
+  accept_privacy: boolean;
+  hp_url?: string;
+}): Promise<{ ok?: boolean; store?: { id?: string } | null; default_theme_id?: string; provisioned?: boolean; message?: string }> {
+  return apiFetch(`/onboarding/register`, {
+    method: 'POST',
+    skipAuth: true,
+    body: payload,
   });
 }
 
@@ -238,11 +282,28 @@ export async function redeemOnboardingInviteApi(
 
 export type PlatformSettingsPayload = Record<string, unknown>;
 
-export async function fetchLoginBranding(): Promise<{ loginSideImageUrl: string }> {
-  const res = await apiFetch<{ data?: { loginSideImageUrl?: string } }>('/platform/login-branding', {
+export async function fetchLoginBranding(): Promise<{
+  loginSideImageUrl: string;
+  loginBgSize?: string;
+  loginBgPosition?: string;
+  loginBgRepeat?: string;
+}> {
+  const res = await apiFetch<{
+    data?: {
+      loginSideImageUrl?: string;
+      loginBgSize?: string;
+      loginBgPosition?: string;
+      loginBgRepeat?: string;
+    };
+  }>('/platform/login-branding', {
     skipAuth: true,
   });
-  return { loginSideImageUrl: String(res.data?.loginSideImageUrl || '').trim() };
+  return {
+    loginSideImageUrl: String(res.data?.loginSideImageUrl || '').trim(),
+    loginBgSize: res.data?.loginBgSize,
+    loginBgPosition: res.data?.loginBgPosition,
+    loginBgRepeat: res.data?.loginBgRepeat,
+  };
 }
 
 export async function fetchPlatformSettings(): Promise<{

@@ -152,7 +152,20 @@ class StoreSettingsController extends Controller
         }
 
         $current = is_array($storeSetting->settings) ? $storeSetting->settings : [];
-        $storeSetting->settings = array_merge($current, $data['settings']);
+        $incoming = $data['settings'];
+        $store = Store::query()->where('id', $id)->first();
+        $appearanceOn = (bool) ($store?->appearance_customize);
+        if (! $appearanceOn && isset($incoming['chromeBrand']) && is_array($incoming['chromeBrand'])) {
+            $prevChrome = is_array($current['chromeBrand'] ?? null) ? $current['chromeBrand'] : [];
+            $kept = $prevChrome;
+            foreach (['fontAr', 'fontWeight', 'customFontFamilyAr', 'customFontUrlAr', 'fontSizePx'] as $fk) {
+                if (array_key_exists($fk, $incoming['chromeBrand'])) {
+                    $kept[$fk] = $incoming['chromeBrand'][$fk];
+                }
+            }
+            $incoming['chromeBrand'] = $kept;
+        }
+        $storeSetting->settings = array_merge($current, $incoming);
         $storeSetting->save();
 
         return response()->json([

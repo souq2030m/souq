@@ -296,6 +296,9 @@ class OnboardingInviteController extends Controller
             return response()->json(['ok' => false, 'reason' => 'invalid'], 404);
         }
         $email = Str::lower(trim($data['email']));
+        if ($deny = \App\Support\OnboardEmailGuard::reject($email)) {
+            return response()->json(['ok' => false] + $deny, 422);
+        }
         $ipKey = 'onboard_otp_ip:'.sha1((string) $request->ip());
         $ipHits = (int) Cache::get($ipKey, 0);
         if ($ipHits >= 12) {

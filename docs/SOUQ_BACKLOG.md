@@ -1,6 +1,6 @@
 # Souq SaaS — Prioritized Backlog
 
-**Updated:** 2026-12-31 (DEPLOY-T1U ultra-fast both hosts)  
+**Updated:** 2027-01-01 (DEPLOY-T0U live both hosts; git still uncommitted)  
 **Source:** Autonomous Master Playbook v2 + live probes + dirty-tree / transcript recovery  
 **Rules:** One isolated task · no production deploy without Owner · no fake Connected · no rebuild locked surfaces
 
@@ -160,6 +160,14 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **REPORTS-DEAD-REMOVE** | Remove non-working reports widgets (empty landing pages, fake heatmaps, dead conversion dropdown, empty session recordings) | **CODE local** 2026-12-31 · Owner OTP QA + commit · no deploy |
 | **REPORTS-DATA-AUDIT** | Confirm every reports section shows real DB data | **AUDIT** 2026-12-31 · overview KPIs real · funnel mid-stages still 0 on live PHP · other report tabs have no Hostinger handler · Owner pick next |
 | **CF-LOCK** | Colors & Fonts Appearance lock (all stores OFF until Master ON) | **LIVE DB** 2026-12-31 · UI Holst paint needs Owner `deploy:fast` |
+| **FONT-TAJAWAL** | Tajawal on Master + Store admin + login Arabic chrome only | **CODE local** 2027-01-01 · storefront unchanged · live after Owner `deploy:fast` |
+| **FONTS-UNLOCK** | Settings fonts open for now; colors stay Holst/Master Appearance lock | **CODE local** 2027-01-01 · PHP+Laravel font-only chromeBrand while Appearance OFF · live after Owner `deploy:api` + `deploy:fast` · merchant OTP QA |
+| **EMAIL-BRAND** | Email header: Souq logo on top, merchant logo or name below | **CODE local** 2027-01-01 · OTP + Email Center · live mail old until Owner `deploy:api` |
+| **LOGIN-BG-FIT** | Master login BG change + cover/contain/center/no-repeat | **CODE local** 2027-01-01 · Master Settings Theme & Fonts · live after Owner `deploy:api` + `deploy:fast` |
+| **LOGIN-BG-HQ** | Enhance supplied login pack photo; cover + full scene | **CODE local** 2027-01-01 · WebP 1920 · local desktop+390 · live after Owner `media:upload` + `deploy:fast` |
+| **LOGIN-BG-HQ2** | Login photo still old on live; match Owner 2nd pack photo, quality + cover | **CODE local** 2027-01-01 · local Master cover/center `?v=20270101b` · live still 129480 WebP + crop · Owner `media:upload` + `deploy:fast` |
+| **LOGIN-TEST** | Ultra-fast + live testing after today's login fixes | **PROBED** 2027-01-01 · build pass · shipping OK · flowers APIs ~20s · live login old · no deploy |
+| **LOGIN-UNUSED** | Delete unused old login SVG + leftover theme bak | **LOCAL delete** 2027-01-01 · `login-side-general.svg` + `SaudiaTransportThemeView.tsx.bak` · live Hostinger copies stay until Owner hosting cleanup |
 
 ## Explicitly deferred (need Owner / provider)
 
@@ -195,7 +203,11 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 
 ## Next automatic task
 
-0. **SOUQ-POINT DNS/Cloud** — API live `{slug}.souq-point.com` resolve. Owner: Cloud Hostinger pe merchant site/wildcard + souq-point DNS Cloud IP pe. Phir naya merchant URL open. Merchant Hosting tab OTP click QA.
+0. **FONTS-UNLOCK** — **LIVE** after DEPLOY-T0U `deploy:api` + `deploy:fast`. Settings fonts open; colors stay Holst. Owner OTP: Settings → Colors & Fonts, change font, Save.
+0a. **FONT-TAJAWAL** — **LIVE** after DEPLOY-T0U. Admin/login Arabic Tajawal. Storefront unchanged. Owner hard refresh.
+0b. **HOME-ORDER-FILTER** — **LIVE** JS/PHP after DEPLOY-T0U. Merchant OTP click QA Owner only.
+0c. **CAT-BI** — **LIVE** JS after DEPLOY-T0U. Merchant click QA Owner only.
+0d. **SOUQ-POINT DNS/Cloud** — API live `{slug}.souq-point.com` resolve. Owner: Cloud Hostinger pe merchant site/wildcard + souq-point DNS Cloud IP pe. Phir naya merchant URL open. Merchant Hosting tab OTP click QA.
 1. **APPEARANCE-IMG-REUPLOAD** — **CODE local · ALL stores**. Shared Settings Appearance per `store_id` (flowers/coffee/bleco/ahad/souq-default/new). Image hata kar color OK; dubara image revert band. Live JS purana. Owner `deploy:fast` + OTP click QA.
 2. **ALL-MODAL-CONTRAST** — **CODE local**. All store + master GlobalModals: light gray text near-black; header/Close/Save readable. Sidebar logo dots already all stores. Live JS old until Owner `deploy:fast`. Merchant OTP click QA Owner only.
 3. **SIDEBAR-DOT-LOGO** — **CODE local**. Store submenu dots = Souq Point navy + gold. Create-products modal gray text near-black; Close readable. Live JS old until Owner `deploy:fast`. Merchant OTP click QA Owner only.
@@ -213,4 +225,5 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 15. **AUTH-OTP-BRAND-UI** — **CODE local**. ALL merchants old+new: store name primary, per-`store_id` logo, RTL align. Live Gmail old until Owner `deploy:api` + `deploy:fast`.
 16. **AUTH-OTP-GMAIL-MASTER** — **CODE local**. ALL stores new+old. Master `souq2030m@gmail.com` + merchant/customer OTP to that store’s registered inbox via Central. Live Master Gmail stubbed until Owner `deploy:api` + `deploy:fast`.
 17. **AUTH-OTP-FLOWERS-GMAIL** — live giftshop login OTP step for `giftshop2030m@gmail.com`. Purana `p4pakistan098@gmail.com` bhi. Owner Gmail inbox + code. Laravel/UI alias local until deploy.
-18. **AUTH-NEW-MERCHANT-GATE** — **LIVE**. Bare `/store/register` Send OTP disabled. Invite link enables Send OTP. Wrong code rejected. Redeem without OTP 422. Wizard steps 2–5 after Owner inbox OTP. Did not create a live store.
+18. **AUTH-NEW-MERCHANT-GATE** — superseded by **AUTH-PUBLIC-REGISTER**. Invite path still works.
+19. **AUTH-PUBLIC-REGISTER** — **LIVE** after DEPLOY-T0U. Bare `/store/register` opens wizard; Gmail enables Send OTP. Bad email 422. Inbox OTP + wizard steps Owner only.

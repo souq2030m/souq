@@ -182,8 +182,10 @@ export const FloatingPopover: React.FC<FloatingPopoverProps> = ({
       const target = e.target as Node;
       if (anchorRef.current?.contains(target)) return;
       if (panelRef.current?.contains(target)) return;
-      onClose();
+      // Nested body-portal menus (PortalSelect) sit outside this panel.
       const el = target as HTMLElement | null;
+      if (typeof el?.closest === 'function' && el.closest('[data-floating-popover="true"]')) return;
+      onClose();
       const insideModalPanel =
         typeof el?.closest === 'function' && !!el.closest('[data-global-modal="panel"]');
       if (!insideModalPanel) {

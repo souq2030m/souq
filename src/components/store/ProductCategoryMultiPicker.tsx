@@ -6,6 +6,7 @@ import { createCategory, type CategoryPayload } from '../../api/tenantApi';
 import { isApiEnabled } from '../../api/client';
 import { parentPickerOptions } from '../../utils/categoryHierarchy';
 import { getProductDisplayCategory } from '../../utils/storeLocalization';
+import { autoBilingualPair } from '../../i18n/autoBilingual';
 import type { StoreCategory } from '../../types';
 
 export type CategoryPickerOption = {
@@ -67,9 +68,9 @@ export const ProductCategoryMultiPicker: React.FC<Props> = ({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [showNewModal, setShowNewModal] = useState(false);
-  const [newNameEn, setNewNameEn] = useState('');
-  const [newNameAr, setNewNameAr] = useState('');
+  const [newName, setNewName] = useState('');
   const [newSlug, setNewSlug] = useState('');
+  const slugManual = useRef(false);
   const [newParentId, setNewParentId] = useState('');
   const [newActive, setNewActive] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -128,9 +129,9 @@ export const ProductCategoryMultiPicker: React.FC<Props> = ({
   };
 
   const resetNewForm = () => {
-    setNewNameEn('');
-    setNewNameAr('');
+    setNewName('');
     setNewSlug('');
+    slugManual.current = false;
     setNewParentId('');
     setNewActive(true);
     setError(null);
@@ -143,10 +144,11 @@ export const ProductCategoryMultiPicker: React.FC<Props> = ({
   };
 
   const handleCreate = async () => {
-    const en = newNameEn.trim();
-    const ar = newNameAr.trim();
+    const pair = autoBilingualPair(newName);
+    const en = pair.en.trim();
+    const ar = pair.ar.trim();
     if (!en && !ar) {
-      setError(isAr ? 'أدخل اسم التصنيف بالإنجليزية أو العربية' : 'Enter an English or Arabic category name');
+      setError(isAr ? 'أدخل اسم التصنيف' : 'Enter a category name');
       return;
     }
     if (!storeId || !isApiEnabled()) {
@@ -343,36 +345,31 @@ export const ProductCategoryMultiPicker: React.FC<Props> = ({
               <div>
                 <h3 className="text-sm font-bold" style={{ color: 'var(--text)' }}>{isAr ? 'إضافة تصنيف جديد' : 'Add New Category'}</h3>
                 <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
-                  {isAr ? 'اسم إنجليزي وعربي، تصنيف أب، الرابط المختصر، والحالة' : 'English and Arabic name, parent, slug, and active status'}
+                  {isAr ? 'اسم التصنيف، التصنيف الأعلى، رابط الصفحة، والحالة' : 'Category name, parent, slug, and active status'}
                 </p>
               </div>
             </div>
 
             <div className="space-y-3">
               <label className="block space-y-1">
-                <span className="text-xs font-bold" style={{ color: 'var(--text)' }}>{isAr ? 'الاسم (إنجليزي)' : 'Name (English)'}</span>
+                <span className="text-xs font-bold" style={{ color: 'var(--text)' }}>{isAr ? 'اسم التصنيف' : 'Category name'}</span>
                 <input
-                  value={newNameEn}
+                  value={newName}
                   onChange={(e) => {
-                    setNewNameEn(e.target.value);
-                    if (!newSlug.trim()) setNewSlug(slugify(e.target.value));
+                    const next = e.target.value;
+                    setNewName(next);
+                    if (!slugManual.current) setNewSlug(slugify(next));
                   }}
                   className="w-full px-3 py-2 rounded-xl border text-xs focus:outline-none"
                   style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                  placeholder={isAr ? 'اكتب الاسم بالإنجليزية' : 'e.g. Coffee Machines'}
+                  placeholder={isAr ? 'مثال: آلات القهوة' : 'e.g. Coffee Machines'}
+                  dir="auto"
                 />
-              </label>
-
-              <label className="block space-y-1">
-                <span className="text-xs font-bold" style={{ color: 'var(--text)' }}>{isAr ? 'الاسم (عربي)' : 'Name (Arabic)'}</span>
-                <input
-                  value={newNameAr}
-                  onChange={(e) => setNewNameAr(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border text-xs focus:outline-none"
-                  style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-                  placeholder={isAr ? 'مثال: آلات القهوة' : 'Enter Arabic name'}
-                  dir="rtl"
-                />
+                <span className="text-[10px]" style={{ color: 'var(--muted)' }}>
+                  {isAr
+                    ? 'حقل واحد — يمكن كتابة العربية أو الإنجليزية، ويُحفظ الاسمان تلقائياً'
+                    : 'One field — type Arabic or English; both names are saved automatically'}
+                </span>
               </label>
 
               <label className="block space-y-1">
@@ -398,7 +395,10 @@ export const ProductCategoryMultiPicker: React.FC<Props> = ({
                 </span>
                 <input
                   value={newSlug}
-                  onChange={(e) => setNewSlug(e.target.value)}
+                  onChange={(e) => {
+                    slugManual.current = true;
+                    setNewSlug(e.target.value);
+                  }}
                   className="w-full px-3 py-2 rounded-xl border text-xs font-mono focus:outline-none"
                   style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
                   placeholder={isAr ? 'يُملأ تلقائياً من الاسم' : 'Filled automatically from name'}

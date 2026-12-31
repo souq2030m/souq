@@ -195,6 +195,15 @@
         var html = document.documentElement;
         html.lang = lang;
         html.dir = (lang === 'ar' || lang === 'ur') ? 'rtl' : 'ltr';
+        var path = (location.pathname || '').toLowerCase();
+        if (
+          path === '/admin' || path.indexOf('/admin/') === 0 ||
+          path === '/master' || path.indexOf('/master/') === 0 ||
+          path.indexOf('/store/login') === 0 || path.indexOf('/store/register') === 0 ||
+          path.indexOf('/join/') === 0
+        ) {
+          html.setAttribute('data-admin-chrome', '1');
+        }
 
         function hexToRgb(hex) {
           var h = String(hex || '').replace('#', '');

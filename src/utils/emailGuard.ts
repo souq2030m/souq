@@ -74,7 +74,7 @@ export function guardStorefrontEmail(raw: string): EmailGuardResult {
   return { ok: true, email };
 }
 
-export function emailGuardMessage(code: EmailGuardResult extends { ok: false } ? EmailGuardResult['code'] : never, isAr: boolean): string {
+export function emailGuardMessage(code: Exclude<EmailGuardResult, { ok: true }>['code'], isAr: boolean): string {
   if (code === 'EMPTY') {
     return isAr ? 'أدخل البريد الإلكتروني.' : 'Enter your email address.';
   }

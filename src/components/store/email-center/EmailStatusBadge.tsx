@@ -13,6 +13,16 @@ import {
   XCircle,
 } from 'lucide-react';
 import { renderEmailPreviewText } from '../../../services/emailCenterService';
+import { SOUQ_POINT_BRAND } from '../../../brand/souqPointBrand';
+
+function merchantEmailLogo(logoUrl?: string): string {
+  const url = (logoUrl || '').trim();
+  if (!url) return '';
+  const low = url.toLowerCase();
+  if (low.includes('souq-point-logo') || low.includes('souq-placeholder')) return '';
+  if (/hibrew_ksa_logo_(dark|light)/i.test(url)) return '';
+  return url;
+}
 
 export const EmailStatusBadge: React.FC<{ status: string; isAr: boolean }> = ({ status, isAr }) => {
   const s = (status || '').toLowerCase();
@@ -103,6 +113,7 @@ export const EmailBrandedPreview: React.FC<BrandedPreviewProps> = ({
 
   const renderedSubject = renderEmailPreviewText(subject || '', sample);
   const renderedBody = renderEmailPreviewText(body || '', sample);
+  const merchantLogo = merchantEmailLogo(logoUrl);
 
   return (
     <div
@@ -110,21 +121,30 @@ export const EmailBrandedPreview: React.FC<BrandedPreviewProps> = ({
       style={{ borderColor: 'var(--emc-border)' }}
       dir={isRtl ? 'rtl' : 'ltr'}
     >
-      {/* Branded Top Header */}
-      <div
-        className="px-5 py-5 text-center text-white relative overflow-hidden"
-        style={{
-          background: `linear-gradient(135deg, #0b1929 0%, ${brandColor} 100%)`,
-        }}
-      >
-        {logoUrl ? (
+      <div className="px-5 py-4 text-center" style={{ background: SOUQ_POINT_BRAND.logoNavy }}>
+        <span className="inline-flex items-center justify-center rounded-xl bg-white px-3 py-2">
           <img
-            src={logoUrl}
-            alt={storeName}
-            className="h-9 max-w-[140px] object-contain mx-auto mb-1.5"
+            src={SOUQ_POINT_BRAND.logoUrl}
+            alt={isRtl ? SOUQ_POINT_BRAND.nameAr : SOUQ_POINT_BRAND.nameEn}
+            className="h-12 max-w-[200px] object-contain"
           />
-        ) : null}
-        <div className="text-base font-black tracking-tight">{storeName}</div>
+        </span>
+      </div>
+      <div className="px-5 pt-4 pb-2 text-center bg-white">
+        {merchantLogo ? (
+          <img
+            src={merchantLogo}
+            alt={storeName}
+            className="h-12 max-w-[180px] object-contain mx-auto"
+          />
+        ) : (
+          <div className="text-lg font-black tracking-tight" style={{ color: SOUQ_POINT_BRAND.logoNavy }}>
+            {storeName}
+          </div>
+        )}
+        <div className="mt-2 text-sm font-bold" style={{ color: '#8a7040' }}>
+          {isRtl ? 'منصة المتاجر السعودية' : 'Saudi Stores Platform'}
+        </div>
       </div>
 
       {/* Email Body */}

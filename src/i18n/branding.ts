@@ -73,6 +73,28 @@ export type BrandFontArId =
 export const APPLE_ARABIC_STACK =
   "'SF Arabic', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Segoe UI Historic', 'Noto Sans Arabic', 'IBM Plex Sans Arabic', 'Cairo', 'Plus Jakarta Sans', system-ui, sans-serif";
 
+/** Holst Arabic default — Tajawal on every device, then Apple/system fallbacks */
+export const TAJAWAL_ARABIC_STACK = `'Tajawal', ${APPLE_ARABIC_STACK}`;
+
+/** Admin / login / Master paths only — public storefront keeps previous Holst stacks. */
+export function isAdminChromePath(pathname = typeof location !== 'undefined' ? location.pathname : ''): boolean {
+  const p = String(pathname || '').toLowerCase();
+  return (
+    p === '/admin' ||
+    p.startsWith('/admin/') ||
+    p === '/master' ||
+    p.startsWith('/master/') ||
+    p.startsWith('/store/login') ||
+    p.startsWith('/store/register') ||
+    p.startsWith('/join/')
+  );
+}
+
+export function isAdminChromeSurface(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.documentElement.getAttribute('data-admin-chrome') === '1' || isAdminChromePath();
+}
+
 /** Official SAMA Riyal glyph font (U+20C1 only via unicode-range) — always first in stacks. */
 export const SAUDI_RIYAL_FONT_FAMILY = 'SaudiRiyalSign';
 
@@ -598,7 +620,7 @@ export const BRAND_FONTS: Record<BrandFontId, BrandFontMeta> = {
     id: 'tajawal',
     label: 'Tajawal',
     labelAr: 'تجوال',
-    stack: "'Tajawal', 'Cairo', 'Plus Jakarta Sans', system-ui, sans-serif",
+    stack: TAJAWAL_ARABIC_STACK,
     script: 'ar',
     googleFamily: 'Tajawal:wght@300;400;500;700;800',
   },
@@ -702,7 +724,7 @@ export const BRAND_FONTS: Record<BrandFontId, BrandFontMeta> = {
     id: 'custom-ar',
     label: 'Custom Arabic Font',
     labelAr: 'خط عربي مخصص',
-    stack: APPLE_ARABIC_STACK,
+    stack: TAJAWAL_ARABIC_STACK,
     script: 'ar',
     googleFamily: '',
   },
@@ -804,7 +826,7 @@ export const DEFAULT_BRAND: BrandState = {
   palette: 'holst',
   font: 'jakarta',
   fontEn: 'jakarta',
-  fontAr: 'sf-arabic',
+  fontAr: 'tajawal',
   iconStyle: 'rounded',
   fontWeight: 'regular',
   customAccentHex: null,
@@ -936,7 +958,7 @@ export function resolveArFontStack(brand: BrandState, arId: BrandFontArId): stri
       return `'${family}', ${APPLE_ARABIC_STACK}`;
     }
   }
-  return BRAND_FONTS[arId]?.stack || APPLE_ARABIC_STACK;
+  return BRAND_FONTS[arId]?.stack || TAJAWAL_ARABIC_STACK;
 }
 
 /** Store-isolated AR typography paint (chromeBrand) — fonts only, no palette wipe. */
@@ -950,8 +972,9 @@ export function applyStoreArabicTypography(
   locale: 'en' | 'ar' = 'ar',
 ): void {
   if (typeof document === 'undefined') return;
+  if (!isAdminChromeSurface()) return;
   const arId: BrandFontArId =
-    opts.fontAr && AR_FONTS.includes(opts.fontAr) ? opts.fontAr : 'sf-arabic';
+    opts.fontAr && AR_FONTS.includes(opts.fontAr) ? opts.fontAr : 'tajawal';
   const weightKey: BrandFontWeight =
     opts.fontWeight === 'light' ||
     opts.fontWeight === 'medium' ||
@@ -1016,7 +1039,7 @@ export function ensureBrandFontStylesheet(href: string, linkId: string): void {
 export function resolveFontForLocale(font: BrandFontId, locale: 'en' | 'ar'): BrandFontId {
   if (locale === 'ar') {
     if (AR_FONTS.includes(font as BrandFontArId)) return font;
-    return 'sf-arabic';
+    return 'tajawal';
   }
   if (locale === 'en') {
     if (EN_FONTS.includes(font as BrandFontEnId)) return font;
@@ -1042,7 +1065,7 @@ export function resolveBrandFonts(brand: BrandState, locale: 'en' | 'ar'): {
       ? brand.fontAr
       : AR_FONTS.includes(brand.font as BrandFontArId)
         ? (brand.font as BrandFontArId)
-        : 'sf-arabic';
+        : 'tajawal';
   return {
     activeId: locale === 'ar' ? arId : enId,
     enId,
@@ -1065,9 +1088,20 @@ export function applyBrandCss(brand: BrandState, locale: 'en' | 'ar' = 'en'): vo
     ? { ...preset, ...custom, id: preset.id, label: preset.label, labelAr: preset.labelAr }
     : preset;
 
-  const { activeId, enId, arId } = resolveBrandFonts(brand, locale);
-  const arStack = withSaudiRiyalFont(resolveArFontStack(brand, arId));
-  const enStack = withSaudiRiyalFont(BRAND_FONTS[enId]?.stack || BRAND_FONTS.jakarta.stack);
+  const adminChrome = isAdminChromeSurface();
+  const resolved = resolveBrandFonts(brand, locale);
+  const enId = resolved.enId;
+  const arId: BrandFontArId = adminChrome ? resolved.arId : 'sf-arabic';
+  const activeId = locale === 'ar' ? arId : enId;
+  const arStack = withSaudiRiyalFont(
+    adminChrome ? resolveArFontStack(brand, arId) : APPLE_ARABIC_STACK,
+  );
+  const enBase = BRAND_FONTS[enId]?.stack || BRAND_FONTS.jakarta.stack;
+  const enStack = withSaudiRiyalFont(
+    adminChrome && enBase.includes(APPLE_ARABIC_STACK)
+      ? enBase.replace(APPLE_ARABIC_STACK, TAJAWAL_ARABIC_STACK)
+      : enBase,
+  );
   const activeStack = locale === 'ar' ? arStack : enStack;
   const icon = BRAND_ICON_RADIUS[brand.iconStyle] ?? BRAND_ICON_RADIUS.rounded;
   const weight = BRAND_FONT_WEIGHTS[brand.fontWeight ?? 'regular'] ?? BRAND_FONT_WEIGHTS.regular;

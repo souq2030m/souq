@@ -57,11 +57,16 @@ function souq_otp_logo_usable(string $logo): bool
         || str_contains($logo, '/media/');
 }
 
-/** Dark-header emails need the light HiBrew wordmark; the dark PNG is black-on-black. */
-function souq_otp_logo_for_email(string $logo): string
+function souq_otp_is_platform_logo(string $logo): bool
 {
-    $swapped = preg_replace('#hibrew_ksa_logo_dark(\.(?:png|svg))#i', 'hibrew_ksa_logo_light$1', $logo);
-    return is_string($swapped) && $swapped !== '' ? $swapped : $logo;
+    $logo = strtolower($logo);
+    return str_contains($logo, 'souq-point-logo') || str_contains($logo, 'souq-placeholder');
+}
+
+/** Black-plate wordmarks are unreadable as a block on the white merchant row. */
+function souq_otp_logo_ok_on_white(string $logo): bool
+{
+    return !preg_match('#hibrew_ksa_logo_(?:dark|light)#i', $logo);
 }
 
 /**
@@ -93,7 +98,7 @@ function souq_otp_theme_settings_for_store(array $storeRow): array
         return $storeRow['_theme_settings'];
     }
     $storeId = trim((string) ($storeRow['id'] ?? ''));
-    $pdo = $GLOBALS['pdo'] ?? null;
+    $pdo = $GLOBALS['pdo'] ?? ($GLOBALS['souq_pdo'] ?? null);
     if ($storeId === '' || !$pdo instanceof PDO) {
         return [];
     }
@@ -140,20 +145,16 @@ function souq_otp_pick_store_logo(array $storeRow, array $payload): string
 {
     $theme = souq_otp_theme_logo_candidates(souq_otp_theme_settings_for_store($storeRow));
     $branding = is_array($payload['settings']['branding'] ?? null) ? $payload['settings']['branding'] : [];
-    foreach ($theme['white'] as $candidate) {
-        if (souq_otp_logo_usable($candidate)) {
-            return souq_otp_logo_for_email($candidate);
-        }
-    }
     foreach ([
         $storeRow['logo'] ?? '',
         $payload['logo'] ?? '',
         $branding['logo'] ?? '',
         ...$theme['main'],
+        ...$theme['white'],
     ] as $candidate) {
         $logo = trim((string) $candidate);
-        if (souq_otp_logo_usable($logo)) {
-            return souq_otp_logo_for_email($logo);
+        if (souq_otp_logo_usable($logo) && !souq_otp_is_platform_logo($logo) && souq_otp_logo_ok_on_white($logo)) {
+            return $logo;
         }
     }
     return '';
@@ -161,19 +162,73 @@ function souq_otp_pick_store_logo(array $storeRow, array $payload): string
 
 /**
  * @param array<string, mixed> $storeRow
- * @return array{portal:string,purpose:string,brand_ar:string,store_ar:string,logo:string,ttl_min:int}
+ * @return array<string, mixed>
+ */
+function souq_otp_store_payload(array $storeRow): array
+{
+    if (is_array($storeRow['_payload'] ?? null)) {
+        return $storeRow['_payload'];
+    }
+    $raw = $storeRow['data'] ?? '';
+    if (is_array($raw)) {
+        return $raw;
+    }
+    $decoded = is_string($raw) && $raw !== '' ? json_decode($raw, true) : [];
+    return is_array($decoded) ? $decoded : [];
+}
+
+/**
+ * Shared header: Souq Point mark on navy, then this store's logo or name.
+ */
+function souq_mail_brand_header_html(string $platformLogo, string $merchantLogo, string $merchantName, string $tagline): string
+{
+    $en = $tagline === 'Saudi Stores Platform';
+    $safeTag = htmlspecialchars($tagline, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $safePlat = htmlspecialchars($platformLogo, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $platAlt = $en ? 'Souq Point' : 'سوق بوينت';
+    $platFallback = $en ? 'Souq Point' : 'سوق بوينت';
+    $platImg = $platformLogo !== ''
+        ? '<div style="display:inline-block;background:#ffffff;border-radius:12px;padding:8px 12px;"><img src="' . $safePlat . '" alt="' . $platAlt . '" width="220" style="display:block;margin:0 auto;max-height:72px;max-width:240px;height:auto;width:auto;border:0;"></div>'
+        : '<div style="color:#ffffff;font-size:20px;font-weight:800;line-height:1.5;">' . $platFallback . '</div>';
+
+    $merchantHtml = '';
+    if ($merchantLogo !== '') {
+        $safeLogo = htmlspecialchars($merchantLogo, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $safeName = htmlspecialchars($merchantName !== '' ? $merchantName : ($en ? 'Store' : 'المتجر'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $merchantHtml = '<img src="' . $safeLogo . '" alt="' . $safeName . '" style="display:block;margin:0 auto;max-height:56px;max-width:220px;height:auto;width:auto;border:0;">';
+    } elseif ($merchantName !== '') {
+        $merchantHtml = '<div style="color:#102848;font-size:22px;font-weight:800;line-height:1.4;text-align:center;">' . htmlspecialchars($merchantName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</div>';
+    }
+
+    return '<tr><td dir="rtl" align="center" bgcolor="#102848" style="background:#102848;padding:20px 16px;text-align:center;direction:rtl;">' . $platImg . '</td></tr>'
+        . '<tr><td dir="rtl" align="center" bgcolor="#ffffff" style="background:#ffffff;padding:18px 20px 10px;text-align:center;direction:rtl;">'
+        . $merchantHtml
+        . '<div style="color:#8a7040;font-size:14px;font-weight:700;margin-top:' . ($merchantHtml !== '' ? '10' : '0') . 'px;text-align:center;line-height:1.5;">' . $safeTag . '</div>'
+        . '</td></tr>';
+}
+
+/**
+ * @param array<string, mixed> $storeRow
+ * @return array{portal:string,purpose:string,brand_ar:string,store_ar:string,logo:string,store_logo:string,ttl_min:int}
  */
 function souq_otp_brand_context(string $portal, string $purpose, array $env, ?array $storeRow = null, int $ttlMin = 5): array
 {
-    unset($storeRow);
-    // Owner: every OTP email uses Souq Point branding only — never merchant name/logo.
     $platformLogo = souq_otp_abs_url('/images/souq-point-logo.png?v=20261218a', $env);
+    $storeName = '';
+    $storeLogo = '';
+    if ($portal !== 'master' && is_array($storeRow)) {
+        $payload = souq_otp_store_payload($storeRow);
+        $storeName = souq_otp_pick_store_name($storeRow, $payload);
+        $picked = souq_otp_pick_store_logo($storeRow, $payload);
+        $storeLogo = $picked !== '' ? souq_otp_abs_url($picked, $env) : '';
+    }
     return [
         'portal' => $portal,
         'purpose' => $purpose,
         'brand_ar' => 'سوق بوينت',
-        'store_ar' => '',
+        'store_ar' => $storeName,
         'logo' => $platformLogo,
+        'store_logo' => $storeLogo,
         'ttl_min' => max(1, $ttlMin),
     ];
 }
@@ -188,7 +243,8 @@ function souq_otp_brand_parts(string $code, array $ctx): array
     $purpose = (string) ($ctx['purpose'] ?? 'login');
     $ttl = (int) ($ctx['ttl_min'] ?? 5);
     $logo = (string) ($ctx['logo'] ?? '');
-    $who = $brand;
+    $storeName = trim((string) ($ctx['store_ar'] ?? ''));
+    $storeLogo = trim((string) ($ctx['store_logo'] ?? ''));
 
     if ($purpose === 'register') {
         $subject = $brand . ' — رمز التحقق لتسجيل التاجر';
@@ -197,40 +253,28 @@ function souq_otp_brand_parts(string $code, array $ctx): array
         $subject = $brand . ' — رمز إعادة تعيين كلمة المرور';
         $lead = 'رمز إعادة تعيين كلمة المرور الخاص بك:';
     } elseif ($purpose === 'email_agent') {
-        $subject = $who . ' — رمز توثيق بريد المتجر';
+        $subject = $brand . ' — رمز توثيق بريد المتجر';
         $lead = 'رمز توثيق بريد المتجر الخاص بك:';
     } else {
-        $subject = $who . ' — رمز التحقق لتسجيل الدخول';
+        $subject = $brand . ' — رمز التحقق لتسجيل الدخول';
         $lead = 'رمز تسجيل الدخول الخاص بك:';
     }
 
     $safeCode = htmlspecialchars($code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $safeWho = htmlspecialchars($who, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $safeBrand = htmlspecialchars($brand, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $safeLead = htmlspecialchars($lead, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $logoAlt = $safeBrand;
-    $logoImg = $logo !== ''
-        ? '<img src="' . htmlspecialchars($logo, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" alt="' . $logoAlt . '" width="220" style="display:block;margin:0 auto;max-height:72px;max-width:240px;height:auto;width:auto;border:0;">'
-        : '';
-    $logoHtml = $logoImg === ''
-        ? ''
-        : '<div style="display:inline-block;background:#ffffff;border-radius:12px;padding:8px 12px;margin:0 auto 12px;">' . $logoImg . '</div>';
-
-    $headerTitle = $safeBrand;
-    $headerSub = '<div style="color:#c0a870;font-size:12px;margin-top:6px;text-align:center;line-height:1.5;">منصة المتاجر السعودية</div>';
+    $headerHtml = souq_mail_brand_header_html($logo, $storeLogo, $storeName, 'منصة المتاجر السعودية');
     $footer = $safeBrand . ' · منصة المتاجر';
     $rtl = 'dir="rtl" align="right"';
 
-    $text = "{$who}\n{$lead} {$code}\nينتهي خلال {$ttl} دقائق.\nلا تشارك هذا الرمز مع أي شخص.\nإذا لم تطلب هذا الرمز فتجاهل الرسالة.\n{$brand}";
+    $textWho = $storeName !== '' ? ($brand . "\n" . $storeName) : $brand;
+    $text = "{$textWho}\n{$lead} {$code}\nينتهي خلال {$ttl} دقائق.\nلا تشارك هذا الرمز مع أي شخص.\nإذا لم تطلب هذا الرمز فتجاهل الرسالة.\n{$brand}";
 
     $html = '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
         . '<body dir="rtl" style="margin:0;padding:0;background:#f4f6f8;font-family:Tahoma,Arial,sans-serif;direction:rtl;">'
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="background:#f4f6f8;padding:24px 12px;"><tr><td align="center">'
         . '<table role="presentation" width="560" cellpadding="0" cellspacing="0" dir="rtl" style="max-width:560px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e5e7eb;">'
-        . '<tr><td dir="rtl" align="center" bgcolor="#102848" style="background:#102848;padding:22px 20px;text-align:center;direction:rtl;">' . $logoHtml
-        . '<div style="color:#ffffff;font-size:20px;font-weight:800;text-align:center;line-height:1.5;">' . $headerTitle . '</div>'
-        . $headerSub
-        . '</td></tr>'
+        . $headerHtml
         . '<tr><td dir="rtl" align="right" style="padding:24px;color:#0f172a;text-align:right;direction:rtl;line-height:1.8;">'
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="width:100%;">'
         . '<tr><td ' . $rtl . ' style="text-align:right;direction:rtl;unicode-bidi:embed;font-size:20px;font-weight:800;padding:0 0 8px;color:#0f172a;">رمز التحقق</td></tr>'

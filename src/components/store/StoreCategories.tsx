@@ -29,6 +29,7 @@ import { COFFEE_CATEGORIES_SEED } from '../../data/coffeeStoreData';
 import { handleImageError, FALLBACK_PRODUCT_IMAGE } from '../../utils/imageFallback';
 import { toUserFriendlyError } from '../../utils/userFriendlyError';
 import { hasArabicScript, pickLocaleName } from '../../utils/localeLabel';
+import { autoBilingualPair } from '../../i18n/autoBilingual';
 import { getCustomFieldTypeLabel, normalizeCustomFieldType } from '../../utils/customFieldTypes';
 import {
   CustomFieldEditorModal,
@@ -404,8 +405,7 @@ export const StoreCategories: React.FC = () => {
     if (denyMutate()) return;
     const enName = form.name.trim();
     const arName = form.nameAr.trim();
-    const activeName = isAr ? arName : enName;
-    if (!activeName) return;
+    if (!enName && !arName) return;
 
     if (form.parentId) {
       const parentDepth = getCategoryDepth(rows, form.parentId);
@@ -1006,12 +1006,20 @@ export const StoreCategories: React.FC = () => {
                 </label>
                 <input
                   required
-                  dir={isAr ? 'rtl' : 'ltr'}
-                  value={isAr ? form.nameAr : form.name}
-                  onChange={(e) => setField(isAr ? 'nameAr' : 'name', e.target.value)}
+                  dir="auto"
+                  value={isAr ? form.nameAr || form.name : form.name || form.nameAr}
+                  onChange={(e) => {
+                    const pair = autoBilingualPair(e.target.value);
+                    setForm((prev) => ({ ...prev, name: pair.en, nameAr: pair.ar }));
+                  }}
                   placeholder={isAr ? 'مثال: القهوة' : 'Example: Coffee'}
                   className={fieldClass}
                 />
+                <p className="mt-1 text-[10px]" style={{ color: 'var(--muted)' }}>
+                  {isAr
+                    ? 'حقل واحد — يمكن كتابة العربية أو الإنجليزية، ويُحفظ الاسمان تلقائياً'
+                    : 'One field — type Arabic or English; both names are saved automatically'}
+                </p>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>

@@ -689,7 +689,7 @@ function mapOrderStatus(v: unknown): Order['status'] {
     'refunded',
   ];
   if (s === 'awaiting_payment' || s === 'pending_payment') return 'pending';
-  if (s === 'under_review') return 'pending_review';
+  if (s === 'under_review' || s === 'confirmed') return 'pending_review';
   if (s === 'approve' || s === 'تم_الاعتماد' || s === 'تم الاعتماد') return 'approved';
   if (s === 'canceled') return 'cancelled';
   if (validStatuses.includes(s as Order['status'])) {

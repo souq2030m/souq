@@ -1163,7 +1163,7 @@ function souq_normalize_order_status(mixed $raw): string
     if ($s === 'awaiting_payment' || $s === 'pending_payment') {
         $s = 'pending';
     }
-    if ($s === 'under_review') {
+    if ($s === 'under_review' || $s === 'confirmed') {
         $s = 'pending_review';
     }
     if ($s === 'approve' || $s === 'تم الاعتماد') {

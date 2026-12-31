@@ -16,10 +16,16 @@ class PlatformSettingsController extends Controller
     {
         $merged = PlatformSettings::merged();
         $url = trim((string) ($merged['loginSideImageUrl'] ?? ''));
+        $size = (($merged['loginBgSize'] ?? '') === 'contain') ? 'contain' : 'cover';
+        $position = (($merged['loginBgPosition'] ?? '') === 'crop') ? 'crop' : 'center';
+        $repeat = (($merged['loginBgRepeat'] ?? '') === 'repeat') ? 'repeat' : 'no-repeat';
 
         return response()->json([
             'data' => [
                 'loginSideImageUrl' => $url,
+                'loginBgSize' => $size,
+                'loginBgPosition' => $position,
+                'loginBgRepeat' => $repeat,
             ],
         ]);
     }
@@ -64,6 +70,9 @@ class PlatformSettingsController extends Controller
             'platformTaglineAr' => ['nullable', 'string', 'max:500'],
             'platformLogo' => ['nullable', 'string', 'max:500'],
             'loginSideImageUrl' => ['nullable', 'string', 'max:1000'],
+            'loginBgSize' => ['nullable', 'in:cover,contain'],
+            'loginBgPosition' => ['nullable', 'in:crop,center'],
+            'loginBgRepeat' => ['nullable', 'in:no-repeat,repeat'],
             'supportEmail' => ['nullable', 'email', 'max:191'],
             'timezone' => ['nullable', 'string', 'max:64'],
             'defaultLocale' => ['nullable', 'in:en,ar'],
@@ -99,6 +108,9 @@ class PlatformSettingsController extends Controller
         $row = PlatformSetting::query()->find(PlatformSetting::ROW_ID);
         $previous = is_array($row?->settings) ? $row->settings : [];
         $next = array_replace_recursive(PlatformSettings::defaults(), $previous, $data);
+        $next['loginBgSize'] = (($next['loginBgSize'] ?? '') === 'contain') ? 'contain' : 'cover';
+        $next['loginBgPosition'] = (($next['loginBgPosition'] ?? '') === 'crop') ? 'crop' : 'center';
+        $next['loginBgRepeat'] = (($next['loginBgRepeat'] ?? '') === 'repeat') ? 'repeat' : 'no-repeat';
 
         if ($row) {
             $row->fill([

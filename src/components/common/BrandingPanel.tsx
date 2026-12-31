@@ -197,6 +197,8 @@ export const BrandingPanel: React.FC<{
    * Master Appearance panel stays editable (pass true / omit).
    */
   customizeEnabled?: boolean;
+  /** Owner fonts unlock — colors still follow customizeEnabled. */
+  fontsEnabled?: boolean;
 }> = ({
   title,
   activePalette,
@@ -209,6 +211,7 @@ export const BrandingPanel: React.FC<{
   colorHistoryKey,
   initialStoreUiColors = null,
   customizeEnabled = true,
+  fontsEnabled = false,
 }) => {
   const {
     brand,
@@ -891,7 +894,7 @@ export const BrandingPanel: React.FC<{
   const arabicCatalogValue =
     (brand.fontAr || brand.font) === 'custom-ar'
       ? String(brand.customFontFamilyAr || customFontName || '').trim()
-      : BRAND_FONTS[(brand.fontAr || 'sf-arabic') as BrandFontArId]?.label || 'SF Arabic';
+      : BRAND_FONTS[(brand.fontAr || 'tajawal') as BrandFontArId]?.label || 'Tajawal';
 
   const englishCatalogValue =
     BRAND_FONTS[(brand.fontEn || 'jakarta') as BrandFontEnId]?.label || 'Plus Jakarta Sans';
@@ -957,7 +960,7 @@ export const BrandingPanel: React.FC<{
   };
 
   const selectFontWeight = (wKey: BrandFontWeight) => {
-    const arId = (brand.fontAr || 'sf-arabic') as BrandFontArId;
+    const arId = (brand.fontAr || 'tajawal') as BrandFontArId;
     applyStoreArabicTypography(
       {
         fontAr: arId,
@@ -984,7 +987,7 @@ export const BrandingPanel: React.FC<{
 
   /** Explicit Save / Apply for typography (store chrome + live CSS). */
   const saveApplyTypography = () => {
-    const arId = (brand.fontAr || 'sf-arabic') as BrandFontArId;
+    const arId = (brand.fontAr || 'tajawal') as BrandFontArId;
     const enId = (brand.fontEn || 'jakarta') as BrandFontEnId;
     const weight = brand.fontWeight || 'regular';
     preloadFontFace(enId);
@@ -1191,7 +1194,9 @@ export const BrandingPanel: React.FC<{
     setColorHistory(readStoredColorHistory(historyScope));
   }, [historyScope]);
 
-  const locked = storeScoped && !customizeEnabled;
+  const colorsLocked = storeScoped && !customizeEnabled;
+  const fontsLocked = colorsLocked && !fontsEnabled;
+  const locked = colorsLocked;
 
   return (
     <div
@@ -1224,10 +1229,14 @@ export const BrandingPanel: React.FC<{
           </h3>
           <p className="text-[11px] mt-0.5 u-settings-luxe__muted" style={{ color: 'var(--muted, #475569)' }}>
             {storeScoped
-              ? locked
+              ? colorsLocked
                 ? isAr
-                  ? 'المظهر الافتراضي (هولست) — يفعّل المشرف العام التخصيص لهذا المتجر.'
-                  : 'Holst default look — Master Admin enables customize for this store.'
+                  ? fontsLocked
+                    ? 'المظهر الافتراضي (هولست) — يفعّل المشرف العام التخصيص لهذا المتجر.'
+                    : 'الألوان مقفلة على هولست — الخطوط قابلة للتغيير لهذا المتجر.'
+                  : fontsLocked
+                    ? 'Holst default look — Master Admin enables customize for this store.'
+                    : 'Colors stay Holst — fonts can be changed for this store.'
                 : isAr
                   ? 'ألوان الصفحة · الخطوط — تصميم واضح وسريع لهذا المتجر.'
                   : 'Page colors · fonts — clean, fast controls for this store.'
@@ -1238,7 +1247,7 @@ export const BrandingPanel: React.FC<{
         </div>
       </div>
 
-      {locked ? (
+      {colorsLocked ? (
         <div
           className="rounded-2xl border px-4 py-3 text-[12px] font-semibold"
           style={{
@@ -1249,14 +1258,19 @@ export const BrandingPanel: React.FC<{
           role="status"
         >
           {isAr
-            ? 'التخصيص مغلق: الألوان والخطوط والحدود المستديرة تتبع الافتراضي. افتح من لوحة المشرف → المتاجر → «تخصيص المظهر».'
-            : 'Customize locked: colors, fonts, and round borders stay Holst defaults. Master → Stores → «Appearance: ON».'}
+            ? fontsLocked
+              ? 'التخصيص مغلق: الألوان والخطوط والحدود المستديرة تتبع الافتراضي. افتح من لوحة المشرف → المتاجر → «تخصيص المظهر».'
+              : 'الألوان والخلفيات مقفلة على هولست. الخطوط مفتوحة — غيّروا ثم احفظوا المظهر.'
+            : fontsLocked
+              ? 'Customize locked: colors, fonts, and round borders stay Holst defaults. Master → Stores → «Appearance: ON».'
+              : 'Colors and backgrounds stay Holst. Fonts are open — change them, then save appearance.'}
         </div>
       ) : null}
 
+      <div className="space-y-6">
       <div
-        className={locked ? 'pointer-events-none select-none opacity-55 space-y-6' : 'space-y-6'}
-        aria-disabled={locked || undefined}
+        className={colorsLocked ? 'pointer-events-none select-none opacity-55 space-y-6' : 'space-y-6'}
+        aria-disabled={colorsLocked || undefined}
       >
 
       {/* ── Page BG + text colors (Master + Store) — luxury 2-col ── */}
@@ -1697,10 +1711,11 @@ export const BrandingPanel: React.FC<{
         </div>
       </div>
       ) : null}
+      </div>
 
       {/* ── Typography card: weight · EN · AR · custom · Save ── */}
       <div
-        className="space-y-4 p-4 rounded-2xl border"
+        className={fontsLocked ? 'pointer-events-none select-none opacity-55 space-y-4 p-4 rounded-2xl border' : 'space-y-4 p-4 rounded-2xl border'}
         style={{
           borderColor: 'var(--border)',
           background: 'var(--surface)',
@@ -1880,7 +1895,7 @@ export const BrandingPanel: React.FC<{
             style={{
               fontFamily: resolveArFontStack(
                 brand,
-                (brand.fontAr || 'sf-arabic') as BrandFontArId,
+                (brand.fontAr || 'tajawal') as BrandFontArId,
               ),
               fontWeight: weightMeta.sample,
               color: 'var(--text)',
@@ -1936,7 +1951,7 @@ export const BrandingPanel: React.FC<{
                 borderRadius: 'var(--radius-ctrl)',
                 fontFamily: resolveArFontStack(
                   brand,
-                  (brand.fontAr || 'sf-arabic') as BrandFontArId,
+                  (brand.fontAr || 'tajawal') as BrandFontArId,
                 ),
                 fontWeight: weightMeta.sample,
               }}
@@ -2025,7 +2040,7 @@ export const BrandingPanel: React.FC<{
               background: 'var(--surface)',
               fontFamily: customFontName.trim()
                 ? `'${customFontName.replace(/['"]/g, '')}', ${resolveArFontStack(brand, 'cairo')}`
-                : resolveArFontStack(brand, (brand.fontAr || 'sf-arabic') as BrandFontArId),
+                : resolveArFontStack(brand, (brand.fontAr || 'tajawal') as BrandFontArId),
               fontWeight: Math.max(weightMeta.sample, 500),
               color: 'var(--text, #0f172a)',
             }}
@@ -2079,15 +2094,15 @@ export const BrandingPanel: React.FC<{
               onClick={() => {
                 setCustomFontName('');
                 setCustomFontUrl('');
-                selectArabicFont('sf-arabic');
+                selectArabicFont('tajawal');
                 setBrand({
-                  font: 'sf-arabic',
-                  fontAr: 'sf-arabic',
+                  font: 'tajawal',
+                  fontAr: 'tajawal',
                   customFontFamilyAr: null,
                   customFontUrlAr: null,
                 });
                 pushStoreTypography({
-                  fontAr: 'sf-arabic',
+                  fontAr: 'tajawal',
                   fontWeight: brand.fontWeight || 'regular',
                   customFontFamilyAr: null,
                   customFontUrlAr: null,
@@ -2146,6 +2161,10 @@ export const BrandingPanel: React.FC<{
         </div>
       </div>
 
+      <div
+        className={colorsLocked ? 'pointer-events-none select-none opacity-55 space-y-6' : 'space-y-6'}
+        aria-disabled={colorsLocked || undefined}
+      >
       {/* ── Icon / Button Corner Radius Style ── */}
       <div className="space-y-2">
         <div className="flex items-center gap-1.5 text-xs font-bold">
@@ -2224,7 +2243,7 @@ export const BrandingPanel: React.FC<{
           <button
             type="button"
             className="unity-btn-primary text-xs inline-flex items-center gap-1.5 shrink-0"
-            disabled={platformBusy || !platformHydrated || locked}
+            disabled={platformBusy || !platformHydrated || colorsLocked}
             aria-busy={platformBusy}
             onClick={() => void savePlatformBranding()}
           >
@@ -2238,6 +2257,7 @@ export const BrandingPanel: React.FC<{
                 : 'Save to platform'}
           </button>
         ) : null}
+      </div>
       </div>
       </div>
     </div>

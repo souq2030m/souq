@@ -2121,6 +2121,9 @@ function souq_platform_settings_defaults(): array
         'platformTaglineAr' => '',
         'platformLogo' => '/favicon.svg',
         'loginSideImageUrl' => '',
+        'loginBgSize' => 'cover',
+        'loginBgPosition' => 'center',
+        'loginBgRepeat' => 'no-repeat',
         'supportEmail' => 'admin@unityteck.sa',
         'timezone' => 'Asia/Riyadh',
         'defaultLocale' => 'ar',
@@ -2179,6 +2182,16 @@ function souq_platform_settings_merged(PDO $pdo): array
     } catch (Throwable) {
         return $defaults;
     }
+}
+
+/** @param array<string,mixed> $merged */
+function souq_login_bg_fit(array $merged): array
+{
+    return [
+        'loginBgSize' => (($merged['loginBgSize'] ?? '') === 'contain') ? 'contain' : 'cover',
+        'loginBgPosition' => (($merged['loginBgPosition'] ?? '') === 'crop') ? 'crop' : 'center',
+        'loginBgRepeat' => (($merged['loginBgRepeat'] ?? '') === 'repeat') ? 'repeat' : 'no-repeat',
+    ];
 }
 
 /** @param array<string,mixed> $row */
@@ -2445,6 +2458,22 @@ function souq_phase1_master_dispatch(PDO $pdo, string $uri, string $method, stri
     if (!function_exists('souq_session_lite_dispatch')) {
         require_once __DIR__ . '/session_lite.php';
     }
+    if (!function_exists('souq_lite_public_register_otp_request')) {
+        require_once __DIR__ . '/onboard_public.php';
+    }
+
+    if ($uri === '/onboarding/register/email-otp' && $method === 'POST') {
+        souq_lite_public_register_otp_request($pdo, $input);
+        return true;
+    }
+    if ($uri === '/onboarding/register/email-otp/verify' && $method === 'POST') {
+        souq_lite_public_register_otp_verify($input);
+        return true;
+    }
+    if ($uri === '/onboarding/register' && $method === 'POST') {
+        souq_public_register_provision($pdo, $input);
+        return true;
+    }
 
     if (preg_match('#^/onboarding/invites/([^/]+)/email-otp$#', $uri, $otpReq) && $method === 'POST') {
         souq_lite_onboard_otp_request($pdo, (string) $otpReq[1], $input);
@@ -2677,9 +2706,10 @@ function souq_phase1_master_dispatch(PDO $pdo, string $uri, string $method, stri
     if ($uri === '/platform/login-branding' && $method === 'GET') {
         $merged = souq_platform_settings_merged($pdo);
         echo json_encode([
-            'data' => [
-                'loginSideImageUrl' => trim((string) ($merged['loginSideImageUrl'] ?? '')),
-            ],
+            'data' => array_merge(
+                ['loginSideImageUrl' => trim((string) ($merged['loginSideImageUrl'] ?? ''))],
+                souq_login_bg_fit($merged),
+            ),
         ], JSON_UNESCAPED_UNICODE);
         return true;
     }
@@ -2720,7 +2750,8 @@ function souq_phase1_master_dispatch(PDO $pdo, string $uri, string $method, stri
         $patch = is_array($input) ? $input : [];
         $allowed = [
             'platformName', 'platformNameAr', 'platformTagline', 'platformTaglineAr',
-            'platformLogo', 'loginSideImageUrl', 'supportEmail', 'timezone', 'defaultLocale', 'defaultCurrency',
+            'platformLogo', 'loginSideImageUrl', 'loginBgSize', 'loginBgPosition', 'loginBgRepeat',
+            'supportEmail', 'timezone', 'defaultLocale', 'defaultCurrency',
             'whatsappEnabled', 'whatsappNumber', 'maintenanceMode', 'maintenanceMessage',
             'maintenanceMessageAr', 'socialLinks', 'branding', 'seo',
         ];
@@ -2731,6 +2762,7 @@ function souq_phase1_master_dispatch(PDO $pdo, string $uri, string $method, stri
             }
         }
         $next = array_replace_recursive($previous, $delta);
+        $next = array_merge($next, souq_login_bg_fit($next));
         $now = date('Y-m-d H:i:s');
         $json = json_encode($next, JSON_UNESCAPED_UNICODE);
         $exists = $pdo->query("SELECT id FROM platform_settings WHERE id = 'platform' LIMIT 1")->fetchColumn();

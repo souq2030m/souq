@@ -43,6 +43,7 @@ use App\Http\Controllers\Api\StoreController;
 use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\OnboardingInviteController;
+use App\Http\Controllers\Api\OnboardingPublicController;
 use App\Http\Controllers\Api\PlatformSettingsController;
 use App\Http\Controllers\Api\GoogleIntegrationController;
 use App\Http\Controllers\Api\CanvaConnectController;
@@ -111,6 +112,9 @@ Route::middleware('throttle:40,1')->group(function () {
     Route::post('/onboarding/invites/{token}/email-otp', [OnboardingInviteController::class, 'requestEmailOtp']);
     Route::post('/onboarding/invites/{token}/email-otp/verify', [OnboardingInviteController::class, 'verifyEmailOtp']);
     Route::post('/onboarding/invites/{token}/redeem', [OnboardingInviteController::class, 'redeem']);
+    Route::post('/onboarding/register/email-otp', [OnboardingPublicController::class, 'requestEmailOtp']);
+    Route::post('/onboarding/register/email-otp/verify', [OnboardingPublicController::class, 'verifyEmailOtp']);
+    Route::post('/onboarding/register', [OnboardingPublicController::class, 'register']);
 });
 
 Route::get('/stores', [StoreController::class, 'index']);

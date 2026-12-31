@@ -12,6 +12,9 @@ import {
   redeemOnboardingInviteApi,
   requestOnboardingEmailOtpApi,
   verifyOnboardingEmailOtpApi,
+  requestPublicRegisterOtpApi,
+  verifyPublicRegisterOtpApi,
+  publicRegisterStoreApi,
 } from '../api/tenantApi';
 
 export type OnboardingInvitePlan =
@@ -133,11 +136,11 @@ export async function checkInviteToken(
   return { ok: true, invite: mapRow(res.invite) };
 }
 
-export async function requestInviteEmailOtp(token: string, email: string): Promise<void> {
+export async function requestInviteEmailOtp(token: string, email: string, hpUrl = ''): Promise<void> {
   if (!isApiEnabled()) {
     throw new Error('Onboarding OTP requires live API.');
   }
-  const res = await requestOnboardingEmailOtpApi(token, email);
+  const res = await requestOnboardingEmailOtpApi(token, email, hpUrl);
   if (!res.ok || res.delivery !== 'email') {
     throw new Error(res.message || 'OTP email failed');
   }
@@ -151,6 +154,40 @@ export async function verifyInviteEmailOtp(token: string, email: string, code: s
   if (!res.ok || !res.verified) {
     throw new Error(res.message || 'Invalid or expired code.');
   }
+}
+
+export async function requestPublicRegisterOtp(email: string, hpUrl = ''): Promise<void> {
+  if (!isApiEnabled()) {
+    throw new Error('Onboarding OTP requires live API.');
+  }
+  const res = await requestPublicRegisterOtpApi(email, hpUrl);
+  if (!res.ok || res.delivery !== 'email') {
+    throw new Error(res.message || 'OTP email failed');
+  }
+}
+
+export async function verifyPublicRegisterOtp(email: string, code: string, hpUrl = ''): Promise<void> {
+  if (!isApiEnabled()) {
+    throw new Error('Onboarding OTP requires live API.');
+  }
+  const res = await verifyPublicRegisterOtpApi(email, code, hpUrl);
+  if (!res.ok || !res.verified) {
+    throw new Error(res.message || 'Invalid or expired code.');
+  }
+}
+
+export async function publicRegisterStore(
+  payload: Parameters<typeof publicRegisterStoreApi>[0],
+): Promise<{ storeId: string; defaultThemeId?: string }> {
+  if (!isApiEnabled()) {
+    throw new Error('Onboarding requires live API.');
+  }
+  const res = await publicRegisterStoreApi(payload);
+  const storeId = typeof res.store?.id === 'string' ? res.store.id : '';
+  if (!res.ok || !storeId) {
+    throw new Error(res.message || 'Store registration failed');
+  }
+  return { storeId, defaultThemeId: res.default_theme_id };
 }
 
 export async function redeemInviteToken(

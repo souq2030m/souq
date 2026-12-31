@@ -22,6 +22,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/email_provider_layer.php';
+require_once __DIR__ . '/otp_brand_mail.php';
 
 function souq_email_json(int $code, array $payload): bool
 {
@@ -1103,8 +1104,22 @@ function souq_email_build_branded_html(array $opts): string
     $footerText = htmlspecialchars((string) ($opts['footer_text'] ?? ''), ENT_QUOTES, 'UTF-8');
     $unsubscribeUrl = trim((string) ($opts['unsubscribe_url'] ?? ''));
 
-    $logoHtml = $logoUrl !== ''
-        ? '<img src="' . htmlspecialchars($logoUrl, ENT_QUOTES, 'UTF-8') . '" alt="' . $storeName . '" style="max-height:38px;max-width:160px;object-fit:contain;display:block;margin:0 auto 8px;" />'
+    $merchantLogo = $logoUrl;
+    if ($merchantLogo !== '' && function_exists('souq_otp_is_platform_logo') && souq_otp_is_platform_logo($merchantLogo)) {
+        $merchantLogo = '';
+    }
+    if ($merchantLogo !== '' && function_exists('souq_otp_logo_ok_on_white') && !souq_otp_logo_ok_on_white($merchantLogo)) {
+        $merchantLogo = '';
+    }
+    if ($merchantLogo !== '' && !preg_match('#^https?://#i', $merchantLogo) && function_exists('souq_otp_abs_url')) {
+        $merchantLogo = souq_otp_abs_url($merchantLogo, []);
+    }
+    $platformLogo = function_exists('souq_otp_abs_url')
+        ? souq_otp_abs_url('/images/souq-point-logo.png?v=20261218a', [])
+        : '/images/souq-point-logo.png?v=20261218a';
+    $tagline = $lang === 'ar' ? 'منصة المتاجر السعودية' : 'Saudi Stores Platform';
+    $headerHtml = function_exists('souq_mail_brand_header_html')
+        ? souq_mail_brand_header_html($platformLogo, $merchantLogo, html_entity_decode($storeName, ENT_QUOTES, 'UTF-8'), $tagline)
         : '';
 
     $orderBoxHtml = '';
@@ -1135,21 +1150,18 @@ function souq_email_build_branded_html(array $opts): string
 
     return '<!DOCTYPE html><html lang="' . $lang . '" dir="' . $dir . '"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>'
         . '<body style="margin:0;padding:24px 12px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Tahoma,Arial,sans-serif;color:#0f172a;direction:' . $dir . ';">'
-        . '<div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 4px 20px rgba(15,23,42,0.06);">'
-        . '<div style="background:linear-gradient(135deg,#0b1929 0%,' . $accent . ' 100%);padding:24px 28px;text-align:center;color:#ffffff;">'
-        . $logoHtml
-        . '<div style="font-size:20px;font-weight:800;letter-spacing:-0.01em;">' . $storeName . '</div>'
-        . '</div>'
-        . '<div style="padding:28px;text-align:' . $align . ';line-height:1.7;font-size:15px;color:#1e293b;">'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;">'
+        . $headerHtml
+        . '<tr><td style="padding:28px;text-align:' . $align . ';line-height:1.7;font-size:15px;color:#1e293b;">'
         . '<h2 style="margin:0 0 14px;font-size:20px;font-weight:800;color:#0f172a;">' . $headline . '</h2>'
         . '<div>' . $bodyContent . '</div>'
         . $orderBoxHtml
         . $ctaHtml
-        . '</div>'
-        . '<div style="padding:18px 28px;background:#f8fafc;border-top:1px solid #e2e8f0;text-align:center;font-size:12px;color:#64748b;">'
+        . '</td></tr>'
+        . '<tr><td style="padding:18px 28px;background:#f8fafc;border-top:1px solid #e2e8f0;text-align:center;font-size:12px;color:#64748b;">'
         . '<div>' . $footerText . '</div>'
         . $unsubHtml
-        . '</div></div></body></html>';
+        . '</td></tr></table></body></html>';
 }
 
 function souq_email_is_suppressed(PDO $pdo, string $storeId, string $email): ?string

@@ -66,6 +66,7 @@ import {
   scheduleBindStoreChrome,
   scheduleCacheStoreChrome,
   STORE_CHROME_SYNC_EVENT,
+  STORE_FONTS_CUSTOMIZE_OPEN,
   type StoreChromeBrand,
 } from '../../i18n/storeChrome';
 import { deleteChromeImage } from '../../i18n/storeChromeImageStore';
@@ -104,13 +105,26 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
   const [chromeSaving, setChromeSaving] = useState(false);
 
   const appearanceUnlocked = Boolean(activeStore.appearanceCustomize);
+  const fontsUnlocked = STORE_FONTS_CUSTOMIZE_OPEN || appearanceUnlocked;
 
   const hydrateStoreTypography = (next: StoreChromeBrand) => {
-    if (!appearanceUnlocked) {
+    if (!appearanceUnlocked && !fontsUnlocked) {
       setBrand({
         customFontFamilyAr: '',
         customFontUrlAr: '',
         fontSizePx: 16,
+        customBgHex: null,
+        customTextHex: null,
+      });
+      return;
+    }
+    if (!appearanceUnlocked) {
+      setBrand({
+        ...(next.fontAr ? { fontAr: next.fontAr, font: next.fontAr } : { fontAr: 'tajawal', font: 'tajawal' }),
+        ...(next.fontWeight ? { fontWeight: next.fontWeight } : {}),
+        customFontFamilyAr: next.customFontFamilyAr || '',
+        customFontUrlAr: next.customFontUrlAr || '',
+        fontSizePx: typeof next.fontSizePx === 'number' ? next.fontSizePx : 16,
         customBgHex: null,
         customTextHex: null,
       });
@@ -167,7 +181,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
     return () => {
       stop = true;
     };
-  }, [activeStore.id, appearanceUnlocked]);
+  }, [activeStore.id, appearanceUnlocked, fontsUnlocked]);
 
   useEffect(() => {
     const onRemote = (ev: Event) => {
@@ -180,24 +194,42 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
     };
     window.addEventListener(STORE_CHROME_SYNC_EVENT, onRemote);
     return () => window.removeEventListener(STORE_CHROME_SYNC_EVENT, onRemote);
-  }, [activeStore.id, chromeDirty, appearanceUnlocked]);
+  }, [activeStore.id, chromeDirty, appearanceUnlocked, fontsUnlocked]);
 
   useEffect(() => {
     setStoreAppearanceCustomizeAllowed(activeStore.id, appearanceUnlocked);
   }, [activeStore.id, appearanceUnlocked]);
 
   const updateChrome = (next: StoreChromeBrand) => {
-    // Master OFF: only allow clearing custom colors back to Holst defaults
+    // Master OFF: colors stay Holst. Fonts may still change while STORE_FONTS_CUSTOMIZE_OPEN.
     if (!appearanceUnlocked) {
-      const clearingOnly =
-        !(next.pageBgColor || '').trim() &&
-        !(next.pageTextColor || '').trim() &&
-        !(next.pageModalColor || '').trim() &&
-        !(next.pageModalHeaderColor || '').trim() &&
-        !(next.pageSidebarColor || '').trim() &&
-        !(next.pageHoverTextColor || '').trim() &&
-        !(next.pageScrollbarColor || '').trim();
-      if (!clearingOnly) return;
+      const fontOnly: StoreChromeBrand = {
+        ...chrome,
+        fontAr: next.fontAr,
+        fontWeight: next.fontWeight,
+        customFontFamilyAr: next.customFontFamilyAr,
+        customFontUrlAr: next.customFontUrlAr,
+        fontSizePx: next.fontSizePx,
+      };
+      const fontsChanged =
+        (fontOnly.fontAr || '') !== (chrome.fontAr || '') ||
+        (fontOnly.fontWeight || '') !== (chrome.fontWeight || '') ||
+        (fontOnly.customFontFamilyAr || '') !== (chrome.customFontFamilyAr || '') ||
+        (fontOnly.customFontUrlAr || '') !== (chrome.customFontUrlAr || '') ||
+        (fontOnly.fontSizePx || 16) !== (chrome.fontSizePx || 16);
+      if (fontsUnlocked && fontsChanged) {
+        next = fontOnly;
+      } else {
+        const clearingOnly =
+          !(next.pageBgColor || '').trim() &&
+          !(next.pageTextColor || '').trim() &&
+          !(next.pageModalColor || '').trim() &&
+          !(next.pageModalHeaderColor || '').trim() &&
+          !(next.pageSidebarColor || '').trim() &&
+          !(next.pageHoverTextColor || '').trim() &&
+          !(next.pageScrollbarColor || '').trim();
+        if (!clearingOnly) return;
+      }
     }
     const pageBgRaw = (next.pageBgColor || '').trim();
     const normalized: StoreChromeBrand = {
@@ -302,7 +334,8 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
 
   // Color / font / image change persists for this store_id without waiting on Save.
   useEffect(() => {
-    if (!chromeDirty || !appearanceUnlocked || chromeSaving) return;
+    if (!chromeDirty || chromeSaving) return;
+    if (!appearanceUnlocked && !fontsUnlocked) return;
     if (chromeSaveTimer.current) window.clearTimeout(chromeSaveTimer.current);
     chromeSaveTimer.current = window.setTimeout(() => {
       chromeSaveTimer.current = null;
@@ -312,7 +345,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
       if (chromeSaveTimer.current) window.clearTimeout(chromeSaveTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- debounce on dirty chrome stamp
-  }, [chromeDirty, chrome.updatedAt, appearanceUnlocked, activeStore.id]);
+  }, [chromeDirty, chrome.updatedAt, appearanceUnlocked, fontsUnlocked, activeStore.id]);
 
   // null = settings hub (big buttons); set = open that section
   const [activeTab, setActiveTab] = useState<SettingsTab | null>(null);
@@ -1297,6 +1330,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
             <BrandingPanel
               storeScoped
               customizeEnabled={appearanceUnlocked}
+              fontsEnabled={fontsUnlocked}
               colorHistoryKey={activeStore.id}
               activePalette={chrome.fill === 'palette' ? chrome.palette : null}
               onPaletteSelect={(id) => updateChrome({ ...chrome, palette: id, fill: 'palette', bgImage: chrome.fill === 'image' ? '' : chrome.bgImage })}
@@ -1393,8 +1427,12 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
               <p className="text-[11px] sm:text-xs min-w-0" style={{ color: 'var(--muted)' }}>
                 {!appearanceUnlocked
                   ? isAr
-                    ? 'التخصيص مغلق من المشرف — المظهر الافتراضي (هولست) فقط.'
-                    : 'Master locked customize — Holst default look only.'
+                    ? fontsUnlocked
+                      ? 'الألوان مقفلة على هولست — الخطوط مفتوحة لهذا المتجر.'
+                      : 'التخصيص مغلق من المشرف — المظهر الافتراضي (هولست) فقط.'
+                    : fontsUnlocked
+                      ? 'Colors stay Holst — fonts are open for this store.'
+                      : 'Master locked customize — Holst default look only.'
                   : isAr
                     ? 'المعاينة فورية. اضغط حفظ لتثبيت المظهر لهذا المتجر.'
                     : 'Preview is live. Click Save to lock appearance for this store.'}
@@ -1407,7 +1445,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
               <button
                 type="button"
                 disabled={
-                  chromeSaving || !chromeDirty || !appearanceUnlocked
+                  chromeSaving || !chromeDirty || (!appearanceUnlocked && !fontsUnlocked)
                 }
                 onClick={() => void saveChromeAppearance()}
                 className="unity-btn-primary inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 w-full sm:w-auto"

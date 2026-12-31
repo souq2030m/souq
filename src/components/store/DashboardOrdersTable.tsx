@@ -4,6 +4,7 @@ import { usePrefs } from '../../i18n/PrefsContext';
 import { useTenant } from '../../context/TenantContext';
 import { useToast } from '../common/ToastProvider';
 import { FloatingPopover } from '../common/FloatingPopover';
+import { PortalSelect } from '../common/PortalSelect';
 import {
   ShoppingCart,
   ChevronLeft,
@@ -49,6 +50,7 @@ import {
   orderMatchesPaymentMethodFilter,
   paymentMethodFilterOptions,
 } from '../../utils/orderCatalogOptions';
+import { isSoftDeletedOrderStatus, orderMatchesStatusFilter } from '../../utils/orderStatuses';
 
 const RetailInvoiceModal = lazy(() =>
   import('../common/RetailInvoiceModal').then((m) => ({ default: m.RetailInvoiceModal })),
@@ -102,9 +104,30 @@ export const DashboardOrdersTable: React.FC<DashboardOrdersTableProps> = ({
   const filterBtnRef = useRef<HTMLButtonElement>(null);
   const sortBtnRef = useRef<HTMLButtonElement>(null);
 
+  const orderStatusOptions = useMemo(
+    () => [
+      { value: 'all', label: isAr ? 'الكل' : 'All' },
+      { value: 'in_progress', label: isAr ? 'قيد التنفيذ' : 'In Progress' },
+      ...ORDER_STATUS_CATALOG.map((opt) => ({
+        value: opt.value,
+        label: catalogLabel(opt, isAr),
+      })),
+      { value: 'archived', label: isAr ? 'الأرشيف' : 'Archived' },
+    ],
+    [isAr],
+  );
+
+  const statusFilterLabel = (value: string) =>
+    orderStatusOptions.find((opt) => opt.value === value)?.label || getLocalizedStatus(value);
+
   // Filtered & Sorted orders
   const processedOrders = useMemo(() => {
-    let list = orders.filter((ord) => !ord.isArchived);
+    let list =
+      statusFilter === 'archived'
+        ? orders.filter((ord) => Boolean(ord.isArchived))
+        : statusFilter === 'deleted'
+          ? orders.filter((ord) => !ord.isArchived && isSoftDeletedOrderStatus(ord.status))
+          : orders.filter((ord) => !ord.isArchived && !isSoftDeletedOrderStatus(ord.status));
 
     // 1. Search Query (order number, customer name, phone, email, payment, channel, items)
     if (searchQuery.trim()) {
@@ -129,9 +152,9 @@ export const DashboardOrdersTable: React.FC<DashboardOrdersTableProps> = ({
       });
     }
 
-    // 2. Status filter
-    if (statusFilter !== 'all') {
-      list = list.filter((ord) => ord.status?.toLowerCase() === statusFilter.toLowerCase());
+    // 2. Status filter — same buckets as Orders page (in_progress / completed↔delivered / aliases)
+    if (statusFilter !== 'all' && statusFilter !== 'archived' && statusFilter !== 'deleted') {
+      list = list.filter((ord) => orderMatchesStatusFilter(ord.status, statusFilter));
     }
 
     // 3. Payment filter — shared catalog + aliases (no duplicate labels)
@@ -216,6 +239,8 @@ export const DashboardOrdersTable: React.FC<DashboardOrdersTableProps> = ({
   };
 
   const getLocalizedStatus = (status: string) => localizeOrderStatus(status, locale);
+  const filterSelectCls =
+    'u-portal-select-trigger w-full min-w-0 max-w-full box-border px-2.5 py-1.5 text-xs rounded-lg border outline-none';
 
   const getUntouchedLabel = (ord: Order): string | null => {
     const s = String(ord.status || '').toLowerCase().replace(/[\s-]+/g, '_');
@@ -500,7 +525,7 @@ export const DashboardOrdersTable: React.FC<DashboardOrdersTableProps> = ({
         onClose={() => setShowFilterMenu(false)}
         width={380}
         align="end"
-        estimatedHeight={360}
+        estimatedHeight={420}
         preferBelow
         className="p-4 rounded-xl border shadow-lg space-y-3.5"
         style={{
@@ -530,56 +555,46 @@ export const DashboardOrdersTable: React.FC<DashboardOrdersTableProps> = ({
             <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
               {t('statusCol')}
             </label>
-            <select
+            <PortalSelect
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="block w-full min-w-0 max-w-full box-border px-2.5 py-1.5 text-xs rounded-lg border outline-none"
-              style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-            >
-              <option value="all">{t('allStatuses')}</option>
-              <option value="completed">{t('completed')}</option>
-              <option value="pending">{t('pendingStatus')}</option>
-              <option value="processing">{t('processingStatus')}</option>
-              <option value="shipped">{t('shippedStatus')}</option>
-              <option value="cancelled">{t('cancelledStatus')}</option>
-            </select>
+              onChange={setStatusFilter}
+              options={orderStatusOptions}
+              preferBelow={false}
+              className={filterSelectCls}
+              placeholder={isAr ? 'الكل' : 'All'}
+            />
           </div>
 
           <div className="w-full min-w-0">
             <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
               {t('paymentMethod')}
             </label>
-            <select
+            <PortalSelect
               value={paymentFilter}
-              onChange={(e) => setPaymentFilter(e.target.value)}
-              className="block w-full min-w-0 max-w-full box-border px-2.5 py-1.5 text-xs rounded-lg border outline-none"
-              style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-            >
-              {paymentMethodFilterOptions(isAr, t('allPaymentMethods')).map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              onChange={setPaymentFilter}
+              options={paymentMethodFilterOptions(isAr, t('allPaymentMethods'))}
+              preferBelow={false}
+              className={filterSelectCls}
+            />
           </div>
 
           <div className="w-full min-w-0">
             <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
               {t('salesChannel')}
             </label>
-            <select
+            <PortalSelect
               value={channelFilter}
-              onChange={(e) => setChannelFilter(e.target.value)}
-              className="block w-full min-w-0 max-w-full box-border px-2.5 py-1.5 text-xs rounded-lg border outline-none"
-              style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
-            >
-              <option value="all">{t('allChannels')}</option>
-              {ORDER_SOURCE_CATALOG.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {catalogLabel(opt, isAr) || localizeSalesChannel(opt.value, locale)}
-                </option>
-              ))}
-            </select>
+              onChange={setChannelFilter}
+              options={[
+                { value: 'all', label: t('allChannels') },
+                ...ORDER_SOURCE_CATALOG.map((opt) => ({
+                  value: opt.value,
+                  label: catalogLabel(opt, isAr) || localizeSalesChannel(opt.value, locale),
+                })),
+              ]}
+              preferBelow={false}
+              className={filterSelectCls}
+            />
           </div>
         </div>
       </FloatingPopover>
@@ -601,7 +616,7 @@ export const DashboardOrdersTable: React.FC<DashboardOrdersTableProps> = ({
           )}
           {statusFilter !== 'all' && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border text-[11px]">
-              <span>{getLocalizedStatus(statusFilter)}</span>
+              <span>{statusFilterLabel(statusFilter)}</span>
               <button type="button" onClick={() => setStatusFilter('all')} className="cursor-pointer text-slate-400 hover:text-slate-600">
                 <X className="w-3 h-3" />
               </button>

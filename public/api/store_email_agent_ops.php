@@ -44,6 +44,7 @@ function souq_store_email_agent_dispatch(PDO $pdo, string $uri, string $method, 
     if ($storeId === '' || !str_starts_with($uri, '/email-agent/')) {
         return false;
     }
+    $GLOBALS['souq_pdo'] = $pdo;
 
     if (!function_exists('souq_store_get_settings_json')) {
         require_once __DIR__ . '/store_ai_agent_ops.php';

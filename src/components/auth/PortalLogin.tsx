@@ -35,9 +35,13 @@ import { localizeAuthApiMessage } from '../../utils/userFriendlyError';
 import { PrefsSwitcher } from '../common/PrefsSwitcher';
 import { usePrefs } from '../../i18n/PrefsContext';
 import {
+  DEFAULT_LOGIN_BG_FIT,
   DEFAULT_LOGIN_SIDE_IMAGE,
   isDefaultLoginSideImage,
+  loginBgFitCss,
+  normalizeLoginBgFit,
   resolveLoginSideImageUrl,
+  type LoginBgFit,
 } from '../../themes/settings/storeIdentity';
 import { fetchLoginBranding } from '../../api/tenantApi';
 import { absolutizeMediaUrl } from '../../utils/mediaUrl';
@@ -108,6 +112,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     [isMaster, storeParam],
   );
   const [loginSideImageUrl, setLoginSideImageUrl] = useState(DEFAULT_LOGIN_SIDE_IMAGE);
+  const [loginBgFit, setLoginBgFit] = useState<LoginBgFit>(DEFAULT_LOGIN_BG_FIT);
   const [identifier, setIdentifier] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [otpStep, setOtpStep] = useState<OtpStep>('email');
@@ -128,13 +133,15 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     let cancelled = false;
     const applyPlatformOrDefault = (storeUrl?: string) => {
       const local = String(storeUrl || '').trim();
-      if (local && !isDefaultLoginSideImage(local)) {
+      const storeHasCustom = Boolean(local && !isDefaultLoginSideImage(local));
+      if (storeHasCustom) {
         setLoginSideImageUrl(absolutizeMediaUrl(local, resolvedStoreId || undefined) || local);
-        return;
       }
       void fetchLoginBranding()
         .then((brand) => {
           if (cancelled) return;
+          setLoginBgFit(normalizeLoginBgFit(brand));
+          if (storeHasCustom) return;
           const platformUrl = String(brand.loginSideImageUrl || '').trim();
           if (platformUrl && !isDefaultLoginSideImage(platformUrl)) {
             setLoginSideImageUrl(absolutizeMediaUrl(platformUrl) || platformUrl);
@@ -143,7 +150,9 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
           setLoginSideImageUrl(DEFAULT_LOGIN_SIDE_IMAGE);
         })
         .catch(() => {
-          if (!cancelled) setLoginSideImageUrl(DEFAULT_LOGIN_SIDE_IMAGE);
+          if (cancelled) return;
+          setLoginBgFit(DEFAULT_LOGIN_BG_FIT);
+          if (!storeHasCustom) setLoginSideImageUrl(DEFAULT_LOGIN_SIDE_IMAGE);
         });
     };
 
@@ -457,6 +466,9 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     }
   };
 
+  const loginBgUrl = loginSideImageUrl || DEFAULT_LOGIN_SIDE_IMAGE;
+  const loginBgCss = loginBgFitCss(loginBgFit);
+
   return (
     <div
       dir={dir}
@@ -473,16 +485,26 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
       <div
         className="portal-auth-full-bg"
         aria-hidden
-        style={{ backgroundImage: `url(${loginSideImageUrl || DEFAULT_LOGIN_SIDE_IMAGE})` }}
+        style={{
+          backgroundImage: `url(${loginBgUrl})`,
+          backgroundSize: loginBgCss.size,
+          backgroundRepeat: loginBgCss.repeat,
+          backgroundPosition: loginBgCss.position,
+        }}
       >
         <img
-          src={loginSideImageUrl || DEFAULT_LOGIN_SIDE_IMAGE}
+          src={loginBgUrl}
           alt=""
           width={1920}
           height={1080}
           decoding="async"
           fetchPriority="high"
           className="portal-auth-full-bg-img"
+          style={{
+            objectFit: loginBgCss.size,
+            objectPosition: loginBgCss.position,
+            display: loginBgCss.repeat === 'repeat' ? 'none' : 'block',
+          }}
           onError={(e) => {
             const img = e.currentTarget;
             const fallback = DEFAULT_LOGIN_SIDE_IMAGE;

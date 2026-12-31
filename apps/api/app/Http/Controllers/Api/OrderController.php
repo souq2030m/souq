@@ -789,7 +789,7 @@ class OrderController extends Controller
             if ($rawStatus === 'awaiting_payment' || $rawStatus === 'pending_payment') {
                 $rawStatus = 'pending';
             }
-            if ($rawStatus === 'under_review') {
+            if ($rawStatus === 'under_review' || $rawStatus === 'confirmed') {
                 $rawStatus = 'pending_review';
             }
             if ($rawStatus === 'canceled') {
