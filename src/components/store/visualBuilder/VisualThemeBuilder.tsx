@@ -174,16 +174,8 @@ import {
   type SouqTopBarBuilderRegion,
 } from '../../../themes/souqCommon/components/SouqTopBar';
 import {
-  SouqNavbar,
   type SouqNavbarBuilderRegion,
 } from '../../../themes/souqCommon/components/SouqNavbar';
-import { SouqHeroSlider } from '../../../themes/souqCommon/components/SouqHeroSlider';
-import { SouqFeaturedCategories } from '../../../themes/souqCommon/components/SouqFeaturedCategories';
-import {
-  SouqTopProducts,
-  SouqUpcomingProducts,
-} from '../../../themes/souqCommon/components/SouqProductRail';
-import { SouqAdvancedProducts } from '../../../themes/souqCommon/components/SouqAdvancedProducts';
 import { SouqFoundationShellSkeleton } from '../../../themes/souqCommon/components/SouqFoundationShellSkeleton';
 import {
   normalizeSouqTopBarSettings,
@@ -207,9 +199,6 @@ import {
   ensureSouqTopProductsTemplateFilled,
   ensureSouqUpcomingProductsTemplateFilled,
   ensureSouqAdvancedProductsTemplateFilled,
-  filterSouqTopProducts,
-  filterSouqUpcomingProducts,
-  filterSouqAdvancedProducts,
   type SouqProductRailSettings,
   type SouqAdvancedProductsSettings,
 } from '../../../themes/souqCommon/souqProductSectionsConfig';
@@ -786,8 +775,6 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
       builderThemeId.includes('saudia') ||
       builderThemeId.includes('transport') ||
       builderThemeId === 'theme-saudia-transport';
-    const isSouqDefaultStore =
-      activeStore?.id === 'store-souq-default' || activeStore?.slug === 'souq-default';
     const [canvasDropTarget, setCanvasDropTarget] = useState<'above' | 'below' | null>(null);
     const [canvasPreviewDark, setCanvasPreviewDark] = useState(false);
 
@@ -1301,14 +1288,14 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
 
     // 1. TOP BAR / ANNOUNCEMENT — Souq default uses full SouqTopBar (Customize + Builder parity)
     if (b.type === 'announcement' || b.type === 'announcement_bar' || b.type === 'top_bar') {
-      if (isSouqDefaultStore || b.type === 'top_bar') {
+      if (b.type === 'top_bar') {
         const topBarSettings = ensureSouqTopBarTemplateFilled(
           (b.settings?.topBar as SouqTopBarSettings | undefined) || b.settings || {},
         );
         const currencyKeys = Object.keys(CURRENCIES) as DisplayCurrency[];
         return wrapBlock(
           <SouqTopBar
-            storeId={activeStore?.id || storeId || 'store-souq-default'}
+            storeId={activeStore?.id || storeId || ''}
             settings={{
               ...topBarSettings,
               enabled: true,
@@ -1380,29 +1367,6 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
           true,
         );
       }
-      if (isSouqDefaultStore) {
-        const nb = ensureSouqNavbarTemplateFilled(
-          (b.settings?.navbar as SouqNavbarSettings | undefined) || b.settings || {},
-        );
-        const ident = readStoreIdentity(activeStore?.id || storeId || 'store-souq-default', activeStore);
-        return wrapBlock(
-          <SouqNavbar
-            storeId={activeStore?.id || storeId || 'store-souq-default'}
-            settings={{ ...nb, enabled: true, stickyNav: false }}
-            locale={isAr ? 'ar' : 'en'}
-            storeName={resolveStoreDisplayName(ident, isAr, activeStore?.name || '')}
-            logoUrl={String(ident?.logoUrl || activeStore?.logo || '').trim()}
-            categories={souqNavCategories}
-            forceVisible
-            litePreview
-            globalPrimary="#0d9488"
-            onSelectRegion={onSelectNavbarRegion}
-            focusRegion={navbarFocusRegion}
-          />,
-          'overflow-visible z-[55] vb-chrome-block w-full min-h-[56px]',
-          true,
-        );
-      }
       const headerSettings = b.settings?.headerCustom || getDefaultHeaderSettings(activeStore);
       return wrapBlock(
         <Header
@@ -1449,21 +1413,6 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
           </div>
         );
       }
-      if (isSouqDefaultStore) {
-        const heroSettings = ensureSouqHeroSliderTemplateFilled(
-          (b.settings?.heroSlider as SouqHeroSliderSettings | undefined) || b.settings || {},
-        );
-        return wrapBlock(
-          <SouqHeroSlider
-            storeId={storeId || activeStore?.id || 'store-souq-default'}
-            settings={heroSettings}
-            locale={isAr ? 'ar' : 'en'}
-            forceVisible
-            litePreview
-            onSelectRegion={() => onSelect(b.id)}
-          />,
-        );
-      }
       return wrapBlock(
         <MotionHeroSlider
           isBuilderMode={true}
@@ -1479,81 +1428,6 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
           }}
         />
       );
-    }
-    if (b.type === 'featured_categories' || b.id === 'featured_categories') {
-      if (isSouqDefaultStore) {
-        const cats = ensureSouqFeaturedCategoriesTemplateFilled(
-          (b.settings?.featuredCategories as SouqFeaturedCategoriesSettings | undefined) ||
-            b.settings ||
-            {},
-        );
-        return wrapBlock(
-          <SouqFeaturedCategories
-            storeId={storeId || activeStore?.id || 'store-souq-default'}
-            settings={cats}
-            locale={isAr ? 'ar' : 'en'}
-            forceVisible
-            litePreview
-            onSelectRegion={() => onSelect(b.id)}
-          />,
-        );
-      }
-    }
-    if (b.type === 'top_products' || b.id === 'top_products') {
-      if (isSouqDefaultStore) {
-        const rail = ensureSouqTopProductsTemplateFilled(
-          (b.settings?.topProducts as SouqProductRailSettings | undefined) || b.settings || {},
-        );
-        const catalog = getBlockProducts(sectionProducts.natural || []);
-        return wrapBlock(
-          <SouqTopProducts
-            storeId={storeId || activeStore?.id || 'store-souq-default'}
-            settings={rail}
-            products={filterSouqTopProducts(catalog, rail.limit)}
-            locale={isAr ? 'ar' : 'en'}
-            forceVisible
-            litePreview
-          />,
-        );
-      }
-    }
-    if (b.type === 'upcoming_products' || b.id === 'upcoming_products') {
-      if (isSouqDefaultStore) {
-        const rail = ensureSouqUpcomingProductsTemplateFilled(
-          (b.settings?.upcomingProducts as SouqProductRailSettings | undefined) || b.settings || {},
-        );
-        const catalog = getBlockProducts(sectionProducts.natural || []);
-        return wrapBlock(
-          <SouqUpcomingProducts
-            storeId={storeId || activeStore?.id || 'store-souq-default'}
-            settings={rail}
-            products={filterSouqUpcomingProducts(catalog, rail.limit)}
-            locale={isAr ? 'ar' : 'en'}
-            forceVisible
-            litePreview
-          />,
-        );
-      }
-    }
-    if (b.type === 'advanced_products' || b.id === 'advanced_products') {
-      if (isSouqDefaultStore) {
-        const adv = ensureSouqAdvancedProductsTemplateFilled(
-          (b.settings?.advancedProducts as SouqAdvancedProductsSettings | undefined) ||
-            b.settings ||
-            {},
-        );
-        const catalog = getBlockProducts(sectionProducts.natural || []);
-        return wrapBlock(
-          <SouqAdvancedProducts
-            storeId={storeId || activeStore?.id || 'store-souq-default'}
-            settings={adv}
-            products={filterSouqAdvancedProducts(catalog, adv.selectedProductIds || [], adv.limit)}
-            locale={isAr ? 'ar' : 'en'}
-            forceVisible
-            litePreview
-          />,
-        );
-      }
     }
     if (b.type === 'marquee_banner') return wrapBlock(<MarqueeBanner />);
     if (b.type === 'circle_categories') {
@@ -2602,8 +2476,6 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
   const [coffeeBlocksReady, setCoffeeBlocksReady] = useState(0);
   void coffeeBlocksReady;
   const isSouqFoundationStore =
-    activeStore?.id === 'store-souq-default' ||
-    activeStore?.slug === 'souq-default' ||
     String(currentThemeId || '').includes('global-foundation');
   const sectionTplMode = isSouqBuilder && !isCoffeeStore && !isCarStore ? 'souq' : 'default';
 
@@ -2740,8 +2612,6 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
       return 'announcement_bar';
     }
     if (
-      activeStore?.id === 'store-souq-default' ||
-      activeStore?.slug === 'souq-default' ||
       String(currentThemeId || '').includes('global-foundation')
     ) {
       return 'top_bar';
@@ -3048,13 +2918,6 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
 
   // Seasonal Theme Preset Selection
   const [seasonalTheme, setSeasonalTheme] = useState<SeasonalPreset>(() => {
-    // Souq Phase 1: Default page only
-    if (
-      activeStore?.id === 'store-souq-default' ||
-      activeStore?.slug === 'souq-default'
-    ) {
-      return 'Default';
-    }
     const cur = storeActiveHomepage[activeStore.id] || '';
     if (cur.includes('Ramadan')) return 'Ramadan';
     if (cur.includes('Eid')) return 'Eid';
@@ -3558,8 +3421,6 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
 
             // Souq default foundation: Phase 3 = Top Bar + Navbar + Slider
           if (
-            activeStore?.id === 'store-souq-default' ||
-            activeStore?.slug === 'souq-default' ||
             String(currentThemeId || '').includes('global-foundation')
           ) {
             const themeLocal = readAllThemeSettings(activeStore.id, activeStore) as any;
@@ -4306,9 +4167,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
 
   const isTopBarSelected =
     selectedBlock?.type === 'top_bar' ||
-    selectedBlock?.id === 'top_bar' ||
-    ((activeStore?.id === 'store-souq-default' || activeStore?.slug === 'souq-default') &&
-      (selectedBlock?.type === 'announcement' || selectedBlock?.type === 'announcement_bar'));
+    selectedBlock?.id === 'top_bar';
 
   const selectedTopBarSettings = useMemo(() => {
     if (!isTopBarSelected || !selectedBlock) return null;
@@ -4406,13 +4265,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
 
   const handleTopBarSelectRegion = useCallback(
     (region: SouqTopBarBuilderRegion) => {
-      const topBarBlock =
-        blocks.find((b) => b.type === 'top_bar' || b.id === 'top_bar') ||
-        blocks.find(
-          (b) =>
-            (activeStore?.id === 'store-souq-default' || activeStore?.slug === 'souq-default') &&
-            (b.type === 'announcement' || b.type === 'announcement_bar'),
-        );
+      const topBarBlock = blocks.find((b) => b.type === 'top_bar' || b.id === 'top_bar');
       if (topBarBlock) {
         handleSelectBlock(topBarBlock.id);
       }
@@ -4928,9 +4781,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
         (full as any).heroSlider = hs;
       } else if (
         sliderBlock &&
-        (activeStore?.id === 'store-souq-default' ||
-          activeStore?.slug === 'souq-default' ||
-          String(currentThemeId || '').includes('global-foundation'))
+        String(currentThemeId || '').includes('global-foundation')
       ) {
         const hs = ensureSouqHeroSliderTemplateFilled(sliderBlock.settings || {});
         hs.enabled = sliderBlock.visible !== false && hs.enabled;
@@ -6594,20 +6445,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
             {/* TAB CONTENT */}
             {leftTab === 'widgets' ? (
               <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-                {activeStore?.id === 'store-souq-default' || activeStore?.slug === 'souq-default' ? (
-                  <div className="p-4 space-y-2 text-center">
-                    <p className="text-xs font-bold" style={{ color: 'var(--text)' }}>
-                      {isAr
-                        ? 'القالب الافتراضي — الشريط العلوي كامل'
-                        : 'Default template — full Top Bar'}
-                    </p>
-                    <p className="text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
-                      {isAr
-                        ? 'كل طبقات الشريط العلوي جاهزة في «الطبقات» — عدّل الرسائل والروابط والألوان والزر في أي وقت.'
-                        : 'All Top Bar layers are ready under Layers — edit messages, links, colors, and CTA anytime.'}
-                    </p>
-                  </div>
-                ) : (
+                {(
                   <BuilderWidgetLibrary onAddWidget={handleAddWidget} isAr={isAr} isCoffee={isCoffeeStore} />
                 )}
               </div>
@@ -7365,9 +7203,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
             {!(
               (isCoffeeStore && coffeeBlockUsesRefInspector(selectedBlock)) ||
               selectedBlock?.type === 'top_bar' ||
-              selectedBlock?.id === 'top_bar' ||
-              ((activeStore?.id === 'store-souq-default' || activeStore?.slug === 'souq-default') &&
-                (selectedBlock?.type === 'announcement' || selectedBlock?.type === 'announcement_bar'))
+              selectedBlock?.id === 'top_bar'
             ) && (
             <div className="flex border-b border-slate-200 bg-slate-50/70 text-xs font-bold">
               {(
@@ -7408,10 +7244,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4 space-y-3 pb-6">
               {selectedBlock &&
               (selectedBlock.type === 'top_bar' ||
-                selectedBlock.id === 'top_bar' ||
-                ((activeStore?.id === 'store-souq-default' || activeStore?.slug === 'souq-default') &&
-                  (selectedBlock.type === 'announcement' ||
-                    selectedBlock.type === 'announcement_bar'))) ? (
+                selectedBlock.id === 'top_bar') ? (
                 <SouqTopBarBuilderInspector
                   value={ensureSouqTopBarTemplateFilled(
                     (selectedBlock.settings?.topBar as SouqTopBarSettings | undefined) ||
@@ -7432,21 +7265,19 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                   }}
                 />
               ) : selectedBlock &&
-                (activeStore?.id === 'store-souq-default' ||
-                  activeStore?.slug === 'souq-default' ||
-                  String(currentThemeId || '').includes('global-foundation')) &&
+                String(currentThemeId || '').includes('global-foundation') &&
                 (selectedBlock.type === 'header' ||
                   selectedBlock.id === 'header' ||
                   selectedBlock.type === 'navbar') ? (
                 <SouqNavbarBuilderInspector
-                  storeId={activeStore?.id || 'store-souq-default'}
+                  storeId={activeStore?.id || ''}
                   storeName={resolveStoreDisplayName(
-                    readStoreIdentity(activeStore?.id || 'store-souq-default', activeStore),
+                    readStoreIdentity(activeStore?.id || '', activeStore),
                     isAr,
                     activeStore?.name || '',
                   )}
                   logoUrl={String(
-                    readStoreIdentity(activeStore?.id || 'store-souq-default', activeStore)?.logoUrl ||
+                    readStoreIdentity(activeStore?.id || '', activeStore)?.logoUrl ||
                       activeStore?.logo ||
                       '',
                   ).trim()}
@@ -7462,9 +7293,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                   }}
                 />
               ) : selectedBlock &&
-                (activeStore?.id === 'store-souq-default' ||
-                  activeStore?.slug === 'souq-default' ||
-                  String(currentThemeId || '').includes('global-foundation')) &&
+                String(currentThemeId || '').includes('global-foundation') &&
                 (selectedBlock.type === 'hero_slider' ||
                   selectedBlock.id === 'hero_slider' ||
                   selectedBlock.type === 'hero') ? (
@@ -7487,9 +7316,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                   }}
                 />
               ) : selectedBlock &&
-                (activeStore?.id === 'store-souq-default' ||
-                  activeStore?.slug === 'souq-default' ||
-                  String(currentThemeId || '').includes('global-foundation')) &&
+                String(currentThemeId || '').includes('global-foundation') &&
                 (selectedBlock.type === 'featured_categories' ||
                   selectedBlock.id === 'featured_categories') ? (
                 <SouqFeaturedCategoriesBuilderInspector
@@ -7513,9 +7340,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                   }}
                 />
               ) : selectedBlock &&
-                (activeStore?.id === 'store-souq-default' ||
-                  activeStore?.slug === 'souq-default' ||
-                  String(currentThemeId || '').includes('global-foundation')) &&
+                String(currentThemeId || '').includes('global-foundation') &&
                 (selectedBlock.type === 'top_products' || selectedBlock.id === 'top_products') ? (
                 <SouqProductRailBuilderInspector
                   kind="top"
@@ -7537,9 +7362,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                   }}
                 />
               ) : selectedBlock &&
-                (activeStore?.id === 'store-souq-default' ||
-                  activeStore?.slug === 'souq-default' ||
-                  String(currentThemeId || '').includes('global-foundation')) &&
+                String(currentThemeId || '').includes('global-foundation') &&
                 (selectedBlock.type === 'upcoming_products' ||
                   selectedBlock.id === 'upcoming_products') ? (
                 <SouqProductRailBuilderInspector
@@ -7564,9 +7387,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                   }}
                 />
               ) : selectedBlock &&
-                (activeStore?.id === 'store-souq-default' ||
-                  activeStore?.slug === 'souq-default' ||
-                  String(currentThemeId || '').includes('global-foundation')) &&
+                String(currentThemeId || '').includes('global-foundation') &&
                 (selectedBlock.type === 'advanced_products' ||
                   selectedBlock.id === 'advanced_products') ? (
                 <SouqAdvancedProductsBuilderInspector
@@ -8599,9 +8420,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
             {/* Inspector Footer — only for non–Top-Bar (Top Bar has its own Save inside scroll) */}
             {!(
               selectedBlock?.type === 'top_bar' ||
-              selectedBlock?.id === 'top_bar' ||
-              ((activeStore?.id === 'store-souq-default' || activeStore?.slug === 'souq-default') &&
-                (selectedBlock?.type === 'announcement' || selectedBlock?.type === 'announcement_bar'))
+              selectedBlock?.id === 'top_bar'
             ) && (
               <div className="p-3.5 border-t border-slate-200 bg-white flex items-center gap-2 shrink-0">
                 <button

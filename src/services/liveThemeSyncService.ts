@@ -89,12 +89,10 @@ export function createCanonicalBlocks(themeId: string, store?: any): ThemeBlockE
   const tid = String(themeId || '').toLowerCase();
   if (
     tid === 'theme-souq-global-foundation' ||
-    tid === 'souqglobalfoundation' ||
-    store?.id === 'store-souq-default' ||
-    store?.slug === 'souq-default'
+    tid === 'souqglobalfoundation'
   ) {
-    const nameEn = store?.nameEn || store?.name || 'Souq Default Store';
-    const nameAr = store?.nameAr || store?.name || 'متجر سوق الافتراضي';
+    const nameEn = store?.nameEn || store?.name || 'My Store';
+    const nameAr = store?.nameAr || store?.name || 'متجري';
     return withDefaultSettings(buildSouqFoundationPhase6Blocks(nameEn, nameAr));
   }
   const isCoffee = (themeId && themeId.includes('coffee')) || store?.id === 'store-coffee';
@@ -109,7 +107,6 @@ export function createCanonicalBlocks(themeId: string, store?: any): ThemeBlockE
       store.id !== 'store-1' &&
       store.id !== 'store-coffee' &&
       store.id !== 'store-bleco' &&
-      store.id !== 'store-souq-default' &&
       !isCoffee &&
       !isCar);
 
@@ -611,8 +608,7 @@ export function getLiveOrStoredBlocks(
     const themeKey = String(themeId || '').toLowerCase();
     const isSouqLayout =
       themeKey.includes('souq-common') ||
-      themeKey.includes('commerce-starter') ||
-      store?.id === 'store-souq-default';
+      themeKey.includes('commerce-starter');
 
     // Souq common: never keep flora flower sections under common theme key
     if (isSouqLayout) {

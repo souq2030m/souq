@@ -1,5 +1,5 @@
 /**
- * Unified default commerce theme pack id for ALL stores (Flowers, Coffee, Car/Bleco, Ahad, Souq Default, and every new merchant).
+ * Unified default commerce theme pack id for ALL stores (Flowers, Coffee, Car/Bleco, and every new merchant).
  * Data remains 100% store_id-isolated; new merchants boot with clean general placeholder visuals until customized.
  */
 

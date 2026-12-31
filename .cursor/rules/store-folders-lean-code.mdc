@@ -9,7 +9,7 @@ alwaysApply: true
 
 ## Where new files go
 
-`<slug>` = `adminSlugFromStoreId()` in `src/auth/storeTenantSlug.ts` (`flowers`, `coffee`, `car`, `ahadstore`, `souq-default`, or the merchant slug).
+`<slug>` = `adminSlugFromStoreId()` in `src/auth/storeTenantSlug.ts` (`flowers`, `coffee`, `car`, or the merchant slug).
 
 | New file | One store only | Shared by 2+ stores |
 |---|---|---|

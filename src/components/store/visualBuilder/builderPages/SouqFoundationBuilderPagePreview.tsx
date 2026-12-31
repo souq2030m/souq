@@ -29,7 +29,7 @@ export const SouqFoundationBuilderPagePreview: React.FC<Props> = ({
 }) => {
   const { activeStore, currentProducts } = useTenant();
   const { locale, setLocale, currency, setCurrency } = usePrefs();
-  const storeId = activeStore?.id || 'store-souq-default';
+  const storeId = activeStore?.id || '';
   const titles = builderPageTitles(pageId);
 
   const settings = useMemo(
@@ -66,8 +66,8 @@ export const SouqFoundationBuilderPagePreview: React.FC<Props> = ({
   ).trim();
 
   const storeName = isAr
-    ? activeStore?.nameAr || activeStore?.name || 'متجر سوق الافتراضي'
-    : activeStore?.nameEn || activeStore?.name || 'Souq Default Store';
+    ? activeStore?.nameAr || activeStore?.name || 'متجري'
+    : activeStore?.nameEn || activeStore?.name || 'My Store';
 
   return (
     <div

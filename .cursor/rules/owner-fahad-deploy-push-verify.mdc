@@ -17,7 +17,6 @@ alwaysApply: true
    - **`origin`** (`hafizfahadilyas/unityteck-saas`) = **default push nahi** — Owner alag se na bole to `origin` mat use karo / mat suggest karo
 4. **Agent duty** = short **commands** dena + jab Owner bole **“ho gaya” / “deploy ho gaya” / “push ho gaya”** → **live check** (health, affected URLs, chunks, smoke). Theek / nahi batao.
 5. Dono Hostinger = flowers `giftshop-sa.com` + central `mieraf-ksa.com` → command: `npm run deploy:fast` (ya alag `deploy:fast:flowers` + `deploy:fast:central`).
-6. Helper (commands only): `npm run owner:sdt09` · `scripts/owner-release-sdt09.mjs`
 
 ## After Owner “ho gaya”
 

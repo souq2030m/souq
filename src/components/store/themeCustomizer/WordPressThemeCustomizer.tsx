@@ -383,7 +383,7 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
       const liveThemeId = String(
         (activeStore?.id && storeActiveTheme[activeStore.id]) || '',
       ).toLowerCase();
-      if (coffeeStore) {
+      if (coffeeStore && liveThemeId && !liveThemeId.includes('selia')) {
         void import('../../../themes/coffeeRoasters/CoffeeRoastersThemeView');
       } else if (liveThemeId.includes('transport') || liveThemeId.includes('saudia')) {
         void import('../../../themes/saudiaTransport/SaudiaTransportThemeView');

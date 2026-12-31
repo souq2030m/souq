@@ -114,8 +114,6 @@ class DomainController extends Controller
                             'coffee', 'roasters', 'hibrew', 'specialtycoffee' => 'store-coffee',
                             'car', 'cars', 'bleco', 'tanjeed', 'transport', 'saudia', 'alsaeedi' => 'store-bleco',
                             'makkah', 'hadaya', 'gifts', 'giftshop', 'flowers', 'ward' => 'store-1',
-                            'souq-default' => 'store-souq-default',
-                            'ahadstore', 'ahad' => 'store-ahadstore',
                             // New merchants: slug already matched above via store-{slug} / slug column.
                             default => null,
                         };
@@ -151,8 +149,6 @@ class DomainController extends Controller
             'store-bleco' => '/bleco',
             'store-coffee' => '/coffee',
             'store-1' => '/flowers',
-            'store-souq-default' => '/store/souq-default',
-            'store-ahadstore' => '/store/ahadstore',
             // New merchants on central: /store/{slug} (never fall back to coffee path)
             default => $slugForPath !== '' ? '/store/'.$slugForPath : null,
         };
@@ -406,9 +402,6 @@ class DomainController extends Controller
         }
         if (str_starts_with($p, '/flowers') || str_starts_with($p, '/hadaya')) {
             return 'store-1';
-        }
-        if (str_starts_with($p, '/store/souq-default')) {
-            return 'store-souq-default';
         }
         if (preg_match('#^/store/([a-z0-9][a-z0-9-]{0,62})(?:/|$)#', $p, $m)) {
             $slug = $m[1];

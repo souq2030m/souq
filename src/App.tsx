@@ -5,21 +5,12 @@
 
 import React, { Suspense, useCallback, useEffect, useState, useRef } from 'react';
 import { TenantProvider, useTenant } from './context/TenantContext';
-import { MasterSidebar } from './components/master/MasterSidebar';
-import { MasterTopBar } from './components/master/MasterTopBar';
-import { StoreSidebar } from './components/store/StoreSidebar';
-import { StoreTopBar } from './components/store/StoreTopBar';
-import { StoreTabPageHeader } from './components/store/StoreTabPageHeader';
-import { SocialOAuthDialogView } from './components/store/SocialOAuthDialogView';
 import { isClerkConfigured } from './auth/clerkSession';
 import { PortalLogin } from './components/auth/PortalLogin';
-import { PortalRegister } from './components/auth/PortalRegister';
-import { PortalPasswordReset } from './components/auth/PortalPasswordReset';
 import { AuthHandoff } from './components/auth/AuthHandoff';
 import { PortalGate } from './components/auth/PortalGate';
 import { StatusErrorBoundary } from './components/status/StatusErrorBoundary';
 import { ToastProvider } from './components/common/ToastProvider';
-import { ArchitectureBanner } from './components/common/ArchitectureBanner';
 import { PrefsProvider, usePrefs } from './i18n/PrefsContext';
 import { useSoftPath } from './hooks/useSoftPath';
 import { usePermissions } from './hooks/usePermissions';
@@ -50,7 +41,7 @@ import {
 import { useToast } from './components/common/ToastProvider';
 import { applyPortalHead } from './utils/portalHead';
 import { readStoreIdentity, resolveStoreDisplayName } from './themes/settings/storeIdentity';
-import { lazyWithRetry, reloadOnceForStaleChunk } from './utils/lazyWithRetry';
+import { lazyNamed, lazyWithRetry, reloadOnceForStaleChunk } from './utils/lazyWithRetry';
 import { Lock, ShieldAlert } from 'lucide-react';
 import { CORE_STORE_CONTROL_IDS, isStoreControlEnabled, syncStoreControlsFromBackend } from './services/storeControlService';
 import { getDefaultStoreTheme } from './auth/defaultTheme';
@@ -60,6 +51,39 @@ import { useAdminInnerLayer } from './hooks/useAdminInnerLayer';
 import { KeepAlivePane, useTabKeepAlive } from './hooks/useTabKeepAlive';
 import { SkeletonProvider, SkeletonPage } from './components/common/skeleton';
 // HolstChromeBar retired — unified MasterTopBar / StoreTopBar (docs/21)
+
+/** Admin chrome + rare auth pages stay out of the storefront bundle. */
+const adminChrome = {
+  MasterSidebar: () => import('./components/master/MasterSidebar'),
+  MasterTopBar: () => import('./components/master/MasterTopBar'),
+  StoreSidebar: () => import('./components/store/StoreSidebar'),
+  StoreTopBar: () => import('./components/store/StoreTopBar'),
+  StoreTabPageHeader: () => import('./components/store/StoreTabPageHeader'),
+};
+const MasterSidebar = lazyNamed(adminChrome.MasterSidebar, 'MasterSidebar');
+const MasterTopBar = lazyNamed(adminChrome.MasterTopBar, 'MasterTopBar');
+const StoreSidebar = lazyNamed(adminChrome.StoreSidebar, 'StoreSidebar');
+const StoreTopBar = lazyNamed(adminChrome.StoreTopBar, 'StoreTopBar');
+const StoreTabPageHeader = lazyNamed(adminChrome.StoreTabPageHeader, 'StoreTabPageHeader');
+const SocialOAuthDialogView = lazyNamed(() => import('./components/store/SocialOAuthDialogView'), 'SocialOAuthDialogView');
+const PortalRegister = lazyNamed(() => import('./components/auth/PortalRegister'), 'PortalRegister');
+const PortalPasswordReset = lazyNamed(() => import('./components/auth/PortalPasswordReset'), 'PortalPasswordReset');
+const ArchitectureBanner = lazyNamed(() => import('./components/common/ArchitectureBanner'), 'ArchitectureBanner');
+if (typeof window !== 'undefined' && /^\/(admin|master|store\/login)/.test(window.location.pathname)) {
+  const prefix = window.location.pathname.startsWith('/master') ? 'Master' : 'Store';
+  for (const [name, load] of Object.entries(adminChrome)) {
+    if (name.startsWith(prefix)) void load().catch(() => undefined);
+  }
+}
+
+function AdminOnlyBanner() {
+  const { showArchDrawer } = useTenant();
+  return showArchDrawer ? (
+    <Suspense fallback={null}>
+      <ArchitectureBanner />
+    </Suspense>
+  ) : null;
+}
 
 /** Storefront Clerk only — dynamic so Master /master* never modulepreloads vendor-clerk. */
 const ClerkStorefrontChromeLazy = lazyWithRetry(() =>
@@ -408,7 +432,7 @@ const WordPressThemeCustomizer = lazyWithRetry(() =>
 );
 
 import { DateRangeProvider } from './context/DateRangeContext';
-import { NotificationsProvider, useNotifications } from './notification-system';
+import { NotificationsProvider, useNotifications } from './notification-system/hooks/useNotifications';
 
 const NotificationCenter = lazyWithRetry(() =>
   import('./notification-system/components/NotificationCenter').then((m) => ({
@@ -1444,7 +1468,7 @@ function AdminContent() {
   }, [path]);
 
   // /admin (no ?store=) → pin correct tenant slug (session → subdomain → apex coffee).
-  // Lifetime ban: host.includes('mieraf') (matches ahadstore.mieraf-ksa.com → coffee).
+  // Lifetime ban: host.includes('mieraf') (matches {slug}.mieraf-ksa.com → coffee).
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (!path.startsWith('/admin')) return;
@@ -1484,8 +1508,6 @@ function AdminContent() {
       navigate('/admin?store=coffee', { replace: true });
     } else if (path === '/flowers/admin') {
       navigate('/admin?store=flowers', { replace: true });
-    } else if (path === '/souq-default/admin' || path === '/store/souq-default/admin') {
-      navigate('/admin?store=souq-default&tab=dashboard', { replace: true });
     } else if (path === '/store' || path === '/store/') {
       navigate(`/admin${search}`, { replace: true });
     } else if (path === '/master' || path === '/master/') {
@@ -1921,15 +1943,16 @@ function AdminContent() {
 
   // Prefetch the editor only inside the store dashboard. The public storefront must not load it.
   useEffect(() => {
-    if (mode === 'store' && !isPublicStorefront) {
+    if (mode === 'store' && !isPublicStorefront && session?.portal) {
+      // Wait for dashboard data first so ~1 MB of editor code never competes with it.
       const timer = setTimeout(() => {
         preloadVisualThemeBuilder();
         preloadWordPressThemeCustomizer();
         void import('./components/store/StoreCanvaStudio');
-      }, 300);
+      }, 5000);
       return () => clearTimeout(timer);
     }
-  }, [mode, isPublicStorefront]);
+  }, [mode, isPublicStorefront, session?.portal]);
 
   // Deep-link ?customizer=1 — start chunk fetch immediately
   useEffect(() => {
@@ -2158,10 +2181,12 @@ function AdminContent() {
 
   if (!session && isStoreRegister) {
     return (
-      <PortalRegister
-        onSuccess={handleRegisterSuccess}
-        onGoLogin={() => navigate('/store/login')}
-      />
+      <Suspense fallback={<TabFallback />}>
+        <PortalRegister
+          onSuccess={handleRegisterSuccess}
+          onGoLogin={() => navigate('/store/login')}
+        />
+      </Suspense>
     );
   }
 
@@ -2171,20 +2196,22 @@ function AdminContent() {
     const mode = isMasterForgot || isStoreForgot ? 'forgot' : 'reset';
     const loginPath = portal === 'master' ? '/master/login' : '/store/login';
     return (
-      <PortalPasswordReset
-        portal={portal}
-        mode={mode}
-        onBackToLogin={() => navigate(loginPath)}
-        onGoReset={(email, token) => {
-          const base =
-            portal === 'master'
-              ? '/master/reset-password'
-              : '/store/reset-password';
-          navigate(
-            `${base}?email=${encodeURIComponent(email)}&token=${encodeURIComponent(token)}`,
-          );
-        }}
-      />
+      <Suspense fallback={<TabFallback />}>
+        <PortalPasswordReset
+          portal={portal}
+          mode={mode}
+          onBackToLogin={() => navigate(loginPath)}
+          onGoReset={(email, token) => {
+            const base =
+              portal === 'master'
+                ? '/master/reset-password'
+                : '/store/reset-password';
+            navigate(
+              `${base}?email=${encodeURIComponent(email)}&token=${encodeURIComponent(token)}`,
+            );
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -2285,7 +2312,7 @@ function AdminContent() {
           : '') ||
         '',
     ).toLowerCase();
-    // Customize = ANY merchant on Selia pack (flowers · coffee · car/bleco · ahad · souq-default · all new installs).
+    // Customize = ANY merchant on Selia pack (flowers · coffee · car/bleco · all new installs).
     // Default platform theme is Selia, so empty/hydrating or Selia theme activates StudioBar for store owner only.
     const explicitNonSeliaTheme =
       Boolean(urlTheme) &&
@@ -2359,6 +2386,7 @@ function AdminContent() {
     >
       {/* Unified Holst header: MasterTopBar / StoreTopBar only — no dark chrome · no DB banner */}
       <div className="flex flex-1 overflow-hidden min-h-0 h-full">
+        <Suspense fallback={<TabFallback />}>
         {showMasterChrome && mode === 'master' ? (
           <>
             <MasterSidebar
@@ -2621,6 +2649,7 @@ function AdminContent() {
                     className="px-3 sm:px-5 lg:px-6 pt-3 sm:pt-5 lg:pt-6 max-w-[1650px] mx-auto w-full min-w-0"
                     data-store-tab-header-wrap="1"
                   >
+                    <Suspense fallback={null}>
                     <StoreTabPageHeader
                       tabId={storeTab}
                       actions={
@@ -2708,6 +2737,7 @@ function AdminContent() {
                         ) : null
                       }
                     />
+                    </Suspense>
                   </div>
                 ) : null}
                 {/* Unmount heavy store tabs while customizer fullscreen is open */}
@@ -2895,9 +2925,7 @@ function AdminContent() {
                                 ? 'coffee'
                                 : activeStore?.id === 'store-bleco'
                                   ? 'bleco'
-                                  : activeStore?.id === 'store-ahadstore'
-                                    ? 'ahadstore'
-                                    : 'flowers');
+                                  : 'flowers');
                             window.open(
                               buildStorefrontHomeUrl({ storeSlug }),
                               '_blank',
@@ -2987,9 +3015,10 @@ function AdminContent() {
             </div>
           </>
         )}
+        </Suspense>
       </div>
 
-      <ArchitectureBanner />
+      <AdminOnlyBanner />
 
       {/* Per-store AI + human help chatbot — deferred so dashboard boot stays snappy */}
       {showHelpChat && mode === 'store' && session?.portal === 'store' && activeStore?.id ? (
@@ -3043,7 +3072,11 @@ function AdminContent() {
 
 export default function App() {
   if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('social_oauth') === '1') {
-    return <SocialOAuthDialogView />;
+    return (
+      <Suspense fallback={null}>
+        <SocialOAuthDialogView />
+      </Suspense>
+    );
   }
   return (
     <SkeletonProvider>

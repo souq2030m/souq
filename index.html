@@ -361,14 +361,12 @@
 
           // On giftshop-sa.com, self-heal any stale coffee preference unless explicitly requested
           var isGiftshopDomain = h.indexOf('giftshop-sa.com') !== -1 || h.indexOf('hadaya') !== -1;
-          var isSouqDefault = s === 'souq-default' || s === 'store-souq-default' || h.indexOf('souq-default') !== -1;
-          var isAhadStore = s === 'ahadstore' || s === 'store-ahadstore' || h.indexOf('ahadstore') !== -1;
-          var isCoffeeHost = (h === 'mieraf-ksa.com' || h === 'www.mieraf-ksa.com' || h === 'coffee.mieraf-ksa.com') && !isSouqDefault && !isAhadStore;
+          var isCoffeeHost = (h === 'mieraf-ksa.com' || h === 'www.mieraf-ksa.com' || h === 'coffee.mieraf-ksa.com');
           var isCarHost = h.indexOf('tanjeedmakkah.com') !== -1;
-          var isExplicitCoffee = isCoffeeHost || ((s === 'coffee' || s === 'store-coffee' || s === 'roasters' || p.startsWith('/coffee')) && !isSouqDefault && !isAhadStore);
+          var isExplicitCoffee = isCoffeeHost || ((s === 'coffee' || s === 'store-coffee' || s === 'roasters' || p.startsWith('/coffee')));
           var isExplicitCar = isCarHost || s === 'bleco' || s === 'store-bleco' || s === 'cars' || s === 'car' || s === 'alsaeedi' || p.startsWith('/car') || p.startsWith('/bleco');
 
-          if (isGiftshopDomain && !isExplicitCoffee && !isExplicitCar && !isSouqDefault && !isAhadStore) {
+          if (isGiftshopDomain && !isExplicitCoffee && !isExplicitCar) {
             try {
               var cached = localStorage.getItem('unityteck_active_store_id');
               if (cached === 'store-coffee' || cached === 'store-bleco') {
@@ -377,29 +375,12 @@
             } catch (e) {}
           }
 
-          if (isSouqDefault) {
-            try {
-              localStorage.setItem('unityteck_active_store_id', 'store-souq-default');
-            } catch (e) {}
-          }
-          if (isAhadStore) {
-            try {
-              localStorage.setItem('unityteck_active_store_id', 'store-ahadstore');
-            } catch (e) {}
-          }
-
-          if (!isExplicitCoffee && !isExplicitCar && !isGiftshopDomain && !isSouqDefault && !isAhadStore) return;
+          if (!isExplicitCoffee && !isExplicitCar && !isGiftshopDomain) return;
 
           var title = isAr ? 'هدايا مكة | متجر الزهور الطبيعية وباقات الورد وتوصيل فنادق الحرم المكي' : 'Hadaya Mecca | Luxury Fresh Flowers, Gifts and Haram Hotel Delivery';
           var desc = isAr ? 'متجر باقات الورد الطبيعي الفاخر، شوكولاتة باتشي وبستاني، وتنسيق هدايا مع خدمة التوصيل السريع إلى جميع فنادق وأبراج مكة المكرمة' : 'Fresh flowers, gifts, and delivery to Makkah hotel districts.';
 
-          if (isAhadStore) {
-            title = isAr ? 'متجر أحد | سوق بوينت' : 'Ahad Store | Souq Point';
-            desc = isAr ? 'متجر أحد على سوق بوينت للتجارة الإلكترونية في المملكة العربية السعودية.' : 'Ahad Store on Souq Point multi-store e-commerce platform in Saudi Arabia.';
-          } else if (isSouqDefault) {
-            title = isAr ? 'متجر سوق الافتراضي | المتجر النموذجي لسوق بوينت' : 'Souq Default Store | Standard Storefront for Souq Point';
-            desc = isAr ? 'المتجر الافتراضي النموذجي لسوق بوينت للتجارة الإلكترونية في المملكة العربية السعودية. منتجات مختارة وتجربة تسوق متكاملة.' : 'The standard default storefront for Souq Point multi-store e-commerce platform in Saudi Arabia.';
-          } else if (isExplicitCoffee) {
+          if (isExplicitCoffee) {
             title = isAr ? 'هايبرو السعودية | المتجر الرسمي لمكائن ومستلزمات القهوة المختصة' : 'HiBrew KSA | Official Coffee Store - Espresso Machines & Specialty Coffee Gear';
             desc = isAr ? 'متخصصون في بيع مكائن القهوة ومستلزماتها ذات الجودة العالية ☕️ | مكائن 20 بار، مطاحن بن تيتانيوم، أركان ودواليب القهوة الفاخرة بالسعودية' : 'Official HiBrew Saudi Arabia distributor for commercial & home espresso machines, titanium conical grinders and luxury coffee bar setups.';
           } else if (isExplicitCar) {
@@ -433,10 +414,6 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;500;600;700;800&family=Almarai:wght@300;400;700;800&family=Amiri:wght@400;700&family=Cairo:wght@300;400;500;600;700;800;900&family=Changa:wght@300;400;500;600;700;800&family=El+Messiri:wght@300;400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700;800&family=Montserrat:wght@400;500;600;700;800&family=Noto+Kufi+Arabic:wght@300;400;500;600;700;800&family=Noto+Sans+Arabic:wght@300;400;500;600;700;800&family=Outfit:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Poppins:wght@300;400;500;600;700;800;900&family=Readex+Pro:wght@300;400;500;600;700&family=Staatliches&family=Tajawal:wght@300;400;500;700;800;900&display=swap" rel="stylesheet" />
-    <link rel="dns-prefetch" href="https://firestore.googleapis.com" />
-    <link rel="dns-prefetch" href="https://firebase.googleapis.com" />
-    <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
-    <link rel="dns-prefetch" href="https://fonts.gstatic.com" />
 
     <style>
       :root {

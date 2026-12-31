@@ -5,7 +5,7 @@
  * v=19 — cat JPGs flat cream bg (no baked circular arch)
  *
  * LIFETIME: on tenant subdomains, prefer absolute apex URLs so <img> never
- * depends on HTML 302 redirects from souq-default → mieraf (broken in some browsers).
+ * depends on HTML 302 redirects from subdomain → mieraf (broken in some browsers).
  */
 function souqMedia(path: string): string {
   const rel = path.startsWith('/') ? path : `/${path}`;

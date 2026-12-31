@@ -28,9 +28,7 @@
     "smoke:live": "node scripts/smoke-live-stores.mjs",
     "gate:predeploy": "node scripts/pre-deploy-gate.mjs",
     "smoke:master": "node scripts/smoke-master-phase1.mjs",
-    "verify:flowers-central": "node scripts/verify-flowers-central-migration.js",
-    "owner:sdt09": "node scripts/owner-release-sdt09.mjs",
-    "owner:sdt09:gate": "node scripts/owner-release-sdt09.mjs --gate"
+    "verify:flowers-central": "node scripts/verify-flowers-central-migration.js"
   },
   "dependencies": {
     "@clerk/clerk-react": "^5.61.11",

@@ -67,6 +67,15 @@ Restore any tracked file with `git checkout a7625a5 -- <path>`.
 - `npm run check:lean` checks new files against `store-folders-lean-code.mdc`.
 - Build: 369 JS chunks before and after; CSS 2,351 → 2,304 KB. Type errors 711 → 667.
 
+## P5-07 store removal + speed (2026-12-31, Owner ask)
+
+- `store-souq-default` and `store-ahadstore` deleted from the live DB (3,225 rows, 44 tables). Backup: `backups/deleted-stores-souq-default-ahadstore-2026-12-31.sql.gz`.
+- Their code paths, scripts, `stores/` folders, rules, and docs 41/46/47 removed. Shared common-theme code and `souq_default_*` images stay.
+- Admin sidebar, top bar, page header, register, password reset, and social OAuth dialog load on demand. Initial JS 1,798 → 1,556 KB.
+- Theme preload follows `?theme=` or the cached active theme, so Selia stores skip legacy theme downloads.
+- Editor prefetch waits 5 s after dashboard load and no longer pulls the coffee theme.
+- Kept: duplicate Tailwind inside `souqSelia.css` (trimming it can shift admin styles after the customizer loads) and the locked chunk config.
+
 ## P5-06 candidates (need Owner approval)
 
 - `backups/flowers-old-hostinger-*` (~900 MB), `.qa-tmp/` (used by import scripts), outer `D:\sueman` folders.

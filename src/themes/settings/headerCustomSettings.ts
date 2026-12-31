@@ -817,8 +817,6 @@ export function getDefaultHeaderSettings(store?: any, themeId?: string): HeaderC
   const tid = String(themeId || '').toLowerCase();
   const isSouqCommon =
     tid.includes('souq-common') ||
-    store?.id === 'store-souq-default' ||
-    store?.slug === 'souq-default' ||
     (typeof store?.id === 'string' &&
       store.id.startsWith('store-') &&
       store.id !== 'store-1' &&
@@ -827,8 +825,8 @@ export function getDefaultHeaderSettings(store?: any, themeId?: string): HeaderC
       tid.includes('souq'));
 
   if (isSouqCommon) {
-    const sNameAr = store?.nameAr || store?.name || 'متجر سوق الافتراضي';
-    const sNameEn = store?.nameEn || store?.name || 'Souq Default Store';
+    const sNameAr = store?.nameAr || store?.name || 'متجري';
+    const sNameEn = store?.nameEn || store?.name || 'My Store';
     const accent = String(store?.accentColor || SOUQ_HEADER_ACCENT);
     const catAr = store?.categoryAr || store?.category || 'تجزئة عامة ومنتجات متنوعة';
     const catEn = store?.categoryEn || store?.category || 'General retail & diverse products';

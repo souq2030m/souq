@@ -12,7 +12,7 @@ const SouqGlobalFoundationView = React.lazy(() =>
 );
 
 /**
- * Isolated clean-slate foundation theme for `store-souq-default` (souq-default.mieraf-ksa.com) ONLY.
+ * Isolated clean-slate foundation theme.
  * Installs Global Colors + Global Fonts without legacy retail/floral sections or mock catalog data.
  */
 export const souqGlobalFoundationThemeConfig: ThemeManifest = {
@@ -26,7 +26,7 @@ export const souqGlobalFoundationThemeConfig: ThemeManifest = {
   author: 'Souq Platform',
   category: 'general',
   previewImage: '/images/souq-placeholder-hero.svg',
-  tags: ['souq-default', 'global-colors', 'global-fonts', 'foundation'],
+  tags: ['global-colors', 'global-fonts', 'foundation'],
   defaultColors: {
     primary: '#1e1b4b',
     secondary: '#312e81',

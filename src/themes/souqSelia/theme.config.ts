@@ -6,8 +6,7 @@ const SouqSeliaThemeView = React.lazy(() =>
 );
 
 /**
- * Default Selia (Google AI Studio) pack — living template for `store-souq-default`
- * + future new-merchant default after Owner marketplace wiring.
+ * Default Selia pack for every merchant.
  * Commerce = Hostinger Laravel MySQL via `store_id` — zero mock catalog.
  */
 export const souqSeliaThemeConfig: ThemeManifest = {
@@ -21,7 +20,7 @@ export const souqSeliaThemeConfig: ThemeManifest = {
   author: 'Souq Platform',
   category: 'fashion',
   previewImage: '/images/souq-selia/saudi_diriyah_abaya_bag_1795980633104.jpg',
-  tags: ['souq-default', 'selia', 'default-theme', 'customize'],
+  tags: ['selia', 'default-theme', 'customize'],
   defaultColors: {
     primary: '#593342',
     secondary: '#8C4A32',

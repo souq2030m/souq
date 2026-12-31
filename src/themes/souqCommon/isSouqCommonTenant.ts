@@ -25,8 +25,6 @@ export function isSouqCommonTenant(store?: {
     return true;
   }
 
-  if (sid === 'store-souq-default' || slug === 'souq-default') return true;
-
   // Any other post-pilot tenant id
   if (sid.startsWith('store-') && sid !== 'store-1') return true;
 

@@ -501,8 +501,6 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
   const hostHint =
     typeof window !== 'undefined' ? (window.location.hostname || '').toLowerCase() : '';
   const isSeliaStorefront =
-    effectiveStoreId === 'store-ahadstore' ||
-    effectiveStoreId === 'store-souq-default' ||
     themeIdHint.includes('selia') ||
     String(manifest?.slug || '').toLowerCase() === 'souqselia' ||
     // Flowers (or any host) already on Selia — never show white/Flora skeleton first
@@ -529,10 +527,6 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
 
   if (!effectiveStoreId || !manifest || !ThemeComponent) {
     const waitingSelia =
-      String(storeId || urlStoreParam || '').toLowerCase().includes('souq-default') ||
-      String(storeId || urlStoreParam || '').toLowerCase().includes('ahad') ||
-      String(activeStore?.id || '').includes('souq-default') ||
-      String(activeStore?.id || '') === 'store-ahadstore' ||
       themeIdHint.includes('selia') ||
       (Boolean(forcedSessionTheme) && forcedSessionTheme.toLowerCase().includes('selia')) ||
       (hostHint.includes('giftshop') &&

@@ -46,8 +46,6 @@ async function openClient() {
 const REMOTE_DIRS = [
   '/images',
   '/public_html/images',
-  '/souq-default/images',
-  '/public_html/souq-default/images',
 ];
 
 async function uploadOne(client, name, remoteDir) {

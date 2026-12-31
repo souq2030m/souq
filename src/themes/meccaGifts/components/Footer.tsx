@@ -50,8 +50,8 @@ export const Footer: React.FC<FooterCustomProps> = ({
 
   const s = settings || {};
 
-  const storeNameAr = s.storeNameAr || s.brandNameAr || activeStore?.nameAr || activeStore?.name || (isCoffee ? 'محمصة القهوة المختصة' : isAuto ? 'نقليات ومعدات الجزيرة' : isSouq ? 'متجر سوق الافتراضي' : 'هدايا مكة');
-  const storeNameEn = s.storeNameEn || s.brandNameEn || activeStore?.nameEn || activeStore?.name || (isCoffee ? 'Specialty Coffee Roasters' : isAuto ? 'Saudia Transport Logistics' : isSouq ? 'Souq Default Store' : 'Hadaya Flowers & Gifts');
+  const storeNameAr = s.storeNameAr || s.brandNameAr || activeStore?.nameAr || activeStore?.name || (isCoffee ? 'محمصة القهوة المختصة' : isAuto ? 'نقليات ومعدات الجزيرة' : isSouq ? 'متجري' : 'هدايا مكة');
+  const storeNameEn = s.storeNameEn || s.brandNameEn || activeStore?.nameEn || activeStore?.name || (isCoffee ? 'Specialty Coffee Roasters' : isAuto ? 'Saudia Transport Logistics' : isSouq ? 'My Store' : 'Hadaya Flowers & Gifts');
   
   const defaultDescAr = isCoffee
     ? 'محاصيل بن مختصة طازجة التحميص، أدوات ترشيح V60 ومعدات إسبريسو احترافية لتجربة قهوة لا تُنسى في كل صباح.'

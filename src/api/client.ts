@@ -13,7 +13,7 @@ export const CENTRAL_LIVE_API = 'https://mieraf-ksa.com/api';
 
 export function getApiBase(): string {
   // LIFETIME: tenant subdomains ({slug}.mieraf-ksa.com) must NEVER use relative /api.
-  // Their docroot /api can fall to SQLite → "Store not found" / empty catalog (souq-default).
+  // Their docroot /api can fall to SQLite → "Store not found" / empty catalog.
   // Giftshop dedicated host /api currently empty-500 — OTP/login/theme must use central MySQL.
   // Check host BEFORE VITE_API_URL so a baked `/api` env cannot poison live hosts.
   if (typeof window !== 'undefined') {

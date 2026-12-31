@@ -78,3 +78,8 @@ export function lazyWithRetry<T extends ComponentType<unknown>>(
     }
   });
 }
+
+/** lazyWithRetry for a named export. */
+export function lazyNamed<K extends string, T extends ComponentType<any>>(load: () => Promise<Record<K, T>>, name: K) {
+  return lazyWithRetry(() => load().then((m) => ({ default: m[name] })));
+}

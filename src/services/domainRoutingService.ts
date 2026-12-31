@@ -66,14 +66,6 @@ export const PRESET_SIMULATED_DOMAINS: SimulatedDomain[] = [
     labelEn: 'Cloud Subdomain for Flowers & Gifts',
     type: 'subdomain',
   },
-  {
-    domain: 'souq-default.mieraf-ksa.com',
-    expectedStoreId: 'store-souq-default',
-    expectedThemeId: 'theme-souq-selia-default',
-    labelAr: 'متجر سوق الافتراضي — نطاق مركزي',
-    labelEn: 'Souq default store — central subdomain',
-    type: 'subdomain',
-  },
 ];
 
 /**
@@ -216,7 +208,7 @@ export function resolveStoreActiveTheme(store: Store): string {
   if (fromStore) return fromStore;
 
   // Unified platform default: Selia (`theme-souq-selia-default`) across all stores
-  // (Flowers, Coffee, Car/Bleco, Ahad, Souq Default, and all new merchants).
+  // (Flowers, Coffee, Car/Bleco, and all new merchants).
   return 'theme-souq-selia-default';
 }
 
@@ -271,8 +263,7 @@ export function resolveDomainLocal(
         (s) =>
           s.slug === centralSlug ||
           s.id === centralSlug ||
-          s.id === `store-${centralSlug}` ||
-          (centralSlug === 'souq-default' && s.id === 'store-souq-default'),
+          s.id === `store-${centralSlug}`,
       ) || null;
     if (bySlug) {
       return {
@@ -285,30 +276,6 @@ export function resolveDomainLocal(
         activeThemeId: resolveStoreActiveTheme(bySlug),
         sslStatus: bySlug.ssl_status || 'pending',
         store: bySlug,
-      };
-    }
-    if (centralSlug === 'souq-default') {
-      return {
-        resolved: true,
-        storeId: 'store-souq-default',
-        storeSlug: 'souq-default',
-        storeName: 'متجر سوق الافتراضي',
-        domain: clean,
-        domainType: 'subdomain',
-        activeThemeId: 'theme-souq-selia-default',
-        sslStatus: 'pending',
-      };
-    }
-    if (centralSlug === 'ahadstore') {
-      return {
-        resolved: true,
-        storeId: 'store-ahadstore',
-        storeSlug: 'ahadstore',
-        storeName: 'متجر أحد',
-        domain: clean,
-        domainType: 'subdomain',
-        activeThemeId: 'theme-souq-selia-default',
-        sslStatus: 'active',
       };
     }
   }
@@ -397,7 +364,6 @@ export function resolveDomainLocal(
         flowers: 'store-1',
         gifts: 'store-1',
         giftshop: 'store-1',
-        'souq-default': 'store-souq-default',
       };
 
       const targetId = aliasMap[sub];

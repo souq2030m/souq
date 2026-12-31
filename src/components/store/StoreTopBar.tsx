@@ -15,7 +15,7 @@ import {
 import { usePrefs } from '../../i18n/PrefsContext';
 import { PrefsSwitcher } from '../common/PrefsSwitcher';
 import { readAuthSession } from '../../auth/session';
-import { BellDropdown } from '../../notification-system';
+import { BellDropdown } from '../../notification-system/components/BellDropdown';
 import {
   getProductDisplayName,
   getStoreDisplayOwner,

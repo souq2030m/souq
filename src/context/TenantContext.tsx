@@ -35,7 +35,6 @@ import {
 import {
   resolveDomainLocal,
   resolveDomainDynamic,
-  normalizeHostname,
   merchantSubdomainSlug,
 } from '../services/domainRoutingService';
 import { storeIdFromPublicLocation, storeSlugFromStorePath } from '../utils/storefrontLinks';
@@ -48,16 +47,15 @@ import {
   markThemeInstalledLocal,
   unmarkThemeInstalledLocal,
 } from '../auth/themeCopyRules';
-import { 
-  INITIAL_STORES, 
-  INITIAL_CUSTOMERS, 
-  INITIAL_CHANNELS, 
-  INITIAL_PRODUCTS, 
+import {
+  INITIAL_STORES,
+  INITIAL_CUSTOMERS,
+  INITIAL_CHANNELS,
+  INITIAL_PRODUCTS,
   RECENT_ACTIVITIES,
   INITIAL_DOMAINS,
   INITIAL_AUDIT_LOGS,
   INITIAL_UPDATES,
-  INITIAL_THEMES,
   INITIAL_STORE_THEMES,
   createDefaultStoreThemes,
   INITIAL_PLUGINS,
@@ -75,8 +73,6 @@ import {
 } from '../data/mockData';
 import { syncCatalogImagesToMediaAssets } from '../utils/mediaOptimizer';
 import {
-  resolveProductThumbnail,
-  FALLBACK_PRODUCT_IMAGE,
   sanitizeProductImageUrl,
 } from '../utils/imageFallback';
 import { resolveStoreLogoSrc } from '../utils/storeLogo';
@@ -874,16 +870,6 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const storeHint = (s || pathSlugInit).toLowerCase();
 
         // Explicit store query/path wins over apex-host coffee default
-        if (storeHint === 'souq-default' || storeHint === 'store-souq-default') {
-          return 'store-souq-default';
-        }
-        if (
-          storeHint === 'ahadstore' ||
-          storeHint === 'store-ahadstore' ||
-          storeHint === 'ahad'
-        ) {
-          return 'store-ahadstore';
-        }
         if (s === 'coffee' || s === 'store-coffee' || s === 'roasters' || p.startsWith('/coffee') || p.startsWith('/public_html')) {
           return 'store-coffee';
         }
@@ -903,8 +889,6 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const effectiveHostname = hostParam || (typeof window !== 'undefined' ? window.location.hostname : '');
         if (effectiveHostname) {
           const centralSlug = merchantSubdomainSlug(effectiveHostname);
-          if (centralSlug === 'souq-default') return 'store-souq-default';
-          if (centralSlug === 'ahadstore') return 'store-ahadstore';
           if (centralSlug) return `store-${centralSlug}`;
           const domRes = resolveDomainLocal(effectiveHostname, INITIAL_STORES, INITIAL_DOMAINS);
           if (domRes.resolved && domRes.storeId) {
@@ -930,9 +914,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           saved &&
           (saved === 'store-bleco' ||
             saved === 'store-coffee' ||
-            saved === 'store-1' ||
-            saved === 'store-ahadstore' ||
-            saved === 'store-souq-default')
+            saved === 'store-1')
         ) {
           return saved;
         }
@@ -986,8 +968,6 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           p.startsWith('/bleco')
         ) {
           targetId = 'store-bleco';
-        } else if (s === 'souq-default' || s === 'store-souq-default') {
-          targetId = 'store-souq-default';
         } else if (
           s === 'coffee' ||
           s === 'store-coffee' ||
@@ -1008,9 +988,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         } else {
           const hostNow = (window.location.hostname || '').toLowerCase().replace(/^www\./, '');
           const centralSlug = merchantSubdomainSlug(hostNow);
-          if (centralSlug === 'souq-default') targetId = 'store-souq-default';
-          else if (centralSlug === 'ahadstore') targetId = 'store-ahadstore';
-          else if (centralSlug) targetId = `store-${centralSlug}`;
+          if (centralSlug) targetId = `store-${centralSlug}`;
           else {
             // Admin merchant session wins over apex host default (mieraf → coffee).
             const session = readAuthSession();
@@ -1438,8 +1416,6 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       'store-1': 'theme-souq-selia-default',
       'store-coffee': 'theme-souq-selia-default',
       'store-bleco': 'theme-souq-selia-default',
-      'store-souq-default': 'theme-souq-selia-default',
-      'store-ahadstore': 'theme-souq-selia-default',
     };
     try {
       if (typeof localStorage !== 'undefined') {
@@ -1886,7 +1862,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       if (!hasLiveApiAuth()) {
         const sid = activeStoreIdRef.current;
-        // Guest storefront (incl. souq-default Phase 4+): hydrate real catalog.
+        // Guest storefront (all tenants): hydrate real catalog.
         // Old Phase-1 "Top Bar only" skip marked storeLoaded without fetching → products stayed empty.
         if (sid) {
           try {
@@ -2780,8 +2756,6 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         } else {
           const host = url.hostname.toLowerCase().replace(/^www\./, '');
           const isDedicatedTenantHost =
-            host.includes('ahadstore') ||
-            host.includes('souq-default') ||
             (host.endsWith('.mieraf-ksa.com') &&
               host !== 'mieraf-ksa.com' &&
               !host.startsWith('coffee.') &&
@@ -2857,7 +2831,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   // Keep store portal on store mode. Merchant session.storeId is truth —
-  // never rewrite it from activeStoreId (apex mieraf→coffee was hijacking ahadstore).
+  // never rewrite it from activeStoreId (apex mieraf→coffee was hijacking merchants).
   useEffect(() => {
     const session = readAuthSession();
     if (!session || session.portal !== 'store') return;
@@ -3783,20 +3757,10 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
 
-    const centralSlug = merchantSubdomainSlug(effectiveHostname);
-    if (centralSlug === 'ahadstore') {
-      setActiveStoreId((prev) => (prev !== 'store-ahadstore' ? 'store-ahadstore' : prev));
-      return;
-    }
-    if (centralSlug === 'souq-default') {
-      setActiveStoreId((prev) => (prev !== 'store-souq-default' ? 'store-souq-default' : prev));
-      return;
-    }
-
     resolveDomainDynamic(effectiveHostname, stores, domains)
       .then((res) => {
         if (res.resolved && res.storeId) {
-          // Re-check session — async resolve must not hijack ahad admin after login.
+          // Re-check session — async resolve must not hijack merchant admin after login.
           const live = readAuthSession();
           const stillAdmin = (window.location.pathname || '').toLowerCase().startsWith('/admin');
           if (stillAdmin && live?.portal === 'store' && live.storeId && live.storeId !== res.storeId) {

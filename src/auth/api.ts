@@ -145,24 +145,6 @@ export const DEMO_CREDENTIALS = {
       'blacko',
     ],
   },
-  souqDefault: {
-    email: viteAuthEnv('VITE_SOUQ_DEFAULT_ADMIN_EMAIL') || 'default@souq.mieraf-ksa.com',
-    password: clientDemoPassword('VITE_SOUQ_DEFAULT_ADMIN_PASSWORD', 'SouqDefault@2026!Secure'),
-    name: 'Souq Default Admin',
-    storeId: 'store-souq-default',
-    aliases: [
-      'default@souq.mieraf-ksa.com',
-      'souq-default',
-      'store-souq-default',
-    ],
-  },
-  ahadstore: {
-    email: viteAuthEnv('VITE_AHADSTORE_ADMIN_EMAIL') || 'ahadstore@mieraf-ksa.com',
-    password: clientDemoPassword('VITE_AHADSTORE_ADMIN_PASSWORD', 'AhadStore@2026!Secure'),
-    name: 'Ahad Store',
-    storeId: 'store-ahadstore',
-    aliases: ['ahadstore@mieraf-ksa.com', 'ahadstore', 'store-ahadstore', 'ahad'],
-  },
 };
 
 type DemoClient = {
@@ -237,24 +219,6 @@ export function listRegisteredMerchants(): RegisteredMerchant[] {
         DEMO_CREDENTIALS.car.email,
         'owner@tanjeedmakkah.com',
         ...(DEMO_CREDENTIALS.car.aliases as readonly string[]),
-      ]),
-    },
-    {
-      storeId: DEMO_CREDENTIALS.souqDefault.storeId,
-      storeName: 'Souq Default Store',
-      email: DEMO_CREDENTIALS.souqDefault.email.toLowerCase(),
-      emails: emailLikeIdentifiers([
-        DEMO_CREDENTIALS.souqDefault.email,
-        ...(DEMO_CREDENTIALS.souqDefault.aliases as readonly string[]),
-      ]),
-    },
-    {
-      storeId: DEMO_CREDENTIALS.ahadstore.storeId,
-      storeName: 'Ahad Store',
-      email: DEMO_CREDENTIALS.ahadstore.email.toLowerCase(),
-      emails: emailLikeIdentifiers([
-        DEMO_CREDENTIALS.ahadstore.email,
-        ...(DEMO_CREDENTIALS.ahadstore.aliases as readonly string[]),
       ]),
     },
   ];

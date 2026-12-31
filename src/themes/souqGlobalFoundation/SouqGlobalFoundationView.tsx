@@ -116,7 +116,7 @@ export const SouqGlobalFoundationView: React.FC<{ initialPage?: string; isAdmin?
   const { activeStore, currentProducts } = useTenant();
   const { locale, setLocale, currency, setCurrency } = usePrefs();
   const isAr = locale === 'ar';
-  const storeId = activeStore?.id || 'store-souq-default';
+  const storeId = activeStore?.id || '';
   const [tick, setTick] = useState(0);
   const [apiPayload, setApiPayload] = useState<{ settings?: Record<string, any>; tokens?: Record<string, any> } | null>(null);
   const [visitorDark, setVisitorDark] = useState<boolean | null>(null);
@@ -132,7 +132,7 @@ export const SouqGlobalFoundationView: React.FC<{ initialPage?: string; isAdmin?
       if (!wantReset) return;
       const keys = Object.keys(localStorage);
       for (const k of keys) {
-        if (k.includes(storeId) || /souq-default|souq_default/i.test(k)) {
+        if (storeId && k.includes(storeId)) {
           localStorage.removeItem(k);
         }
       }

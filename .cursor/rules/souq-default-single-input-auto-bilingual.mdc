@@ -6,7 +6,7 @@ alwaysApply: true
 
 # Souq Default · Single Input · Auto Bilingual (LOCKED)
 
-**Path:** Default / common themes only (`store-souq-default` · `theme-souq-common-*` · Customize Themes + Page Builder).  
+**Path:** Default / common themes only (`theme-souq-common-*` · Customize Themes + Page Builder).  
 **Helper (reuse — do not fork):** `src/i18n/autoBilingual.ts` → `autoBilingualPair` / `autoBilingualLabels`  
 **UI pattern:** coffee `BiFields` in `coffeeFormKit.tsx` (one box → writes both EN + AR).
 

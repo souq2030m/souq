@@ -15,7 +15,7 @@ alwaysApply: true
 |-----|--------|
 | **After install / provision** | Naya merchant → **sirf** plan-included **default / common Souq themes** milte hain (`theme-souq-common-*` / Owner-delivered pack) |
 | **Source pack** | Owner Google AI Studio / designs folder se deta hai → agent inspect → registry + Customize + Page Builder + storefront wire — **rebuild from scratch banned** jab pack already milay |
-| **Showcase / living template** | `store-souq-default` pe polish pehle; `ProvisionNewStoreService` + defaults → same theme pack / builder blocks |
+| **Showcase / living template** | `ProvisionNewStoreService` + defaults → same theme pack / builder blocks |
 | **Not flagship default** | Unknown / new tenant → **no** Flora / coffee / Bleco fallback. Flagship look sirf unke `store_id` pe (jab tak Owner migrate na bole) |
 | **Products** | Theme = layout/chrome. Catalog = **usi store** ka MySQL/`store_id` API — empty = empty. Demo apply (e.g. Flowers) = **us store ke real products** theme ke andar; cross-tenant seed **banned** |
 
@@ -51,7 +51,7 @@ Jab Owner bole “default themes laga do / Flowers pe change” — **pehle** ye
 
 1. Theme folders (AI Studio export / `designs/…` / zip) — har theme alag naam + preview image  
 2. Theme IDs / display names (EN + AR) + which are **free/default** vs **paid SKU + SAR price**  
-3. Kis store pe pehle apply: `store-souq-default` (default) aur/ya Owner-named store (`store-1` Flowers, etc.) — **explicit**  
+3. Kis store pe pehle apply: Owner-named store (`store-1` Flowers, etc.) — **explicit**  
 4. Settings map (یا `docs/37` align): colors, fonts, top bar, navbar, slider, products sections…  
 5. Confirm: data keep + dynamic dashboard (this rule)
 

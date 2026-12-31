@@ -1,7 +1,7 @@
 /**
  * Per-store dashboard chrome: palette, gradient, custom color, background image.
  * Saved on store_settings.settings.chromeBrand (store_id). Never copied across stores.
- * ALL merchants (flowers / coffee / bleco / ahad / souq-default / new stores) share this path.
+ * ALL merchants (flowers / coffee / bleco / new stores) share this path.
  */
 import {
   apiFetch,

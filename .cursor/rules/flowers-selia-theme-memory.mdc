@@ -22,8 +22,6 @@ alwaysApply: true
 | Store | Theme |
 |-------|--------|
 | **Flowers** `store-1` / giftshop-sa.com | **Selia** `theme-souq-selia-default` |
-| **Ahad** `store-ahadstore` | Selia |
-| **Souq Default** `store-souq-default` | Selia wire / showcase (DB may still show foundation — frontend Selia path) |
 
 ## Absolute
 

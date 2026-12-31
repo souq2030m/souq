@@ -1,27 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePrefs } from '../../../i18n/PrefsContext';
-import { useTenant } from '../../../context/TenantContext';
 import { Loader2, RefreshCw } from 'lucide-react';
 import {
   preloadVisualThemeBuilder,
   resetVisualThemeBuilderPreload,
 } from './preloadVisualBuilder';
-import { SouqFoundationShellSkeleton } from '../../../themes/souqCommon/components/SouqFoundationShellSkeleton';
 
 /**
  * Loader while VisualThemeBuilder chunk loads.
- * Souq Default → same-to-same foundation chrome skeleton (not a foreign spinner card).
  */
 export const ThemeBuilderLoadingShell: React.FC = () => {
   const { locale } = usePrefs();
-  const { activeStore } = useTenant();
   const isAr = locale === 'ar';
   const [slow, setSlow] = useState(false);
-  const isSouqDefault =
-    activeStore?.id === 'store-souq-default' ||
-    activeStore?.slug === 'souq-default' ||
-    String(activeStore?.id || '').includes('souq-default');
 
   useEffect(() => {
     const t = window.setTimeout(() => setSlow(true), 4000);
@@ -31,36 +23,7 @@ export const ThemeBuilderLoadingShell: React.FC = () => {
     return () => window.clearTimeout(t);
   }, []);
 
-  const shell = isSouqDefault ? (
-    <div
-      className="fixed inset-0 z-[99999] overflow-y-auto select-none"
-      dir={isAr ? 'rtl' : 'ltr'}
-      aria-busy="true"
-      aria-live="polite"
-      role="status"
-      aria-label={isAr ? 'جاري تحميل محرر الصفحات' : 'Loading page builder'}
-      data-theme-builder-loading="1"
-      style={{ background: '#f8fafc' }}
-    >
-      <SouqFoundationShellSkeleton locale={isAr ? 'ar' : 'en'} showTopBar showNavbar showHero compact />
-      {slow ? (
-        <div className="fixed bottom-6 inset-x-0 flex justify-center px-4 pointer-events-none">
-          <button
-            type="button"
-            onClick={() => {
-              resetVisualThemeBuilderPreload();
-              window.location.reload();
-            }}
-            className="pointer-events-auto px-4 py-2 rounded-xl text-xs font-bold text-white inline-flex items-center gap-2 cursor-pointer shadow-lg"
-            style={{ background: '#0f172a' }}
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            {isAr ? 'إعادة المحاولة' : 'Retry'}
-          </button>
-        </div>
-      ) : null}
-    </div>
-  ) : (
+  const shell = (
     <div
       className="fixed inset-0 z-[99999] flex flex-col items-center justify-center gap-4 select-none"
       dir={isAr ? 'rtl' : 'ltr'}

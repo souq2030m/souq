@@ -2,7 +2,7 @@ let customizerPromise: Promise<unknown> | null = null;
 
 /**
  * Prefetch WordPressThemeCustomizer chunk so deep-link / open feels instant.
- * Also warms storefront + coffee theme chunks for the live preview iframe.
+ * Also warms the storefront chunk for the live preview iframe.
  */
 export const preloadWordPressThemeCustomizer = (): Promise<unknown> => {
   if (!customizerPromise) {
@@ -14,7 +14,6 @@ export const preloadWordPressThemeCustomizer = (): Promise<unknown> => {
   // Fire-and-forget: warm same-origin chunks the customizer iframe will need
   try {
     void import('../../storefront/DynamicThemeRenderer');
-    void import('../../../themes/coffeeRoasters/CoffeeRoastersThemeView');
   } catch {
     /* ignore */
   }

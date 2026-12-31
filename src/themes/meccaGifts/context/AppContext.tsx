@@ -256,7 +256,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (typeof window === 'undefined') return false;
     const host = window.location.hostname.toLowerCase();
     if (!host || host === 'localhost' || host === '127.0.0.1') return false;
-    // Dedicated tenant domain/subdomain (e.g. souq-default.mieraf-ksa.com or custom merchant domain)
+    // Dedicated tenant domain/subdomain (e.g. {slug}.mieraf-ksa.com or custom merchant domain)
     if (host !== 'mieraf-ksa.com' && host !== 'www.mieraf-ksa.com' && host !== 'giftshop-sa.com' && host !== 'www.giftshop-sa.com') {
       return true;
     }

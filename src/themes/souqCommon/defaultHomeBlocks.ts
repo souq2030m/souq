@@ -70,11 +70,11 @@ export const SOUQ_DEFAULT_SECTION_PRODUCT_LIMIT = 6;
  * Phase 2 — Top Bar + Navbar only (kept for migration callers).
  */
 export function buildSouqFoundationPhase2Blocks(
-  storeNameEn = 'Souq Default Store',
-  storeNameAr = 'متجر سوق الافتراضي',
+  storeNameEn = 'My Store',
+  storeNameAr = 'متجري',
 ): SouqHomeBlock[] {
-  const nameEn = storeNameEn || 'Souq Default Store';
-  const nameAr = storeNameAr || 'متجر سوق الافتراضي';
+  const nameEn = storeNameEn || 'My Store';
+  const nameAr = storeNameAr || 'متجري';
   return [
     {
       id: 'top_bar',
@@ -107,11 +107,11 @@ export function buildSouqFoundationPhase2Blocks(
  * Default: all chrome + slider elements visible · placeholders only.
  */
 export function buildSouqFoundationPhase3Blocks(
-  storeNameEn = 'Souq Default Store',
-  storeNameAr = 'متجر سوق الافتراضي',
+  storeNameEn = 'My Store',
+  storeNameAr = 'متجري',
 ): SouqHomeBlock[] {
-  const nameEn = storeNameEn || 'Souq Default Store';
-  const nameAr = storeNameAr || 'متجر سوق الافتراضي';
+  const nameEn = storeNameEn || 'My Store';
+  const nameAr = storeNameAr || 'متجري';
   return [
     ...buildSouqFoundationPhase2Blocks(nameEn, nameAr),
     {
@@ -132,11 +132,11 @@ export function buildSouqFoundationPhase3Blocks(
  * Phase 5 — + Featured Categories (Owner Top-3: Hero · Circular · Lifestyle).
  */
 export function buildSouqFoundationPhase5Blocks(
-  storeNameEn = 'Souq Default Store',
-  storeNameAr = 'متجر سوق الافتراضي',
+  storeNameEn = 'My Store',
+  storeNameAr = 'متجري',
 ): SouqHomeBlock[] {
-  const nameEn = storeNameEn || 'Souq Default Store';
-  const nameAr = storeNameAr || 'متجر سوق الافتراضي';
+  const nameEn = storeNameEn || 'My Store';
+  const nameAr = storeNameAr || 'متجري';
   return [
     ...buildSouqFoundationPhase3Blocks(nameEn, nameAr),
     {
@@ -157,11 +157,11 @@ export function buildSouqFoundationPhase5Blocks(
  * Phase 4 / 6 — + Top · Upcoming · Advanced product sections (Owner Top-2 each).
  */
 export function buildSouqFoundationPhase6Blocks(
-  storeNameEn = 'Souq Default Store',
-  storeNameAr = 'متجر سوق الافتراضي',
+  storeNameEn = 'My Store',
+  storeNameAr = 'متجري',
 ): SouqHomeBlock[] {
-  const nameEn = storeNameEn || 'Souq Default Store';
-  const nameAr = storeNameAr || 'متجر سوق الافتراضي';
+  const nameEn = storeNameEn || 'My Store';
+  const nameAr = storeNameAr || 'متجري';
   return [
     ...buildSouqFoundationPhase5Blocks(nameEn, nameAr),
     {

@@ -159,15 +159,10 @@ const push = (area, name, r, pass, note = '') => {
 
   for (const [label, domain, expectSid] of [
     ['resolve-coffee', 'mieraf-ksa.com', 'store-coffee'],
-    ['resolve-souq-default', 'souq-default.mieraf-ksa.com', 'store-souq-default'],
   ]) {
     const resolve = await hit(`${b}/api/storefront/resolve-domain?domain=${domain}`);
     const sid = resolve.json?.store_id || resolve.json?.data?.store_id || resolve.json?.store?.id;
-    // souq-default may 404 if not provisioned — note honestly
-    const pass =
-      label === 'resolve-souq-default'
-        ? resolve.status === 200 || resolve.status === 404
-        : okApi(resolve) && String(sid || '').includes(expectSid.replace('store-', ''));
+    const pass = okApi(resolve) && String(sid || '').includes(expectSid.replace('store-', ''));
     push('central', label, resolve, pass, `store_id=${sid} status=${resolve.status}`);
   }
 

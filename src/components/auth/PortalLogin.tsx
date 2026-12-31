@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Clock,
   KeyRound,
-  Layers,
   Lock,
   Mail,
   Shield,
@@ -111,8 +110,6 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
   const isCoffee = resolvedStoreId === 'store-coffee';
   const isBleco = resolvedStoreId === 'store-bleco';
   const isFlowers = resolvedStoreId === 'store-1';
-  const isSouqDefault = resolvedStoreId === 'store-souq-default';
-  const isAhadStore = resolvedStoreId === 'store-ahadstore';
 
   const [loginSideImageUrl, setLoginSideImageUrl] = useState(DEFAULT_LOGIN_SIDE_IMAGE);
   const [identifier, setIdentifier] = useState('');
@@ -197,10 +194,8 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     if (isCoffee) return 'mieraf.sa8@gmail.com';
     if (isFlowers) return 'p4pakistan098@gmail.com';
     if (isBleco) return 'support@tanjeedmakkah.com';
-    if (isSouqDefault) return 'default@souq.mieraf-ksa.com';
-    if (isAhadStore) return 'ahadstore@mieraf-ksa.com';
     return '';
-  }, [isMaster, isCoffee, isFlowers, isBleco, isSouqDefault, isAhadStore]);
+  }, [isMaster, isCoffee, isFlowers, isBleco]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-portal', portal);

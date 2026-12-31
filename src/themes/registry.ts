@@ -155,7 +155,6 @@ export function resolveStoreTheme(
         if (p.startsWith('/coffee')) sId = 'store-coffee';
         else if (p.startsWith('/car') || p.startsWith('/bleco') || p.startsWith('/transport')) sId = 'store-bleco';
         else if (p.startsWith('/flowers') || p.startsWith('/hadaya') || p.startsWith('/gifts')) sId = 'store-1';
-        else if (p === '/store/souq-default' || p.startsWith('/store/souq-default/')) sId = 'store-souq-default';
         else {
           const host = (window.location.hostname || '').toLowerCase();
           if (host.includes('giftshop')) sId = 'store-1';
@@ -186,50 +185,36 @@ export function resolveStoreTheme(
 }
 
 /**
- * Warm the theme that matches THIS URL — never pull Selia on /coffee (or coffee on Selia hosts).
- * Wrong warm was loading SeliaApp + extra catalog on coffee buy (~1MB+ + duplicate API).
+ * Warm the theme this store last used (URL override → cached active theme → Selia default),
+ * so /coffee, /car and /flowers on Selia never download an unused legacy theme.
  */
 if (typeof window !== 'undefined') {
   try {
     const params = new URLSearchParams(window.location.search);
-    const explicitTheme = (params.get('theme') || '').toLowerCase().trim();
     const p = window.location.pathname.toLowerCase();
-    const storeQ = (params.get('store') || params.get('demo') || '').toLowerCase().trim();
     const isAdminRoute = p.startsWith('/admin') || p.startsWith('/master') || p.startsWith('/store/login');
     if (!isAdminRoute) {
-      const wantCoffee =
-        p.startsWith('/coffee') ||
-        p.startsWith('/public_html') ||
-        storeQ.includes('coffee') ||
-        storeQ.includes('hibrew') ||
-        (explicitTheme.includes('coffee') || explicitTheme.includes('hibrew'));
-      const wantBleco =
-        p.startsWith('/bleco') ||
-        p.startsWith('/car') ||
-        p.startsWith('/cars') ||
-        storeQ.includes('bleco') ||
-        storeQ.includes('car') ||
-        explicitTheme.includes('transport') ||
-        explicitTheme.includes('car') ||
-        explicitTheme.includes('bleco');
-      const wantFlora =
-        p.startsWith('/flowers') ||
-        storeQ.includes('flora') ||
-        storeQ.includes('gift') ||
-        storeQ === '1' ||
-        storeQ === 'store-1' ||
-        explicitTheme.includes('flora') ||
-        explicitTheme.includes('mecca') ||
-        explicitTheme.includes('gift');
-      if (wantCoffee) {
-        void import('./coffeeRoasters/CoffeeRoastersThemeView');
-      } else if (wantBleco) {
-        void import('./saudiaTransport/SaudiaTransportThemeView');
-      } else if (wantFlora) {
-        void import('./meccaGifts/MeccaGiftsThemeView');
-      } else {
-        void import('./souqSelia/SouqSeliaThemeView');
-      }
+      const host = window.location.hostname.toLowerCase();
+      const q = (params.get('store') || params.get('demo') || '').toLowerCase().trim();
+      const hint = q || p.match(/^\/((coffee|cars?|bleco|flowers|hadaya|gifts)(?=\/|$))/)?.[1] || host;
+      const sid = /coffee|hibrew|^(www\.)?mieraf-ksa\.com$/.test(hint)
+        ? 'store-coffee'
+        : /^(store-)?(cars?|bleco|alsaeedi)$|tanjeed/.test(hint)
+          ? 'store-bleco'
+          : /^(store-)?(1|flowers|hadaya|gifts)$|giftshop/.test(hint)
+            ? 'store-1'
+            : q && (q.startsWith('store-') ? q : `store-${q}`);
+      const tid = (params.get('theme') || readCachedActiveThemeId(sid)).toLowerCase().trim();
+      const load = !tid || isSeliaThemeId(tid)
+        ? import('./souqSelia/SouqSeliaThemeView')
+        : /coffee|hibrew|roaster/.test(tid)
+          ? import('./coffeeRoasters/CoffeeRoastersThemeView')
+          : /transport|car|bleco|saeedi/.test(tid)
+            ? import('./saudiaTransport/SaudiaTransportThemeView')
+            : /flora|gift|flowers|makkah/.test(tid)
+              ? import('./meccaGifts/MeccaGiftsThemeView')
+              : null;
+      void load?.catch(() => undefined);
     }
   } catch {
     /* ignore */

@@ -1,13 +1,12 @@
-import { 
-  Store, 
-  Customer, 
-  ChannelPerformance, 
-  Product, 
-  Order, 
-  ActivityItem, 
+import {
+  Store,
+  Customer,
+  ChannelPerformance,
+  Product,
+  Order,
+  ActivityItem,
   PlatformMetrics,
   DomainRecord,
-  DnsRecord,
   AuditLogItem,
   UpdateRelease,
   ThemeItem,
@@ -23,7 +22,6 @@ import { BLECO_STORE_PRODUCTS } from './blecoStoreData';
 import {
   COFFEE_STORE_PRODUCTS,
   COFFEE_STORE_MEDIA,
-  COFFEE_STORE_IDENTITY,
   COFFEE_STORE_WORKSPACE_PATH,
 } from './coffeeStoreData';
 import { syncCatalogImagesToMediaAssets } from '../utils/mediaOptimizer';
@@ -144,53 +142,12 @@ export const INITIAL_STORES: Store[] = [
     hostinger_status: 'connected',
     dns_status: 'pending',
   },
-  {
-    id: 'store-souq-default',
-    name: 'متجر سوق الافتراضي',
-    nameAr: 'متجر سوق الافتراضي',
-    nameEn: 'Souq Default Store',
-    slug: 'souq-default',
-    category: 'تجزئة عامة ومنتجات متنوعة',
-    categoryAr: 'تجزئة عامة ومنتجات متنوعة',
-    categoryEn: 'General Retail & Selected Products',
-    owner: 'منصة سوق للتجارة الإلكترونية',
-    ownerAr: 'منصة سوق للتجارة الإلكترونية',
-    ownerEn: 'Souq E-Commerce Platform',
-    ownerEmail: 'default@souq.mieraf-ksa.com',
-    plan: 'premium',
-    masterGrantedPro: true,
-    status: 'active',
-    productsCount: 0,
-    ordersCount: 0,
-    revenue: 0,
-    visitorsCount: 0,
-    lastActivity: 'Just now',
-    logo: '',
-    accentColor: '#0f766e',
-    dbIsolation: 'shared_store_id',
-    createdAt: '2024-04-01',
-    languages: { english: true, arabic: true },
-    hosting_id: 'hst-shared-01',
-    domain: 'souq-default.mieraf-ksa.com',
-    database_id: 'u393490678_ksa',
-    ssl_status: 'active',
-    deployment_status: 'live',
-    subscription_status: 'active',
-    demo_domain: 'souq-default.mieraf-ksa.com',
-    custom_domain: 'souq-default.mieraf-ksa.com',
-    hostinger_status: 'connected',
-    dns_status: 'verified',
-  },
 ];
-
-/** Clean slate for store-souq-default — zero seeded products (real DB empty state). */
-export const SOUQ_DEFAULT_PRODUCTS: Product[] = [];
 
 export const INITIAL_PRODUCTS: Record<string, Product[]> = {
   'store-1': HADAAYA_MAKKAH_PRODUCTS,
   'store-coffee': COFFEE_STORE_PRODUCTS,
   'store-bleco': BLECO_STORE_PRODUCTS,
-  'store-souq-default': SOUQ_DEFAULT_PRODUCTS,
 };
 
 const nowMs = Date.now();
@@ -2272,31 +2229,6 @@ export const INITIAL_STORE_THEMES: Record<string, ThemeItem[]> = {
       rating: 5.0,
     },
   ],
-  'store-souq-default': [
-    {
-      id: 'theme-souq-global-foundation',
-      storeId: 'store-souq-default',
-      name: 'أساس الألوان والخطوط الشاملة',
-      nameAr: 'أساس الألوان والخطوط الشاملة',
-      nameEn: 'Global Color & Fonts Foundation',
-      category: 'الأساس الشامل',
-      categoryAr: 'الأساس الشامل',
-      categoryEn: 'Foundation',
-      tagline: 'نظام موحد للألوان الشاملة وخطوط المتجر كبداية نظيفة لهذا النطاق فقط.',
-      taglineAr: 'نظام موحد للألوان الشاملة وخطوط المتجر كبداية نظيفة لهذا النطاق فقط.',
-      taglineEn: 'Clean-start global color palette and typography foundation for this domain only.',
-      previewColor: '#0f766e',
-      thumbnail: '/images/souq-placeholder-hero.svg',
-      badge: 'نشط',
-      badgeAr: 'نشط',
-      badgeEn: 'Active',
-      homepageStyles: ['Global Foundation'],
-      tier: 'basic',
-      activeStoresCount: 1,
-      isDefault: true,
-      rating: 0,
-    },
-  ],
 };
 
 /**
@@ -2311,35 +2243,6 @@ export function createDefaultStoreThemes(store: Store): ThemeItem[] {
   const categoryEn = store.categoryEn || store.category || 'E-Commerce Store';
   const isFlagship =
     store.id === 'store-1' || store.id === 'store-coffee' || store.id === 'store-bleco';
-
-  // Selia DEFULTTHMES pilots — only real active Selia card (no fake common catalog rows)
-  if (store.id === 'store-ahadstore' || store.id === 'store-souq-default') {
-    return [
-      {
-        id: 'theme-souq-selia-default',
-        storeId: store.id,
-        name: 'سيليا — الثيم الافتراضي',
-        nameAr: 'سيليا — الثيم الافتراضي',
-        nameEn: 'Selia — Default Theme',
-        category: categoryAr,
-        categoryAr,
-        categoryEn,
-        tagline: 'ثيم سيليا الرسمي — التخصيص من واجهة المتجر بعد تسجيل دخول التاجر.',
-        taglineAr: 'ثيم سيليا الرسمي — التخصيص من واجهة المتجر بعد تسجيل دخول التاجر.',
-        taglineEn: 'Official Selia pack — Customize on the live storefront after merchant login.',
-        previewColor: accent || '#0f766e',
-        thumbnail: '/theme-mockups/device_selia.jpg',
-        badge: 'نشط',
-        badgeAr: 'نشط',
-        badgeEn: 'Active',
-        homepageStyles: ['Selia Maison'],
-        tier: 'full',
-        activeStoresCount: 1,
-        isDefault: true,
-        rating: 5.0,
-      },
-    ];
-  }
 
   // Post-pilot / template stores → real Souq common theme IDs (docs/36–38)
   if (!isFlagship) {
@@ -2500,29 +2403,6 @@ export const INITIAL_DOMAINS: DomainRecord[] = [
       { type: 'A', host: '@', value: '185.199.108.155', ttl: 3600, status: 'verified' },
       { type: 'CNAME', host: 'www', value: 'tanjeedmakkah.com', ttl: 3600, status: 'verified' },
       { type: 'TXT', host: '_unityteck-verify', value: 'unityteck-domain-verification=store-bleco-active', ttl: 3600, status: 'verified' },
-    ],
-  },
-  {
-    id: 'dom-souq-default',
-    storeId: 'store-souq-default',
-    domainName: 'souq-default.mieraf-ksa.com',
-    sslStatus: 'active',
-    dnsVerified: true,
-    hostingTier: 'Hostinger Cloud',
-    monthlyFee: 0,
-    paymentReceived: true,
-    status: 'active',
-    nameservers: ['ns1.dns-parking.com', 'ns2.dns-parking.com'],
-    registeredDate: '2024-04-01',
-    hostingId: 'hst-shared-01',
-    databaseId: 'u393490678_ksa',
-    deploymentStatus: 'live',
-    hostingerPlan: 'Hostinger Cloud',
-    serverIp: '185.199.108.153',
-    domainType: 'subdomain',
-    dnsRecords: [
-      { type: 'A', host: 'souq-default', value: '185.199.108.153', ttl: 3600, status: 'verified' },
-      { type: 'TXT', host: '_unityteck-verify', value: 'unityteck-domain-verification=store-souq-default-active', ttl: 3600, status: 'verified' },
     ],
   },
 ];
@@ -4104,7 +3984,7 @@ INITIAL_MEDIA['store-bleco'] = [
 // Never overwrite store-1, store-coffee, or store-bleco!
 ['store-fahad', 'store-jawad', 'store-ali'].forEach((id) => {
   if (!INITIAL_PRODUCTS[id]) {
-    INITIAL_PRODUCTS[id] = (SOUQ_DEFAULT_PRODUCTS || []).map((p) => ({ ...p, storeId: id, id: `${id}-${p.id}` }));
+    INITIAL_PRODUCTS[id] = [];
   }
   if (!INITIAL_ORDERS[id]) {
     INITIAL_ORDERS[id] = [];

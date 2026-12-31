@@ -24,7 +24,7 @@ class HostingerCloudPolicyTest extends TestCase
 
     public function test_new_and_central_stores_use_shared_central(): void
     {
-        foreach (['store-coffee', 'store-bleco', 'store-souq-default', 'store-abc123'] as $id) {
+        foreach (['store-coffee', 'store-bleco', 'store-abc123'] as $id) {
             $this->assertFalse(HostingerCloud::isFlowersStore($id));
             $this->assertSame('central', HostingerCloud::accountFor($id));
 

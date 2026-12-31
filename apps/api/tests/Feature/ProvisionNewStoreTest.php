@@ -119,31 +119,6 @@ class ProvisionNewStoreTest extends TestCase
         $this->assertSame('theme-souq-common-boutique', $active);
     }
 
-    public function test_ensure_template_store_is_premium_on_central(): void
-    {
-        $store = app(ProvisionNewStoreService::class)->ensureTemplateStore();
-
-        $this->assertSame(ProvisionNewStoreService::TEMPLATE_STORE_ID, $store->id);
-        $this->assertSame(ProvisionNewStoreService::TEMPLATE_NAME_AR, $store->name);
-        $this->assertSame('premium', $store->plan);
-        $this->assertSame(DefaultTheme::CATALOG_ID, StoreTheme::withoutGlobalScope('store')
-            ->where('store_id', $store->id)
-            ->value('theme_id'));
-        $this->assertStringContainsString('mieraf-ksa.com', (string) $store->demo_domain);
-        $this->assertSame(6, Product::withoutGlobalScope('store')->where('store_id', $store->id)->count());
-        $this->assertTrue(
-            \App\Models\SeoConfig::withoutGlobalScope('store')->where('store_id', $store->id)->exists()
-        );
-        $this->assertGreaterThanOrEqual(
-            1,
-            \App\Models\PaymentGateway::withoutGlobalScope('store')->where('store_id', $store->id)->count()
-        );
-        $this->assertGreaterThanOrEqual(
-            1,
-            \App\Models\ShippingZone::withoutGlobalScope('store')->where('store_id', $store->id)->count()
-        );
-    }
-
     public function test_flagship_bootstrap_is_noop(): void
     {
         foreach (['store-1', 'store-coffee', 'store-bleco'] as $flagshipId) {

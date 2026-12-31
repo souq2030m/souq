@@ -12,7 +12,7 @@ export interface SouqSeliaThemeViewProps {
 
 /**
  * Unified Souq mount for Selia default theme — ALL stores (Flowers, Coffee, Car/Bleco,
- * Ahad, Souq Default, and every new merchant) with strict store_id isolation.
+ * and every new merchant) with strict store_id isolation.
  * - Customer / guest: zero Studio / Customize chrome
  * - Merchant admin preview (`isAdmin`): runtime Customize + Save/Publish bar
  * - Catalog/categories/orders/payments/shipping: Hostinger Laravel MySQL API for active `store_id` only
@@ -33,12 +33,6 @@ export const SouqSeliaThemeView: React.FC<SouqSeliaThemeViewProps> = ({
         .toLowerCase();
       const path = (window.location.pathname || '').toLowerCase();
 
-      if (raw === 'souq-default' || raw === 'store-souq-default' || path.startsWith('/store/souq-default')) {
-        return 'store-souq-default';
-      }
-      if (raw === 'ahadstore' || raw === 'store-ahadstore' || raw === 'ahad') {
-        return 'store-ahadstore';
-      }
       if (raw === 'coffee' || raw === 'store-coffee' || raw === 'hibrew' || path.startsWith('/coffee')) {
         return 'store-coffee';
       }
@@ -83,8 +77,6 @@ export const SouqSeliaThemeView: React.FC<SouqSeliaThemeViewProps> = ({
       const host = (window.location.hostname || '').toLowerCase();
       if (host.includes('giftshop') || host.includes('makkahfresh')) return 'store-1';
       if (host.includes('tanjeedmakkah') || host.includes('bleco')) return 'store-bleco';
-      if (host.includes('ahadstore')) return 'store-ahadstore';
-      if (host.includes('souq-default')) return 'store-souq-default';
       if (host === 'mieraf-ksa.com' || host === 'www.mieraf-ksa.com') return 'store-coffee';
       const subMatch = host.match(/^([a-z0-9-]+)\.mieraf-ksa\.com$/);
       if (subMatch?.[1] && subMatch[1] !== 'www') {
@@ -94,7 +86,7 @@ export const SouqSeliaThemeView: React.FC<SouqSeliaThemeViewProps> = ({
 
     // 4) Context activeStore fallback
     if (activeStore?.id) return activeStore.id;
-    return 'store-souq-default';
+    return '';
   }, [explicitStoreId, activeStore?.id]);
 
   // Strict store_id match ONLY — never borrow another store's identity (e.g. Flowers → new merchant)
@@ -166,6 +158,8 @@ export const SouqSeliaThemeView: React.FC<SouqSeliaThemeViewProps> = ({
   }, [hasDashboardAccess]);
 
   const effectiveIsAdmin = Boolean(dashboardLoggedIn && (isAdmin || dashboardLoggedIn));
+
+  if (!storeId) return null;
 
   return (
     <SeliaApp

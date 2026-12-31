@@ -21,7 +21,7 @@ alwaysApply: true
 2. **Never** delete products, categories, orders, customers, media library files.
 3. Carry fills **empty / placeholder** slots only — do not overwrite merchant images already on the target theme.
 4. Exclude only `souq-placeholder*` (and empty) — Flowers `/images/hadaya_*` etc. **are** carry-eligible merchant/theme media.
-5. Scope = **every store** (flowers, coffee, bleco, souq-default, new tenants) — no Flowers-only fork.
+5. Scope = **every store** (flowers, coffee, bleco, new tenants) — no Flowers-only fork.
 6. Empty catalog category `image_url` → empty / keep theme slot — **zero fake** Unsplash invent.
 7. Flora hardcoded category/banner paths ≠ platform truth — merchant must set **Categories admin** images for cross-theme carry (`default-themes-full-dynamic-api-lock`).
 8. Default themes: checkout · cart · pay · shipping · SEO · tracking · abandoned · invoices · loyalty · coupons · gift cards · reports · WhatsApp/notifications · customer profile = **DB/API only** (same rule file).

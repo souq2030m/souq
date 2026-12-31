@@ -533,10 +533,6 @@ const files = [
     remote: 'app/Services/Theme/ThemeEntitlementService.php',
   },
   {
-    local: 'apps/api/scripts/ensure-souq-default-store.php',
-    remote: 'scripts/ensure-souq-default-store.php',
-  },
-  {
     local: 'apps/api/app/Http/Controllers/Api/SouqMarketplaceController.php',
     remote: 'app/Http/Controllers/Api/SouqMarketplaceController.php',
   },

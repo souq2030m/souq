@@ -137,6 +137,7 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **P5-04** | Repo cleanup + per-store folders + lean-code rule | **DONE** 2026-12-31 |
 | **P5-05** | Phase 2 cleanup (unused files, dead code, images, deps, stronger lean rule) | **DONE** 2026-12-31 |
 | **P5-06** | Backups, outer `D:\sueman` folders, duplicate `public/` images, moving existing code | **OPEN** · Owner pick needed · see `SOUQ_OPTIMIZATION_REPORT.md` |
+| **P5-07** | Remove `store-souq-default` + `store-ahadstore` everywhere, safe speed fixes | **DONE** 2026-12-31 · Owner: deploy + delete `ahadstore` subdomain in Hostinger |
 
 ## Explicitly deferred (need Owner / provider)
 

@@ -30,7 +30,6 @@ export type CreateOrderPaymentOption = {
 const BASE =
   typeof window !== 'undefined' &&
   (window.location.hostname.includes('mieraf-ksa.com') ||
-   window.location.hostname.includes('souq-default') ||
    window.location.hostname.includes('tanjeedmakkah.com') ||
    window.location.hostname.includes('giftshop-sa.com'))
     ? 'https://mieraf-ksa.com/payment-methods'

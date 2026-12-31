@@ -40,7 +40,7 @@
 | Dir | Role |
 |-----|------|
 | `souqSelia/` | Default/Selia pack (Flowers + many tenants) |
-| `souqGlobalFoundation/` | Foundation / souq-default DB theme |
+| `souqGlobalFoundation/` | Foundation theme |
 | `souqCommon/` | Common retail pack helpers |
 | `coffeeRoasters/` | Flagship HiBrew (UI lock) |
 | `meccaGifts/` / `flowersPremium/` | Flowers legacy paths |

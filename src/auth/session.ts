@@ -121,7 +121,7 @@ const STORAGE_KEY = 'unityteck_auth';
 const BACKUP_STORAGE_KEY = 'unityteck_auth_lifetime_backup';
 const LIFETIME_FLAG = 'unityteck_session_lifetime';
 const EXPLICIT_LOGOUT_KEY = 'unityteck_explicit_logout';
-/** Cross-subdomain Sign out flag (apex logout must kill ahadstore.*. localStorage session). */
+/** Cross-subdomain Sign out flag (apex logout must kill subdomain localStorage session). */
 const LOGOUT_COOKIE = 'unityteck_explicit_logout';
 /** ~10 years. Session ends only when the admin signs out. */
 const COOKIE_MAX_AGE_SEC = 60 * 60 * 24 * 365 * 10;
@@ -141,7 +141,7 @@ function readCookieSession(): string | null {
   return null;
 }
 
-/** Share merchant session across *.mieraf-ksa.com (admin apex → ahadstore subdomain Customize). */
+/** Share merchant session across *.mieraf-ksa.com (admin apex → subdomain Customize). */
 function authCookieDomainAttr(): string {
   try {
     const host = String(typeof location !== 'undefined' ? location.hostname || '' : '')
@@ -370,7 +370,7 @@ export function clearAuthSession(force = false): void {
 
     purgeLocalSessionCopies();
     writeCookieSession(null);
-    // Shared across *.mieraf-ksa.com so ahadstore storefront drops Customize immediately.
+    // Shared across *.mieraf-ksa.com so subdomain storefront drops Customize immediately.
     writeExplicitLogoutCookie(true);
     emitAuthChange();
   } catch {

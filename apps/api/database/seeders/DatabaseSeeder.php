@@ -36,8 +36,6 @@ class DatabaseSeeder extends Seeder
         $this->seedStoreOne();
         $this->seedStoreCoffee();
         $this->seedStoreBleco();
-        // Platform template for ALL new merchants (Premium 500 + common themes) — docs/38
-        app(\App\Services\Store\ProvisionNewStoreService::class)->ensureTemplateStore();
     }
 
     protected function seedPlans(): void

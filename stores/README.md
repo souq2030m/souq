@@ -7,8 +7,6 @@ One folder per store. Each folder lists where that store's existing files live a
 | [flowers/](flowers/README.md) | Flowers (Makkah Fresh Flowers) | `store-1` |
 | [coffee/](coffee/README.md) | Coffee (HiBrew) | `store-coffee` |
 | [car/](car/README.md) | Car (Al-Saeedi / Bleco) | `store-bleco` |
-| [ahadstore/](ahadstore/README.md) | Ahad Store | `store-ahadstore` |
-| [souq-default/](souq-default/README.md) | Souq Default (template store) | `store-souq-default` |
 
 ## Layout
 

@@ -30,16 +30,6 @@ use Illuminate\Support\Str;
  */
 final class ProvisionNewStoreService
 {
-    /** Living template tenant Master can open / clone from (central). */
-    public const TEMPLATE_STORE_ID = 'store-souq-default';
-
-    public const TEMPLATE_SLUG = 'souq-default';
-
-    /** Official bilingual name (KSA). */
-    public const TEMPLATE_NAME_AR = 'متجر سوق الافتراضي';
-
-    public const TEMPLATE_NAME_EN = 'Souq Default Store';
-
     public const CENTRAL_HOST = 'mieraf-ksa.com';
 
     public const MERCHANT_PUBLIC_HOST = 'souq-point.com';
@@ -104,74 +94,10 @@ final class ProvisionNewStoreService
         ];
     }
 
-    /**
-     * Ensure the platform template store exists (Premium 500 + full pack).
-     * Name: متجر سوق الافتراضي / Souq Default Store
-     */
-    public function ensureTemplateStore(): Store
-    {
-        $existing = Store::query()->find(self::TEMPLATE_STORE_ID);
-        if ($existing) {
-            $existing->fill([
-                'name' => self::TEMPLATE_NAME_AR,
-                'plan' => 'premium',
-                'status' => 'active',
-                'locale' => 'ar',
-                'text_direction' => 'rtl',
-                'timezone' => 'Asia/Riyadh',
-                'currency' => 'SAR',
-                'city' => $existing->city ?: 'Riyadh',
-                'country' => $existing->country ?: 'SA',
-                'category' => $existing->category ?: 'General Retail',
-                'accent_color' => $existing->accent_color ?: '#0f766e',
-                'subscription_status' => 'active',
-                'demo_domain' => $existing->demo_domain ?: (self::TEMPLATE_SLUG.'.'.self::CENTRAL_HOST),
-            ])->save();
-
-            $emptyCatalog = Product::withoutGlobalScope('store')
-                ->where('store_id', $existing->id)
-                ->count() === 0;
-            $this->bootstrap($existing->fresh(), seedStarterCatalog: $emptyCatalog);
-
-            return $existing->fresh();
-        }
-
-        $store = Store::query()->create([
-            'id' => self::TEMPLATE_STORE_ID,
-            'name' => self::TEMPLATE_NAME_AR,
-            'slug' => self::TEMPLATE_SLUG,
-            'status' => 'active',
-            'plan' => 'premium',
-            'master_granted_pro' => false,
-            'currency' => 'SAR',
-            'locale' => 'ar',
-            'text_direction' => 'rtl',
-            'timezone' => 'Asia/Riyadh',
-            'phone' => null,
-            'email' => 'default@souq.mieraf-ksa.com',
-            'login_email_active' => false,
-            'owner_name' => 'منصة سوق',
-            'city' => 'Riyadh',
-            'country' => 'SA',
-            'category' => 'General Retail',
-            'logo' => 'store',
-            'accent_color' => '#0f766e',
-            'hosting_mode' => 'shared',
-            'db_isolation' => 'shared_store_id',
-            'subscription_status' => 'active',
-            'demo_domain' => self::TEMPLATE_SLUG.'.'.self::CENTRAL_HOST,
-        ]);
-
-        $this->bootstrap($store, seedStarterCatalog: true);
-
-        return $store->fresh();
-    }
-
     public function installDefaultTheme(Store $store): StoreTheme
     {
-        $isTemplate = $store->id === self::TEMPLATE_STORE_ID;
-        $nameEn = $isTemplate ? self::TEMPLATE_NAME_EN : (string) ($store->name ?: 'My Store');
-        $nameAr = $isTemplate ? self::TEMPLATE_NAME_AR : (string) ($store->name ?: 'متجري');
+        $nameEn = (string) ($store->name ?: 'My Store');
+        $nameAr = (string) ($store->name ?: 'متجري');
         $accent = $store->accent_color ?: '#0f766e';
         $planCode = Plans::effectiveCode($store);
         $planMeta = DefaultTheme::settingsForPlan($planCode, $store);
@@ -213,7 +139,7 @@ final class ProvisionNewStoreService
             // Platform template store always refreshes default home blocks (easiest styles).
             // Other merchants: never wipe customize/builder if already customized.
             $hasMerchantWork = ! empty($prev['draft']) || ! empty($prev['builder']['draft_blocks'] ?? null);
-            if ($hasMerchantWork && $existing->theme_id && ! $isTemplate) {
+            if ($hasMerchantWork && $existing->theme_id) {
                 return $existing;
             }
             $existing->fill([
@@ -602,11 +528,9 @@ final class ProvisionNewStoreService
             return true;
         }
 
-        $demo = (string) ($store->demo_domain ?: (self::TEMPLATE_SLUG.'.'.self::CENTRAL_HOST));
+        $demo = (string) ($store->demo_domain ?: ($store->slug ?: $store->id).'.'.HostingerCloud::merchantPublicHost());
         $origin = 'https://'.$demo;
-        $brand = $store->id === self::TEMPLATE_STORE_ID
-            ? self::TEMPLATE_NAME_AR
-            : (string) $store->name;
+        $brand = (string) $store->name;
         $city = trim((string) ($store->city ?: 'Riyadh')) ?: 'Riyadh';
         $cityAr = match (mb_strtolower($city)) {
             'makkah', 'mecca', 'مكة', 'مكة المكرمة' => 'مكة المكرمة',
@@ -635,7 +559,7 @@ final class ProvisionNewStoreService
             'indexing_api_enabled' => false,
             'sitemap_url' => $origin.'/sitemap.xml',
             'extra' => [
-                'meta_title_en' => ($store->id === self::TEMPLATE_STORE_ID ? self::TEMPLATE_NAME_EN : (string) $store->name)." | Online store in {$city}, Saudi Arabia",
+                'meta_title_en' => $brand." | Online store in {$city}, Saudi Arabia",
                 'meta_description_en' => "{$brand} on Souq Platform — shop online with delivery across Saudi Arabia ({$city}).",
                 'keywords_en' => $kwEn,
                 'keywords_ar' => $kwAr,

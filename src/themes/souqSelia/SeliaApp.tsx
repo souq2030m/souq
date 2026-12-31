@@ -135,7 +135,7 @@ function seliaLiveViewUrl(storeId: string): string {
   if (typeof window !== 'undefined') {
     const host = window.location.hostname.toLowerCase();
     const onLocal = host === 'localhost' || host.startsWith('127.') || host.endsWith('.local');
-    // Already on this store's real host (giftshop / ahadstore / souq-default / custom)
+    // Already on this store's real host (giftshop / subdomain / custom)
     if (
       !onLocal &&
       host !== 'mieraf-ksa.com' &&
@@ -147,7 +147,7 @@ function seliaLiveViewUrl(storeId: string): string {
       return `${window.location.origin}/`;
     }
     if (onLocal) {
-      const slug = adminSlugFromStoreId(sid) || 'souq-default';
+      const slug = adminSlugFromStoreId(sid) || sid;
       return `${window.location.origin}/?store=${encodeURIComponent(slug)}`;
     }
   }
@@ -161,8 +161,8 @@ function seliaLiveViewUrl(storeId: string): string {
   if (sid === 'store-bleco' || sid === 'bleco' || sid === 'car') {
     return 'https://mieraf-ksa.com/?store=car';
   }
-  const slug = adminSlugFromStoreId(sid) || 'ahadstore';
-  return `https://${slug}.souq-point.com/`;
+  const slug = adminSlugFromStoreId(sid);
+  return slug ? `https://${slug}.souq-point.com/` : 'https://souq-point.com/';
 }
 
 export type SeliaAppProps = {
@@ -233,7 +233,7 @@ function sanitizeTopBarMessages(storeId: string, topBar: ThemeConfig['topBar'] |
 }
 
 export function SeliaApp({
-  storeId = 'store-souq-default',
+  storeId = '',
   isAdmin = false,
   initialPage = 'home',
   merchantNameEn = '',
@@ -439,11 +439,7 @@ export function SeliaApp({
                 ? 'mieraf-ksa.com'
                 : storeId === 'store-bleco'
                   ? 'tanjeedmakkah.com'
-                  : storeId === 'store-ahadstore'
-                    ? 'ahadstore.mieraf-ksa.com'
-                    : storeId === 'store-souq-default'
-                      ? 'souq-default.mieraf-ksa.com'
-                      : !isLocal && host
+                  : !isLocal && host
                         ? host
                         : '';
           if (domain) {

@@ -5,7 +5,6 @@ import { ExternalLink, Globe, LayoutTemplate, Lock, Sparkles } from 'lucide-reac
 import { planHasFullThemes, planInfoForStore } from '../../auth/plans';
 import { getDefaultStoreTheme } from '../../auth/defaultTheme';
 import { useToast } from '../common/ToastProvider';
-import { SouqGlobalColorFontsPanel } from './themeSettings/SouqGlobalColorFontsPanel';
 import { preloadVisualThemeBuilder } from './visualBuilder/preloadVisualBuilder';
 import { ThemeBuilderLoadingShell } from './visualBuilder/ThemeBuilderLoadingShell';
 import { buildStorefrontHomeUrl } from '../../utils/storefrontLinks';
@@ -115,14 +114,10 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
       currentThemeId?.includes('coffee'));
 
   const isSouqStore =
-    activeStore.id === 'store-souq-default' ||
-    activeStore.slug === 'souq-default' ||
     (!isCarStore && !isCoffeeStore && activeStore.id !== 'store-1');
 
   /** Selia pack: Customize + Page Builder live in theme StudioBar (merchant login only). */
   const hideDashboardThemeBuilder =
-    activeStore.id === 'store-ahadstore' ||
-    activeStore.id === 'store-souq-default' ||
     currentThemeId === 'theme-souq-selia-default' ||
     String(currentThemeId || '').includes('selia');
 
@@ -132,7 +127,7 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
       ? 'coffee'
       : activeStore.id === 'store-1'
         ? 'hadaya'
-        : activeStore.slug || 'souq-default';
+        : activeStore.slug || activeStore.id;
   const localStorefrontUrl = buildStorefrontHomeUrl({ storeSlug });
 
   const isLocalHost =
@@ -150,9 +145,7 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
 
   const liveStoreHref = isLocalHost
     ? localStorefrontUrl
-    : activeStore.id === 'store-souq-default' || activeStore.slug === 'souq-default'
-      ? 'https://souq-default.mieraf-ksa.com/?store=souq-default'
-      : activeStore.custom_domain
+    : activeStore.custom_domain
         ? `https://${activeStore.custom_domain}/`
         : activeStore.demo_domain
           ? `https://${activeStore.demo_domain}/`
@@ -381,72 +374,6 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
       }}
     />
   );
-
-  if (activeStore.id === 'store-souq-default' || activeStore.slug === 'souq-default') {
-    return (
-      <div
-        className="u-page p-4 sm:p-6 space-y-6 max-w-[1600px] mx-auto w-full min-w-0"
-        style={{ color: 'var(--text)', fontFamily: 'var(--font-ui)' }}
-      >
-        {installedThemesGrid}
-        {hideDashboardThemeBuilder ? (
-          <div
-            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-          >
-            <p className="text-xs font-medium min-w-0" style={{ color: 'var(--muted)' }}>
-              {isAr
-                ? 'تخصيص سيليا من المتجر المباشر بعد تسجيل دخول التاجر — زر التخصيص داخل الثيم.'
-                : 'Selia Customize opens on the live storefront after merchant login — StudioBar inside the theme.'}
-            </p>
-            <a
-              href={liveStoreHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="unity-btn-primary shrink-0 justify-center px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 no-underline cursor-pointer"
-              onClick={(e) => {
-                if (onOpenStorefront && isLocalHost) {
-                  e.preventDefault();
-                  onOpenStorefront();
-                }
-              }}
-            >
-              <Sparkles className="w-4 h-4" />
-              {isAr ? 'تخصيص الثيم' : 'Customize Theme'}
-            </a>
-          </div>
-        ) : null}
-        <SouqGlobalColorFontsPanel
-          storefrontHref={liveStoreHref}
-          onOpenStorefront={isLocalHost ? onOpenStorefront : undefined}
-          onOpenPageBuilder={
-            hideDashboardThemeBuilder
-              ? undefined
-              : () => openVisualBuilder(currentThemeId, 'home')
-          }
-        />
-
-        {!hideDashboardThemeBuilder && !onCustomizeTheme && isVisualBuilderOpen && (
-          <React.Suspense fallback={<ThemeBuilderLoadingShell />}>
-            <VisualThemeBuilder
-              isOpen={isVisualBuilderOpen}
-              themeId={builderThemeId || currentThemeId}
-              initialPage={builderInitialPage as any}
-              onClose={requestCloseVisualBuilder}
-              onPublishSuccess={() => {
-                toast(
-                  isAr
-                    ? 'تم نشر تعديلات الشريط العلوي على المتجر'
-                    : 'Top Bar changes published to the storefront',
-                  'success',
-                );
-              }}
-            />
-          </React.Suspense>
-        )}
-      </div>
-    );
-  }
 
   return (
     <div

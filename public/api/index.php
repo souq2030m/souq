@@ -863,10 +863,9 @@ if (str_starts_with($hostName, 'www.')) {
 }
 $hostStore = match ($hostName) {
     'mieraf-ksa.com' => 'store-coffee',
-    'souq-default.mieraf-ksa.com' => 'store-souq-default',
     'tanjeedmakkah.com' => 'store-bleco',
     'giftshop-sa.com' => 'store-1',
-    default => (str_contains($hostName, 'souq-default') ? 'store-souq-default' : ''),
+    default => '',
 };
 $storeId = $headerStoreId ?: ($queryStoreId ?: $hostStore);
 $GLOBALS['souq_pdo'] = $pdo;
@@ -1309,9 +1308,7 @@ function resolveLiveStoreId(PDO $pdo, string $key): ?string {
     $key = strtolower(trim($key));
     if ($key === '') {
         $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
-        if (str_contains($host, 'souq-default')) {
-            $key = 'store-souq-default';
-        } elseif (str_contains($host, 'giftshop')) {
+        if (str_contains($host, 'giftshop')) {
             $key = 'store-1';
         } elseif (str_contains($host, 'tanjeed')) {
             $key = 'store-bleco';
@@ -1346,9 +1343,6 @@ function resolveLiveStoreId(PDO $pdo, string $key): ?string {
         'mieraf-ksa.com/bleco' => 'store-bleco',
         'mieraf-ksa.com/cars' => 'store-bleco',
         'mieraf-ksa.com/car' => 'store-bleco',
-        'souq-default' => 'store-souq-default',
-        'souq-default.mieraf-ksa.com' => 'store-souq-default',
-        'store-souq-default' => 'store-souq-default',
     ];
     $found = null;
     while ($row = $stmt->fetch()) {
@@ -3693,8 +3687,6 @@ if ($uri === '/storefront/resolve-domain' && $method === 'GET') {
             $pathResolved = 'store-coffee';
         } elseif (str_starts_with($pathHint, '/flowers') || str_starts_with($pathHint, '/hadaya')) {
             $pathResolved = 'store-1';
-        } elseif (str_starts_with($pathHint, '/store/souq-default')) {
-            $pathResolved = 'store-souq-default';
         }
     }
     $resolved = $pathResolved ?? ($domain !== '' ? resolveLiveStoreId($pdo, $domain) : null);
@@ -3741,7 +3733,6 @@ if ($uri === '/storefront/resolve-domain' && $method === 'GET') {
             'store-coffee' => 'coffee-roasters',
             'store-bleco' => 'saudia-transport',
             'store-1' => 'theme-flora-luxe',
-            'store-souq-default' => 'theme-souq-selia-default',
             default => 'theme-souq-selia-default',
         };
     }
@@ -3773,13 +3764,7 @@ if ($uri === '/storefront/resolve-domain' && $method === 'GET') {
 
 if ($uri === '/settings' && $method === 'GET') {
     $key = trim((string)($_GET['store_id'] ?? $_GET['storeId'] ?? $storeId));
-    if ($key === '') {
-        $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
-        if (str_contains($host, 'souq-default')) {
-            $key = 'store-souq-default';
-        }
-    }
-    $resolved = resolveLiveStoreId($pdo, $key) ?? ($key !== '' ? $key : 'store-souq-default');
+    $resolved = resolveLiveStoreId($pdo, $key) ?? $key;
     $st = $pdo->prepare('SELECT * FROM stores WHERE id = ?');
     $st->execute([$resolved]);
     $row = $st->fetch() ?: [];
@@ -3790,12 +3775,12 @@ if ($uri === '/settings' && $method === 'GET') {
     $section = explode(':', $section)[0];
     if ($section === 'branding' && empty($data['branding'])) {
         $data['branding'] = [
-            'name' => (string)($row['name'] ?? 'متجر سوق الافتراضي'),
+            'name' => (string)($row['name'] ?? ''),
             'logo' => (string)($row['logo'] ?? ''),
             'accent_color' => (string)($row['accent_color'] ?? '#3e0f77'),
             'primaryColor' => (string)($row['accent_color'] ?? '#3e0f77'),
             'secondaryColor' => '#d5a027',
-            'email' => (string)($row['email'] ?? 'info@souq-default.mieraf-ksa.com'),
+            'email' => (string)($row['email'] ?? ''),
             'phone' => (string)($row['phone'] ?? ''),
         ];
     }

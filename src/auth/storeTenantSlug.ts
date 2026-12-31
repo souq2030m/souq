@@ -15,8 +15,6 @@ const FLAGSHIP_ID_TO_SLUG: Record<string, string> = {
   'store-1': 'flowers',
   'store-coffee': 'coffee',
   'store-bleco': 'car',
-  'store-souq-default': 'souq-default',
-  'store-ahadstore': 'ahadstore',
 };
 
 const FLAGSHIP_SLUG_TO_ID: Record<string, string> = {
@@ -41,11 +39,6 @@ const FLAGSHIP_SLUG_TO_ID: Record<string, string> = {
   alsaeedi: 'store-bleco',
   blacko: 'store-bleco',
   transport: 'store-bleco',
-  'souq-default': 'store-souq-default',
-  'store-souq-default': 'store-souq-default',
-  ahadstore: 'store-ahadstore',
-  'store-ahadstore': 'store-ahadstore',
-  ahad: 'store-ahadstore',
 };
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -88,7 +81,7 @@ export function isCentralApexHost(hostname: string | null | undefined): boolean 
 /**
  * Hostname → login/admin store slug.
  * Order: dedicated flagship hosts → central subdomain → apex coffee.
- * Banned: host.includes('mieraf') (matches ahadstore.mieraf-ksa.com).
+ * Banned: host.includes('mieraf') (matches {slug}.mieraf-ksa.com).
  */
 export function resolveTenantSlugFromHostname(hostname: string | null | undefined): string {
   const host = normalizeHostname(String(hostname || ''));

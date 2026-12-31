@@ -34,9 +34,6 @@ Yeh index **poori docs folder** ko task ke hisaab se arrange karti hai. Naye age
 | **`38-souq-common-themes-steps-stores-domains.md`** | **Owner steps:** flowers/coffee/car vs common; kis domain pe; kaise banaye / buy / activate |
 | `36-souq-common-theme-subscription-marketplace.md` | Policy: 100/300/500, entitlements, AI price-first, Master powers |
 | `37-souq-common-theme-settings-schema.md` | Shared Customize panels (ثيمات المتجر.docx) |
-| **`41-souq-default-template-theme-execution.md`** | **Step SDT-xx: `store-souq-default` template → all new merchants** |
-| **`47-souq-default-ai-agent-handoff-next.md`** | **Naya AI agent: LIVE NEXT + admin links + integrity path (chat history nahi)** |
-| `46-souq-default-section-approval-workflow.md` | Section-by-section Top Bar → … approval checklist |
 | `31-page-builder-theme-customizer-execution.md` | Builder step status PB-xx |
 | `09-visual-theme-builder.md` | Concept / builder vision |
 | `23-storefront-themes-elementor-customizer-guide.md` | Storefront customizer guide |

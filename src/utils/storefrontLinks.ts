@@ -56,14 +56,6 @@ export function storeIdFromPublicLocation(
   const hint = (pathSlug || queryHint).toLowerCase().trim();
 
   if (
-    hint === 'souq-default' ||
-    hint === 'store-souq-default' ||
-    pathSlug === 'souq-default'
-  ) {
-    return 'store-souq-default';
-  }
-
-  if (
     hint === 'coffee' ||
     hint === 'store-coffee' ||
     hint === 'coffee-store' ||
@@ -146,9 +138,6 @@ export function storefrontMountPath(storeSlug?: string | null): string {
     raw === 'store-1'
   ) {
     return '/flowers';
-  }
-  if (raw === 'souq-default' || raw === 'souqdefault') {
-    return '/store/souq-default';
   }
   const clean = raw.replace(/[^a-z0-9-]/g, '');
   // New common tenants: stable public preview under /store/{slug}

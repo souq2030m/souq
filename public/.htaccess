@@ -34,7 +34,7 @@ DirectoryIndex storefront-shell.php index.html
   # Immutable caching for hashed assets
   <FilesMatch "\.(js|mjs|css|woff2?|png|jpe?g|webp|svg)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
-    # Tenant hosts (e.g. souq-default.mieraf-ksa.com) load Vite modules cross-origin
+    # Tenant hosts (e.g. {slug}.mieraf-ksa.com) load Vite modules cross-origin
     Header set Access-Control-Allow-Origin "*"
     Header set Access-Control-Allow-Methods "GET, HEAD, OPTIONS"
   </FilesMatch>

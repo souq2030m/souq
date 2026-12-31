@@ -33,7 +33,7 @@ export const SouqFeaturedCategoriesBuilderInspector: React.FC<Props> = ({
   const { locale } = usePrefs();
   const { toast } = useToast();
   const isAr = locale === 'ar';
-  const storeId = activeStore?.id || 'store-souq-default';
+  const storeId = activeStore?.id || '';
   const [saving, setSaving] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
 

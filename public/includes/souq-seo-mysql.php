@@ -183,11 +183,6 @@ function souq_seo_store_hint_from_request(?string $path = null, ?array $query = 
         return 'store-coffee';
     }
 
-    if (in_array($s, ['souq-default', 'store-souq-default'], true)
-        || str_starts_with($path, '/store/souq-default')) {
-        return 'store-souq-default';
-    }
-
     return null;
 }
 
@@ -464,13 +459,6 @@ function souq_seo_resolve(string $host, ?string $path = null, ?array $query = nu
                 );
                 $stSub->execute([$sub, $sub, 'store-'.$sub, $host]);
                 $store = $stSub->fetch() ?: null;
-                if (!$store && $sub === 'souq-default') {
-                    $stDef = $pdo->prepare(
-                        'SELECT id, name, locale, text_direction, logo, custom_domain, domain, demo_domain FROM stores WHERE id = ? LIMIT 1'
-                    );
-                    $stDef->execute(['store-souq-default']);
-                    $store = $stDef->fetch() ?: null;
-                }
             }
         }
 

@@ -1648,9 +1648,6 @@ function souq_host_store(string $host): string
         if (str_ends_with($host, $suffix) && $host !== 'www' . $suffix && $host !== ltrim($suffix, '.')) {
             $sub = substr($host, 0, -strlen($suffix));
             $reserved = ['www', 'souq', 'api', 'app', 'admin', 'master', 'mail', 'smtp', 'ftp', 'cpanel', 'webmail'];
-            if ($sub === 'souq-default') {
-                return 'store-souq-default';
-            }
             if ($sub !== '' && !in_array($sub, $reserved, true) && !str_contains($sub, '.')) {
                 return '';
             }
