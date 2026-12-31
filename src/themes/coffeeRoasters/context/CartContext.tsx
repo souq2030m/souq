@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { readSfToken } from '../../../auth/sfCustomerSession';
+import { signOutStorefrontCustomer } from '../../../auth/storefrontOtp';
 import { Product, CartItem, ProductColor, StorageOption, WarrantyOption, BundleOption, CustomCornerOrderSpecs } from '../types';
 import type { CartFulfillmentChoice } from '../cartFulfillment';
 import { PRODUCTS } from '../data/products';
@@ -1169,6 +1171,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logoutUser = () => {
+    if (storeIdRef.current) signOutStorefrontCustomer(storeIdRef.current);
     setUser({
       isLoggedIn: false,
       name: '',
@@ -1246,7 +1249,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     setFulfillmentChoiceState(readFulfillmentChoice(storeId));
     setUser(
-      readScopedJson<UserState>(storeId, coffeeCustomerKey(storeId), 'unityteck_coffee_customer', emptyUser),
+      readSfToken(storeId)
+        ? readScopedJson<UserState>(storeId, coffeeCustomerKey(storeId), 'unityteck_coffee_customer', emptyUser)
+        : emptyUser,
     );
     try {
       const raw = sessionStorage.getItem(`unityteck_coffee_last_order_${storeId}`);

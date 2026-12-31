@@ -5,41 +5,7 @@ import type {
   FeaturesSectionSettings,
 } from '../../settings/coffeeModularSettings';
 
-export const FEATURES_SECTION_MAX_ITEMS = 12;
-
 export type FeaturesPreviewDevice = 'desktop' | 'tablet' | 'mobile';
-
-export function blankFeaturesSectionItem(partial?: Partial<FeaturesSectionItem>): FeaturesSectionItem {
-  return {
-    id: `feat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    enabled: true,
-    icon: 'Star',
-    titleEn: '',
-    titleAr: '',
-    descriptionEn: '',
-    descriptionAr: '',
-    ...partial,
-  };
-}
-
-export function reorderFeaturesSectionItems(
-  items: FeaturesSectionItem[],
-  from: number,
-  to: number,
-): FeaturesSectionItem[] {
-  if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return items;
-  const next = [...items];
-  const [row] = next.splice(from, 1);
-  next.splice(to, 0, row);
-  return next;
-}
-
-export function duplicateFeaturesSectionItem(item: FeaturesSectionItem): FeaturesSectionItem {
-  return {
-    ...item,
-    id: `feat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-  };
-}
 
 export function featuresSectionItemHasContent(item: FeaturesSectionItem): boolean {
   return Boolean(

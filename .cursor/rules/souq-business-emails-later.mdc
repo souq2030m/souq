@@ -5,7 +5,7 @@
 ## Plan (when unlocked)
 - Har store / har account ka **apna apna business email** (isolated — flowers ≠ coffee ≠ bleco ≠ master).
 - Branding / domain naming = **Souq** (سوق) ke naam se — Unityteck personal/`master@unityteck.com` temporary hai.
-- **Master Admin** ka login email bhi baad mein Souq business email pe shift hoga (current live: `master@unityteck.com` on `mieraf-ksa.com/master/login`).
+- **Master Admin** ka login email bhi baad mein Souq business email pe shift hoga (current live: `info@souq-point.com` on `www.souq-point.com/master/login`; older aliases stay until the Owner removes them).
 - Store merchant login emails: Master SuperAdmin still owns Active/Inactive + change login email (`store-login-email-master.mdc`).
 
 ## Ban until explicit ask

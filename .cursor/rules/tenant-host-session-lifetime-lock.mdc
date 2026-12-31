@@ -10,7 +10,7 @@
 3. **Subdomain** `{slug}.mieraf-ksa.com` → that merchant only (`centralSubdomainSlug` / API resolve by slug / `store-{slug}`).
 4. **Merchant `/admin`:** `session.storeId` wins over host resolve. Never rewrite `session.storeId` from `activeStoreId` host default.
 5. **Login / logout / navigate:** use `adminSlugFromStoreId` / `storeIdFromAdminSlug` / `adminDashboardHref` / `storeLoginHref` / `resolveTenantSlugFromHostname` — do not hardcode coffee-only slug maps for new tenants.
-6. **New merchants:** `?store={slug}` · `{slug}.mieraf-ksa.com` · id `store-{slug}` · own login email (Master-owned). Empty catalog OK — never decorate with coffee/flowers data.
+6. **New merchants:** `?store={slug}` · `{slug}.souq-point.com` · id `store-{slug}` · login at `www.souq-point.com/store/login` · own login email (Master-owned). Empty catalog OK — never decorate with coffee/flowers data.
 
 ## Ban
 

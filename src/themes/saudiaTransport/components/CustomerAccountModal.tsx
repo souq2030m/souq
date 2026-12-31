@@ -33,9 +33,11 @@ import {
 } from '../../../auth/storefrontCustomer';
 import {
   requestStorefrontCustomerOtp,
+  signOutStorefrontCustomer,
   verifyStorefrontCustomerOtp,
 } from '../../../auth/storefrontOtp';
 import { getStoredGoogleClientId, hasRealGoogleClientId, startCustomerGoogleSignIn } from '../../../utils/googleRealAuth';
+import { readSfToken } from '../../../auth/sfCustomerSession';
 import { useTenant } from '../../../context/TenantContext';
 import { usePrefs } from '../../../i18n/PrefsContext';
 import type { Order } from '../../../types';
@@ -89,7 +91,7 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
   // Session state
   const [customer, setCustomer] = useState<TransportCustomerSession | null>(() => {
     try {
-      const raw = localStorage.getItem(sessionKey);
+      const raw = readSfToken(activeStore?.id || 'store-bleco') ? localStorage.getItem(sessionKey) : null;
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
@@ -165,9 +167,10 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
     if (hasRealGoogleClientId(clientId)) {
       setIsSubmitting(true);
       startCustomerGoogleSignIn(clientId, {
-        onSuccess: (profile) => {
+        onSuccess: (profile, googleToken) => {
           void saveStorefrontCustomer({
             storeId,
+            googleToken,
             name: profile.name || nameInput.trim(),
             email: profile.email,
             phone: phoneInput.trim(),
@@ -276,6 +279,7 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
 
   // Logout
   const handleLogout = () => {
+    signOutStorefrontCustomer(storeId);
     saveSession(null);
     setOtpStep(false);
     setAuthMessage(isAr ? 'تم تسجيل الخروج بنجاح' : 'Signed out successfully');

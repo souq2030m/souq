@@ -34,8 +34,9 @@ function souq_whatsapp_autoreply_dispatch(PDO $pdo, string $uri, string $method,
         $mode = $_GET['hub_mode'] ?? '';
         $token = $_GET['hub_verify_token'] ?? '';
         $challenge = $_GET['hub_challenge'] ?? '';
-        $expectedToken = getenv('WHATSAPP_WEBHOOK_VERIFY_TOKEN') ?: 'souq_makkah_wa_verify_2026';
-        if ($mode === 'subscribe' && $token === $expectedToken) {
+        require_once __DIR__ . '/session_lite.php';
+        $expectedToken = souq_sec_env('WHATSAPP_WEBHOOK_VERIFY_TOKEN');
+        if ($mode === 'subscribe' && $expectedToken !== '' && is_string($token) && is_string($challenge) && hash_equals($expectedToken, $token)) {
             header('Content-Type: text/plain; charset=utf-8');
             echo $challenge;
             return true;
@@ -47,7 +48,15 @@ function souq_whatsapp_autoreply_dispatch(PDO $pdo, string $uri, string $method,
 
     // 2. Incoming Webhook Message (POST)
     if ($uri === '/whatsapp/webhook' && $method === 'POST') {
-        // Meta sends notification
+        // Only payloads signed by Meta are trusted.
+        require_once __DIR__ . '/session_lite.php';
+        $appSecret = souq_sec_env('WHATSAPP_APP_SECRET') ?: (souq_sec_env('META_APP_SECRET') ?: souq_sec_env('FACEBOOK_APP_SECRET'));
+        $signature = (string) ($_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? '');
+        if ($appSecret === '' || !hash_equals('sha256=' . hash_hmac('sha256', (string) file_get_contents('php://input'), $appSecret), $signature)) {
+            http_response_code(403);
+            echo json_encode(['error' => 'Invalid webhook signature']);
+            return true;
+        }
         $entries = $input['entry'] ?? [];
         foreach ($entries as $entry) {
             $changes = $entry['changes'] ?? [];
@@ -61,8 +70,8 @@ function souq_whatsapp_autoreply_dispatch(PDO $pdo, string $uri, string $method,
                     $text = $msg['text']['body'] ?? '';
                     if ($from !== '' && $text !== '') {
                         // Resolve store by WhatsApp phone_number_id only — never invent a tenant.
-                        $matchedStoreId = $storeId;
-                        if ($matchedStoreId === '' && $phoneId !== '') {
+                        $matchedStoreId = '';
+                        if ($phoneId !== '') {
                             try {
                                 $stPhone = $pdo->prepare("SELECT store_id FROM store_whatsapp_configs WHERE phone_number_id = ? LIMIT 1");
                                 $stPhone->execute([(string)$phoneId]);

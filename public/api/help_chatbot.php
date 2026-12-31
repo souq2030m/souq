@@ -1375,13 +1375,8 @@ function souq_help_chatbot_dispatch(PDO $pdo, string $uri, string $method, strin
             echo json_encode(['message' => 'Master portal required.']);
             return false;
         }
-        if (function_exists('souq_require_master_bearer_ops')) {
-            return souq_require_master_bearer_ops($pdo);
-        }
-        if (function_exists('souq_require_master_bearer')) {
-            return souq_require_master_bearer();
-        }
-        return true;
+        require_once __DIR__ . '/master_phase1_ops.php';
+        return souq_require_master_bearer_ops($pdo);
     };
 
     // ── Public/store: settings for active store ──

@@ -48,3 +48,6 @@
 
 ## 10. Per-Store Folders & Lean New Code
 - All new code, files, images and folders follow .cursor/rules/store-folders-lean-code.mdc (map: stores/README.md).
+- New merchants add no repo files and all API, database, and image work stays secure: .cursor/rules/new-merchant-lean-secure.mdc.
+- Keep deploys, code, API, database, and images small and fast for 200+ merchants, and protect data with verified backups and safe restores: .cursor/rules/scale-speed-backup-recovery.mdc.
+- Protect Master and merchant login, sessions, and the API: .cursor/rules/login-api-high-security.mdc.

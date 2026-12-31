@@ -1,17 +1,16 @@
 /**
- * Master Admin host lock — central Hostinger only.
- * Live: https://mieraf-ksa.com/master/login
+ * Master Admin host lock.
+ * Live: https://www.souq-point.com/master/login (proxied by the websouq Next.js app from central).
+ * mieraf-ksa.com (coffee merchant domain) stays allowed only as the hidden proxy origin.
  * Flowers (giftshop-sa.com) and other store hosts must NOT serve /master*.
  */
 
-export const MASTER_ADMIN_ORIGIN = 'https://mieraf-ksa.com';
-export const MASTER_ADMIN_LOGIN_URL = `${MASTER_ADMIN_ORIGIN}/master/login`;
+const SOUQ_POINT_ORIGIN = 'https://www.souq-point.com';
+const SOUQ_POINT_HOST = 'souq-point.com';
 
-const CENTRAL_HOSTS = new Set(['mieraf-ksa.com', 'www.mieraf-ksa.com']);
+const ALLOWED_HOSTS = new Set([SOUQ_POINT_HOST, 'mieraf-ksa.com', 'localhost', '127.0.0.1']);
 
-const DEV_HOSTS = new Set(['localhost', '127.0.0.1']);
-
-export function normalizeHost(hostname?: string | null): string {
+function normalizeHost(hostname?: string | null): string {
   return String(hostname || '')
     .toLowerCase()
     .replace(/^www\./, '')
@@ -21,13 +20,14 @@ export function normalizeHost(hostname?: string | null): string {
 /** True when this browser host may render Master Admin UI. */
 export function isMasterAdminHost(hostname?: string | null): boolean {
   const host = normalizeHost(hostname);
-  if (!host) return false;
-  if (CENTRAL_HOSTS.has(host) || CENTRAL_HOSTS.has(`www.${host}`)) return true;
-  if (host === 'mieraf-ksa.com') return true;
-  // Local Vite / LAN only — never treat store production hosts as Master.
-  if (DEV_HOSTS.has(host)) return true;
-  if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(host)) return true;
-  return false;
+  if (ALLOWED_HOSTS.has(host)) return true;
+  // Local LAN only — never treat store production hosts as Master.
+  return /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(host);
+}
+
+/** True on the souq-point apex, where `/` belongs to the marketing site. */
+export function isSouqPointApex(): boolean {
+  return typeof window !== 'undefined' && normalizeHost(window.location.hostname) === SOUQ_POINT_HOST;
 }
 
 /** True on /master and /master/* — Master Admin never loads Clerk. */
@@ -41,11 +41,11 @@ export function isMasterAdminPath(pathname?: string | null): boolean {
   return path === '/master' || path.startsWith('/master/');
 }
 
-/** Hard navigation to central Master (cross-host). */
+/** Hard navigation to Master on souq-point.com (cross-host). */
 export function redirectToCentralMaster(pathAndSearch = '/master/login'): void {
   if (typeof window === 'undefined') return;
   const path = pathAndSearch.startsWith('/') ? pathAndSearch : `/${pathAndSearch}`;
-  const target = `${MASTER_ADMIN_ORIGIN}${path}`;
+  const target = `${SOUQ_POINT_ORIGIN}${path}`;
   if (window.location.href === target) return;
   window.location.replace(target);
 }

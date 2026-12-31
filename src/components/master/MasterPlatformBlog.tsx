@@ -77,7 +77,7 @@ function statusLabel(s: PlatformBlogStatus, isAr: boolean): string {
 
 function platformBlogOrigin(): string {
   if (typeof window !== 'undefined' && window.location?.origin) return window.location.origin;
-  return 'https://mieraf-ksa.com';
+  return 'https://www.souq-point.com';
 }
 
 function buildPublicPostUrl(post: Pick<PlatformBlogPost, 'slug' | 'visibility' | 'access_token' | 'status'>): string {

@@ -1,38 +1,20 @@
 ---
-description: Flowers (store-1) has Selia default theme installed — Owner memory (lifetime)
+description: Selia is the default for every store; coffee and car also keep their own theme; Flowers images removed
 alwaysApply: true
 ---
 
-# Flowers · Selia Theme Installed (Owner Memory · LOCKED)
+# Selia Default Theme · Flowers Images Removed (Owner Memory · LOCKED)
 
-> **Owner update 2026-12-31 (P5-08):** Hadaya/Flora, `theme-souq-common-*`, Global Foundation themes and the old Page Builder / Customizer are permanently removed. Default theme = `theme-souq-selia-default`; the only editor = Selia Theme Studio. Older references below to those are void.
+**Owner:** Fahad · **Saved:** 2026-12-31 (P5-15, replaces the blank theme from P5-14)
 
-**Owner:** Fahad · **Saved:** 2026-12-02  
-**Order:** Agent ne pehle “Flowers pe Selia nahi” assume kiya — **galat**. Owner ne Flowers pe **Selia default theme de diya**. Memory mein rakho.
+| Store | Themes |
+|---|---|
+| Coffee `store-coffee` | `theme-coffee-artisan` + `theme-souq-selia-default` |
+| Car `store-bleco` | `theme-saudia-transport` + `theme-souq-selia-default` |
+| Flowers `store-1` and every new store | `theme-souq-selia-default` only |
+| Souq Point marketing site (`websouq`) | None. The themes page and home section show only "Coming Soon" (`ThemesComingSoon.tsx`) |
 
-## Live truth
-
-| Item | Value |
-|------|--------|
-| Store | `store-1` · Makkah Fresh Flowers |
-| Domain | `https://giftshop-sa.com` |
-| Active theme | **`theme-souq-selia-default`** (Selia) |
-| Live probe | `GET /api/storefront/resolve-domain?domain=giftshop-sa.com` → `active_theme_id: theme-souq-selia-default` |
-
-## Who has Selia (default pack) now
-
-| Store | Theme |
-|-------|--------|
-| **Flowers** `store-1` / giftshop-sa.com | **Selia** `theme-souq-selia-default` |
-
-## Absolute
-
-1. Flowers = **Selia storefront** ab — purana Flora-only assume **banned**.
-2. Theme switch / Selia customize / media carry / catalog = **same ALL-merchants rules** (`default-themes-*`, `theme-switch-media-carry-lock`) — Flowers included.
-3. **Data keep:** products / orders / customers / shipping / pay of `store-1` never wipe on theme talk.
-4. Flagship Flora **look** retired on live giftshop while Selia is active — do not “restore Flora” without Owner unlock.
-5. The old Flora theme is deleted; `TenantContext` maps any stale cached id to Selia.
-
-## Status
-
-Touch Flowers theme / Selia → end **Ho gaya** / **Baqi** + confirm Selia on `store-1`.
+1. A flagship theme is available only on its own store. Do not add other themes until the Owner asks.
+2. All Flowers images and their links were deleted. Never restore them or add code that refills empty product images. Selia on Flowers shows only neutral placeholders until the merchant uploads new images.
+3. Flowers products, categories, orders, customers, shipping, and payments stay.
+4. Code: `isThemeAllowedForStore` in `src/auth/defaultTheme.ts`, `$souqAllowedThemeId` in `public/api/router.php`, `souq_mp_theme_allowed` in `public/api/souq_marketplace.php`.

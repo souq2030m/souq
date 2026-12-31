@@ -5,7 +5,9 @@ alwaysApply: true
 
 # Coffee frontend UI lock (FINAL)
 
-> **Owner update 2026-12-31 (P5-08):** Hadaya/Flora, `theme-souq-common-*`, Global Foundation themes and the old Page Builder / Customizer are permanently removed. Default theme = `theme-souq-selia-default`; the only editor = Selia Theme Studio. Older references below to those are void.
+> **Owner update 2026-12-31 (P5-15):** Selia (`theme-souq-selia-default`) is the default for every store. `store-coffee` and `store-bleco` also keep their own flagship theme; no other themes are offered.
+
+> **Owner update 2026-12-31 (P5-08):** Hadaya/Flora, `theme-souq-common-*`, Global Foundation themes and the old Page Builder / Customizer are permanently removed. Older references below to those are void.
 
 **Scope:** `store-coffee` / `theme-coffee-artisan` / `src/themes/coffeeRoasters/**` only.
 

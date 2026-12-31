@@ -417,10 +417,11 @@ function souq_store_team_dispatch(PDO $pdo, string $uri, string $method, string 
     }
 
     if ($isMasterTeam) {
-        if (function_exists('souq_require_master_bearer') && !souq_require_master_bearer()) {
+        require_once __DIR__ . '/master_phase1_ops.php';
+        if (!souq_require_master_bearer_ops($pdo)) {
             return true;
         }
-    } elseif (!souq_require_bound_store_session($pdo, $storeId)) {
+    } elseif (!(function_exists('souq_gate_require') ? 'souq_gate_require' : 'souq_require_bound_store_session')($pdo, $storeId)) {
         return true;
     } else {
         $actor = $GLOBALS['souq_store_session'] ?? [];

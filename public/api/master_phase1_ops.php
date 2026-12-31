@@ -217,38 +217,49 @@ function souq_master_login_attempt(PDO $pdo, string $email, bool $success): void
     }
 }
 
-/** Stronger bearer check: token present + not revoked (when sessions table exists). */
-function souq_require_master_bearer_ops(PDO $pdo): bool
+/** 'active' only for a live master_sessions row or a master Sanctum token; any error denies. */
+function souq_master_session_state(PDO $pdo, ?string $token): string
 {
-    $token = souq_master_extract_bearer();
-    if ($token === null) {
-        http_response_code(401);
-        echo json_encode(['message' => 'Master SuperAdmin session required.']);
-        return false;
+    if ($token === null || $token === '') {
+        return 'none';
     }
-    souq_ensure_phase1_ops_tables($pdo);
-    if (souq_table_exists($pdo, 'master_sessions')) {
-        try {
-            $hash = hash('sha256', $token);
-            $st = $pdo->prepare('SELECT id, revoked_at FROM master_sessions WHERE token_hash = ? LIMIT 1');
-            $st->execute([$hash]);
-            $row = $st->fetch(PDO::FETCH_ASSOC);
-            if ($row && !empty($row['revoked_at'])) {
-                http_response_code(401);
-                echo json_encode(['message' => 'Session terminated.']);
-                return false;
+    try {
+        $st = $pdo->prepare('SELECT id, revoked_at FROM master_sessions WHERE token_hash = ? LIMIT 1');
+        $st->execute([hash('sha256', $token)]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if ($row) {
+            if (!empty($row['revoked_at'])) {
+                return 'revoked';
             }
-            // Legacy tokens issued before session table may not exist — allow if no row.
-            if ($row) {
-                $pdo->prepare('UPDATE master_sessions SET last_seen_at = ? WHERE id = ?')
-                    ->execute([date('Y-m-d H:i:s'), $row['id']]);
-            }
-        } catch (Throwable) {
-            /* allow soft fail-open only for DB errors */
+            $pdo->prepare('UPDATE master_sessions SET last_seen_at = ? WHERE id = ?')
+                ->execute([date('Y-m-d H:i:s'), $row['id']]);
+            return 'active';
+        }
+    } catch (Throwable) {
+        return 'none';
+    }
+    if (preg_match('/^\d+\|/', $token)) {
+        require_once __DIR__ . '/store_team_catalog.php';
+        $session = souq_store_session_lookup($pdo, $token);
+        if ($session && str_starts_with((string) $session['id'], 'pat_')
+            && $session['role'] === 'super_admin' && $session['store_id'] === '') {
+            return 'active';
         }
     }
 
-    return true;
+    return 'none';
+}
+
+function souq_require_master_bearer_ops(PDO $pdo): bool
+{
+    $state = souq_master_session_state($pdo, souq_master_extract_bearer());
+    if ($state === 'active') {
+        return true;
+    }
+    http_response_code(401);
+    echo json_encode(['message' => $state === 'revoked' ? 'Session terminated.' : 'Master SuperAdmin session required.']);
+
+    return false;
 }
 
 function souq_ensure_platform_notification_columns(PDO $pdo): void

@@ -127,12 +127,15 @@ $setB = callSmsApi($pdo, '/sms-center/settings', 'GET', 'store-b', [], $adminB);
 assertTrue(($setB['json']['data']['provider'] ?? '') === 'none' && ($setB['json']['data']['enabled'] ?? true) === false, 'Store B settings isolated from Store A');
 
 // 8. Wallet package purchase isolation
-$buyA = callSmsApi($pdo, '/sms-center/wallet/purchase', 'POST', 'store-a', [
+$order = [
     'package_code' => 'starter_500',
     'payment_method' => 'bank_transfer',
     'payment_reference' => 'INV-TEST-001',
     'confirm_balance_credit' => true,
-], $adminA);
+];
+$selfBuy = callSmsApi($pdo, '/sms-center/wallet/purchase', 'POST', 'store-a', $order, $adminA);
+assertTrue(($selfBuy['json']['wallet']['balance_sms'] ?? -1) === 0, 'Merchant cannot credit own SMS wallet');
+$buyA = callSmsApi($pdo, '/sms-center/wallet/purchase', 'POST', 'store-a', $order, ['user_id' => 'm1', 'name' => 'Master', 'role' => 'super_admin', 'store_id' => '']);
 assertTrue($buyA['status'] === 201 && ($buyA['json']['wallet']['balance_sms'] ?? 0) === 500, 'Store A wallet credited +500 SMS after package purchase');
 
 $walB = callSmsApi($pdo, '/sms-center/wallet', 'GET', 'store-b', [], $adminB);

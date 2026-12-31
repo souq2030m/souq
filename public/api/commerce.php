@@ -738,7 +738,7 @@ function souq_require_merchant_bearer(): bool
         $storeId = souq_store_request_store_id();
     }
 
-    return souq_require_bound_store_session($GLOBALS['souq_pdo'] ?? null, $storeId);
+    return (function_exists('souq_gate_require') ? 'souq_gate_require' : 'souq_require_bound_store_session')($GLOBALS['souq_pdo'] ?? null, $storeId);
 }
 
 /** Guest checkout ON by default; merchant may set checkout.allowGuest=false to require login. */
@@ -769,6 +769,108 @@ function souq_store_allows_guest_checkout(PDO $pdo, string $storeId): bool
         }
     }
     return true;
+}
+
+function souq_sf_token(array $input): string
+{
+    $token = $input['customer_token'] ?? $_SERVER['HTTP_X_SF_CUSTOMER_TOKEN'] ?? '';
+    return is_string($token) ? trim($token) : '';
+}
+
+/** Customer row behind the request's session token. */
+function souq_sf_customer(PDO $pdo, string $storeId, array $input): ?array
+{
+    $id = souq_sf_session_customer_id($pdo, $storeId, souq_sf_token($input));
+    if (!$id) {
+        return null;
+    }
+    $st = $pdo->prepare('SELECT * FROM customers WHERE id = ? AND store_id = ? LIMIT 1');
+    $st->execute([$id, $storeId]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    return $row && filter_var(trim((string) ($row['email'] ?? '')), FILTER_VALIDATE_EMAIL) ? $row : null;
+}
+
+function souq_sf_public_order(PDO $pdo, array $row): array
+{
+    $out = souq_order_row($pdo, $row);
+    unset($out['cost'], $out['internal_notes'], $out['cod_notes']);
+    return $out;
+}
+
+function souq_sf_env(string $key): string
+{
+    $env = function_exists('souq_load_root_env') ? souq_load_root_env() : [];
+    return trim((string) ($env[$key] ?? (getenv($key) ?: '')));
+}
+
+function souq_sf_get_json(string $url, string $bearer = ''): ?array
+{
+    if (!function_exists('curl_init')) {
+        return null;
+    }
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_HTTPHEADER => $bearer !== '' ? ['Authorization: Bearer ' . $bearer] : []]);
+    $body = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    $json = $status === 200 && is_string($body) ? json_decode($body, true) : null;
+    return is_array($json) ? $json : null;
+}
+
+/** Verified email from a Google access token issued to this platform. */
+function souq_sf_google_email(string $token): string
+{
+    $client = souq_sf_env('GOOGLE_CLIENT_ID') ?: souq_sf_env('VITE_GOOGLE_CLIENT_ID');
+    if ($client === '' || $token === '') {
+        return '';
+    }
+    $info = souq_sf_get_json('https://oauth2.googleapis.com/tokeninfo?access_token=' . rawurlencode($token));
+    if (!$info || !in_array($client, [$info['aud'] ?? '', $info['azp'] ?? ''], true)
+        || !filter_var($info['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+        return '';
+    }
+    return strtolower(trim((string) ($info['email'] ?? '')));
+}
+
+/** Verified primary email from a Clerk session JWT signed by this instance. */
+function souq_sf_clerk_email(string $jwt): string
+{
+    $secret = souq_sf_env('CLERK_SECRET_KEY');
+    $parts = explode('.', $jwt);
+    if ($secret === '' || count($parts) !== 3 || !function_exists('openssl_verify')) {
+        return '';
+    }
+    $b64 = static fn (string $s): string => (string) base64_decode(strtr($s, '-_', '+/'));
+    $head = json_decode($b64($parts[0]), true);
+    $claims = json_decode($b64($parts[1]), true);
+    if (($head['alg'] ?? '') !== 'RS256' || (int) ($claims['exp'] ?? 0) < time() || empty($claims['sub'])) {
+        return '';
+    }
+    $der = static function (string $tag, string $v): string {
+        $n = strlen($v);
+        return chr(hexdec($tag)) . ($n < 128 ? chr($n) : ($n < 256 ? "\x81" . chr($n) : "\x82" . pack('n', $n))) . $v;
+    };
+    $int = static fn (string $v): string => $der('02', ord($v[0] ?? "\0") > 127 ? "\0" . $v : $v);
+    foreach (souq_sf_get_json('https://api.clerk.com/v1/jwks', $secret)['keys'] ?? [] as $key) {
+        if (($key['kid'] ?? null) !== ($head['kid'] ?? '')) {
+            continue;
+        }
+        $spki = $der('30', hex2bin('300d06092a864886f70d0101010500')
+            . $der('03', "\0" . $der('30', $int($b64((string) $key['n'])) . $int($b64((string) $key['e'])))));
+        $pem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($spki), 64, "\n") . "-----END PUBLIC KEY-----\n";
+        if (openssl_verify($parts[0] . '.' . $parts[1], $b64($parts[2]), $pem, OPENSSL_ALGO_SHA256) !== 1) {
+            return '';
+        }
+        $user = souq_sf_get_json('https://api.clerk.com/v1/users/' . rawurlencode((string) $claims['sub']), $secret);
+        foreach ($user['email_addresses'] ?? [] as $addr) {
+            if (($addr['id'] ?? null) === ($user['primary_email_address_id'] ?? '')
+                && ($addr['verification']['status'] ?? '') === 'verified') {
+                return strtolower(trim((string) ($addr['email_address'] ?? '')));
+            }
+        }
+    }
+    return '';
 }
 
 function souq_ensure_sf_sessions_table(PDO $pdo): void
@@ -811,7 +913,9 @@ function souq_sf_session_put(PDO $pdo, string $storeId, string $token, string $c
     souq_ensure_sf_sessions_table($pdo);
     $expires = date('Y-m-d H:i:s', time() + 60 * 60 * 24 * 30);
     $now = date('Y-m-d H:i:s');
+    $token = hash('sha256', $token);
     try {
+        $pdo->prepare('DELETE FROM storefront_sessions WHERE store_id = ? AND expires_at < ?')->execute([$storeId, $now]);
         if (souq_pdo_is_mysql($pdo)) {
             $pdo->prepare(
                 'INSERT INTO storefront_sessions (token, store_id, customer_id, created_at, expires_at)
@@ -837,9 +941,9 @@ function souq_sf_session_customer_id(PDO $pdo, string $storeId, ?string $token):
     souq_ensure_sf_sessions_table($pdo);
     try {
         $st = $pdo->prepare(
-            'SELECT customer_id FROM storefront_sessions WHERE token = ? AND store_id = ? LIMIT 1'
+            'SELECT customer_id FROM storefront_sessions WHERE token = ? AND store_id = ? AND expires_at > ? LIMIT 1'
         );
-        $st->execute([$token, $storeId]);
+        $st->execute([hash('sha256', $token), $storeId, date('Y-m-d H:i:s')]);
         $row = $st->fetch();
         if (!$row) {
             return null;
@@ -1505,7 +1609,7 @@ function souq_order_event_from_status(string $status): string
     };
 }
 
-function souq_upsert_customer(PDO $pdo, string $storeId, string $name, string $phone, ?string $email, string $city, string $source, float $total): array
+function souq_upsert_customer(PDO $pdo, string $storeId, string $name, string $phone, ?string $email, string $city, string $source, float $total, bool $guest = false, string $ownerId = ''): array
 {
     // Hostinger MySQL: customers.email NOT NULL + UNIQUE(store_id, email).
     // Empty email '' can only exist once per store — use phone-based placeholder instead.
@@ -1522,9 +1626,19 @@ function souq_upsert_customer(PDO $pdo, string $storeId, string $name, string $p
     while ($row = $st->fetch()) {
         $rowEmail = strtolower(trim((string)($row['email'] ?? '')));
         $emailMatch = $rowEmail !== '' && strcasecmp($rowEmail, $emailValue) === 0;
-        if ($emailMatch || souq_phones_match((string)$row['phone'], $phone)) {
+        if ($ownerId !== '') {
+            if ((string) $row['id'] === $ownerId) {
+                $found = $row;
+                break;
+            }
+            continue;
+        }
+        if ($emailMatch) {
             $found = $row;
             break;
+        }
+        if (!$found && souq_phones_match((string)$row['phone'], $phone)) {
+            $found = $row;
         }
     }
     $now = date('Y-m-d H:i:s');
@@ -1539,6 +1653,16 @@ function souq_upsert_customer(PDO $pdo, string $storeId, string $name, string $p
         $existingEmail = trim((string)($found['email'] ?? ''));
         if ($existingEmail !== '' && !str_ends_with(strtolower($existingEmail), '@noemail.local') && str_contains($emailValue, '@noemail.local')) {
             $nextEmail = $existingEmail;
+        }
+        if ($guest || $ownerId !== '') {
+            $nextEmail = $existingEmail;
+            $name = (string) ($found['name'] ?? $name);
+            if ($ownerId === '' || souq_digits((string) ($found['phone'] ?? '')) !== '') {
+                $phone = (string) ($found['phone'] ?? $phone);
+            }
+            if ($ownerId === '') {
+                $city = '';
+            }
         }
         // Avoid NULLIF('', …) — Hostinger mixes utf8mb4_general_ci vs unicode_ci and throws 1267.
         $cityWrite = $city !== '' ? $city : null;
@@ -1577,7 +1701,7 @@ function souq_upsert_customer(PDO $pdo, string $storeId, string $name, string $p
         $legacy = null;
         while ($row = $st2->fetch()) {
             $rowEmail = trim((string)($row['email'] ?? ''));
-            if (souq_phones_match((string)$row['phone'], $phone) || strcasecmp($rowEmail, $emailValue) === 0 || $rowEmail === '') {
+            if (strcasecmp($rowEmail, $emailValue) === 0 || (!$guest && (souq_phones_match((string)$row['phone'], $phone) || $rowEmail === ''))) {
                 $legacy = $row;
                 break;
             }
@@ -2713,31 +2837,16 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
 
     if ($uri === '/storefront/orders' && $method === 'POST') {
         try {
-        // Lifetime: guest checkout OFF unless merchant explicitly enables allowGuest.
-        // Accept: storefront session token OR existing customer_id for this store (logged-in profile).
-        if (!souq_store_allows_guest_checkout($pdo, $storeId)) {
-            $sfTok = trim((string)($_SERVER['HTTP_X_SF_CUSTOMER_TOKEN'] ?? $input['customer_token'] ?? ''));
-            $sfCust = souq_sf_session_customer_id($pdo, $storeId, $sfTok);
-            $hintId = trim((string)($_SERVER['HTTP_X_SF_CUSTOMER_ID'] ?? $input['customer_id'] ?? ''));
-            $okLogin = $sfCust !== null && $sfCust !== '';
-            if (!$okLogin && $hintId !== '') {
-                try {
-                    $chk = $pdo->prepare('SELECT id FROM customers WHERE id = ? AND store_id = ? LIMIT 1');
-                    $chk->execute([$hintId, $storeId]);
-                    $okLogin = (bool) $chk->fetch();
-                } catch (Throwable) {
-                    $okLogin = false;
-                }
-            }
-            if (!$okLogin) {
-                http_response_code(401);
-                echo json_encode([
-                    'message' => 'Customer login required to place an order.',
-                    'message_ar' => 'يلزم تسجيل دخول العميل لإتمام الطلب.',
-                    'code' => 'login_required',
-                ]);
-                return true;
-            }
+        $sfCustomer = souq_sf_customer($pdo, $storeId, $input);
+        $sfCust = $sfCustomer ? (string) $sfCustomer['id'] : '';
+        if ($sfCust === '' && !souq_store_allows_guest_checkout($pdo, $storeId)) {
+            http_response_code(401);
+            echo json_encode([
+                'message' => 'Customer login required to place an order.',
+                'message_ar' => 'يلزم تسجيل دخول العميل لإتمام الطلب.',
+                'code' => 'login_required',
+            ]);
+            return true;
         }
         $name = trim((string)($input['customer_name'] ?? ''));
         $phone = trim((string)($input['customer_phone'] ?? ''));
@@ -2749,6 +2858,9 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         }
         $email = trim((string)($input['customer_email'] ?? ''));
         $email = $email !== '' ? strtolower($email) : null;
+        if ($sfCustomer) {
+            $email = strtolower(trim((string) $sfCustomer['email']));
+        }
         $details = trim((string)($input['source_details'] ?? ''));
         $source = souq_normalize_source($input['source'] ?? null, [
             'medium' => (string)($input['medium'] ?? ''),
@@ -2776,6 +2888,16 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         $shipFee = (float) ($input['shipping_cost'] ?? $input['shipping_fee'] ?? 0);
         if ($shipFee > 0 && (float) ($input['total_amount'] ?? 0) <= 0) {
             $total += $shipFee;
+        }
+        $items = array_values(array_filter($items, 'is_array'));
+        $badAmount = $total < 0 || (float) ($input['shipping_cost'] ?? $input['shipping_fee'] ?? 0) < 0;
+        foreach ($items as $item) {
+            $badAmount = $badAmount || (float) ($item['price'] ?? $item['unit_price'] ?? 0) < 0 || (int) ($item['quantity'] ?? 1) < 0;
+        }
+        if ($badAmount) {
+            http_response_code(422);
+            echo json_encode(['message' => 'Invalid order amount.', 'message_ar' => 'قيمة الطلب غير صالحة.']);
+            return true;
         }
         // Reject HiBrew grouped parent shells — only independent child products may be purchased.
         foreach ($items as $item) {
@@ -2868,8 +2990,9 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
                 $afterCoupon = max(0, $total - $discount);
                 $giftApplied = min($bal, $afterCoupon);
                 if ($giftApplied > 0) {
-                    $pdo->prepare('UPDATE gift_cards SET balance = balance - ? WHERE id = ? AND store_id = ?')
-                        ->execute([$giftApplied, $gift['id'], $storeId]);
+                    $debit = $pdo->prepare('UPDATE gift_cards SET balance = balance - ? WHERE id = ? AND store_id = ? AND balance >= ?');
+                    $debit->execute([$giftApplied, $gift['id'], $storeId, $giftApplied]);
+                    $giftApplied = $debit->rowCount() > 0 ? $giftApplied : 0.0;
                     $discount += $giftApplied;
                 }
             } catch (Throwable) {
@@ -2879,10 +3002,10 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         // Lifetime: loyalty points redeem (1 point = 1 SAR) — wallet ledger when available
         $pointsRedeem = max(0, (int)($input['loyalty_points_redeem'] ?? $input['points_redeem'] ?? 0));
         $charged = max(0, $total - $discount);
-        $customer = souq_upsert_customer($pdo, $storeId, $name, $phone, $email, $city, $source, $charged);
+        $customer = souq_upsert_customer($pdo, $storeId, $name, $phone, $email, $city, $source, $charged, true, $sfCust);
         $orderId = 'ord-' . bin2hex(random_bytes(8));
         $pointsAppliedSar = 0.0;
-        if ($pointsRedeem > 0) {
+        if ($pointsRedeem > 0 && $sfCust !== '' && (string) $customer['id'] === $sfCust) {
             $useCap = min($pointsRedeem, (int)floor($charged));
             $use = souq_loyalty_debit(
                 $pdo,
@@ -3122,17 +3245,17 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
             souq_record_customer_order_notification($pdo, $storeId, $orderRow, 'order_placed');
         }
         echo json_encode([
-            'data' => souq_order_row($pdo, $orderRow),
-            'customer' => souq_customer_row($custFresh->fetch() ?: $customer),
+            'data' => souq_sf_public_order($pdo, $orderRow),
+            'customer' => $sfCust !== '' ? souq_customer_row($custFresh->fetch() ?: $customer) : null,
             'gift_card_applied' => $giftApplied > 0 ? $giftApplied : null,
             'loyalty_points_redeemed' => $pointsAppliedSar > 0 ? (int)$pointsAppliedSar : null,
         ]);
         return true;
         } catch (Throwable $e) {
+            error_log('storefront/orders: ' . $e->getMessage());
             http_response_code(500);
             echo json_encode([
                 'message' => 'Storefront order failed.',
-                'error' => $e->getMessage(),
             ]);
             return true;
         }
@@ -3227,20 +3350,23 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         $source = $sourceRaw === 'google' ? 'Google' : 'Direct';
         $needEmailOtp = $source !== 'Google';
         $proofKey = 'ok:customer:' . $storeId . ':' . $email;
+        $field = static fn (string $k): string => is_string($input[$k] ?? null) ? trim($input[$k]) : '';
         if ($needEmailOtp) {
-            if (!function_exists('souq_lite_otp_read')) {
-                require_once __DIR__ . '/session_lite.php';
-            }
-            $proofMap = souq_lite_otp_read();
-            $proof = $proofMap[$proofKey] ?? null;
-            if (!is_array($proof) || (int) ($proof['expires'] ?? 0) < time() || (string) ($proof['store_id'] ?? '') !== $storeId) {
-                http_response_code(401);
-                echo json_encode([
-                    'message' => 'Email OTP verification is required.',
-                    'code' => 'OTP_REQUIRED',
-                ]);
-                return true;
-            }
+            require_once __DIR__ . '/session_lite.php';
+            $proof = souq_lite_otp_read()[$proofKey] ?? null;
+            $proven = is_array($proof) && (int) ($proof['expires'] ?? 0) >= time() && (string) ($proof['store_id'] ?? '') === $storeId
+                && $field('proof') !== '' && hash_equals((string) ($proof['proof'] ?? ''), hash('sha256', $field('proof')));
+        } else {
+            $verifiedEmail = $field('clerk_token') !== '' ? souq_sf_clerk_email($field('clerk_token')) : souq_sf_google_email($field('google_token'));
+            $proven = $verifiedEmail !== '' && hash_equals($verifiedEmail, $email);
+        }
+        if (!$proven) {
+            http_response_code(401);
+            echo json_encode([
+                'message' => $needEmailOtp ? 'Email OTP verification is required.' : 'Google sign-in could not be verified.',
+                'code' => $needEmailOtp ? 'OTP_REQUIRED' : 'GOOGLE_UNVERIFIED',
+            ]);
+            return true;
         }
         $st = $pdo->prepare('SELECT * FROM customers WHERE store_id = ? AND LOWER(TRIM(email)) = ? LIMIT 1');
         $st->execute([$storeId, $email]);
@@ -3358,7 +3484,10 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
             unset($proofMap[$proofKey]);
             souq_lite_otp_write($proofMap);
         }
+        $sfToken = 'sf|' . bin2hex(random_bytes(24));
+        souq_sf_session_put($pdo, $storeId, $sfToken, (string) $row['id']);
         echo json_encode([
+            'token' => $sfToken,
             'data' => souq_customer_row($row),
             'store_id' => $storeId,
             'existing' => $existing,
@@ -3372,14 +3501,28 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         }
     }
 
-    if ($uri === '/storefront/notifications/mine' && $method === 'POST') {
-        $email = strtolower(trim((string) ($input['email'] ?? '')));
-        $phoneDigits = souq_digits((string) ($input['phone'] ?? ''));
-        if ($email === '' && strlen($phoneDigits) < 8) {
-            http_response_code(422);
-            echo json_encode(['message' => 'Email or phone required.']);
+    if ($uri === '/storefront/customers/logout' && $method === 'POST') {
+        souq_ensure_sf_sessions_table($pdo);
+        $pdo->prepare('DELETE FROM storefront_sessions WHERE token = ? AND store_id = ?')->execute([hash('sha256', souq_sf_token($input)), $storeId]);
+        echo json_encode(['ok' => true]);
+        return true;
+    }
+
+    // Customer history comes only from the verified session email.
+    $mineEmail = '';
+    if ($method === 'POST' && in_array($uri, ['/storefront/notifications/mine', '/storefront/gift-cards/mine', '/storefront/orders/mine'], true)) {
+        $mine = souq_sf_customer($pdo, $storeId, $input);
+        if (!$mine) {
+            http_response_code(401);
+            echo json_encode(['message' => 'Customer login required.', 'message_ar' => 'يلزم تسجيل دخول العميل.', 'code' => 'login_required']);
             return true;
         }
+        $mineEmail = strtolower(trim((string) $mine['email']));
+    }
+
+    if ($uri === '/storefront/notifications/mine' && $method === 'POST') {
+        $email = $mineEmail;
+        $phoneDigits = '';
         $limit = max(1, min(100, (int) ($input['limit'] ?? 40)));
         $items = [];
         try {
@@ -3429,12 +3572,7 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
     }
 
     if ($uri === '/storefront/gift-cards/mine' && $method === 'POST') {
-        $email = strtolower(trim((string) ($input['email'] ?? '')));
-        if ($email === '') {
-            http_response_code(422);
-            echo json_encode(['message' => 'Email required.']);
-            return true;
-        }
+        $email = $mineEmail;
         souq_ensure_gift_cards_table($pdo);
         $st = $pdo->prepare('SELECT id, code, balance, currency, status FROM gift_cards WHERE store_id = ? AND LOWER(TRIM(IFNULL(customer_email, ""))) = ? ORDER BY code ASC');
         $st->execute([$storeId, $email]);
@@ -3452,91 +3590,18 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         return true;
     }
 
-    // Customer profile: real orders for this store_id + email/phone/customer_id (with line items).
     if ($uri === '/storefront/orders/mine' && $method === 'POST') {
-        $email = strtolower(trim((string) ($input['email'] ?? '')));
-        $phoneDigits = souq_digits((string) ($input['phone'] ?? ''));
-        $customerId = trim((string) ($input['customer_id'] ?? ''));
-        if ($email === '' && $phoneDigits === '' && $customerId === '') {
-            http_response_code(422);
-            echo json_encode(['message' => 'Email, phone, or customer_id required.']);
-            return true;
-        }
-        $st = $pdo->prepare('SELECT * FROM orders WHERE store_id = ? ORDER BY COALESCE(updated_at, created_at, order_date) DESC LIMIT 50');
-        $st->execute([$storeId]);
+        $st = $pdo->prepare('SELECT * FROM orders WHERE store_id = ? AND LOWER(TRIM(customer_email)) = ? ORDER BY COALESCE(updated_at, created_at, order_date) DESC LIMIT 50');
+        $st->execute([$storeId, $mineEmail]);
         $rows = [];
         while ($row = $st->fetch(PDO::FETCH_ASSOC)) {
-            $match = false;
-            if ($customerId !== '' && !str_starts_with($customerId, 'sf-') && (string) ($row['customer_id'] ?? '') === $customerId) {
-                $match = true;
-            }
-            if (!$match && $email !== '' && strtolower(trim((string) ($row['customer_email'] ?? ''))) === $email) {
-                $match = true;
-            }
-            if (!$match && strlen($phoneDigits) >= 8 && souq_phones_match((string) ($row['customer_phone'] ?? ''), $phoneDigits)) {
-                $match = true;
-            }
-            if ($match) {
-                $rows[] = souq_order_row($pdo, $row);
-            }
+            $rows[] = souq_sf_public_order($pdo, $row);
         }
         echo json_encode([
             'data' => $rows,
             'store_id' => $storeId,
             'meta' => ['total' => count($rows)],
         ]);
-        return true;
-    }
-
-    if ($uri === '/storefront/account' && $method === 'POST') {
-        $email = strtolower(trim((string)($input['email'] ?? '')));
-        $password = (string)($input['password'] ?? '');
-        $mode = (string)($input['mode'] ?? 'login');
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 8) {
-            http_response_code(422);
-            echo json_encode(['message' => 'A valid email and a password of at least 8 characters are required.']);
-            return true;
-        }
-        $st = $pdo->prepare('SELECT * FROM customers WHERE store_id = ? AND lower(email) = ? LIMIT 1');
-        $st->execute([$storeId, $email]);
-        $row = $st->fetch();
-        if ($mode === 'register') {
-            if ($row && !empty($row['password_hash'])) {
-                http_response_code(409);
-                echo json_encode(['message' => 'An account with this email already exists.']);
-                return true;
-            }
-            $name = trim((string)($input['name'] ?? ''));
-            $phone = trim((string)($input['phone'] ?? ''));
-            $city = trim((string)($input['city'] ?? ''));
-            if ($name === '' || $phone === '') {
-                http_response_code(422);
-                echo json_encode(['message' => 'Name and phone are required.']);
-                return true;
-            }
-            $hash = password_hash($password, PASSWORD_DEFAULT);
-            if ($row) {
-                $pdo->prepare('UPDATE customers SET name = ?, phone = ?, city = ?, password_hash = ? WHERE id = ? AND store_id = ?')->execute([$name, $phone, $city, $hash, $row['id'], $storeId]);
-                $row['name'] = $name;
-                $row['phone'] = $phone;
-                $row['city'] = $city;
-            } else {
-                $id = 'cust-' . bin2hex(random_bytes(8));
-                $now = date('c');
-                $pdo->prepare('INSERT INTO customers (id, store_id, name, email, phone, city, country, acquisition_source, `group`, status, total_orders, total_spend, avg_order_value, created_at, password_hash, points) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?, 0)')
-                    ->execute([$id, $storeId, $name, $email, $phone, $city, 'Saudi Arabia', 'Direct', 'Regular', 'New', $now, $hash]);
-                $row = ['id' => $id, 'store_id' => $storeId, 'name' => $name, 'email' => $email, 'phone' => $phone, 'city' => $city, 'country' => 'Saudi Arabia', 'acquisition_source' => 'Direct', 'group' => 'Regular', 'status' => 'New', 'total_orders' => 0, 'total_spend' => 0, 'avg_order_value' => 0, 'last_order_date' => null, 'created_at' => $now, 'points' => 0];
-            }
-        } else {
-            if (!$row || empty($row['password_hash']) || !password_verify($password, (string)$row['password_hash'])) {
-                http_response_code(401);
-                echo json_encode(['message' => 'Email or password is incorrect.']);
-                return true;
-            }
-        }
-        $token = 'sf|' . bin2hex(random_bytes(16));
-        souq_sf_session_put($pdo, $storeId, $token, (string)($row['id'] ?? ''));
-        echo json_encode(['token' => $token, 'customer' => souq_customer_row($row)]);
         return true;
     }
 
@@ -4631,7 +4696,7 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         echo json_encode(['data' => [
             'store_id' => $storeId,
             'google_connected' => $googleConnected,
-            'google_account_email' => $googleConnected ? (string)($gInt['google_account_email'] ?? '') : '',
+            'google_account_email' => $googleConnected && function_exists('souq_gate_owns') && souq_gate_owns($storeId) ? (string)($gInt['google_account_email'] ?? '') : '',
             'ga4_measurement_id' => $gaOut,
             'meta_title' => (string)($seo['metaTitle'] ?? $data['metaTitle'] ?? $data['meta_title'] ?? ''),
             'meta_description' => (string)($seo['metaDescription'] ?? $data['metaDescription'] ?? $data['meta_description'] ?? ''),
@@ -5375,8 +5440,8 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         $status = in_array($provider, ['cod', 'bank_transfer'], true) ? 'pending' : 'failed';
         $verified = false;
         if ($orderId !== '' && $status === 'pending') {
-            $pdo->prepare('UPDATE orders SET payment_status = ?, payment_method = ? WHERE id = ? AND store_id = ?')
-                ->execute([$provider === 'cod' ? 'COD Pending' : 'Pending', $input['payment_method'] ?? $provider, $orderId, $sid]);
+            $pdo->prepare("UPDATE orders SET payment_status = ?, payment_method = ? WHERE id = ? AND store_id = ? AND status = 'pending' AND LOWER(payment_status) IN ('pending', 'cod pending', 'unpaid')")
+                ->execute([$provider === 'cod' ? 'COD Pending' : 'Pending', is_string($input['payment_method'] ?? null) ? $input['payment_method'] : $provider, $orderId, $sid]);
         }
         echo json_encode([
             'verified' => $verified,
@@ -5565,6 +5630,19 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         if ($rawDomain === '' || !preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', $rawDomain)) {
             http_response_code(422);
             echo json_encode(['message' => 'Enter a valid domain name.']);
+            return true;
+        }
+        $taken = (bool) preg_match('/(^|\.)(souq-point\.com|mieraf-ksa\.com|giftshop-sa\.com|tanjeedmakkah\.com)$/', $rawDomain);
+        $st = $pdo->prepare('SELECT * FROM stores WHERE id <> ?');
+        $st->execute([$storeId]);
+        while (!$taken && ($other = $st->fetch(PDO::FETCH_ASSOC))) {
+            foreach (['domain', 'custom_domain', 'demo_domain'] as $col) {
+                $taken = $taken || preg_replace('#^(https?://)?(www\.)?|/.*$#', '', strtolower(trim((string) ($other[$col] ?? '')))) === $rawDomain;
+            }
+        }
+        if ($taken) {
+            http_response_code(409);
+            echo json_encode(['message' => 'This domain is already in use.', 'message_ar' => 'هذا النطاق مستخدم بالفعل.'], JSON_UNESCAPED_UNICODE);
             return true;
         }
         $pdo->prepare('UPDATE stores SET custom_domain = ? WHERE id = ?')->execute([$rawDomain, $storeId]);

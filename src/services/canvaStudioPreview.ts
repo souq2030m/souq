@@ -183,6 +183,7 @@ export async function renderLayersToCompositeThumb(
     isItalic?: boolean;
     textAlign?: 'left' | 'center' | 'right';
     opacity?: number;
+    hidden?: boolean;
   }>,
   docWidth: number,
   docHeight: number,
@@ -211,6 +212,7 @@ export async function renderLayersToCompositeThumb(
   ctx.imageSmoothingQuality = 'high';
 
   for (const l of layers) {
+    if (l.hidden) continue;
     const lx = Math.round(((l.x ?? 0) - (l.width ?? 0) / 2) * scale);
     const ly = Math.round(((l.y ?? 0) - (l.height ?? 0) / 2) * scale);
     const lw = Math.round((l.width ?? 0) * scale);

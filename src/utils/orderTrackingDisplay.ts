@@ -51,24 +51,6 @@ export function trackingStepsFromApi(data: StorefrontTrackOrderResult, isAr: boo
   ];
 }
 
-export function meccaTrackingStepsFromApi(data: StorefrontTrackOrderResult, isAr: boolean) {
-  const s = data.status.toLowerCase();
-  const isDelivered = s === 'delivered' || s === 'completed';
-  const isShipped = isDelivered || s === 'shipped' || s === 'out_for_delivery';
-
-  return [
-    { titleAr: 'تم استلام وتأكيد الطلب', titleEn: 'Order Received & Confirmed', done: true },
-    { titleAr: 'تنسيق وتجهيز الطلب', titleEn: 'Preparation & Arrangement', done: true },
-    {
-      titleAr: 'فحص الجودة والتغليف',
-      titleEn: 'Quality Inspection & Packing',
-      done: isShipped,
-    },
-    { titleAr: 'انطلاق مندوب التوصيل', titleEn: 'Dispatched with Courier', done: isShipped },
-    { titleAr: 'اكتمال التسليم', titleEn: 'Delivered', done: isDelivered },
-  ];
-}
-
 export function mapTrackApiToCoffeeResult(data: StorefrontTrackOrderResult, isAr: boolean) {
   return {
     orderNumber: data.order_number,
@@ -79,19 +61,6 @@ export function mapTrackApiToCoffeeResult(data: StorefrontTrackOrderResult, isAr
     estimatedDelivery: data.estimated_delivery || undefined,
     destination: data.delivery_location || undefined,
     steps: trackingStepsFromApi(data, isAr),
-  };
-}
-
-export function mapTrackApiToMeccaResult(data: StorefrontTrackOrderResult, isAr: boolean) {
-  return {
-    orderNumber: data.order_number,
-    status: trackingStatusLabel(data.status, isAr),
-    paymentStatus: data.payment_status || undefined,
-    courier: data.courier_code || undefined,
-    estimatedDelivery: data.estimated_delivery || undefined,
-    destination: data.delivery_location || undefined,
-    itemsCount: data.items_count || 0,
-    steps: meccaTrackingStepsFromApi(data, isAr),
   };
 }
 

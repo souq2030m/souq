@@ -41,7 +41,6 @@ export const SmsWalletTab: React.FC<Props> = ({
   const [selectedPkg, setSelectedPkg] = useState<SmsPackage | null>(null);
   const [paymentMethod, setPaymentMethod] = useState('bank_transfer');
   const [paymentRef, setPaymentRef] = useState('');
-  const [confirmCredit, setConfirmCredit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const handlePurchase = async (e: React.FormEvent) => {
@@ -53,12 +52,10 @@ export const SmsWalletTab: React.FC<Props> = ({
         package_code: selectedPkg.code,
         payment_method: paymentMethod,
         payment_reference: paymentRef.trim() || undefined,
-        confirm_balance_credit: confirmCredit && Boolean(paymentRef.trim()),
       });
       await onRefresh();
       setSelectedPkg(null);
       setPaymentRef('');
-      setConfirmCredit(false);
       onToast(isAr ? res.message_ar : res.message, 'success');
     } catch (err: any) {
       onToast(err?.message || (isAr ? 'فشل معالجة طلب الباقة.' : 'Failed to process package order.'), 'error');
@@ -220,20 +217,6 @@ export const SmsWalletTab: React.FC<Props> = ({
               />
             </div>
           </div>
-
-          <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-            <input
-              type="checkbox"
-              checked={confirmCredit}
-              onChange={(e) => setConfirmCredit(e.target.checked)}
-              className="accent-teal-600"
-            />
-            <span>
-              {isAr
-                ? 'تم سداد الفاتورة برقم المرجع أعلاه — إضافة الرصيد مباشرة لمحفظة المتجر'
-                : 'Payment reference above is verified — credit SMS balance immediately'}
-            </span>
-          </label>
 
           <div className="flex justify-end gap-2">
             <button

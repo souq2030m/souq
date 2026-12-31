@@ -171,7 +171,7 @@ class SouqMarketplaceController extends Controller
             ], 403);
         }
 
-        if ($source === ThemeEntitlementService::SOURCE_PURCHASE && ! $isMaster && ! $request->boolean('confirm_payment')) {
+        if (! $isMaster) {
             return response()->json([
                 'success' => true,
                 'pending_payment' => true,

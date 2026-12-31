@@ -14,8 +14,6 @@ import {
 export type ProductCollectionDevice = 'desktop' | 'tablet' | 'mobile';
 
 export const PRODUCT_COLLECTION_MAX_ITEMS = 24;
-export const PRODUCT_COLLECTION_MAX_BENEFITS = 12;
-
 export type CollectionCatalogProduct = {
   id: string;
   name?: string;
@@ -81,45 +79,6 @@ export function productCollectionShowsOnDevice(
   if (device === 'desktop') return settings.showOnDesktop !== false;
   if (device === 'tablet') return settings.showOnTablet !== false;
   return settings.showOnMobile !== false;
-}
-
-export function blankProductCollectionBenefit(
-  partial?: Partial<ProductCollectionBenefit>,
-): ProductCollectionBenefit {
-  return {
-    id:
-      partial?.id ||
-      `pcoll-ben-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-    enabled: partial?.enabled !== false,
-    icon: partial?.icon || 'Star',
-    titleEn: partial?.titleEn || '',
-    titleAr: partial?.titleAr || '',
-    descriptionEn: partial?.descriptionEn || '',
-    descriptionAr: partial?.descriptionAr || '',
-  };
-}
-
-export function duplicateProductCollectionBenefit(
-  item: ProductCollectionBenefit,
-): ProductCollectionBenefit {
-  return blankProductCollectionBenefit({
-    ...item,
-    id: undefined,
-    titleEn: item.titleEn ? `${item.titleEn} (copy)` : '',
-    titleAr: item.titleAr ? `${item.titleAr} (نسخة)` : '',
-  });
-}
-
-export function reorderProductCollectionBenefits(
-  items: ProductCollectionBenefit[],
-  from: number,
-  to: number,
-): ProductCollectionBenefit[] {
-  if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return items;
-  const next = [...items];
-  const [row] = next.splice(from, 1);
-  next.splice(to, 0, row);
-  return next;
 }
 
 export function blankProductCollectionItem(partial?: Partial<ProductSliderItem>): ProductSliderItem {
@@ -279,10 +238,3 @@ export function collectionItemsPerView(
   return Math.max(1, settings?.itemsPerViewDesktop ?? 3);
 }
 
-export function collectionHasVisibleContent(
-  settings: ProductCollectionSettings | null | undefined,
-  catalog: CollectionCatalogProduct[] = [],
-): boolean {
-  if (!settings || settings.enabled === false) return false;
-  return resolveProductCollectionCards(settings, catalog).length > 0;
-}

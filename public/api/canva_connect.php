@@ -225,11 +225,10 @@ function souq_canva_require_master(): bool
 
         return false;
     }
-    if (function_exists('souq_require_master_bearer') && !souq_require_master_bearer()) {
-        return false;
-    }
+    require_once __DIR__ . '/master_phase1_ops.php';
+    $pdo = $GLOBALS['souq_pdo'] ?? null;
 
-    return true;
+    return $pdo instanceof PDO && souq_require_master_bearer_ops($pdo);
 }
 
 /**

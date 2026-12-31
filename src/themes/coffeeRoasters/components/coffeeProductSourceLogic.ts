@@ -279,26 +279,3 @@ export function resolveProductsBySource<T extends SourceCatalogProduct>(
   return ids.map((id) => byId.get(id)).filter(Boolean) as T[];
 }
 
-export function sourceModeLabel(mode: CoffeeProductSourceMode, isAr: boolean): string {
-  const en: Record<CoffeeProductSourceMode, string> = {
-    all: 'All products',
-    category: 'By category (one or more)',
-    brand: 'By brand (one or more)',
-    selected: 'Selected products (single or multi)',
-    mix: 'Mix — categories + brands + products',
-    featured: 'Featured products',
-    latest: 'Latest products',
-    best_selling: 'Best selling',
-  };
-  const ar: Record<CoffeeProductSourceMode, string> = {
-    all: 'كل المنتجات',
-    category: 'حسب التصنيف (واحد أو أكثر)',
-    brand: 'حسب العلامة (واحدة أو أكثر)',
-    selected: 'منتجات محددة (واحد أو متعدد)',
-    mix: 'مزيج — تصنيفات + علامات + منتجات',
-    featured: 'المنتجات المميزة',
-    latest: 'أحدث المنتجات',
-    best_selling: 'الأكثر مبيعاً',
-  };
-  return isAr ? ar[mode] : en[mode];
-}

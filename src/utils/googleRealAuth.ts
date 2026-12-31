@@ -238,7 +238,7 @@ type GoogleTokenResponse = {
 export function startCustomerGoogleSignIn(
   clientId: string,
   handlers: {
-    onSuccess: (profile: GoogleUserProfile) => void;
+    onSuccess: (profile: GoogleUserProfile, googleToken: string) => void;
     onError: (message: string) => void;
   },
 ): void {
@@ -276,7 +276,7 @@ export function startCustomerGoogleSignIn(
           handlers.onError('GOOGLE_NO_EMAIL');
           return;
         }
-        handlers.onSuccess(profile);
+        handlers.onSuccess(profile, response.access_token);
       })();
     },
     error_callback: () => {

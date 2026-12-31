@@ -7,27 +7,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/otp_brand_mail.php';
 
-function souq_lite_b64url_decode(string $data): string
-{
-    $remainder = strlen($data) % 4;
-    if ($remainder) {
-        $data .= str_repeat('=', 4 - $remainder);
-    }
-    return (string)base64_decode(strtr($data, '-_', '+/'));
-}
-
-/** @return array<string, mixed>|null */
-function souq_lite_jwt_payload(string $jwt): ?array
-{
-    $parts = explode('.', $jwt);
-    if (count($parts) !== 3) {
-        return null;
-    }
-    $json = souq_lite_b64url_decode($parts[1]);
-    $payload = json_decode($json, true);
-    return is_array($payload) ? $payload : null;
-}
-
 function souq_lite_find_store_by_owner(PDO $pdo, string $email): ?array
 {
     $email = strtolower(trim($email));
@@ -423,7 +402,8 @@ function souq_lite_otp_read(): array
 /** @param array<string, mixed> $map */
 function souq_lite_otp_write(array $map): void
 {
-    @file_put_contents(souq_lite_otp_path(), json_encode($map, JSON_UNESCAPED_UNICODE));
+    $map = array_filter($map, static fn ($row) => is_array($row) && (int) ($row['expires'] ?? 0) > time() - 60);
+    @file_put_contents(souq_lite_otp_path(), json_encode($map, JSON_UNESCAPED_UNICODE), LOCK_EX);
 }
 
 /**
@@ -680,6 +660,490 @@ function souq_lite_maybe_handoff_response(array $payload, bool $wantHandoff): ar
     ];
 }
 
+/** Media writes need this store's session (owner aliases included) or a master session. */
+function souq_media_require_session(PDO $pdo, string $storeId): bool
+{
+    if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $storeId)) {
+        return souq_media_reject(422, 'Invalid store_id.', 'معرّف المتجر غير صالح.');
+    }
+    $session = $GLOBALS['souq_gate'] ?? souq_gate_session($pdo);
+    if (!$session) {
+        return souq_media_reject(401, 'Merchant session required.', 'يلزم تسجيل دخول التاجر.');
+    }
+    if (empty($session['master']) && (string) ($session['store_id'] ?? '') !== $storeId) {
+        return souq_media_reject(403, 'This session is isolated to its own store.', 'هذه الجلسة لهذا المتجر فقط.');
+    }
+    return true;
+}
+
+function souq_media_reject(int $status, string $en, string $ar): bool
+{
+    http_response_code($status);
+    echo json_encode(['message' => $en, 'message_ar' => $ar], JSON_UNESCAPED_UNICODE);
+    return false;
+}
+
+/** Keep only drawing elements and safe attributes; null when the file is not a usable SVG. */
+function souq_media_clean_svg(string $xml): ?string
+{
+    $xml = (string) preg_replace('/<!DOCTYPE[^>\[]*>/i', '', $xml);
+    if (stripos($xml, '<!DOCTYPE') !== false || stripos($xml, '<!ENTITY') !== false || !class_exists('DOMDocument')) {
+        return null;
+    }
+    $dom = new DOMDocument();
+    $prev = libxml_use_internal_errors(true);
+    $ok = $dom->loadXML($xml, LIBXML_NONET);
+    libxml_clear_errors();
+    libxml_use_internal_errors($prev);
+    $root = $ok ? $dom->documentElement : null;
+    if (!$root || $root->localName !== 'svg') {
+        return null;
+    }
+    $allowed = ['svg', 'g', 'defs', 'title', 'desc', 'symbol', 'use', 'path', 'rect', 'circle', 'ellipse', 'line',
+        'polyline', 'polygon', 'text', 'tspan', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask',
+        'pattern', 'marker', 'style', 'image', 'filter', 'feGaussianBlur', 'feOffset', 'feBlend', 'feColorMatrix',
+        'feComposite', 'feFlood', 'feMerge', 'feMergeNode', 'feDropShadow'];
+    $unsafe = static function (string $v): bool {
+        $v = (string) preg_replace(['#/\*.*?\*/#s', '/url\(\s*[\'"]?\s*#/i'], '', $v);
+        return (bool) preg_match('/javascript:|vbscript:|expression\(|image-set|@import|\\\\|url\(/i', $v);
+    };
+    $walk = static function (DOMElement $el) use (&$walk, $allowed, $unsafe): void {
+        foreach (iterator_to_array($el->attributes) as $attr) {
+            $name = strtolower($attr->localName);
+            $val = trim($attr->value);
+            $badLink = $name === 'href' && !str_starts_with($val, '#')
+                && !preg_match('#^data:image/(png|jpe?g|gif|webp);base64,#i', $val);
+            if (str_starts_with($name, 'on') || $badLink || ($name !== 'href' && $unsafe($val))) {
+                $el->removeAttributeNode($attr);
+            }
+        }
+        foreach (iterator_to_array($el->childNodes) as $child) {
+            if ($child instanceof DOMElement && in_array($child->localName, $allowed, true)
+                && in_array($child->namespaceURI, [null, 'http://www.w3.org/2000/svg'], true)
+                && !($child->localName === 'style' && $unsafe($child->textContent))) {
+                $walk($child);
+            } elseif (!$child instanceof DOMText) {
+                $el->removeChild($child);
+            }
+        }
+    };
+    $walk($root);
+    return (string) $dom->saveXML($root);
+}
+
+/**
+ * Detect the real file type from its bytes.
+ * @return array{0:string,1:string,2:string}|null [extension, mime, bytes]
+ */
+function souq_media_sniff(string $bin, string $claimed = ''): ?array
+{
+    $head = substr($bin, 0, 16);
+    $magic = [
+        "\xFF\xD8\xFF" => ['jpg', 'image/jpeg'],
+        "\x89PNG\r\n\x1A\n" => ['png', 'image/png'],
+        'GIF87a' => ['gif', 'image/gif'],
+        'GIF89a' => ['gif', 'image/gif'],
+        "\x1A\x45\xDF\xA3" => ['webm', 'video/webm'],
+        '%PDF-' => ['pdf', 'application/pdf'],
+    ];
+    foreach ($magic as $sig => [$ext, $mime]) {
+        if (str_starts_with($head, (string) $sig)) {
+            return [$ext, $mime, $bin];
+        }
+    }
+    if (str_starts_with($head, 'RIFF') && substr($head, 8, 4) === 'WEBP') {
+        return ['webp', 'image/webp', $bin];
+    }
+    if (substr($head, 4, 4) === 'ftyp') {
+        $brand = substr($head, 8, 4);
+        return match (true) {
+            in_array($brand, ['avif', 'avis'], true) => ['avif', 'image/avif', $bin],
+            in_array($brand, ['heic', 'heix', 'hevc', 'mif1', 'msf1'], true) => ['heic', 'image/heic', $bin],
+            $brand === 'qt  ' => ['mov', 'video/quicktime', $bin],
+            default => ['mp4', 'video/mp4', $bin],
+        };
+    }
+    $info = @getimagesizefromstring($bin);
+    if (is_array($info) && in_array($info[2], [IMAGETYPE_BMP, IMAGETYPE_ICO], true)) {
+        return [$info[2] === IMAGETYPE_BMP ? 'bmp' : 'ico', (string) $info['mime'], $bin];
+    }
+    if (preg_match('/<svg[\s>]/i', substr($bin, 0, 4096))) {
+        $svg = souq_media_clean_svg($bin);
+        return $svg === null ? null : ['svg', 'image/svg+xml', $svg];
+    }
+    if (str_starts_with(strtolower($claimed), 'text/plain') && !str_contains($bin, "\0")) {
+        return ['txt', 'text/plain', $bin];
+    }
+    return null;
+}
+
+/** Validate client bytes and save them. Returns null after sending an error. */
+function souq_media_store_upload(PDO $pdo, string $storeId, string $bin, string $claimed, array $meta): ?array
+{
+    if (strlen($bin) > 35 * 1024 * 1024) {
+        souq_media_reject(413, 'File is too large (max 35 MB).', 'حجم الملف كبير جداً (الحد 35 ميجابايت).');
+        return null;
+    }
+    $file = $bin === '' ? null : souq_media_sniff($bin, $claimed);
+    if ($file === null) {
+        souq_media_reject(422, 'This file type is not allowed.', 'نوع الملف غير مسموح.');
+        return null;
+    }
+    $text = static fn (string $k): ?string => isset($meta[$k]) && is_scalar($meta[$k]) ? (string) $meta[$k] : null;
+    return souq_save_binary_media(
+        $pdo, $storeId, $file[2], $file[1], $text('file_name') ?? 'media-asset', $text('folder') ?? 'general',
+        $text('alt'), $text('caption'), is_array($meta['metadata'] ?? null) ? $meta['metadata'] : null
+    );
+}
+
+// ── Server secrets, outbound requests and proof uploads ──
+
+function souq_sec_env(string $key): string
+{
+    static $env = null;
+    if ($env === null) {
+        $env = [];
+        foreach ([__DIR__ . '/.env', dirname(__DIR__) . '/public_html/api/.env', dirname(__DIR__) . '/.env',
+            dirname(__DIR__, 2) . '/.env', dirname(__DIR__, 2) . '/apps/api/.env'] as $path) {
+            foreach (is_readable($path) ? (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: []) : [] as $line) {
+                if (preg_match('/^\s*([A-Za-z0-9_]+)\s*=\s*(.*)$/', $line, $m) && !isset($env[$m[1]])) {
+                    $env[$m[1]] = trim($m[2], " \t\"'");
+                }
+            }
+        }
+    }
+    $val = trim((string) ($env[$key] ?? ''));
+    return $val !== '' ? $val : trim((string) (getenv($key) ?: ''));
+}
+
+/** Per-purpose key derived from a server-only secret. Empty when none is configured. */
+function souq_sec_key(string $purpose): string
+{
+    foreach (['APP_KEY', 'SOUQ_TOKEN_KEY', 'DB_PASSWORD', 'FLOWERS_DB_PASSWORD'] as $name) {
+        $secret = souq_sec_env($name);
+        if ($secret !== '') {
+            return hash_hmac('sha256', $purpose, $secret, true);
+        }
+    }
+    return '';
+}
+
+/** Public IPv4 address of a host, or null for private, reserved and unresolvable hosts. */
+function souq_net_public_ip(string $host): ?string
+{
+    $host = strtolower(trim($host));
+    if (!preg_match('/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/D', $host) || !str_contains($host, '.')) {
+        return null;
+    }
+    $ips = filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? [$host] : (@gethostbynamel($host) ?: []);
+    foreach ($ips as $ip) {
+        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)
+            || preg_match('/^(100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])|198\.1[89]|192\.0\.0|22[4-9]|23\d)\./', $ip)) {
+            return null;
+        }
+    }
+    return $ips[0] ?? null;
+}
+
+/** CURLOPT_RESOLVE entry pinning an http(s) URL to a checked public address. */
+function souq_net_pin(string $url, bool $allowHttp = false): ?string
+{
+    $p = preg_match('~[\s\\\\]~', $url) ? false : parse_url($url);
+    $scheme = strtolower((string) ($p['scheme'] ?? ''));
+    if (!$p || isset($p['user']) || !($scheme === 'https' || ($allowHttp && $scheme === 'http'))) {
+        return null;
+    }
+    $port = (int) ($p['port'] ?? ($scheme === 'https' ? 443 : 80));
+    $host = strtolower((string) ($p['host'] ?? ''));
+    $ip = in_array($port, [80, 443], true) ? souq_net_public_ip($host) : null;
+    return $ip === null ? null : "{$host}:{$port}:{$ip}";
+}
+
+/** GET a user-supplied URL. Every redirect hop is checked again. */
+function souq_net_get(string $url, int $maxBytes, int $timeout = 18, string $agent = 'SouqFetch/1.0'): array
+{
+    $fail = ['ok' => false, 'status' => 0, 'body' => '', 'headers' => [], 'too_large' => false];
+    for ($hop = 0; $hop <= 6; $hop++) {
+        $pin = souq_net_pin($url, true);
+        $ch = $pin !== null && function_exists('curl_init') ? curl_init($url) : false;
+        if ($ch === false) {
+            return $fail;
+        }
+        $body = '';
+        $headers = [];
+        $tooLarge = false;
+        curl_setopt_array($ch, [
+            CURLOPT_RESOLVE => [$pin], CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROXY => '',
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_TIMEOUT => $timeout,
+            CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_USERAGENT => $agent,
+            CURLOPT_HEADERFUNCTION => static function ($c, string $line) use (&$headers): int {
+                $kv = explode(':', $line, 2);
+                if (count($kv) === 2) {
+                    $headers[strtolower(trim($kv[0]))] = trim($kv[1]);
+                }
+                return strlen($line);
+            },
+            CURLOPT_WRITEFUNCTION => static function ($c, string $chunk) use (&$body, &$tooLarge, $maxBytes): int {
+                if (strlen($body) + strlen($chunk) > $maxBytes) {
+                    $tooLarge = true;
+                    return 0;
+                }
+                $body .= $chunk;
+                return strlen($chunk);
+            },
+        ]);
+        $done = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $next = (string) curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+        curl_close($ch);
+        if ($tooLarge) {
+            return ['too_large' => true, 'status' => $status] + $fail;
+        }
+        if ($status >= 300 && $status < 400 && $next !== '') {
+            $url = str_replace(' ', '%20', $next);
+            continue;
+        }
+        return ['ok' => $done !== false && $status >= 200 && $status < 300, 'status' => $status,
+            'body' => $body, 'headers' => $headers, 'too_large' => false];
+    }
+    return $fail;
+}
+
+/** Real extension of a payment proof (image or PDF up to 15 MB), or null. */
+function souq_proof_ext(string $bin): ?string
+{
+    $file = $bin === '' || strlen($bin) > 15 * 1024 * 1024 ? null : souq_media_sniff($bin);
+    return $file && ($file[0] === 'pdf' || (str_starts_with($file[1], 'image/') && $file[0] !== 'svg')) ? $file[0] : null;
+}
+
+// ── API access gate: every route needs a verified session unless listed as public ──
+
+function souq_gate_is_public(string $uri, string $method): bool
+{
+    if (preg_match('#^/(auth|storefront|onboarding/invites)/#', $uri) || preg_match('#^/support-chat(/|$)#', $uri)
+        || in_array($uri, ['/health', '/email-center/unsubscribe', '/whatsapp/webhook'], true)) {
+        return true;
+    }
+    if ($method === 'POST') {
+        return $uri === '/shipping/calculate'
+            || (bool) preg_match('#^/(email|sms)-center/webhooks/[a-z0-9_-]+$#i', $uri)
+            || (bool) preg_match('#^(/stores/[^/]+)?/reviews$#', $uri);
+    }
+    if ($method !== 'GET' && $method !== 'HEAD') {
+        return false;
+    }
+    if (in_array($uri, ['/stores', '/products', '/categories', '/category-field-definitions', '/shipping',
+        '/shipping-methods', '/seo', '/themes-catalog', '/plans', '/marketplace/addons', '/platform/login-branding',
+        '/platform/blog/posts', '/meta/callback', '/tiktok/callback', '/blog/articles'], true)) {
+        return true;
+    }
+    return (bool) preg_match('#^/(products/[^/]+(/(variations|group-members))?|categories/[^/]+|platform/blog/posts/[^/]+'
+        . '|studio-designs/[^/]+/preview|(stores/[^/]+/)?(theme-settings|pages(/[^/]+)?|reviews|banners|brands)'
+        . '|stores/[^/]+/(builder-layout|blog/(articles(/[^/]+)?|settings|commerce-tools/[^/]+)))$#', $uri);
+}
+
+/** Verified caller: master session, or an active session of an active store. */
+function souq_gate_session(PDO $pdo): ?array
+{
+    require_once __DIR__ . '/master_phase1_ops.php';
+    require_once __DIR__ . '/store_team_catalog.php';
+    $token = souq_store_session_token_from_request();
+    if ($token === '' || str_starts_with($token, 'sf|') || str_starts_with($token, 'mock-')) {
+        return null;
+    }
+    try {
+        if (souq_master_session_state($pdo, $token) === 'active') {
+            $st = $pdo->prepare('SELECT id, email FROM master_sessions WHERE token_hash = ? LIMIT 1');
+            $st->execute([hash('sha256', $token)]);
+            $row = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+            return ['id' => (string) ($row['id'] ?? 'master'), 'store_id' => '', 'user_id' => '',
+                'email' => (string) ($row['email'] ?? ''), 'name' => 'Master Admin', 'role' => 'super_admin',
+                'status' => 'active', 'master' => true];
+        }
+        $session = souq_store_session_lookup($pdo, $token);
+        if (!$session) {
+            // Owner alias emails sign in with user_id NULL.
+            $st = $pdo->prepare('SELECT * FROM store_portal_sessions WHERE token_hash = ? AND revoked_at IS NULL AND user_id IS NULL LIMIT 1');
+            $st->execute([hash('sha256', $token)]);
+            $row = $st->fetch(PDO::FETCH_ASSOC);
+            $owner = $row ? souq_lite_find_store_by_owner($pdo, (string) $row['email']) : null;
+            if (!$owner || (string) $owner['id'] !== (string) $row['store_id']) {
+                return null;
+            }
+            $session = ['role' => 'admin', 'status' => 'active'] + $row;
+        }
+        $store = souq_lite_find_store_by_id($pdo, (string) ($session['store_id'] ?? ''));
+        if (!$store || souq_lite_store_is_waiting($store)) {
+            return null;
+        }
+        // A store membership can never carry platform powers.
+        if (in_array(strtolower((string) ($session['role'] ?? '')), ['super_admin', 'master_admin', 'superadmin'], true)) {
+            $session['role'] = 'admin';
+        }
+        return $session + ['master' => false];
+    } catch (Throwable) {
+        return null;
+    }
+}
+
+function souq_gate_owns(string $storeId): bool
+{
+    $s = $GLOBALS['souq_gate'] ?? null;
+    return is_array($s) && (!empty($s['master']) || ($storeId !== '' && (string) $s['store_id'] === $storeId));
+}
+
+function souq_gate_is_master(): bool
+{
+    return !empty($GLOBALS['souq_gate']['master']);
+}
+
+/** Inner guard used by modules; trusts the session the gate already verified. */
+function souq_gate_require(?PDO $pdo = null, string $storeId = ''): bool
+{
+    $s = $GLOBALS['souq_gate'] ?? null;
+    if (!is_array($s)) {
+        // Laravel and CLI hosts set the session themselves.
+        if (!function_exists('souq_require_bound_store_session') && !empty($GLOBALS['souq_store_session'])) {
+            return true;
+        }
+        require_once __DIR__ . '/store_team_catalog.php';
+        return souq_require_bound_store_session($pdo, $storeId);
+    }
+    if ($storeId !== '' && !souq_gate_owns($storeId)) {
+        return souq_media_reject(403, 'This session is isolated to its own store.', 'هذه الجلسة لهذا المتجر فقط.');
+    }
+    $GLOBALS['souq_store_session'] = $s;
+    return true;
+}
+
+/** Runs before routing. Binds every store id in the request to the caller's store. */
+function souq_api_gate(PDO $pdo, string &$uri, string $method, mixed &$storeId, mixed &$input): void
+{
+    unset($GLOBALS['souq_gate']);
+    $public = souq_gate_is_public($uri, $method);
+    if ($public && (preg_match('#^/(auth|onboarding|support-chat)#', $uri) || $uri === '/health')) {
+        return;
+    }
+    $session = souq_gate_session($pdo);
+    if (!$public && !$session) {
+        souq_media_reject(401, 'Merchant session required.', 'يلزم تسجيل دخول التاجر.');
+        exit;
+    }
+    if (!$session) {
+        unset($_SERVER['HTTP_X_PORTAL']);
+        return;
+    }
+    if (!empty($session['master'])) {
+        $GLOBALS['souq_gate'] = $session;
+        return;
+    }
+    unset($_SERVER['HTTP_X_PORTAL']);
+    $own = (string) $session['store_id'];
+    $body = is_array($input) ? $input : [];
+    $pathId = preg_match('#^/(?:stores|storefront/cart-intercept)/([^/]+)#', $uri, $m) ? $m[1] : null;
+    $given = [$_SERVER['HTTP_X_STORE_ID'] ?? null, $pathId];
+    foreach (['store_id', 'storeId'] as $k) {
+        array_push($given, $_GET[$k] ?? null, $_POST[$k] ?? null, $body[$k] ?? null);
+    }
+    $given = array_values(array_filter($given, static fn ($v) => $v !== null && $v !== ''));
+    foreach ($given as $v) {
+        $v = is_scalar($v) ? trim(rawurldecode((string) $v)) : '';
+        if ($v !== $own && ($v === '' || !function_exists('resolveLiveStoreId') || resolveLiveStoreId($pdo, $v) !== $own)) {
+            if ($public) {
+                return;
+            }
+            souq_media_reject(403, 'This session is isolated to its own store.', 'هذه الجلسة لهذا المتجر فقط.');
+            exit;
+        }
+    }
+    if ($public) {
+        // Host default may point elsewhere; only an explicit own-store request gets private fields.
+        if ($given !== [] || $uri === '/stores' || $uri === '/storefront/resolve-domain') {
+            $GLOBALS['souq_gate'] = $session;
+            if ($given !== []) {
+                $storeId = $own;
+                $_SERVER['HTTP_X_STORE_ID'] = $own;
+                $_GET['store_id'] = $own;
+            }
+        }
+        return;
+    }
+    if ($uri === '/master' || str_starts_with($uri, '/master/')
+        || in_array($uri, ['/platform/settings', '/subscriptions', '/audit-logs'], true)) {
+        souq_media_reject(403, 'Master SuperAdmin session required.', 'يلزم تسجيل دخول مدير المنصة.');
+        exit;
+    }
+    $GLOBALS['souq_gate'] = $session;
+    $storeId = $own;
+    $_SERVER['HTTP_X_STORE_ID'] = $own;
+    $_GET['store_id'] = $own;
+    unset($_GET['storeId'], $_POST['storeId']);
+    if (isset($_POST['store_id'])) {
+        $_POST['store_id'] = $own;
+    }
+    if ($pathId !== null) {
+        $uri = '/stores/' . $own . substr($uri, 8 + strlen($pathId));
+    }
+    foreach (['store_id', 'storeId'] as $k) {
+        if (array_key_exists($k, $body)) {
+            $input[$k] = $own;
+        }
+    }
+    $GLOBALS['souq_json_body'] = is_array($input) ? $input : [];
+    souq_gate_check_row_ids($pdo, $uri, $method, $own, is_array($input) ? $input : []);
+}
+
+/** Upsert handlers accept client ids; refuse ids that belong to another store. */
+function souq_gate_check_row_ids(PDO $pdo, string $uri, string $method, string $own, array $input): void
+{
+    if ($method === 'GET' || $method === 'DELETE'
+        || !preg_match('#^(?:/stores/[^/]+)?/(products|categories|blog/articles|reviews|banners|pages|brands)(?:/([^/]+))?#', $uri, $m)) {
+        return;
+    }
+    $tables = ['products' => ['products'], 'categories' => ['categories'], 'blog/articles' => ['blog_articles'],
+        'reviews' => ['reviews'], 'banners' => ['banners'], 'pages' => ['pages', 'theme_pages'], 'brands' => ['brands']][$m[1]];
+    $rows = $m[1] === 'banners' ? (is_array($input['banners'] ?? null) ? $input['banners'] : $input) : [$input];
+    $ids = [$m[2] ?? ''];
+    foreach ($rows as $row) {
+        if (is_array($row) && is_scalar($row['id'] ?? null)) {
+            $ids[] = (string) $row['id'];
+        }
+    }
+    $ids = array_values(array_unique(array_filter($ids, 'strlen')));
+    if ($ids === []) {
+        return;
+    }
+    $in = implode(',', array_fill(0, count($ids), '?'));
+    foreach ($tables as $table) {
+        try {
+            $st = $pdo->prepare("SELECT 1 FROM {$table} WHERE id IN ({$in}) AND store_id <> ? LIMIT 1");
+            $st->execute([...$ids, $own]);
+            $taken = (bool) $st->fetchColumn();
+        } catch (Throwable) {
+            $taken = false;
+        }
+        if ($taken) {
+            souq_media_reject(409, 'This id is already in use.', 'هذا المعرّف مستخدم بالفعل.');
+            exit;
+        }
+    }
+}
+
+/** Store row for anonymous callers: identity and storefront fields only. */
+function souq_public_store(array $store, string $storeId): array
+{
+    if (souq_gate_owns($storeId)) {
+        return $store;
+    }
+    return array_intersect_key($store, array_flip(['id', 'name', 'name_ar', 'name_en', 'nameAr', 'nameEn', 'slug',
+        'domain', 'demo_domain', 'custom_domain', 'status', 'plan', 'currency', 'locale', 'text_direction', 'timezone',
+        'phone', 'whatsapp', 'city', 'country', 'category', 'logo', 'favicon', 'accent_color', 'ssl_status',
+        'products_count', 'productsCount', 'subscription_status', 'deployment_status', 'visitors_count',
+        'master_granted_pro', 'masterGrantedPro', 'login_email_active', 'ga4MeasurementId', 'ga4_measurement_id',
+        'appearance_customize', 'appearanceCustomize', 'canva_templates_per_category', 'active_theme_id', 'themeId',
+        'created_at', 'updated_at']));
+}
+
 function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, string $storeId, array $input): bool
 {
     $GLOBALS['souq_pdo'] = $pdo;
@@ -695,7 +1159,9 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             echo json_encode(['message' => 'email is required.']);
             return true;
         }
-        $wantStore = trim((string)($input['store_id'] ?? $storeId));
+        // any_store: generic souq-point login finds the store by email, ignoring the host default.
+        $anyStore = !empty($input['any_store']);
+        $wantStore = $anyStore ? '' : trim((string)($input['store_id'] ?? $storeId));
         $row = souq_lite_find_store_by_owner($pdo, $email);
         $exists = is_array($row);
         $active = null;
@@ -719,7 +1185,7 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             if (souq_lite_store_is_waiting($row)) {
                 $active = false;
             }
-        } elseif ($wantStore !== '') {
+        } elseif ($wantStore !== '' || $anyStore) {
             if (!function_exists('souq_team_find_membership_by_email')) {
                 require_once __DIR__ . '/store_team_ops.php';
             }
@@ -857,6 +1323,10 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
                     return true;
                 }
                 $brandStore = souq_lite_find_store_by_id($pdo, (string) ($emp['store_id'] ?? $reqStore));
+                if (!$brandStore || souq_lite_store_is_waiting($brandStore)) {
+                    souq_media_reject(403, 'This store login is inactive.', 'تسجيل الدخول لهذا المتجر غير نشط.');
+                    return true;
+                }
             }
         }
 
@@ -944,11 +1414,7 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
         if (!is_array($rowOtp) || (int)($rowOtp['expires'] ?? 0) < time() || $attempts >= 5 || !password_verify($code, (string)($rowOtp['hash'] ?? ''))) {
             if (is_array($rowOtp)) {
                 $rowOtp['attempts'] = $attempts + 1;
-                if ((int) $rowOtp['attempts'] >= 5) {
-                    unset($map[$key]);
-                } else {
-                    $map[$key] = $rowOtp;
-                }
+                $map[$key] = $rowOtp;
                 souq_lite_otp_write($map);
             }
             http_response_code(422);
@@ -956,8 +1422,10 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
             return true;
         }
         unset($map[$key]);
+        $proof = bin2hex(random_bytes(24));
         if ($portal === 'customer') {
             $map['ok:customer:' . $reqStore . ':' . $email] = [
+                'proof' => hash('sha256', $proof),
                 'expires' => time() + 600,
                 'portal' => 'customer',
                 'store_id' => $reqStore,
@@ -971,6 +1439,7 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
                 'verified' => true,
                 'portal' => 'customer',
                 'store_id' => $reqStore,
+                'proof' => $proof,
                 'message' => 'تم التحقق من الرمز.',
             ]);
             return true;
@@ -1038,6 +1507,11 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
                 $stStore = $pdo->prepare('SELECT * FROM stores WHERE id = ? LIMIT 1');
                 $stStore->execute([(string)$emp['store_id']]);
                 $storeRow = $stStore->fetch(PDO::FETCH_ASSOC) ?: [];
+                $empStore = souq_lite_find_store_by_id($pdo, (string) $emp['store_id']);
+                if (!$empStore || souq_lite_store_is_waiting($empStore)) {
+                    souq_media_reject(403, 'This store login is inactive.', 'تسجيل الدخول لهذا المتجر غير نشط.');
+                    return true;
+                }
                 $perms = souq_team_normalize_matrix(
                     isset($emp['permissions']) ? (is_string($emp['permissions']) ? json_decode($emp['permissions'], true) : $emp['permissions']) : null,
                     $role
@@ -1136,237 +1610,38 @@ function souq_session_lite_dispatch(PDO $pdo, string $uri, string $method, strin
         return true;
     }
 
-    // POST /auth/clerk/exchange
-    if ($uri === '/auth/clerk/exchange' && $method === 'POST') {
-        try {
-        $email = strtolower(trim((string)($input['email'] ?? '')));
-        $portal = strtolower(trim((string)($input['portal'] ?? 'store')));
-        $clerkToken = trim((string)($input['clerk_token'] ?? ''));
-        $reqStore = trim((string)($input['store_id'] ?? $storeId));
-
-        if ($email === '' || $clerkToken === '' || !in_array($portal, ['master', 'store'], true)) {
-            http_response_code(422);
-            echo json_encode(['message' => 'email, portal, and clerk_token are required.']);
-            return true;
-        }
-
-        $payload = souq_lite_jwt_payload($clerkToken);
-        if ($payload === null) {
-            http_response_code(422);
-            echo json_encode(['message' => 'Invalid verification session. Complete email OTP again.']);
-            return true;
-        }
-        $exp = (int)($payload['exp'] ?? 0);
-        if ($exp > 0 && $exp < time()) {
-            http_response_code(422);
-            echo json_encode(['message' => 'Verification session expired. Sign in again.']);
-            return true;
-        }
-        $claimEmail = strtolower(trim((string)(
-            $payload['email']
-            ?? ($payload['primary_email_address'] ?? '')
-            ?? ''
-        )));
-        // Clerk session JWTs often put email under nested claims
-        if ($claimEmail === '' && isset($payload['email_address'])) {
-            $claimEmail = strtolower(trim((string)$payload['email_address']));
-        }
-        if ($claimEmail !== '' && $claimEmail !== $email) {
-            http_response_code(422);
-            echo json_encode(['message' => 'Clerk session email does not match.']);
-            return true;
-        }
-
-        if ($portal === 'master') {
-            if (!souq_lite_is_master_email($email)) {
-                if (!function_exists('souq_master_login_attempt')) {
-                    require_once __DIR__ . '/master_phase1_ops.php';
-                }
-                souq_master_login_attempt($pdo, $email, false);
-                http_response_code(422);
-                echo json_encode(['message' => 'No matching account for this portal.']);
-                return true;
-            }
-            $token = 'lite|' . bin2hex(random_bytes(24));
-            if (!function_exists('souq_master_session_register')) {
-                require_once __DIR__ . '/master_phase1_ops.php';
-            }
-            souq_master_session_register($pdo, $token, $email);
-            souq_master_login_attempt($pdo, $email, true);
-            echo json_encode([
-                'token' => $token,
-                'portal' => 'master',
-                'user' => [
-                    'id' => 'master-' . substr(md5($email), 0, 10),
-                    'name' => 'Souq Platform SuperAdmin',
-                    'email' => $email,
-                    'role' => 'super_admin',
-                    'role_label' => 'Super Admin',
-                    'role_level' => 100,
-                ],
-                'abilities' => ['*'],
-                'store_id' => null,
-                'store_name' => null,
-            ]);
-            return true;
-        }
-
-        $row = null;
-        if ($reqStore !== '') {
-            // Resolve by registered login email first, then confirm store_id match (no cross-tenant).
-            $byEmail = souq_lite_find_store_by_owner($pdo, $email);
-            if ($byEmail && (string)$byEmail['id'] === $reqStore) {
-                $row = $byEmail;
+    if ($uri === '/auth/logout' && $method === 'POST') {
+        $token = souq_store_session_token_from_request();
+        foreach ($token === '' ? [] : ['store_portal_sessions', 'master_sessions'] as $table) {
+            try {
+                $pdo->prepare("UPDATE {$table} SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL")
+                    ->execute([date('Y-m-d H:i:s'), hash('sha256', $token)]);
+            } catch (Throwable) {
             }
         }
-        if (!$row) {
-            $row = souq_lite_find_store_by_owner($pdo, $email);
-        }
-        if (!$row) {
-            if (!function_exists('souq_store_team_dispatch')) {
-                require_once __DIR__ . '/store_team_ops.php';
-            }
-            $emp = souq_team_find_membership_by_email($pdo, $email, $reqStore);
-            if ($emp) {
-                $role = souq_team_normalize_role((string)($emp['role'] ?? 'support'));
-                $status = strtolower((string)($emp['status'] ?? 'active'));
-                if ($role !== 'admin' && $status === 'pending') {
-                    http_response_code(403);
-                    echo json_encode(['message' => 'This employee account is waiting for one-time Master approval.']);
-                    return true;
-                }
-                if ($role !== 'admin' && $status === 'suspended') {
-                    http_response_code(403);
-                    echo json_encode(['message' => 'This employee account is suspended.']);
-                    return true;
-                }
-                $stStore = $pdo->prepare('SELECT * FROM stores WHERE id = ? LIMIT 1');
-                $stStore->execute([(string)$emp['store_id']]);
-                $storeRow = $stStore->fetch(PDO::FETCH_ASSOC) ?: [];
-                $perms = souq_team_normalize_matrix(
-                    isset($emp['permissions']) ? (is_string($emp['permissions']) ? json_decode($emp['permissions'], true) : $emp['permissions']) : null,
-                    $role
-                );
-                $token = 'lite|' . bin2hex(random_bytes(24));
-                souq_store_session_register($pdo, $token, (string)$emp['store_id'], (string)$emp['user_id'], $email, $role);
-                souq_team_record_activity($pdo, (string)$emp['store_id'], (string)$emp['user_id'], $email, (string)($emp['user_name'] ?? ''), 'login', $input);
-                souq_team_notify_merchant($pdo, (string)$emp['store_id'], 'employee_login', 'تسجيل دخول: ' . (($emp['user_name'] ?? '') ?: $email));
-                echo json_encode([
-                    'token' => $token,
-                    'portal' => 'store',
-                    'user' => [
-                        'id' => (string)$emp['user_id'],
-                        'name' => (string)($emp['user_name'] ?? $email),
-                        'email' => $email,
-                        'role' => $role,
-                        'role_label' => souq_team_role_label_en($role),
-                        'role_level' => 40,
-                    ],
-                    'abilities' => $role === 'admin' ? souq_team_abilities('admin') : souq_team_abilities_from_matrix($perms),
-                    'permissions' => $perms,
-                    'store_id' => (string)$emp['store_id'],
-                    'store_name' => (string)($storeRow['name'] ?? ''),
-                ]);
-                return true;
-            }
-            http_response_code(403);
-            echo json_encode(['message' => 'No store membership for this account.']);
-            return true;
-        }
-
-        $storeData = is_array($row['_payload'] ?? null)
-            ? $row['_payload']
-            : (function_exists('souq_store_payload')
-                ? souq_store_payload($row)
-                : (json_decode((string)($row['data'] ?? '{}'), true) ?: []));
-        if (!is_array($storeData)) {
-            $storeData = [];
-        }
-        // Master SuperAdmin Active/Inactive — MySQL column or SQLite JSON blob.
-        $loginActive = true;
-        if (array_key_exists('login_email_active', $row) && $row['login_email_active'] !== null) {
-            $loginActive = (bool) $row['login_email_active'];
-        } elseif (array_key_exists('login_email_active', $storeData)) {
-            $loginActive = (bool) $storeData['login_email_active'];
-        }
-        if ($loginActive === false || souq_lite_store_is_waiting($row)) {
-            http_response_code(422);
-            echo json_encode([
-                'message' => 'طلب التسجيل بانتظار موافقة الإدارة. بعد الموافقة سيصل رمز التحقق إلى بريدك.',
-                'reason' => 'waiting',
-                'errors' => ['email' => ['This store is waiting for Master approval.']],
-            ], JSON_UNESCAPED_UNICODE);
-            return true;
-        }
-
-        $token = 'lite|' . bin2hex(random_bytes(24));
-        if (!function_exists('souq_store_session_register')) {
-            require_once __DIR__ . '/store_team_ops.php';
-        }
-        souq_store_session_register($pdo, $token, (string)$row['id'], null, $email, 'admin');
-        $name = (string)($row['name'] ?? 'Store Admin');
-        // Store owner = full store admin (products/categories write, etc.)
-        $storeAbilities = [
-            'products.read', 'products.write',
-            'orders.read', 'orders.write',
-            'customers.read', 'customers.write',
-            'coupons.read', 'coupons.write',
-            'shipping.read', 'shipping.write',
-            'seo.read', 'seo.write',
-            'themes.read', 'themes.write',
-            'settings.read', 'settings.write',
-            'team.read', 'team.write',
-            'analytics.read',
-            'stores.read',
-        ];
-        if (!function_exists('souq_store_team_dispatch')) {
-            require_once __DIR__ . '/store_team_ops.php';
-        }
-        souq_team_record_activity($pdo, (string)$row['id'], null, $email, $name, 'login', $input);
-        souq_team_notify_merchant($pdo, (string)$row['id'], 'employee_login', 'تسجيل دخول: ' . $name);
-        echo json_encode([
-            'token' => $token,
-            'portal' => 'store',
-            'user' => [
-                'id' => 'usr-' . substr(md5($email . $row['id']), 0, 10),
-                'name' => $name,
-                'email' => $email,
-                'role' => 'admin',
-                'role_label' => 'Store Owner',
-                'role_level' => 90,
-            ],
-            'abilities' => $storeAbilities,
-            'store_id' => (string)$row['id'],
-            'store_name' => $name,
-        ]);
+        echo json_encode(['ok' => true]);
         return true;
-        } catch (Throwable $exchangeErr) {
-            http_response_code(500);
-            echo json_encode([
-                'message' => 'Session exchange failed. Please try again shortly.',
-                'error' => $exchangeErr->getMessage(),
-            ]);
-            return true;
-        }
+    }
+
+    // POST /auth/clerk/exchange — retired: this gateway cannot verify Clerk tokens. Use /auth/otp/*.
+    if ($uri === '/auth/clerk/exchange' && $method === 'POST') {
+        http_response_code(422);
+        echo json_encode(['message' => 'Invalid verification session. Complete email OTP again.']);
+        return true;
     }
 
     // PATCH /stores/{id} — Master login email + Active/Inactive (reason + audit for sensitive fields)
     if (preg_match('#^/stores/([^/]+)$#', $uri, $m) && in_array($method, ['PATCH', 'PUT', 'POST'], true)) {
         $sid = (string)$m[1];
         $portalHdr = strtolower(trim((string)($_SERVER['HTTP_X_PORTAL'] ?? '')));
-        $sensitiveTouch = array_key_exists('status', $input)
-            || array_key_exists('login_email_active', $input)
-            || isset($input['email'])
-            || isset($input['owner_email']);
-        if ($sensitiveTouch) {
-            if ($portalHdr !== 'master') {
-                http_response_code(403);
-                echo json_encode(['message' => 'Master portal required for store lifecycle changes.']);
-                return true;
-            }
-            if (function_exists('souq_require_master_bearer') && !souq_require_master_bearer()) {
-                return true;
-            }
+        if ($portalHdr !== 'master') {
+            http_response_code(403);
+            echo json_encode(['message' => 'Master portal required for store lifecycle changes.']);
+            return true;
+        }
+        require_once __DIR__ . '/master_phase1_ops.php';
+        if (!souq_require_master_bearer_ops($pdo)) {
+            return true;
         }
         $st = $pdo->prepare('SELECT * FROM stores WHERE id = ?');
         $st->execute([$sid]);

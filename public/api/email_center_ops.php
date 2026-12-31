@@ -136,7 +136,8 @@ function souq_email_mask_secret(?string $secret): string
 
 function souq_email_unsubscribe_token(string $storeId, string $email, string $secret): string
 {
-    $key = $secret !== '' ? $secret : ('souq_email_unsub_' . $storeId);
+    require_once __DIR__ . '/session_lite.php';
+    $key = $secret !== '' ? $secret : (souq_sec_key('email-unsubscribe') ?: bin2hex(random_bytes(32)));
     return hash_hmac('sha256', strtolower(trim($storeId)) . '|' . strtolower(trim($email)), $key);
 }
 
@@ -1647,7 +1648,7 @@ function souq_email_center_dispatch_order_event(PDO $pdo, string $storeId, array
         $trackingUrl = (string) ($order['tracking_url'] ?? '');
         $storeLink = $storeInfo['domain'] !== ''
             ? (str_starts_with($storeInfo['domain'], 'http') ? $storeInfo['domain'] : 'https://' . $storeInfo['domain'])
-            : 'https://mieraf-ksa.com/?store=' . rawurlencode($storeInfo['slug']);
+            : 'https://www.souq-point.com/?store=' . rawurlencode($storeInfo['slug']);
 
         $vars = [
             'customer_name' => $customerName,
@@ -1839,7 +1840,7 @@ function souq_email_center_dispatch(PDO $pdo, string $uri, string $method, strin
             $targetStore = (string) $msgRow['store_id'];
             $settings = souq_email_get_settings_raw($pdo, $targetStore);
             $expectedSecret = trim((string) ($settings['webhook_secret'] ?? ''));
-            if ($expectedSecret !== '' && !hash_equals($expectedSecret, $whSecret)) {
+            if ($expectedSecret === '' || !hash_equals($expectedSecret, $whSecret)) {
                 return souq_email_json(403, ['ok' => false, 'message' => 'Invalid webhook secret.']);
             }
 
@@ -1907,7 +1908,7 @@ function souq_email_center_dispatch(PDO $pdo, string $uri, string $method, strin
     }
 
     if (function_exists('souq_require_bound_store_session')) {
-        if (!souq_require_bound_store_session($pdo, $storeId)) {
+        if (!(function_exists('souq_gate_require') ? 'souq_gate_require' : 'souq_require_bound_store_session')($pdo, $storeId)) {
             return true;
         }
     } elseif (empty($GLOBALS['souq_store_session'])) {
@@ -2304,7 +2305,7 @@ function souq_email_center_dispatch(PDO $pdo, string $uri, string $method, strin
         $storeInfo = souq_email_get_store_info($pdo, $storeId);
         $storeLink = $storeInfo['domain'] !== ''
             ? (str_starts_with($storeInfo['domain'], 'http') ? $storeInfo['domain'] : 'https://' . $storeInfo['domain'])
-            : 'https://mieraf-ksa.com/?store=' . rawurlencode($storeInfo['slug']);
+            : 'https://www.souq-point.com/?store=' . rawurlencode($storeInfo['slug']);
 
         // Resolve recipients strictly from this store
         $recipients = [];
@@ -2515,7 +2516,7 @@ function souq_email_center_dispatch(PDO $pdo, string $uri, string $method, strin
             $storeInfo = souq_email_get_store_info($pdo, $storeId);
             $storeLink = $storeInfo['domain'] !== ''
                 ? (str_starts_with($storeInfo['domain'], 'http') ? $storeInfo['domain'] : 'https://' . $storeInfo['domain'])
-                : 'https://mieraf-ksa.com/?store=' . rawurlencode($storeInfo['slug']);
+                : 'https://www.souq-point.com/?store=' . rawurlencode($storeInfo['slug']);
 
             $sentCnt = 0;
             $failCnt = 0;
@@ -2577,7 +2578,7 @@ function souq_email_center_dispatch(PDO $pdo, string $uri, string $method, strin
         $storeInfo = souq_email_get_store_info($pdo, $storeId);
         $storeLink = $storeInfo['domain'] !== ''
             ? (str_starts_with($storeInfo['domain'], 'http') ? $storeInfo['domain'] : 'https://' . $storeInfo['domain'])
-            : 'https://mieraf-ksa.com/?store=' . rawurlencode($storeInfo['slug']);
+            : 'https://www.souq-point.com/?store=' . rawurlencode($storeInfo['slug']);
 
         $customers = souq_email_fetch_store_customers($pdo, $storeId, 2000);
         $eligible = [];
@@ -2831,7 +2832,7 @@ function souq_email_center_dispatch(PDO $pdo, string $uri, string $method, strin
         $storeInfo = souq_email_get_store_info($pdo, $storeId);
         $storeLink = $storeInfo['domain'] !== ''
             ? (str_starts_with($storeInfo['domain'], 'http') ? $storeInfo['domain'] : 'https://' . $storeInfo['domain'])
-            : 'https://mieraf-ksa.com/?store=' . rawurlencode($storeInfo['slug']);
+            : 'https://www.souq-point.com/?store=' . rawurlencode($storeInfo['slug']);
         $vars = [
             'customer_name' => trim((string) ($input['customer_name'] ?? '')) ?: ($lang === 'ar' ? 'عميلنا العزيز' : 'Valued Customer'),
             'store_name' => $lang === 'ar' ? $storeInfo['name_ar'] : $storeInfo['name'],

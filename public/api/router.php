@@ -9,10 +9,6 @@
 
 declare(strict_types=1);
 
-if (isset($_GET['__bust']) && function_exists('opcache_invalidate')) {
-    @opcache_invalidate(__FILE__, true);
-}
-
 // Early Vite lazy-chunk bridge (Blog / Theme Customizer) — avoids hCDN 404 on new hashed JS.
 // Usage: /api/spa-chunk?souq_chunk=StoreBlogManagement-xxxxx.js
 $souqChunkName = basename((string) ($_GET['souq_chunk'] ?? ''));
@@ -82,7 +78,6 @@ if ($souqChunkName !== '' && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*\.js$/', $s
         echo json_encode([
             'error' => 'chunk_missing',
             'f' => $souqChunkName,
-            'tried' => $souqChunkTried,
             'chunks_dir_ok' => is_dir($souqChunkDir),
             'samples' => $souqSamples,
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -118,7 +113,7 @@ error_reporting(E_ALL);
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Store-Id, X-Portal, Cache-Control, Pragma, Expires');
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Store-Id, X-Portal, Cache-Control, Pragma, Expires, X-Sf-Customer-Id, X-Sf-Customer-Token');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0, post-check=0, pre-check=0');
 header('Pragma: no-cache');
 header('Expires: 0');
@@ -766,24 +761,6 @@ try {
 
     // Zero-mock: do not auto-seed fabricated customer reviews for any store.
 
-    // Always enforce latest ZEDAAN perfume image for HM-WOMEN-01
-    $pdo->exec('
-        UPDATE products 
-        SET image_url = "/images/hadaya_women_luxury_gift_zedaan.webp",
-            gallery_urls = \'["/images/hadaya_women_luxury_gift_zedaan.webp"]\',
-            updated_at = datetime("now")
-        WHERE sku = "HM-WOMEN-01" AND (image_url LIKE "%1791219815272%" OR image_url IS NULL OR image_url = "")
-    ');
-
-    // Enforce genuine Patchi Chocolate image for HM-CHOC-01
-    $pdo->exec('
-        UPDATE products 
-        SET image_url = "https://cdn.salla.sa/form-builder/vXd8gFVPfRavCrvqEUF68BHdHHn8pqj3mMglFTIt.png",
-            gallery_urls = \'["https://cdn.salla.sa/form-builder/vXd8gFVPfRavCrvqEUF68BHdHHn8pqj3mMglFTIt.png"]\',
-            updated_at = datetime("now")
-        WHERE sku = "HM-CHOC-01" AND (image_url LIKE "%hadaya_luxury_gift_set%" OR image_url LIKE "%unsplash%" OR image_url LIKE "%photo-1513519245088%")
-    ');
-
     // Normalize any legacy /src/assets/images/ to /images/
     $pdo->exec('
         UPDATE products 
@@ -829,7 +806,8 @@ try {
 
 } catch (Exception $e) {
     http_response_code(500);
-    echo json_encode(['error' => 'Database initialization failed: ' . $e->getMessage()]);
+    error_log('souq db init: ' . $e->getMessage());
+    echo json_encode(['error' => 'Database initialization failed.']);
     exit;
 }
 
@@ -842,38 +820,6 @@ $uri = preg_replace('#^/public/api#', '', $uri);
 $uri = preg_replace('#^/index\.php#', '', $uri);
 if ($uri === '' || $uri === '/') {
     $uri = '/';
-}
-
-// One-shot OPcache purge (Hostinger keeps stale live_extensions after FTP).
-if ($uri === '/opcache-bust' || $uri === '/opcache-bust.php') {
-    $out = ['ok' => true, 'opcache' => function_exists('opcache_invalidate')];
-    if (function_exists('opcache_invalidate')) {
-        foreach ([
-            __DIR__ . '/index.php',
-            __DIR__ . '/router.php',
-            __DIR__ . '/live_extensions.php',
-            __DIR__ . '/live_extensions_r2.php',
-            __DIR__ . '/help_chatbot.php',
-            __DIR__ . '/commerce.php',
-            __DIR__ . '/gemini_management.php',
-            __DIR__ . '/store_ai_agent_ops.php',
-            __DIR__ . '/whatsapp_center_ops.php',
-            __DIR__ . '/whatsapp_paid_ops.php',
-            __DIR__ . '/sms_center_ops.php',
-            __DIR__ . '/sms_provider_layer.php',
-            __DIR__ . '/email_center_ops.php',
-            __DIR__ . '/email_provider_layer.php',
-        ] as $f) {
-            if (is_file($f)) {
-                $out['invalidated'][basename($f)] = opcache_invalidate($f, true);
-            }
-        }
-    }
-    if (function_exists('opcache_reset')) {
-        $out['reset'] = opcache_reset();
-    }
-    echo json_encode($out, JSON_UNESCAPED_UNICODE);
-    exit;
 }
 
 $headerStoreId = $_SERVER['HTTP_X_STORE_ID'] ?? null;
@@ -914,6 +860,14 @@ if ($method === 'POST' && is_array($inputData) && !empty($inputData['_method']))
         unset($inputData['_method']);
     }
 }
+
+require_once __DIR__ . '/session_lite.php';
+if (!function_exists('souq_api_gate')) {
+    http_response_code(503);
+    echo json_encode(['message' => 'Service is updating. Try again shortly.']);
+    exit;
+}
+souq_api_gate($pdo, $uri, (string) $method, $storeId, $inputData);
 
 // ── FORMATTERS ──
 
@@ -1082,7 +1036,7 @@ function formatProduct(array $row, bool $lite = false, bool $attachGroupChildren
     // Merchant Estimated Profit = sales − Σ(qty × cost_price). Never invent margin.
     $costRaw = $row['cost_price'] ?? $full['cost_price'] ?? $full['costPrice'] ?? null;
     $costPrice = null;
-    if ($costRaw !== null && $costRaw !== '' && is_numeric($costRaw)) {
+    if ($costRaw !== null && $costRaw !== '' && is_numeric($costRaw) && souq_gate_owns((string) ($row['store_id'] ?? ''))) {
         $costPrice = round((float) $costRaw, 2);
     }
 
@@ -1554,29 +1508,12 @@ function catalogPayload(PDO $pdo, string $storeId, array $query = []): array {
 
 // 1. Health check
 if ($uri === '/health') {
-    $countTable = static function (PDO $pdo, string $table): int {
-        try {
-            return (int) $pdo->query('SELECT COUNT(*) FROM `' . str_replace('`', '', $table) . '`')->fetchColumn();
-        } catch (Throwable $e) {
-            return 0;
-        }
-    };
     $health = [
         'status' => 'ok',
         'provider' => 'Hostinger Cloud API',
         'database' => $dbDriver === 'mysql' ? 'active_live_mysql' : 'active_live_sqlite',
-        'db_name' => $dbDriver === 'mysql' ? $dbName : 'platform.sqlite',
-        'stores_count' => $countTable($pdo, 'stores'),
-        'products_count' => $countTable($pdo, 'products'),
-        'blog_articles_count' => $countTable($pdo, 'blog_articles'),
-        'reviews_count' => $countTable($pdo, 'reviews'),
-        'orders_count' => $countTable($pdo, 'orders'),
-        'customers_count' => $countTable($pdo, 'customers'),
         'timestamp' => date('c'),
     ];
-    if ($dbDriver !== 'mysql' && is_string($mysqlLastError) && $mysqlLastError !== '') {
-        $health['mysql_fallback_reason'] = $mysqlLastError;
-    }
     echo json_encode($health);
     exit;
 }
@@ -1630,7 +1567,7 @@ if ($uri === '/stores' && $method === 'GET') {
             $cnt = (int)($row['products_count'] ?? 0);
         }
         $st['productsCount'] = $cnt;
-        $stores[] = $st;
+        $stores[] = souq_public_store($st, (string) $row['id']);
     }
     echo json_encode(['data' => $stores]);
     exit;
@@ -1854,17 +1791,6 @@ if ($uri === '/products' && $method === 'GET') {
         http_response_code(422);
         echo json_encode(['message' => 'store_id is required.', 'data' => []]);
         exit;
-    }
-    // Restore empty flower-catalog images (store-1) from known real paths — never invent stock.
-    if ((string) $storeId === 'store-1') {
-        try {
-            require_once __DIR__ . '/souq_repair_empty_product_images.php';
-            if (function_exists('souq_repair_empty_product_images')) {
-                souq_repair_empty_product_images($pdo, 'store-1');
-            }
-        } catch (Throwable) {
-            /* non-blocking */
-        }
     }
     echo json_encode(listStoreProducts($pdo, (string)$storeId, $_GET, false));
     exit;
@@ -2394,16 +2320,16 @@ if (preg_match('#^/products/([^/]+)$#', $uri, $matches) && in_array($method, ['P
 
 if (preg_match('#^/products/([^/]+)$#', $uri, $matches) && $method === 'DELETE') {
     $pId = $matches[1];
-    $del = $pdo->prepare("DELETE FROM products WHERE id = ? OR sku = ?");
-    $del->execute([$pId, $pId]);
+    $del = $pdo->prepare("DELETE FROM products WHERE (id = ? OR sku = ?) AND store_id = ?");
+    $del->execute([$pId, $pId, (string) $storeId]);
     echo json_encode(['success' => true]);
     exit;
 }
 
 if (preg_match('#^/products/([^/]+)/toggle-publish$#', $uri, $matches) && $method === 'POST') {
     $pId = $matches[1];
-    $stmt = $pdo->prepare("SELECT * FROM products WHERE id = ? OR sku = ?");
-    $stmt->execute([$pId, $pId]);
+    $stmt = $pdo->prepare("SELECT * FROM products WHERE (id = ? OR sku = ?) AND store_id = ?");
+    $stmt->execute([$pId, $pId, (string) $storeId]);
     $existing = $stmt->fetch();
     if ($existing) {
         $newActive = $existing['is_active'] ? 0 : 1;
@@ -2706,12 +2632,16 @@ if (preg_match('#^/stores/([^/]+)/reviews#', $uri, $mRev) || $uri === '/reviews'
     $targetStore = !empty($mRev[1]) ? $mRev[1] : $storeId;
 
     if ($method === 'POST') {
+        if (!souq_gate_owns((string) $targetStore)) {
+            $inputData['id'] = 'rev-' . bin2hex(random_bytes(8));
+            $inputData['verified'] = 0;
+        }
         $rId = !empty($inputData['id']) ? (string)$inputData['id'] : ('rev-' . time() . '-' . substr(md5(uniqid()), 0, 4));
         $name = $inputData['name'] ?? 'عميل متميز';
         $nameEn = $inputData['name_en'] ?? ($inputData['nameEn'] ?? $name);
         $role = $inputData['role'] ?? 'عميل موثق';
         $roleEn = $inputData['role_en'] ?? ($inputData['roleEn'] ?? 'Verified Buyer');
-        $avatar = $inputData['avatar'] ?? '/src/assets/images/hadaya_white_roses_bouquet_1791276726730.jpg';
+        $avatar = $inputData['avatar'] ?? '';
         $rating = (float)($inputData['rating'] ?? 5);
         $comment = $inputData['comment'] ?? '';
         $commentEn = $inputData['comment_en'] ?? ($inputData['commentEn'] ?? $comment);
@@ -2780,15 +2710,20 @@ if (preg_match('#^/stores/([^/]+)/banners#', $uri, $mBan) || $uri === '/banners'
 }
 
 // ── 9. THEME SETTINGS & PAGE BUILDER LAYOUTS (MySQL store_themes + SQLite legacy) ──
+// Selia for every store; each flagship theme only on its own store.
 $souqDefaultThemeId = static function (string $sid): string {
-    $s = strtolower($sid);
-    if (str_contains($s, 'coffee') || str_contains($s, 'hibrew') || str_contains($s, 'roaster')) {
-        return 'theme-coffee-artisan';
+    return match (strtolower($sid)) {
+        'store-coffee' => 'theme-coffee-artisan',
+        'store-bleco' => 'theme-saudia-transport',
+        default => 'theme-souq-selia-default',
+    };
+};
+$souqAllowedThemeId = static fn (string $sid, string $tid): string => $tid === $souqDefaultThemeId($sid) ? $tid : 'theme-souq-selia-default';
+// store_themes.theme_id has a foreign key to themes_catalog.
+$souqEnsureThemeRow = static function (PDO $pdo, string $tid): void {
+    if ($tid === 'theme-saudia-transport') {
+        $pdo->exec("INSERT IGNORE INTO themes_catalog (id, name, category, tier, preview_color, is_default) VALUES ('theme-saudia-transport', 'Blacko Luxury Car Upholstery', 'Automotive & Tech', 'full', '#0f172a', 0)");
     }
-    if (str_contains($s, 'bleco') || str_contains($s, 'car') || str_contains($s, 'transport')) {
-        return 'theme-saudia-transport';
-    }
-    return 'theme-souq-selia-default';
 };
 
 $souqDecodeSettings = static function ($raw): array {
@@ -2821,7 +2756,7 @@ if ($uri === '/themes-catalog' && in_array($method, ['GET', 'HEAD'], true)) {
     $isMysql = function_exists('souq_driver_is_mysql') && souq_driver_is_mysql($pdo);
     try {
         if ($isMysql && function_exists('souq_table_exists') && souq_table_exists($pdo, 'themes_catalog')) {
-            $rows = $pdo->query('SELECT * FROM themes_catalog ORDER BY is_default DESC, name ASC')->fetchAll(PDO::FETCH_ASSOC);
+            $rows = $pdo->query("SELECT * FROM themes_catalog WHERE id <> 'theme-souq-blank' ORDER BY is_default DESC, name ASC")->fetchAll(PDO::FETCH_ASSOC);
             echo json_encode(['success' => true, 'data' => $rows ?: []]);
             exit;
         }
@@ -2869,7 +2804,7 @@ if ($uri === '/storefront/theme' && in_array($method, ['GET', 'HEAD'], true)) {
             $st->execute([$sid]);
             $row = $st->fetch(PDO::FETCH_ASSOC);
             if ($row) {
-                $themeId = (string)($row['theme_id'] ?: $themeId);
+                $themeId = $souqAllowedThemeId($sid, (string)($row['theme_id'] ?: $themeId));
                 $homepageStyle = $row['homepage_style'] ?? null;
                 $settings = $souqDecodeSettings($row['settings'] ?? null);
             }
@@ -2932,7 +2867,11 @@ if (preg_match('#^/stores/([^/]+)/theme-settings#', $uri, $mTS) || $uri === '/th
                     $existingSettings['by_theme'] = [];
                 }
                 $oldThemeId = (string)($existing['theme_id'] ?? '');
-                $nextThemeId = (string)($inputData['theme_id'] ?? ($existing['theme_id'] ?? $themeId));
+                if ($oldThemeId === 'theme-souq-blank') {
+                    $oldThemeId = 'theme-souq-selia-default';
+                }
+                $nextThemeId = $souqAllowedThemeId((string)$targetStore, (string)($inputData['theme_id'] ?? ($existing['theme_id'] ?? $themeId)));
+                $souqEnsureThemeRow($pdo, $nextThemeId);
                 $isThemeSwitch = $oldThemeId !== '' && $nextThemeId !== '' && $oldThemeId !== $nextThemeId;
                 $carrySource = [];
                 if ($isThemeSwitch) {
@@ -3038,7 +2977,7 @@ if (preg_match('#^/stores/([^/]+)/theme-settings#', $uri, $mTS) || $uri === '/th
                 'data' => [
                     'id' => $row['id'],
                     'store_id' => $row['store_id'],
-                    'theme_id' => $row['theme_id'] ?: $defaultTheme,
+                    'theme_id' => $souqAllowedThemeId((string)$targetStore, (string)($row['theme_id'] ?: $defaultTheme)),
                     'homepage_style' => $row['homepage_style'] ?? null,
                     'settings' => $merged,
                     'updated_at' => $row['updated_at'] ?? null,
@@ -3110,7 +3049,8 @@ if (preg_match('#^/stores/([^/]+)/builder-layout#', $uri, $mBL)) {
                     $builder['published_at'] = gmdate('c');
                 }
                 $settings['builder'] = $builder;
-                $nextThemeId = (string)($inputData['theme_id'] ?? ($existing['theme_id'] ?? $themeId));
+                $nextThemeId = $souqAllowedThemeId((string)$targetStore, (string)($inputData['theme_id'] ?? ($existing['theme_id'] ?? $themeId)));
+                $souqEnsureThemeRow($pdo, $nextThemeId);
                 $payloadJson = json_encode($settings, JSON_UNESCAPED_UNICODE);
                 if ($existing) {
                     $st = $pdo->prepare("UPDATE store_themes SET theme_id = ?, settings = ?, updated_at = {$nowExpr} WHERE store_id = ?");
@@ -3695,47 +3635,6 @@ if (preg_match('#^/stores/([^/]+)/brands#', $uri, $mBr) || $uri === '/brands') {
     exit;
 }
 
-// ── 12. UPLOAD FILE ENDPOINT ──
-if ($uri === '/upload' && $method === 'POST') {
-    $uploadDir = __DIR__ . '/../images/uploads';
-    if (!is_dir($uploadDir)) {
-        @mkdir($uploadDir, 0777, true);
-    }
-
-    if (!empty($_FILES['file']['tmp_name'])) {
-        $ext = strtolower(pathinfo($_FILES['file']['name'], PATHINFO_EXTENSION)) ?: 'webp';
-        $filename = 'upload_' . time() . '_' . substr(md5(uniqid()), 0, 8) . '.' . $ext;
-        $dest = $uploadDir . '/' . $filename;
-        if (move_uploaded_file($_FILES['file']['tmp_name'], $dest)) {
-            echo json_encode([
-                'url' => '/images/uploads/' . $filename,
-                'status' => 'success'
-            ]);
-            exit;
-        }
-    }
-
-    if (!empty($inputData['base64'])) {
-        $b64 = $inputData['base64'];
-        $b64 = preg_replace('/^data:image\/\w+;base64,/', '', $b64);
-        $data = base64_decode($b64);
-        if ($data !== false) {
-            $filename = 'upload_' . time() . '_' . substr(md5(uniqid()), 0, 8) . '.webp';
-            $dest = $uploadDir . '/' . $filename;
-            file_put_contents($dest, $data);
-            echo json_encode([
-                'url' => '/images/uploads/' . $filename,
-                'status' => 'success'
-            ]);
-            exit;
-        }
-    }
-
-    http_response_code(400);
-    echo json_encode(['error' => 'No file provided or invalid payload']);
-    exit;
-}
-
 // Storefront marketing stubs — empty when no rows (never 404 hang the admin/builder).
 if ($uri === '/storefront/special-offers/active' && $method === 'GET') {
     $key = trim((string) ($_GET['store_id'] ?? $_GET['storeId'] ?? ''));
@@ -3853,6 +3752,9 @@ if ($uri === '/storefront/resolve-domain' && $method === 'GET') {
     if ($themeId === '') {
         $themeId = (string)($data['active_theme_id'] ?? $data['themeId'] ?? '');
     }
+    if ($themeId !== '') {
+        $themeId = $souqAllowedThemeId((string)$resolved, $themeId);
+    }
     if ($themeId === '') {
         $themeId = match ($resolved) {
             'store-coffee' => 'coffee-roasters',
@@ -3869,7 +3771,7 @@ if ($uri === '/storefront/resolve-domain' && $method === 'GET') {
         'domain_type' => $pathResolved ? 'path' : 'custom',
         'public_path' => $pathResolved === 'store-bleco' ? '/bleco' : ($pathResolved === 'store-coffee' ? '/coffee' : null),
         'active_theme_id' => $themeId,
-        'store' => array_merge($data, [
+        'store' => souq_public_store(array_merge($data, [
             'id' => $resolved,
             'name' => (string)($row['name'] ?? ''),
             'slug' => (string)($row['slug'] ?? ''),
@@ -3881,7 +3783,7 @@ if ($uri === '/storefront/resolve-domain' && $method === 'GET') {
             'locale' => (string)($row['locale'] ?? 'ar'),
             'logo' => (string)($row['logo'] ?? ''),
             'accent_color' => (string)($row['accent_color'] ?? ''),
-        ]),
+        ]), (string) $resolved),
     ]);
     exit;
 }

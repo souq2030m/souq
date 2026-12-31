@@ -5,7 +5,8 @@ import { clearPendingCustomer, readPendingCustomer, saveStorefrontCustomer } fro
 /** After Google returns, write the real customer for that store and keep the local session. */
 export function StorefrontCustomerResume() {
   const { isSignedIn, user } = useUser();
-  const { signOut } = useClerk();
+  const clerk = useClerk();
+  const { signOut } = clerk;
   const started = useRef(false);
 
   useEffect(() => {
@@ -25,6 +26,7 @@ export function StorefrontCustomerResume() {
           phone: pending.phone || '',
           city: pending.city || '',
           source: 'google',
+          clerkToken: (await clerk.session?.getToken()) || undefined,
         });
         clearPendingCustomer();
       } catch (err) {
@@ -40,7 +42,7 @@ export function StorefrontCustomerResume() {
         /* local session is already stored */
       }
     })();
-  }, [isSignedIn, user, signOut]);
+  }, [isSignedIn, user, signOut, clerk]);
 
   return null;
 }

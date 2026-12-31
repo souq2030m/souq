@@ -10,7 +10,6 @@ alwaysApply: true
 |---------|------|
 | Master login + Holst chrome | `designs/Login_UIUX/` |
 | Master dashboard screens | `designs/Master_Admin_UIUX/` |
-| Store Theme Settings (18) | `designs/Theme_Settings_UIUX/` |
 
 ## Rules
 - **Same-to-same.** Do not invent layouts, menus, cards, or color systems.

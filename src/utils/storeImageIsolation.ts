@@ -15,7 +15,6 @@ const COFFEE_MEDIA_RE =
   /hibrew|coffee[_-]?machine|espresso|barista|product_machine_|grinder|mill_g5|v60|pour.?over|قهوة|إسبريسو|باريستا/i;
 
 export const COFFEE_FALLBACK_IMAGE = '/images/product_machine_silver_pro.png';
-export const FLOWERS_FALLBACK_IMAGE = '/images/hadaya_saudi_luxury_bouquet_1791300211553.webp';
 
 export function isFlowerMediaUrl(url: string | null | undefined): boolean {
   const u = String(url || '').trim();
@@ -49,7 +48,7 @@ export function isolateStoreProductImage(
 
   if (sid === 'store-1' || sid.includes('flower') || sid.includes('gift')) {
     if (isCoffeeMediaUrl(raw) && !isFlowerMediaUrl(raw)) {
-      return opts?.fallback === false ? '' : FLOWERS_FALLBACK_IMAGE;
+      return '';
     }
     return raw;
   }

@@ -113,12 +113,12 @@ function souq_tiktok_pull_state(string $state): ?array
 
 function souq_tiktok_app_key(): string
 {
-    $k = souq_tiktok_env('APP_KEY');
-    if ($k === '') {
-        $k = souq_tiktok_env('SOUQ_TOKEN_KEY', 'souq-tiktok-fallback-key-change-me');
+    require_once __DIR__ . '/session_lite.php';
+    $key = souq_sec_key('social-token');
+    if ($key === '') {
+        throw new RuntimeException('Token encryption key is not configured.');
     }
-
-    return hash('sha256', $k, true);
+    return $key;
 }
 
 function souq_tiktok_encrypt(string $plain): string
@@ -126,7 +126,7 @@ function souq_tiktok_encrypt(string $plain): string
     $iv = random_bytes(16);
     $cipher = openssl_encrypt($plain, 'AES-256-CBC', souq_tiktok_app_key(), OPENSSL_RAW_DATA, $iv);
     if ($cipher === false) {
-        return $plain;
+        throw new RuntimeException('Token encryption failed.');
     }
 
     return 'ttenc:' . base64_encode($iv . $cipher);
@@ -243,7 +243,7 @@ function souq_tiktok_allowed_return(string $url): bool
         return false;
     }
     $host = strtolower((string)$parts['host']);
-    $allowed = ['mieraf-ksa.com', 'www.mieraf-ksa.com', 'giftshop-sa.com', 'www.giftshop-sa.com', 'localhost', '127.0.0.1'];
+    $allowed = ['souq-point.com', 'www.souq-point.com', 'mieraf-ksa.com', 'www.mieraf-ksa.com', 'giftshop-sa.com', 'www.giftshop-sa.com', 'localhost', '127.0.0.1'];
     if (in_array($host, $allowed, true)) {
         return true;
     }

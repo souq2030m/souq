@@ -15,7 +15,7 @@ Run against the live host the user reported (usually `https://giftshop-sa.com` o
 2. `GET /api/storefront/resolve-domain?domain=…` → 200 + correct `store_id`
 3. `GET /api/products?store_id=store-1` (or coffee) → 200 + `data[]` length > 0 when DB has rows
 4. `GET /api/storefront/catalog?store_id=…&page=1&per_page=5` → 200
-5. Auth path when login broken: `POST /api/auth/clerk/exchange` with structured JWT → 200 `lite|…` or clear 422 (not blank 500)
+5. Auth path when login broken: `POST /api/auth/otp/verify` with a wrong code → 422 (not blank 500). Do not request real codes in a loop.
 
 ## UI checks
 

@@ -5,6 +5,8 @@ alwaysApply: true
 
 # Default Themes · Full Dynamic · DB/API (LIFETIME)
 
+> **Owner update 2026-12-31 (P5-15):** Selia (`theme-souq-selia-default`) is the default for every store. `store-coffee` and `store-bleco` also keep their own flagship theme; no other themes are offered.
+
 **Owner (2026-12):** Default / Selia / common themes settings + theme switch + storefront + dashboard — **har cheez** Hostinger MySQL + Laravel API se connected. **ALL merchants** (new + old). Flowers-only nahi.
 
 ## Category / banner images (yaad)

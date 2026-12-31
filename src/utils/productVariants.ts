@@ -343,12 +343,6 @@ export function isVariantPurchasable(v: ProductVariation | null | undefined, qty
   return (Number(v.stock) || 0) >= qty;
 }
 
-export function isVariantLowStock(v: ProductVariation): boolean {
-  if (v.unlimitedStock) return false;
-  const threshold = v.lowStockAlert ?? 5;
-  return (Number(v.stock) || 0) > 0 && (Number(v.stock) || 0) <= threshold;
-}
-
 export function findDuplicateOptionCombos(variations: ProductVariation[]): string[] {
   const seen = new Map<string, number>();
   for (const v of variations) {

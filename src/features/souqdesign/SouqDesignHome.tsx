@@ -359,7 +359,9 @@ const SouqDesignHome: React.FC<Props> = React.memo(function SouqDesignHome({
             <strong dir="auto">{savedHeadline}</strong>
           </span>
         </button>
-        <span className="sd-saved-title" dir="auto">{row.title}</span>
+        <button type="button" className="sd-saved-title" dir="auto" onClick={() => onOpenDesign(row)}>
+          {row.title}
+        </button>
         <span className="sd-saved-meta">{dims}</span>
       </article>
     );

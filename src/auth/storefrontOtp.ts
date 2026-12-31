@@ -1,4 +1,5 @@
 import { getApiBase } from '../api/client';
+import { readSfToken, writeSfToken } from './sfCustomerSession';
 import { localizeAuthApiMessage, resolveFriendlyLocale } from '../utils/userFriendlyError';
 
 function otpUiIsAr(): boolean {
@@ -17,6 +18,30 @@ function otpError(body: Record<string, unknown>, fallbackEn: string, fallbackAr:
     return new Error(raw);
   }
   return new Error(loc === 'ar' ? fallbackAr : fallbackEn);
+}
+
+// One-time proof from the last verified code, held in memory until sign-in completes.
+let held: { id: string; code: string; proof: string; at: number } | null = null;
+const heldId = (storeId: string, email: string) => `${storeId.trim()}:${email.trim().toLowerCase()}`;
+
+export function storefrontOtpProof(storeId: string, email: string): string | undefined {
+  return held && held.id === heldId(storeId, email) && Date.now() - held.at < 540_000 ? held.proof : undefined;
+}
+
+export function completeStorefrontSignIn(storeId: string, token: unknown): void {
+  held = null;
+  writeSfToken(storeId, typeof token === 'string' ? token : '');
+}
+
+export function signOutStorefrontCustomer(storeId = ''): void {
+  const token = readSfToken(storeId);
+  writeSfToken(storeId, '');
+  if (!token) return;
+  void fetch(`${getApiBase()}/storefront/customers/logout`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Store-Id': storeId },
+    body: JSON.stringify({ store_id: storeId, customer_token: token }),
+  }).catch(() => undefined);
 }
 
 /** Hostinger SMTP OTP for storefront customer — never uses Clerk email codes. */
@@ -58,6 +83,8 @@ export async function verifyStorefrontCustomerOtp(storeId: string, email: string
   if (!sid || !mail.includes('@') || otp.length !== 6) {
     throw new Error('Invalid or expired code.');
   }
+  // Switching between sign in and register resubmits the same verified code.
+  if (held?.code === otp && storefrontOtpProof(sid, mail)) return;
   const res = await fetch(`${getApiBase()}/auth/otp/verify`, {
     method: 'POST',
     headers: {
@@ -77,4 +104,5 @@ export async function verifyStorefrontCustomerOtp(storeId: string, email: string
   if (!res.ok || body.verified !== true) {
     throw otpError(body, 'Invalid or expired code.', 'رمز التحقق غير صحيح أو منتهي.');
   }
+  held = { id: heldId(sid, mail), code: otp, proof: String(body.proof || ''), at: Date.now() };
 }

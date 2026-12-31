@@ -258,15 +258,6 @@ export const DEFAULT_HEADER_MOBILE_VISIBILITY: Required<HeaderMobileVisibility> 
   shopButton: true,
 };
 
-export function resolveHeaderMobileVisibility(
-  raw?: HeaderMobileVisibility | null,
-): Required<HeaderMobileVisibility> {
-  return {
-    ...DEFAULT_HEADER_MOBILE_VISIBILITY,
-    ...(raw || {}),
-  };
-}
-
 export const DEFAULT_HEADER_SETTINGS: HeaderCustomSettings = {
   subElement: 'general',
   general: {
@@ -324,8 +315,7 @@ export const DEFAULT_HEADER_SETTINGS: HeaderCustomSettings = {
   },
   logo: {
     mode: 'image_and_text',
-    imageUrl:
-      'https://cdn.salla.sa/cdn-cgi/image/fit=scale-down,width=400,height=400,onerror=redirect,format=auto/NKOjvD/2Cnfzx8q23nZJ0tRXo8cUjOa6GP3vTWdrOePAhRl.png',
+    imageUrl: '',
     logoHeight: 44,
     logoWidth: 44,
     titleAr: 'هدايا مكة',

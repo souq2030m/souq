@@ -70,25 +70,6 @@ export function blankCarouselItem(partial?: Partial<ProductCarouselItem>): Produ
   };
 }
 
-export function reorderCarouselItems(items: ProductCarouselItem[], from: number, to: number): ProductCarouselItem[] {
-  if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return items;
-  const next = [...items];
-  const [row] = next.splice(from, 1);
-  next.splice(to, 0, row);
-  return next;
-}
-
-export function duplicateCarouselItem(item: ProductCarouselItem): ProductCarouselItem {
-  return {
-    ...item,
-    id: `pc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    colors: (item.colors || []).map((c) => ({ ...c, id: `c-${Date.now()}-${Math.random().toString(36).slice(2, 5)}` })),
-    storage: (item.storage || []).map((s) => ({ ...s, id: `s-${Date.now()}-${Math.random().toString(36).slice(2, 5)}` })),
-    otherOptions: (item.otherOptions || []).map((o) => ({ ...o, id: `o-${Date.now()}-${Math.random().toString(36).slice(2, 5)}` })),
-    gallery: [...(item.gallery || [])],
-  };
-}
-
 export function catalogProductImage(p: CarouselCatalogProduct): string {
   return (
     p.colors?.[0]?.image ||
@@ -198,18 +179,3 @@ export function resolveCarouselCards(
   return { kind: 'catalog', cards };
 }
 
-export function cardWidthForDevice(
-  settings: ProductCarouselSettings | null | undefined,
-  device: 'desktop' | 'tablet' | 'mobile',
-): number {
-  const cols =
-    device === 'mobile'
-      ? settings?.productsPerRowMobile || 1
-      : device === 'tablet'
-        ? settings?.productsPerRowTablet || 2
-        : settings?.productsPerRowDesktop || 3;
-  const gap = settings?.itemSpacing ?? 16;
-  const totalGaps = Math.max(0, cols - 1) * gap;
-  const frame = device === 'mobile' ? 260 : device === 'tablet' ? 420 : 640;
-  return Math.max(140, Math.floor((frame - totalGaps) / cols));
-}

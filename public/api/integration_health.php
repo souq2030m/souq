@@ -244,6 +244,7 @@ function souq_ih_http_get(string $url, array $headers = [], int $timeout = 8): a
         CURLOPT_TIMEOUT => $timeout,
         CURLOPT_HTTPHEADER => $headers,
         CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
     ]);
     $body = curl_exec($ch);
     $errno = curl_errno($ch);
@@ -692,9 +693,10 @@ function souq_integration_health_dispatch(PDO $pdo, string $uri, string $method,
         souq_ih_ensure_tables($pdo);
 
         if ($uri === '/storefront/payments/bank-transfer-proofs' && $method === 'POST') {
+            $input += array_filter($_POST, 'is_string');
             $sid = trim((string) ($input['store_id'] ?? $storeId));
             $orderId = trim((string) ($input['order_id'] ?? ''));
-            if ($sid === '' || $orderId === '') {
+            if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $sid) || $orderId === '') {
                 http_response_code(422);
                 echo json_encode(['message' => 'store_id and order_id required.']);
 
@@ -707,18 +709,31 @@ function souq_integration_health_dispatch(PDO $pdo, string $uri, string $method,
 
                 return true;
             }
-            $ext = strtolower(pathinfo((string) $_FILES['proof']['name'], PATHINFO_EXTENSION) ?: 'jpg');
-            if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], true)) {
-                http_response_code(422);
-                echo json_encode(['message' => 'Invalid proof file type.']);
-
+            require_once __DIR__ . '/session_lite.php';
+            $tmp = (string) $_FILES['proof']['tmp_name'];
+            $ext = (int) ($_FILES['proof']['size'] ?? 0) <= 15 * 1024 * 1024 ? souq_proof_ext((string) @file_get_contents($tmp)) : null;
+            if ($ext === null) {
+                souq_media_reject(422, 'Invalid proof file. Use an image or PDF up to 15 MB.', 'ملف الإيصال غير صالح. استخدم صورة أو ملف PDF حتى 15 ميجابايت.');
+                return true;
+            }
+            $st = $pdo->prepare('SELECT id FROM orders WHERE store_id = ? AND (id = ? OR order_number = ?) LIMIT 1');
+            $st->execute([$sid, $orderId, $orderId]);
+            $realOrder = (string) ($st->fetchColumn() ?: '');
+            if ($realOrder === '') {
+                souq_media_reject(404, 'Order not found.', 'الطلب غير موجود.');
+                return true;
+            }
+            $st = $pdo->prepare('SELECT COUNT(*) FROM bank_transfer_proofs WHERE store_id = ? AND order_id = ?');
+            $st->execute([$sid, $orderId]);
+            if ((int) $st->fetchColumn() >= 5) {
+                souq_media_reject(429, 'Too many proofs for this order.', 'تم رفع عدد كبير من الإيصالات لهذا الطلب.');
                 return true;
             }
             $dir = __DIR__.'/../stores/'.$sid.'/payment-proofs';
             if (!is_dir($dir)) {
                 @mkdir($dir, 0755, true);
             }
-            $fname = 'btp_'.bin2hex(random_bytes(6)).'.'.$ext;
+            $fname = 'btp_'.bin2hex(random_bytes(16)).'.'.$ext;
             $path = $dir.'/'.$fname;
             if (!move_uploaded_file((string) $_FILES['proof']['tmp_name'], $path)) {
                 http_response_code(500);
@@ -731,7 +746,7 @@ function souq_integration_health_dispatch(PDO $pdo, string $uri, string $method,
             $now = date('c');
             $trail = json_encode([['at' => $now, 'action' => 'uploaded', 'by' => 'customer']], JSON_UNESCAPED_UNICODE);
             $pdo->prepare('INSERT INTO bank_transfer_proofs (id, store_id, order_id, transaction_id, media_path, media_url, status, notes, audit_trail, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-                ->execute([$id, $sid, $orderId, $input['transaction_id'] ?? null, 'stores/'.$sid.'/payment-proofs/'.$fname, $url, 'pending', $input['notes'] ?? null, $trail, $now, $now]);
+                ->execute([$id, $sid, $orderId, null, 'stores/'.$sid.'/payment-proofs/'.$fname, $url, 'pending', $input['notes'] ?? null, $trail, $now, $now]);
             http_response_code(201);
             echo json_encode([
                 'data' => ['id' => $id, 'store_id' => $sid, 'order_id' => $orderId, 'media_url' => $url, 'status' => 'pending'],

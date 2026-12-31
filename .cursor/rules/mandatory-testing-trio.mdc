@@ -6,7 +6,7 @@ alwaysApply: true
 # Mandatory testing trio (LOCKED)
 
 **User order (lifetime):** Har project / har slice ke baad ye **3 tests lazmi**. Skip **NA**.  
-**Scope:** Master Admin (`mieraf-ksa.com/master`) + **har store** dashboard + storefront (flowers, coffee, bleco, future tenants) — sab mein.
+**Scope:** Master Admin (`www.souq-point.com/master`) + **har store** dashboard + storefront (flowers, coffee, bleco, future tenants) — sab mein.
 
 ## 1) Gitleaks — secrets (pehle)
 - Scan repo / changed paths for leaked keys, tokens, passwords, `.env` commits.

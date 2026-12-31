@@ -11,6 +11,7 @@
  * - Google Drive OAuth file browser + Google Slides export + public Drive share links
  */
 
+import { getAuthToken } from '../../auth/session';
 import { importPptxFile, isLegacyPptFile, isPptxFile } from '../../services/canvaPptImport';
 import { importPsdFile, isPsdFile, type ImportedStudioLayer } from '../../services/canvaPsdImport';
 import { getStoredGoogleClientId, mapGoogleConnectError } from '../../utils/googleRealAuth';
@@ -749,9 +750,10 @@ export async function fetchRemoteDesignFile(rawUrl: string): Promise<File> {
   // 1) Try server proxy first for Google Drive or CORS-protected URLs
   let proxyErr: Error | null = null;
   try {
+    const authToken = getAuthToken();
     const res = await fetch(`${apiBase}/studio-designs/import-url`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}) },
       body: JSON.stringify({ url: downloadUrl }),
     });
     if (res.ok) {

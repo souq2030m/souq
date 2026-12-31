@@ -652,7 +652,7 @@ function souq_whatsapp_center_dispatch(PDO $pdo, string $uri, string $method, st
 
     // Rule 5: Strict bound store session & user permission enforcement on EVERY operation.
     if (function_exists('souq_require_bound_store_session')) {
-        if (!souq_require_bound_store_session($pdo, $storeId)) {
+        if (!(function_exists('souq_gate_require') ? 'souq_gate_require' : 'souq_require_bound_store_session')($pdo, $storeId)) {
             return true;
         }
     } elseif (empty($GLOBALS['souq_store_session'])) {

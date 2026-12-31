@@ -15,6 +15,7 @@ import { useToast } from '../common/ToastProvider';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { getStoreDisplayName } from '../../utils/storeLocalization';
 import { ThemeJsonIoButtons } from '../common/ThemeStoreGrid';
+import { dedupeThemesById, platformFreeDefaultThemeCards, sortThemesForStoreMarket } from '../../auth/themeMarketplace';
 import { applyInstantThemeInstall } from '../../themes/applyInstantThemeInstall';
 
 export const MasterThemes: React.FC = () => {
@@ -26,7 +27,8 @@ export const MasterThemes: React.FC = () => {
   const targetStore = useMemo(() => stores.find((s) => s.id === selectedStoreId) || stores[0], [stores, selectedStoreId]);
   
   const currentStoreThemes = useMemo(() => {
-    return allStoreThemes[selectedStoreId] || [];
+    const pooled = [...platformFreeDefaultThemeCards(selectedStoreId), ...(allStoreThemes[selectedStoreId] || [])];
+    return sortThemesForStoreMarket(dedupeThemesById(pooled), selectedStoreId, '');
   }, [allStoreThemes, selectedStoreId]);
 
   const [selectedThemeId, setSelectedThemeId] = useState<string>(() => currentStoreThemes[0]?.id ?? '');

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { isSouqPointApex } from '../auth/masterHost';
 
 function pathOnly(urlPath: string): string {
   const q = urlPath.indexOf('?');
@@ -28,6 +29,12 @@ export function useSoftPath(): [string, (path: string, options?: NavigateOptions
       withSlash === pathname
         ? pathname
         : withSlash; // includes ?search
+    // souq-point apex: home is the marketing site; every other platform route stays in this SPA.
+    if (pathname === '/' && isSouqPointApex()) {
+      if (options?.replace) window.location.replace(full);
+      else window.location.assign(full);
+      return;
+    }
     if (
       window.location.pathname === pathname &&
       (full === pathname || window.location.search === full.slice(pathname.length))

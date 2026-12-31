@@ -6,7 +6,7 @@ alwaysApply: true
 # Master Admin · Security · Speed · Full Control (LOCKED)
 
 **Surface:** `/master` · login `/master/login` · UI `src/components/master/*` · auth `src/auth/*`  
-**Live ONLY (central Hostinger):** `https://mieraf-ksa.com/master/login` · email `master@unityteck.com`  
+**Live:** `https://www.souq-point.com/master/login` (proxied from central; `mieraf-ksa.com` is the coffee merchant domain) · email `info@souq-point.com` · login security `login-api-high-security.mdc`  
 **Helper:** `src/auth/masterHost.ts` · `.htaccess` flowers bounce  
 **Related:** `store-login-email-master.mdc` · `master-project-goal.mdc` · Holst tokens
 
@@ -14,8 +14,8 @@ Master = **platform SuperAdmin control plane** (all stores). Store merchant = `/
 
 ## 0. Host lock (LOCKED)
 
-- Master Admin UI runs **only** on central: `mieraf-ksa.com` (local/dev OK).
-- **Never** serve `/master*` on flowers `giftshop-sa.com` or other store hosts — redirect to `https://mieraf-ksa.com/master/login`.
+- Master Admin public URL is `souq-point.com` (apex/www). `mieraf-ksa.com` stays allowed only as the hidden proxy origin (local/dev OK). See `docs/50`.
+- **Never** serve `/master*` on flowers `giftshop-sa.com` or other store hosts — redirect to `https://www.souq-point.com/master/login`.
 - Flowers / store hosts = merchant `/admin` + storefront only.
 - Do not re-enable Master chrome on giftshop after this lock.
 

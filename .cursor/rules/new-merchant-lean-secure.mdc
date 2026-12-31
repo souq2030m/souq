@@ -1,0 +1,72 @@
+---
+description: A new merchant adds zero repo files; customization is data, images live online per store, and every API, table, and file is secured
+alwaysApply: true
+---
+
+# New Merchant · Zero Extra Files · Secure (LIFETIME)
+
+**Owner order (2026-12-31):** Naya merchant aaye to files, folders, images aur code kam se kam rahein, aur sab secure ho. Audit: `docs/SOUQ_OPTIMIZATION_REPORT.md` (P5-11).
+
+## 1. New merchant = database rows only
+
+- Create stores only through onboarding (`souq_provision_onboard_store` live, `ProvisionNewStoreService` in Laravel).
+- Target: **0 new files, 0 folders, 0 lines** in the repo. No `stores/<slug>/`, preset, seed, mock data, migration, rule, or doc for one merchant.
+- Never hardcode a `store_id`, slug, domain, or login email. Resolve stores from the database by exact match, never `includes('coffee')` or `startsWith('/car')`.
+- Missing store → 404 or empty. Never fall back to another store.
+
+## 2. Customization is data
+
+| Need | Store it in |
+|---|---|
+| Look, text, sections, banners | `store_themes.settings` |
+| Feature flags, invoice and business details | `/stores/{id}/store-settings` (saved in `stores.data` live) |
+| Product options | `category_field_definitions`, `products.custom_fields` |
+| Show or hide pages and features | `merchant_*_overrides`, `merchant_page_visibility`, `plans.features` |
+| Custom pages and domains | `theme_pages`, `domains` |
+
+- If a setting does not exist, add one shared setting for all merchants. Confirm the live API really saves it.
+- Only the Owner can approve code for a single merchant. It then goes in `stores/<slug>/`, and that slug is added to `scripts/check/lean-code.mjs`.
+
+## 3. Less code
+
+- Follow `store-folders-lean-code.mdc`. Put new logic in a small module when the target file is over 1,000 lines.
+- One implementation per feature. No `_r2`, `-c02`, `.bak`, or copied handlers.
+- One-off imports and fixes run from `.tmp/` and are deleted afterwards. Delete test stores and their rows.
+
+## 4. Images
+
+- Merchant images go through `POST /media` into `/images/uploads/<store_id>/` on hosting, with a `media` row. Never into the repo.
+- The database stores URLs only. No base64 images in tables, settings, or source.
+- Keep shared templates once for the platform. Do not copy them per store.
+- Check file type from content with `souq_media_store_upload()` (35 MB limit, SVG cleaned). Reject HTML and scripts. Enforce the plan quota on the server.
+- Save as WebP, at most 1920 px, named by content hash so the same image is stored once per store.
+- Private files (KYC, receipts, exports) stay outside the public folder and need a session to open.
+
+## 5. API security
+
+- Every write and every private read needs a verified session: `souq_require_bound_store_session($pdo, $storeId)` live, `auth:sanctum` + `store.id` + `role.can` in Laravel. Always pass the same non-empty `$storeId` the query uses.
+- Master routes call `souq_require_master_bearer_ops($pdo)`, which requires an active `master_sessions` row or a master Sanctum token. A bearer string or `X-Portal` header alone proves nothing. Guards fail closed.
+- Take `store_id` from the session and put it in every `SELECT`, `UPDATE`, and `DELETE`. Use prepared statements.
+- Compute prices, discounts, plan limits, and payment status on the server.
+- Rate-limit login, OTP, signup, uploads, and messaging. Verify signatures on login tokens and webhooks. Sessions expire.
+- Customer orders and gift cards need a customer session. An email or phone number is not proof.
+- Fetch remote URLs only over HTTPS from allowed hosts, including redirects. Sanitize merchant HTML and CSS.
+- Return short errors without SQL, paths, or stack traces. Public responses omit owner email, revenue, and settings.
+
+## 6. Database
+
+- Reuse existing tables first. A new table needs a migration, a primary key, and an index that starts with `store_id`. No per-merchant tables.
+- Encrypt API keys and secrets with `APP_KEY` and fail if it is missing. No hardcoded fallback keys. Hash passwords, tokens, and OTPs. Never send secrets back to the browser.
+- Deleting a store removes its rows in every table and its upload folder, after a backup.
+- Log and analytics tables need a retention limit.
+
+## 7. Files and folders
+
+- Secrets live only in server `.env`. No keys, `.sqlite`, dumps, backups, or customer data in git or `public/`.
+- No debug, probe, or cache-reset scripts in `public/`. Upload folders must not execute PHP.
+- Deploy only to the real web root. No nested `public_html` copies.
+
+## Before finishing
+
+- Test that no session gets 401 and another store's session gets 403.
+- Run `npm run check:lean` and Gitleaks. Report files and lines added for the merchant (target 0).

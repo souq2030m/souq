@@ -5,7 +5,7 @@
  */
 
 import type { Store, ThemeItem } from '../types';
-import { getDefaultStoreTheme, isRemovedThemeId } from './defaultTheme';
+import { getDefaultStoreTheme, isRemovedThemeId, isThemeAllowedForStore } from './defaultTheme';
 import { isThemeCopy, resolveThemeBaseId } from './themeCopyRules';
 import { SAUDIA_TRANSPORT_THEME_ID } from '../themes/saudiaTransport';
 
@@ -300,5 +300,7 @@ export function sortThemesForStoreMarket(themes: ThemeItem[], storeId: string, a
     if (t.storeId === storeId) return 2;
     return 3;
   };
-  return [...themes].sort((a, b) => score(a) - score(b));
+  return themes
+    .filter((t) => isThemeAllowedForStore(storeId, resolveThemeBaseId(t.id, t.parentThemeId)))
+    .sort((a, b) => score(a) - score(b));
 }

@@ -1,0 +1,88 @@
+---
+description: Keep Souq small, fast, and crash-safe for 200+ merchants across deploy, code, files, images, API, and database, and protect existing data with verified backups and safe restores
+alwaysApply: true
+---
+
+# Scale · Speed · Backup · Recovery (LIFETIME)
+
+**Owner order (2026-12-31):** Har naya AI aur agent is rule par chale. 200+ merchants aur bohat se log ek saath kaam karein, phir bhi jagah kam lage, hang ya lag na ho, aur purana data mehfooz rahe.
+
+This rule applies to new work and to whatever your task touches. Existing gaps in `docs/SOUQ_OPTIMIZATION_REPORT.md` wait for Owner approval. File placement and code size follow `store-folders-lean-code.mdc`. Per-merchant data and security follow `new-merchant-lean-secure.mdc`.
+
+## 1. Scale to 200+ merchants
+
+- One shared codebase, one schema, one deploy. Adding a merchant must not add build size, requests, or work for other merchants.
+- Never loop over all stores inside a request. Master screens use paginated, aggregated queries.
+- Limit each store's uploads, storage, exports, and AI or messaging calls so one busy store cannot slow the rest.
+- Plan for growth: test list queries with realistic volume and keep costs per request flat.
+
+## 2. Deploy
+
+- Deploy only on Owner ask, through `deploy:fast*` or `deploy:api`. Keep the lock, the `.deploy-snap` snapshot, and the chunk resolver.
+- `scripts/deploy/prune-old-builds.mjs` keeps the last 3 builds. Do not disable it or lower that count. Upload only changed files.
+- Upload to the real web root only. Never recreate a nested `public_html`, copy API files to the root, or leave probe and temp files online.
+- A deploy must never delete or overwrite `images/uploads/` or other merchant files.
+- Add every new `public/api` helper to `scripts/deploy-api-hotfiles.js` before the files that require it, and keep `router.php`/`index.php` and `live_extensions_r2.php`/`live_extensions.php` in step.
+- If live data depends on new code, tell the Owner to commit it first. An older deploy would break that data.
+- Replace live PHP through a temp file and rename. Save the previous copy so a rollback is one upload.
+
+## 3. No hang or lag in the UI
+
+- Keep the first-load bundle from growing. Lazy-load pages, editors, and heavy libraries, and prefetch only on intent or idle time.
+- Never block the main thread. Debounce search, paginate or virtualize long lists, and move heavy image or file work to a worker or small chunks.
+- Give every request a timeout and cancel stale ones. Show loading, empty, and error states with a retry. Clear busy state in `finally`.
+- Disable submit while saving and guard against double clicks. Remove timers, listeners, and object URLs on unmount.
+- Wrap each page and heavy widget in an error boundary so one failure cannot blank the app.
+
+## 4. API under load
+
+- Targets for new endpoints: p95 under 500 ms for reads and 1 s for writes, responses under 200 KB.
+- Paginate every list (default 20–50, maximum 100). Return only needed fields and keep large JSON out of list responses.
+- Run no `CREATE TABLE`, `ALTER TABLE`, seeding, or per-module setup on each request. Load only the module the route needs.
+- Cache public reads per `store_id` with a short TTL and clear them on write. Never share cached private data.
+- Give outbound calls a timeout (about 5 s connect, 15 s total) and at most 2 retries with backoff. A failed provider must not take the page down.
+- Move exports, imports, bulk messages, and image processing to queued jobs run by cron in small batches.
+- Avoid polling faster than 30 s, pause it in hidden tabs, and back off on errors. Return 429 when a limit is hit.
+
+## 5. Database
+
+- Every frequent query uses an index that starts with `store_id`. Check new queries with `EXPLAIN`. No `SELECT *` on wide tables and no query per row.
+- Store files on disk and URLs in tables. No base64 or multi-megabyte JSON. Keep shared templates once.
+- Use short transactions and row locks or atomic updates for stock, payments, coupons, and wallets. Make payment and order writes idempotent.
+- Give logs, sessions, analytics, and expired tokens a retention limit and delete in batches. Never auto-delete orders, payments, invoices, or customers.
+- Schema changes are additive first. The old code must keep working until every host runs the new code.
+
+## 6. Images, files, and folders
+
+- Photos live on hosting. New shared images go through `npm run media:upload` (Owner ask). Keep existing URLs working.
+- Serve thumbnails in lists and full size only on demand. Set dimensions to prevent layout shift and lazy-load below the fold.
+- Both hosts share one database but have separate disks. A file referenced in the database must be readable from both hosts.
+- Design images live in `/images/uploads/<store_id>/studio/` through `public/api/studio_design_media.php`. Keep that reader in place.
+- Anything that grows (cache, logs, temp, exports, build snapshots) needs a size or age limit and automatic cleanup.
+
+## 7. Existing data
+
+- Never reset, reseed, truncate, or overwrite live data. No `migrate:fresh`, and no `UPDATE` or `DELETE` without a `WHERE`.
+- Before a bulk change, count the affected rows, back them up, run in batches, and compare counts afterwards.
+- Prove a file or row is unused in code, database, and live traffic before removing it. Archive first when unsure.
+
+## 8. Backup
+
+- Take a fresh backup before any migration, bulk edit, cleanup, or restore. It covers the database, `images/uploads/` from both hosts, and server config.
+- Verify it: the archive opens, table and row counts match, and the size is plausible. An unverified backup does not count.
+- `scripts/backup-database.js` and `restore-database.js` load whole dumps into memory. Stream large dumps and confirm the target database name first.
+- Keep backups outside the repo and web root, private, with one copy off this machine. Ask the Owner where that copy goes.
+- Recommended schedule for the Owner: daily database, weekly media, 14 daily and 8 weekly copies, and a monthly test restore.
+
+## 9. Crash and restore
+
+- On an outage, stop deploys and writes from your task, record the error, and check `/api/health` on both hosts.
+- Roll back the last code change first. Restore data only when data is actually lost or damaged, and only with Owner approval.
+- Before restoring, snapshot the current state and dry-run. Prefer restoring one store or the affected rows so newer orders survive.
+- Restore media together with the database rows that reference it.
+- Afterwards compare row counts and test health, catalog, checkout calculation, and login on both hosts. Log the cause and the fix in `docs/SOUQ_EXECUTION_LOG.md`.
+
+## Before finishing
+
+- Run `npm run check:lean` and `npm run build`. For API or database changes, run a light load test (at most 10 connections for 10 s on live) and report p95 and errors.
+- In **Ho gaya** / **Baqi**, state the effect on size and speed, and where the backup is if data changed.

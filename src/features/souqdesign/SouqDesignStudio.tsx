@@ -1,12 +1,14 @@
-import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { isApiEnabled } from '../../api/client';
 import {
   deleteStudioDesign,
+  extractStudioDesignLayers,
   getStudioDesign,
   listStudioDesignsPaged,
   saveStudioDesign,
+  studioThumbNeedsHydrate,
   type StoreStudioDesignRow,
 } from '../../services/storeStudioDesigns';
 import { fetchStudioQuota } from '../../services/storeAiStudioApi';
@@ -51,6 +53,8 @@ export const SouqDesignStudio: React.FC<Props> = ({ onNavigateTab, initialImageU
   const [editorKey, setEditorKey] = useState(0);
   const [opening, setOpening] = useState(false);
   const [designs, setDesigns] = useState<StoreStudioDesignRow[]>([]);
+  const designsRef = useRef<StoreStudioDesignRow[]>([]);
+  designsRef.current = designs;
   const [loading, setLoading] = useState(true);
   const [hydratingThumbs, setHydratingThumbs] = useState(false);
   const [designsError, setDesignsError] = useState<string | null>(null);
@@ -125,31 +129,55 @@ export const SouqDesignStudio: React.FC<Props> = ({ onNavigateTab, initialImageU
           hasMore = Boolean(page.meta.has_more);
           pageNo += 1;
         }
-        setDesigns(rows);
+        setDesigns((prev) =>
+          rows.map((row) => {
+            const old = prev.find((item) => item.id === row.id && item.store_id === row.store_id);
+            if (
+              old?.preview_thumb &&
+              !studioThumbNeedsHydrate(old.preview_thumb) &&
+              (!row.updated_at || !old.updated_at || old.updated_at === row.updated_at)
+            ) {
+              return { ...row, preview_thumb: old.preview_thumb };
+            }
+            return row;
+          }),
+        );
         setLoading(false);
-        const needHydrate = rows.some((row) => !row.preview_thumb);
+        const kept = rows.map((row) => {
+          const old = designsRef.current.find((item) => item.id === row.id && item.store_id === row.store_id);
+          if (
+            old?.preview_thumb &&
+            !studioThumbNeedsHydrate(old.preview_thumb) &&
+            (!row.updated_at || !old.updated_at || old.updated_at === row.updated_at)
+          ) {
+            return { ...row, preview_thumb: old.preview_thumb };
+          }
+          return row;
+        });
+        const needHydrate = kept.some((row) => studioThumbNeedsHydrate(row.preview_thumb));
         if (needHydrate) {
           setHydratingThumbs(true);
-          const hydrated = [...rows];
+          const hydrated = [...kept];
           const missing = hydrated
             .map((row, index) => ({ row, index }))
-            .filter(({ row }) => !row.preview_thumb);
+            .filter(({ row }) => studioThumbNeedsHydrate(row.preview_thumb));
           for (let i = 0; i < missing.length; i += 2) {
             const batch = missing.slice(i, i + 2);
             await Promise.all(
               batch.map(async ({ row, index }) => {
-                const full = await getStudioDesign(storeId, row.id);
-                const json = full?.design_json || {};
-                const saved =
-                  (typeof json.previewDataUrl === 'string' && json.previewDataUrl) ||
-                  (typeof json.imageUrl === 'string' && json.imageUrl) ||
-                  (typeof json.previewUrl === 'string' && json.previewUrl) ||
-                  '';
-                if (saved) {
-                  hydrated[index] = { ...row, preview_thumb: saved };
-                  return;
+                const cacheKey = `souqdesign:thumb:${storeId}:${row.id}:${row.updated_at || ''}`;
+                try {
+                  const cached = sessionStorage.getItem(cacheKey);
+                  if (cached && cached.startsWith('data:image') && cached.length >= 28000) {
+                    hydrated[index] = { ...row, preview_thumb: cached };
+                    return;
+                  }
+                } catch {
+                  /* ignore quota / private mode */
                 }
-                const rowLayers = Array.isArray(json.layers) ? json.layers : [];
+                const full = await getStudioDesign(storeId, row.id);
+                const json = (full?.design_json || {}) as Record<string, unknown>;
+                const rowLayers = extractStudioDesignLayers(json);
                 const composed =
                   rowLayers.length > 0
                     ? await renderLayersToCompositeThumb(
@@ -164,13 +192,31 @@ export const SouqDesignStudio: React.FC<Props> = ({ onNavigateTab, initialImageU
                           fontSize?: number;
                           fontColor?: string;
                           bgColor?: string;
+                          hidden?: boolean;
                         }>,
                         Number(full?.width || row.width) || 1080,
                         Number(full?.height || row.height) || 1349,
-                        360,
+                        720,
                       )
                     : '';
-                if (composed) hydrated[index] = { ...row, preview_thumb: composed };
+                if (composed) {
+                  hydrated[index] = { ...row, preview_thumb: composed };
+                  try {
+                    sessionStorage.setItem(cacheKey, composed);
+                  } catch {
+                    /* ignore */
+                  }
+                  return;
+                }
+                const saved =
+                  (typeof json.previewDataUrl === 'string' &&
+                    json.previewDataUrl &&
+                    !studioThumbNeedsHydrate(json.previewDataUrl) &&
+                    json.previewDataUrl) ||
+                  (typeof json.imageUrl === 'string' && json.imageUrl) ||
+                  (typeof json.previewUrl === 'string' && json.previewUrl) ||
+                  '';
+                if (saved) hydrated[index] = { ...row, preview_thumb: saved };
               }),
             );
             setDesigns([...hydrated]);
@@ -245,26 +291,48 @@ export const SouqDesignStudio: React.FC<Props> = ({ onNavigateTab, initialImageU
   };
 
   const openDesign = async (row: StoreStudioDesignRow) => {
-    const full = (await getStudioDesign(storeId, row.id)) || row;
-    setDesign(full);
-    setOpenOpts(null);
-    const json = full.design_json || {};
-    const nextLayers = Array.isArray(json.layers) ? (json.layers as SouqDesignLayer[]) : [];
-    const savedPages = Array.isArray(json.pages) && json.pages.length > 0
-      ? (json.pages as SouqDesignPageState[])
-      : undefined;
-    const img =
-      (typeof json.imageUrl === 'string' && json.imageUrl) ||
-      (typeof json.previewDataUrl === 'string' && json.previewDataUrl) ||
-      (typeof json.previewUrl === 'string' && json.previewUrl) ||
-      full.preview_thumb ||
-      row.preview_thumb ||
-      null;
-    setImageUrl(img);
-    setLayers(nextLayers);
-    setInitialPages(savedPages);
-    setEditorKey((k) => k + 1);
-    setView('editor');
+    setDesignsError(null);
+    setOpening(true);
+    try {
+      let full = await getStudioDesign(storeId, row.id);
+      if (!full) full = await getStudioDesign(storeId, row.id);
+      if (!full) {
+        setDesignsError(isAr ? 'تعذر فتح التصميم.' : 'Could not open this design.');
+        return;
+      }
+      let json = (full.design_json || {}) as Record<string, unknown>;
+      let nextLayers = extractStudioDesignLayers(json) as SouqDesignLayer[];
+      if ((row.layer_count || 0) > 0 && nextLayers.length === 0) {
+        const retry = await getStudioDesign(storeId, row.id);
+        if (retry) {
+          full = retry;
+          json = (full.design_json || {}) as Record<string, unknown>;
+          nextLayers = extractStudioDesignLayers(json) as SouqDesignLayer[];
+        }
+      }
+      if ((row.layer_count || 0) > 0 && nextLayers.length === 0) {
+        setDesignsError(isAr ? 'تعذر تحميل طبقات التصميم.' : 'Could not load design layers.');
+        return;
+      }
+      setDesign(full);
+      setOpenOpts(null);
+      const savedPages =
+        Array.isArray(json.pages) && json.pages.length > 0 ? (json.pages as SouqDesignPageState[]) : undefined;
+      const img =
+        (typeof json.imageUrl === 'string' && json.imageUrl) ||
+        (typeof json.previewDataUrl === 'string' && json.previewDataUrl) ||
+        (typeof json.previewUrl === 'string' && json.previewUrl) ||
+        full.preview_thumb ||
+        row.preview_thumb ||
+        null;
+      setImageUrl(img);
+      setLayers(nextLayers);
+      setInitialPages(savedPages);
+      setEditorKey((k) => k + 1);
+      setView('editor');
+    } finally {
+      setOpening(false);
+    }
   };
 
   const onDeleteDesign = async (row: StoreStudioDesignRow) => {
@@ -414,7 +482,10 @@ export const SouqDesignStudio: React.FC<Props> = ({ onNavigateTab, initialImageU
               void refresh();
               onClose?.();
             }}
-            onSaved={() => void refresh()}
+            onSaved={(row) => {
+              setDesigns((prev) => [row, ...prev.filter((item) => item.id !== row.id)]);
+              void refresh();
+            }}
             onRefreshQuota={() => {
               void fetchStudioQuota(storeId)
                 .then((q) => {

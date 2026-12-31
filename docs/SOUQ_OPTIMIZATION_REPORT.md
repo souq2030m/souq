@@ -85,10 +85,50 @@ Restore any tracked file with `git checkout a7625a5 -- <path>`.
 - Kept: `hadaya_*` images, `themeSettingsStore`, backend `builder-layout` routes, store settings data.
 - Initial JS 1,556 → 1,542 KB. Type errors 666 → 411.
 
+## P5-10 images online
+
+- 875 raster images (98.3 MB) removed from `public/`; they are served from hosting at the same URLs. 87 were optimized in place (98.3 → 78.8 MB).
+- Local dev and preview load missing images from central (`serveMedia` in `vite.config.ts`). New images go online with `npm run media:upload`.
+- Kept locally: SVG, logos, payment/shipping icons, Design Studio test files, and ~5 MB of coffee theme images in `src/`.
+- `.qa-tmp` Flowers images (500 MB) removed; the import data files stay.
+
+## P5-11 full audit (2026-12-31)
+
+Rule added: `.cursor/rules/new-merchant-lean-secure.mdc`, partly enforced by `npm run check:lean`. SEC-01a below fixes part of this list locally.
+
+### Security (fix first)
+
+1. `POST /upload` in `public/api/router.php` needs no session and keeps any file extension. A live probe with an empty body reached the handler.
+2. `/auth/clerk/exchange` (`session_lite.php`) does not verify the token signature before issuing master or store sessions.
+3. `souq_require_master_bearer*` accepts unknown tokens, and `master_control_center_ops.php` has no guard. Both confirmed on live read routes.
+4. No session check on catalog, blog, theme, and page writes (`router.php`), order delete and payment gateway writes (`commerce.php`), `PATCH /stores/{id}`, `/media`, `/store-settings`, `/store/kyc`, and WhatsApp paid settings.
+5. Customer orders and gift cards open by email or phone. Public `GET /stores` returns owner email, revenue, and settings.
+6. `souq_require_merchant_bearer` checks a different `store_id` than the router may use. Sessions never expire.
+7. Payment, courier, OAuth, and SMTP secrets are stored unencrypted; some encryption helpers have hardcoded fallback keys.
+8. Remote image fetch follows unchecked URLs. `public/.htaccess` has no deny rules for private files, and debug scripts are public. `platform.sqlite` is tracked in git.
+
+### SEC-01a fixed locally (not deployed)
+
+- Removed the unused `POST /upload` from `router.php` and `index.php`.
+- `POST /media` and `DELETE /media/{id}` need that store's session or a master session. Type comes from file content, 35 MB limit, SVG is cleaned. Bank proof uploads reject unsafe `store_id` paths.
+- Retired `/auth/clerk/exchange` on the live gateway (422). Email OTP is the only admin login. Laravel's own exchange already verifies with Clerk.
+- `souq_require_master_bearer*` accepts only real master sessions. The control center and all of `PATCH /stores/{id}` now require one. `/config/sync` stays open for merchants.
+- Shared helpers live in `session_lite.php` because `deploy:api` uploads a fixed file list.
+- 296/296 checks passed on both entry points against a local SQLite copy. After deploy, revoke older sessions, since any issued through the old exchange stay valid.
+
+### Size
+
+- ~640k lines in 1,456 code files: `src` 456k, `public` 76k, Laravel app 74k. 154 files exceed 1,000 lines.
+- Duplicates: `index.php` ≈ `router.php`, `live_extensions.php` ≈ `live_extensions_r2.php` (~12k lines). Laravel (610 routes) runs parallel to the live PHP API.
+- ~1,000 hardcoded flagship `store_id` references. Substring matching in `storefrontLinks.ts` and `invoiceService.ts` can assign a new merchant to a flagship store.
+- 11.7k lines of mock data in `src/data`; unused `StoreSocialPublisher.tsx` (2.8k lines); 46 of 54 `coffeeRoasters` images are not imported.
+- 60 rules (2,076 lines), 15 without frontmatter. Several repeat the same lock or describe removed themes.
+- DB: 208 tables, 210 MB, 91 empty, 16 without an index on `store_id`, 96 orphan rows. `store_studio_designs` held ~99 MB of base64, with the same templates copied per store.
+- Live `/store-settings` saves into `stores.data` (rechecked 2026-12-31: keys persist), while blog settings use `store_settings`. Live onboarding creates fewer rows than Laravel.
+
 ## P5-06 candidates (need Owner approval)
 
-- `backups/flowers-old-hostinger-*` (~900 MB), `.qa-tmp/` (used by import scripts), outer `D:\sueman` folders.
-- Duplicate `public/` images (root and `public/src/assets/images/`) and images with no code reference. The Flowers database refused remote access, so these were kept.
+- Duplicate images on hosting (URLs were kept so nothing breaks).
 - `public/api/index.php` and `live_extensions.php` duplicates (still deployed), registered legacy themes, and moving existing code into `stores/`.
 
 ---

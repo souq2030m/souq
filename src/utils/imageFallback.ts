@@ -226,29 +226,6 @@ export const KNOWN_PRODUCT_CATALOG_IMAGES: Record<string, string> = {
   'prod-c1-yvdusf': '/images/product_machine_silver_pro.png',
   'grp-child-silver': '/images/product_machine_silver_pro.png',
   'GRP-CHILD-SILVER': '/images/product_machine_silver_pro.png',
-  // Luxury Flowers & Hadaya Makkah Catalog (Pure Local Images)
-  'WM-PEONY-05': '/images/hadaya_pink_peonies_1791216156090.jpg',
-  'wm-peony-05': '/images/hadaya_pink_peonies_1791216156090.jpg',
-  'WM-VAL-06': '/images/hadaya_red_roses_bouquet_1791276749666.jpg',
-  'wm-val-06': '/images/hadaya_red_roses_bouquet_1791276749666.jpg',
-  'WM-ROSE-01': '/images/hadaya_red_roses_bouquet_1791276749666.jpg',
-  'wm-rose-01': '/images/hadaya_red_roses_bouquet_1791276749666.jpg',
-  'WM-WHITE-02': '/images/hadaya_white_roses_bouquet_1791276726730.jpg',
-  'wm-white-02': '/images/hadaya_white_roses_bouquet_1791276726730.jpg',
-  'WM-ORCHID-03': '/images/hadaya_white_orchid_penthouse_1791218732789.jpg',
-  'wm-orchid-03': '/images/hadaya_white_orchid_penthouse_1791218732789.jpg',
-  'WM-LUXURY-04': '/images/hadaya_luxury_gift_set_1791216170853.jpg',
-  'wm-luxury-04': '/images/hadaya_luxury_gift_set_1791216170853.jpg',
-  'WM-WED-07': '/images/hadaya_royal_wedding_flowers_1791300194084.jpg',
-  'wm-wed-07': '/images/hadaya_royal_wedding_flowers_1791300194084.jpg',
-  'WM-SAUDI-08': '/images/hadaya_saudi_luxury_bouquet_1791300211553.jpg',
-  'wm-saudi-08': '/images/hadaya_saudi_luxury_bouquet_1791300211553.jpg',
-  'WM-WOMEN-01': '/images/hadaya_women_luxury_gift_zedaan.webp',
-  'women-gift-1': '/images/hadaya_women_luxury_gift_zedaan.webp',
-  'WM-MEN-01': '/images/hadaya_men_luxury_gift_1791219799100.jpg',
-  'men-gift-1': '/images/hadaya_men_luxury_gift_1791219799100.jpg',
-  'WM-CAKE-01': '/images/hadaya_luxury_velvet_cake_1791218716453.jpg',
-  'cake-1': '/images/hadaya_luxury_velvet_cake_1791218716453.jpg',
 };
 
 function normalizeSearchText(text: string): string {
@@ -332,32 +309,6 @@ export function resolveProductThumbnail(item?: {
     }
     if (norm.includes('تقطير') || norm.includes('v60')) {
       return KNOWN_PRODUCT_CATALOG_IMAGES['COF-KIT-03'];
-    }
-
-    // ── Luxury Flowers & Mecca Gifts Catalog ──
-    if (norm.includes('ورد') || norm.includes('زهور') || norm.includes('باقه') || norm.includes('flower') || norm.includes('rose')) {
-      return '/images/hadaya_red_roses_bouquet_1791276749666.jpg';
-    }
-    if (norm.includes('بيوني') || norm.includes('peony')) {
-      return '/images/hadaya_pink_peonies_1791216156090.jpg';
-    }
-    if (norm.includes('اوركيد') || norm.includes('فازه') || norm.includes('orchid') || norm.includes('vase')) {
-      return '/images/hadaya_white_orchid_penthouse_1791218732789.jpg';
-    }
-    if (norm.includes('شوكولات') || norm.includes('chocolate') || norm.includes('باتشي')) {
-      return '/images/hadaya_luxury_gift_set_1791216170853.jpg';
-    }
-    if (norm.includes('عطر') || norm.includes('عود') || norm.includes('perfume') || norm.includes('oud')) {
-      return '/images/hadaya_men_luxury_gift_1791219799100.jpg';
-    }
-    if (norm.includes('كيك') || norm.includes('cake')) {
-      return '/images/hadaya_luxury_velvet_cake_1791218716453.jpg';
-    }
-    if (norm.includes('سجاده') || norm.includes('مصحف') || norm.includes('قران') || norm.includes('prayer')) {
-      return '/images/hadaya_luxury_master_hero_1791217937117.jpg';
-    }
-    if (norm.includes('هديه') || norm.includes('gift') || norm.includes('مكه')) {
-      return '/images/hadaya_luxury_gift_set_1791216170853.jpg';
     }
 
     // ── Bleco Car & Electronics Catalog ──

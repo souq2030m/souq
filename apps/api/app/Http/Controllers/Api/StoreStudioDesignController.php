@@ -162,21 +162,7 @@ class StoreStudioDesignController extends Controller
         }
 
         $dj = is_array($row->design_json) ? $row->design_json : [];
-        $src = '';
-        foreach (['previewDataUrl', 'imageUrl', 'previewUrl'] as $key) {
-            if (isset($dj[$key]) && is_string($dj[$key]) && $dj[$key] !== '') {
-                $src = $dj[$key];
-                break;
-            }
-        }
-        if ($src === '' && isset($dj['pages'][0]) && is_array($dj['pages'][0])) {
-            foreach (['previewDataUrl', 'imageUrl'] as $key) {
-                if (isset($dj['pages'][0][$key]) && is_string($dj['pages'][0][$key]) && $dj['pages'][0][$key] !== '') {
-                    $src = $dj['pages'][0][$key];
-                    break;
-                }
-            }
-        }
+        $src = $this->pickPreviewSrc($dj);
 
         if (preg_match('#^data:(image/(?:jpeg|jpg|png|webp|gif));base64,(.+)$#s', $src, $match)) {
             $bin = base64_decode($match[2], true);
@@ -191,7 +177,87 @@ class StoreStudioDesignController extends Controller
             }
         }
 
+        if (preg_match('#^https?://#i', $src)) {
+            return redirect()->away($src);
+        }
+        if (isset($src[0]) && $src[0] === '/' && ! str_starts_with($src, '//')) {
+            return redirect($src);
+        }
+
         return response()->json(['message' => 'Preview not found.'], 404);
+    }
+
+    /** @param  array<string, mixed>  $dj */
+    private function pickPreviewSrc(array $dj): string
+    {
+        $cands = [];
+        foreach (['previewDataUrl', 'imageUrl', 'previewUrl'] as $key) {
+            if (isset($dj[$key]) && is_string($dj[$key]) && $dj[$key] !== '' && $dj[$key] !== 'null') {
+                $cands[] = $dj[$key];
+            }
+        }
+        $page0 = isset($dj['pages'][0]) && is_array($dj['pages'][0]) ? $dj['pages'][0] : null;
+        if (is_array($page0)) {
+            foreach (['previewDataUrl', 'imageUrl', 'previewUrl'] as $key) {
+                if (isset($page0[$key]) && is_string($page0[$key]) && $page0[$key] !== '') {
+                    $cands[] = $page0[$key];
+                }
+            }
+        }
+        $layers = [];
+        if (isset($dj['layers']) && is_array($dj['layers'])) {
+            $layers = $dj['layers'];
+        } elseif (is_array($page0) && isset($page0['layers']) && is_array($page0['layers'])) {
+            $layers = $page0['layers'];
+        } elseif (isset($dj['elements']) && is_array($dj['elements'])) {
+            $layers = $dj['elements'];
+        }
+        $best = '';
+        $bestArea = -1;
+        foreach ($layers as $layer) {
+            if (! is_array($layer)) {
+                continue;
+            }
+            $u = '';
+            if (isset($layer['imageUrl']) && is_string($layer['imageUrl'])) {
+                $u = $layer['imageUrl'];
+            } elseif (isset($layer['src']) && is_string($layer['src'])) {
+                $u = $layer['src'];
+            }
+            if ($u === '' || ! $this->isRasterPreviewSrc($u)) {
+                continue;
+            }
+            $area = max(0, (int) ($layer['width'] ?? 0)) * max(0, (int) ($layer['height'] ?? 0));
+            if ($area >= $bestArea) {
+                $bestArea = $area;
+                $best = $u;
+            }
+        }
+        foreach ($cands as $cand) {
+            $tiny = str_starts_with($cand, 'data:image') && strlen($cand) < 12000;
+            if ($tiny && $best !== '' && $cand !== $best) {
+                continue;
+            }
+
+            return $cand;
+        }
+
+        return $best;
+    }
+
+    private function isRasterPreviewSrc(string $u): bool
+    {
+        if (str_starts_with(strtolower($u), 'data:image/svg')) {
+            return false;
+        }
+        if (preg_match('#^data:image/(?:jpeg|jpg|png|webp|gif);#i', $u)) {
+            return true;
+        }
+        if (preg_match('#^https?://#i', $u)) {
+            return true;
+        }
+
+        return isset($u[0]) && $u[0] === '/' && ! str_starts_with($u, '//');
     }
 
     public function store(Request $request): JsonResponse

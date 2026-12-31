@@ -9,7 +9,7 @@ alwaysApply: true
 
 ## Where new files go
 
-`<slug>` = `adminSlugFromStoreId()` in `src/auth/storeTenantSlug.ts` (`flowers`, `coffee`, `car`, or the merchant slug).
+`<slug>` = `adminSlugFromStoreId()` in `src/auth/storeTenantSlug.ts` (`flowers`, `coffee`, `car`). New merchants get no repo files; see `new-merchant-lean-secure.mdc`.
 
 | New file | One store only | Shared by 2+ stores |
 |---|---|---|
@@ -56,6 +56,7 @@ Shared modules:
 - One copy per image, WebP, under **300 KB**, at most 1920 px wide, lowercase-kebab names.
 - Set `width`/`height` and `loading="lazy"` on images below the fold.
 - No loose images in `public/` root and no copies under `src/`.
+- Photos and banners live online on central hosting, with the same `/images/...` URLs. After adding one, run `npm run media:upload` (Owner ask) to move it there. Local dev loads it from central. Only SVG, logos, and small icons stay in `public/`.
 
 ## No leftovers
 

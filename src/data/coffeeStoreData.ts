@@ -7,33 +7,6 @@ import type { MediaAsset } from '../types/media';
  */
 export const COFFEE_STORE_WORKSPACE_PATH = 'E:\\GOGLE\\hibrew-ksa-_-official-coffee-store-متجر-مكائن-ومستلزمات-القهوة';
 
-export const COFFEE_STORE_IDENTITY = {
-  storeId: 'store-coffee',
-  name: 'متجر مكائن ومستلزمات القهوة (HiBrew KSA)',
-  nameAr: 'متجر مكائن ومستلزمات القهوة',
-  nameEn: 'HiBrew KSA Official Coffee Store',
-  slug: 'coffee-store',
-  workspacePath: COFFEE_STORE_WORKSPACE_PATH,
-  logo: '/images/coffee_hero_flagship_machine_1791218907782.jpg',
-  accentColor: '#7c2d12',
-  category: 'مكائن ومطاحن قهوة وأدوات باريستا وأركان فاخرة',
-  categoryAr: 'مكائن ومطاحن قهوة وأدوات باريستا وأركان فاخرة',
-  categoryEn: 'Coffee Machines, Precision Mills, Barista Tools & Luxury Stations',
-  domain: 'mieraf-ksa.com',
-  demo_domain: 'mieraf-ksa.com',
-  custom_domain: 'mieraf-ksa.com',
-  owner: 'ريان السليمان',
-  ownerAr: 'ريان السليمان',
-  ownerEn: 'Rayan Al-Sulaiman',
-  ownerEmail: 'mieraf.sa8@gmail.com',
-  status: 'active' as const,
-  ssl_status: 'pending' as const,
-  deployment_status: 'pending' as const,
-  subscription_status: 'active' as const,
-  hostinger_status: 'provisioning' as const,
-  dns_status: 'pending' as const,
-};
-
 export const COFFEE_CATEGORIES_SEED: StoreCategory[] = [
   {
     id: 'cat-hb-machines',

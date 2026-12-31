@@ -28,7 +28,7 @@ alwaysApply: true
 
 ## After deploy
 
-Smoke live hosts the user cares about (`giftshop-sa.com`, `mieraf-ksa.com`): health, products, `/admin` stays on login (not bounce to `/`).
+Smoke live hosts the user cares about (`giftshop-sa.com`, `mieraf-ksa.com`): health, products, `/admin` stays on login (not bounce to `/`). For Master and the merchant portal also check `www.souq-point.com/master/login` and `/store/login`. The marketing site deploys separately by pushing `souq2030m/websouq` after central.
 
 ## Status
 

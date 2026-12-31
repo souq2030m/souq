@@ -1,0 +1,60 @@
+---
+description: Souq Point Master and merchant login, sessions, and API security
+alwaysApply: true
+---
+
+# Login · Session · API High Security (LIFETIME)
+
+**Owner order (2026-12-31):** Har naya AI aur agent is rule par chale. Sirf Owner ise kamzor kar sakta hai. Hosts: `docs/50-souq-three-host-master-central-flowers.md`. Code: `public/api/session_lite.php`, `master_phase1_ops.php`, `store_team_catalog.php`.
+
+## 1. Where people log in
+
+| Who | Login | Session |
+|---|---|---|
+| Master | `https://www.souq-point.com/master/login` | `portal: master`, `master_sessions` |
+| Merchant and staff | `https://www.souq-point.com/store/login`, or `/admin` on the store's own domain | `portal: store`, one `store_id` in `store_portal_sessions` |
+| Customer | That store's storefront | `sf\|` token for that store only |
+
+- Never link to `mieraf-ksa.com` for Souq login. It is the coffee store and the hidden API origin.
+- `/master*` on a store host redirects to souq-point. Keep `src/auth/masterHost.ts` and the `.htaccess` redirect.
+- Never add a server redirect from mieraf `/master*`, because souq-point proxies it.
+- The three portals never mix. A customer token cannot open `/admin`, and a store role can never become Master.
+
+## 2. Login
+
+- Admin login is email OTP through `/auth/otp/request` and `/auth/otp/verify`. `/auth/clerk/exchange` stays retired unless the server verifies the signature.
+- Only the Owner changes the Master email list in `souq_lite_is_master_email`. Only Master changes or disables a store login email.
+- Codes come from `random_int`, are stored hashed, expire in 5 minutes, work once, and die after 5 wrong tries. Bind each code to its portal, purpose, and store.
+- Keep the limits: 12 requests per 10 minutes per IP and 60 seconds between codes. Rate-limit every new public auth or lookup route.
+- Never return, log, or hardcode a code. No bypass, test code, or demo login in production. If mail fails, deny.
+- Inactive, pending, and suspended stores and staff get no session.
+- Handoff codes are random, single use, and last at most 90 seconds.
+
+## 3. Sessions
+
+- Tokens use at least 24 random bytes. Store only their SHA-256 hash and compare with `hash_equals`.
+- Logout revokes the token on the server. Revoke sessions when an account is disabled or its email changes.
+- Admin sessions must expire. Target: 12 hours for Master, 7 days for merchants.
+- Never put tokens in URLs, logs, analytics, or error messages.
+- The session's `store_id` decides the dashboard. The host or `?store=` never overrides it.
+
+## 4. API
+
+- `souq_api_gate` runs before every route and denies by default. Do not add handlers above it or a second entry point.
+- Add a route to `souq_gate_is_public` only for data any visitor may see. Public routes that touch private data check their own proof.
+- Guards fail closed: missing session 401, other store 403, another store's row id 409.
+- Master routes use `souq_require_master_bearer_ops`. Store routes use `souq_gate_require` with the same `store_id` as the query. Enforce staff permissions on the server.
+- Headers such as `X-Portal`, a token's shape, an email, or a phone number prove nothing.
+- Anonymous callers get `souq_public_store` fields only.
+- The server decides prices, discounts, plan limits, unlocks, and payment status. Verify webhook and OAuth signatures.
+- Use prepared statements, validate input, and keep errors free of SQL, paths, and traces.
+- Fetch user-supplied URLs only through `souq_net_get`. Accept uploads only through `souq_media_store_upload` or `souq_proof_ext`.
+- Derive signing keys with `souq_sec_key` and fail if it is empty. Keep secrets in server `.env` and keep `.htaccess` blocking `.env`, `api/data`, and private files.
+
+## 5. Open gaps
+
+Session expiry, server-side order pricing, private theme drafts and receipts, and encrypted DB secrets are tracked as SEC-01c in `docs/SOUQ_BACKLOG.md`. Do not copy those gaps into new code.
+
+## Before finishing
+
+After any auth or API change, test that no token gets 401, a fake token gets 401, another store gets 403, and a merchant on a Master route gets 403. Run Gitleaks. Report the results in **Ho gaya** / **Baqi**.

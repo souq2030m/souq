@@ -51,43 +51,6 @@ export interface GeneralOptionsSettings {
   mobileStickyAtc?: boolean;
 }
 
-export function getSeasonalThemeColors(homepageStyle: string) {
-  if (homepageStyle.includes('Valentine')) {
-    return {
-      accent: '#e11d48',
-      headerBg: 'linear-gradient(to right, #4c0519, #881337, #4c0519)',
-      footerBg: '#1c040b',
-      textOnHeader: '#ffffff',
-      tag: 'Valentine Crimson',
-    };
-  }
-  if (homepageStyle.includes('Ramadan')) {
-    return {
-      accent: '#d97706',
-      headerBg: 'linear-gradient(to right, #0f172a, #1e1b4b, #0f172a)',
-      footerBg: '#0b1120',
-      textOnHeader: '#ffffff',
-      tag: 'Ramadan Amber & Indigo',
-    };
-  }
-  if (homepageStyle.includes('Eid')) {
-    return {
-      accent: '#047857',
-      headerBg: 'linear-gradient(to right, #022c22, #064e3b, #022c22)',
-      footerBg: '#022019',
-      textOnHeader: '#ffffff',
-      tag: 'Eid Royal Emerald',
-    };
-  }
-  return {
-    accent: '#059669',
-    headerBg: 'linear-gradient(to right, #032320, #063b35, #032320)',
-    footerBg: '#021816',
-    textOnHeader: '#ffffff',
-    tag: 'Classic Emerald',
-  };
-}
-
 export interface StoreColorsSettings {
   enableDarkModeSwitch: boolean;
   forceDarkMode: boolean;
@@ -1648,7 +1611,11 @@ export function defaultThemeSettingsMap(fallback: {
   id?: string;
 }): AllThemeSettings {
   const base = buildRawDefaultThemeSettings(fallback);
-  if (isFlowerStore({ id: fallback.id, name: fallback.name })) return base;
+  if (isFlowerStore({ id: fallback.id, name: fallback.name })) {
+    return JSON.parse(JSON.stringify(base), (_key, value) =>
+      typeof value === 'string' && value.startsWith('https://images.unsplash.com/') ? '' : value,
+    );
+  }
 
   // Non-flower store: no fabricated catalog/marketing content. Sections render genuine empty states
   // or fall back to the active theme's own components fed by the store's real products.

@@ -5,7 +5,9 @@ alwaysApply: true
 
 # Default Themes · Buy / Unlock · Data Keep (LIFETIME)
 
-> **Owner update 2026-12-31 (P5-08):** Hadaya/Flora, `theme-souq-common-*`, Global Foundation themes and the old Page Builder / Customizer are permanently removed. Default theme = `theme-souq-selia-default`; the only editor = Selia Theme Studio. Older references below to those are void.
+> **Owner update 2026-12-31 (P5-15):** Selia (`theme-souq-selia-default`) is the default for every store. `store-coffee` and `store-bleco` also keep their own flagship theme; no other themes are offered.
+
+> **Owner update 2026-12-31 (P5-08):** Hadaya/Flora, `theme-souq-common-*`, Global Foundation themes and the old Page Builder / Customizer are permanently removed. Older references below to those are void.
 
 **Owner order:** Google AI Studio se banaye hue **default themes** = naye merchants ka install pack. Extra themes = **pay → unlock → install**. Theme badalne se **data/content kabhi wipe nahi**.
 

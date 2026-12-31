@@ -1926,16 +1926,18 @@ function souq_media_row(array $row): array
 
 function souq_save_binary_media(PDO $pdo, string $storeId, string $binary, string $mime, string $fileName, string $folder, ?string $alt, ?string $caption, ?array $metadata): array
 {
-    $ext = str_contains($mime, 'webp') ? 'webp' : (str_contains($mime, 'png') ? 'png' : (str_contains($mime, 'gif') ? 'gif' : 'jpg'));
-    $safe = preg_replace('/[^a-zA-Z0-9_-]+/', '-', pathinfo($fileName, PATHINFO_FILENAME)) ?: 'media';
-    $filename = $safe . '-' . time() . '-' . substr(md5(uniqid('', true)), 0, 6) . '.' . $ext;
-    $uploadDir = dirname(__DIR__) . '/images/uploads/' . $storeId;
+    require_once __DIR__ . '/session_lite.php';
+    $ext = souq_media_sniff($binary, $mime)[0] ?? 'jpg';
+    $safe = substr(preg_replace('/[^a-zA-Z0-9_-]+/', '-', pathinfo($fileName, PATHINFO_FILENAME)) ?: 'media', 0, 80);
+    $filename = $safe . '-' . time() . '-' . bin2hex(random_bytes(4)) . '.' . $ext;
+    $storeDir = preg_replace('/[^a-zA-Z0-9_-]/', '', $storeId);
+    $uploadDir = dirname(__DIR__) . '/images/uploads/' . $storeDir;
     if (!is_dir($uploadDir)) {
-        @mkdir($uploadDir, 0777, true);
+        @mkdir($uploadDir, 0755, true);
     }
     $dest = $uploadDir . '/' . $filename;
     file_put_contents($dest, $binary);
-    $url = '/images/uploads/' . rawurlencode($storeId) . '/' . $filename;
+    $url = '/images/uploads/' . $storeDir . '/' . $filename;
     $width = null;
     $height = null;
     if (function_exists('getimagesizefromstring')) {
@@ -2404,34 +2406,17 @@ function souq_provision_onboard_store(PDO $pdo, array $invite, string $storeId, 
     ];
 }
 
-/** Master-only routes require a Bearer token (lite|… or Sanctum). Public invite validate/redeem stay open. */
+/** Master-only routes require a real master session. Public invite validate/redeem stay open. */
 function souq_require_master_bearer(): bool
 {
-    $auth = trim((string) ($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? ''));
-    if ($auth === '' && function_exists('getallheaders')) {
-        $headers = getallheaders();
-        if (is_array($headers)) {
-            foreach ($headers as $k => $v) {
-                if (strtolower((string) $k) === 'authorization') {
-                    $auth = trim((string) $v);
-                    break;
-                }
-            }
-        }
+    require_once __DIR__ . '/master_phase1_ops.php';
+    $pdo = $GLOBALS['souq_pdo'] ?? null;
+    if ($pdo instanceof PDO) {
+        return souq_require_master_bearer_ops($pdo);
     }
-    if (!preg_match('/^Bearer\s+(\S+)/i', $auth, $m)) {
-        http_response_code(401);
-        echo json_encode(['message' => 'Master SuperAdmin session required.']);
-        return false;
-    }
-    $token = trim($m[1]);
-    if ($token === '' || str_starts_with($token, 'mock-')) {
-        http_response_code(401);
-        echo json_encode(['message' => 'Master SuperAdmin session required.']);
-        return false;
-    }
-
-    return true;
+    http_response_code(401);
+    echo json_encode(['message' => 'Master SuperAdmin session required.']);
+    return false;
 }
 
 function souq_phase1_master_dispatch(PDO $pdo, string $uri, string $method, string $storeId, array $input): bool
@@ -3574,6 +3559,95 @@ function souq_appointments_dispatch(PDO $pdo, string $uri, string $method, strin
 /**
  * @return bool true if request handled
  */
+function souq_studio_preview_pick_src(array $dj): string
+{
+    $cands = [];
+    foreach (['previewDataUrl', 'imageUrl', 'previewUrl'] as $k) {
+        if (isset($dj[$k]) && is_string($dj[$k]) && $dj[$k] !== '' && $dj[$k] !== 'null') {
+            $cands[] = $dj[$k];
+        }
+    }
+    if (isset($dj['pages'][0]) && is_array($dj['pages'][0])) {
+        foreach (['previewDataUrl', 'imageUrl', 'previewUrl'] as $k) {
+            if (isset($dj['pages'][0][$k]) && is_string($dj['pages'][0][$k]) && $dj['pages'][0][$k] !== '') {
+                $cands[] = $dj['pages'][0][$k];
+            }
+        }
+    }
+    $layers = [];
+    if (isset($dj['layers']) && is_array($dj['layers'])) {
+        $layers = $dj['layers'];
+    } elseif (isset($dj['pages'][0]['layers']) && is_array($dj['pages'][0]['layers'])) {
+        $layers = $dj['pages'][0]['layers'];
+    } elseif (isset($dj['elements']) && is_array($dj['elements'])) {
+        $layers = $dj['elements'];
+    }
+    $best = '';
+    $bestArea = -1;
+    foreach ($layers as $layer) {
+        if (!is_array($layer)) {
+            continue;
+        }
+        $u = '';
+        if (isset($layer['imageUrl']) && is_string($layer['imageUrl'])) {
+            $u = $layer['imageUrl'];
+        } elseif (isset($layer['src']) && is_string($layer['src'])) {
+            $u = $layer['src'];
+        }
+        if ($u === '' || !souq_studio_preview_is_raster($u)) {
+            continue;
+        }
+        $area = max(0, (int) ($layer['width'] ?? 0)) * max(0, (int) ($layer['height'] ?? 0));
+        if ($area >= $bestArea) {
+            $bestArea = $area;
+            $best = $u;
+        }
+    }
+    foreach ($cands as $src) {
+        $tiny = strpos($src, 'data:image') === 0 && strlen($src) < 12000;
+        if ($tiny && $best !== '' && $src !== $best) {
+            continue;
+        }
+        return $src;
+    }
+    return $best;
+}
+
+function souq_studio_preview_is_raster(string $u): bool
+{
+    if (stripos($u, 'data:image/svg') === 0) {
+        return false;
+    }
+    if (preg_match('#^data:image/(?:jpeg|jpg|png|webp|gif);#i', $u)) {
+        return true;
+    }
+    if (preg_match('#^https?://#i', $u)) {
+        return true;
+    }
+    return isset($u[0]) && $u[0] === '/' && strpos($u, '//') !== 0;
+}
+
+function souq_studio_preview_emit(string $src): bool
+{
+    if (preg_match('#^data:(image/(?:jpeg|jpg|png|webp|gif));base64,(.+)$#s', $src, $previewMatch)) {
+        $bin = base64_decode($previewMatch[2], true);
+        if (is_string($bin) && $bin !== '') {
+            $mime = $previewMatch[1] === 'image/jpg' ? 'image/jpeg' : $previewMatch[1];
+            header('Content-Type: ' . $mime);
+            header('Cache-Control: private, max-age=120');
+            header('X-Content-Type-Options: nosniff');
+            echo $bin;
+            return true;
+        }
+    }
+    if (preg_match('#^https?://#i', $src) || (isset($src[0]) && $src[0] === '/' && strpos($src, '//') !== 0)) {
+        header('Location: ' . $src, true, 302);
+        header('Cache-Control: private, max-age=60');
+        return true;
+    }
+    return false;
+}
+
 function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, string $storeId, array $input): bool
 {
     $GLOBALS['souq_pdo'] = $pdo;
@@ -3891,6 +3965,9 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
 
     // Design Studio · store_studio_designs (PPTX master packs · store_id isolated)
     // CRITICAL: never SELECT design_json on list — multi‑MB PPTX blobs hang home "Loading…".
+    if (str_starts_with($uri, '/studio-designs')) {
+        require_once __DIR__ . '/studio_design_media.php';
+    }
     if ($uri === '/studio-designs' && $method === 'GET') {
         if ($storeId === '') {
             http_response_code(422);
@@ -4025,35 +4102,13 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                 echo json_encode(['message' => 'Design not found.']);
                 return true;
             }
-            $dj = json_decode((string) ($row['design_json'] ?? '{}'), true);
+            $dj = souq_sdm_decode((string) ($row['design_json'] ?? '{}'));
             if (!is_array($dj)) {
                 $dj = [];
             }
-            $src = '';
-            foreach (['previewDataUrl', 'imageUrl', 'previewUrl'] as $previewKey) {
-                if (isset($dj[$previewKey]) && is_string($dj[$previewKey]) && $dj[$previewKey] !== '') {
-                    $src = $dj[$previewKey];
-                    break;
-                }
-            }
-            if ($src === '' && isset($dj['pages'][0]) && is_array($dj['pages'][0])) {
-                foreach (['previewDataUrl', 'imageUrl'] as $previewKey) {
-                    if (isset($dj['pages'][0][$previewKey]) && is_string($dj['pages'][0][$previewKey]) && $dj['pages'][0][$previewKey] !== '') {
-                        $src = $dj['pages'][0][$previewKey];
-                        break;
-                    }
-                }
-            }
-            if (preg_match('#^data:(image/(?:jpeg|jpg|png|webp|gif));base64,(.+)$#s', $src, $previewMatch)) {
-                $bin = base64_decode($previewMatch[2], true);
-                if (is_string($bin) && $bin !== '') {
-                    $mime = $previewMatch[1] === 'image/jpg' ? 'image/jpeg' : $previewMatch[1];
-                    header('Content-Type: ' . $mime);
-                    header('Cache-Control: private, max-age=120');
-                    header('X-Content-Type-Options: nosniff');
-                    echo $bin;
-                    return true;
-                }
+            $src = souq_studio_preview_pick_src($dj);
+            if ($src !== '' && souq_studio_preview_emit($src)) {
+                return true;
             }
             http_response_code(404);
             header('Content-Type: application/json; charset=utf-8');
@@ -4087,7 +4142,7 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                 echo json_encode(['message' => 'Design not found.']);
                 return true;
             }
-            $dj = json_decode((string) ($row['design_json'] ?? '{}'), true);
+            $dj = souq_sdm_decode((string) ($row['design_json'] ?? '{}'));
             if (!is_array($dj)) {
                 $dj = [];
             }
@@ -4144,7 +4199,7 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                     $title,
                     $width,
                     $height,
-                    json_encode($designJson, JSON_UNESCAPED_UNICODE),
+                    souq_sdm_encode($designJson, $storeId),
                     $previewMediaId,
                     $source,
                     $now,
@@ -4161,7 +4216,7 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                     $title,
                     $width,
                     $height,
-                    json_encode($designJson, JSON_UNESCAPED_UNICODE),
+                    souq_sdm_encode($designJson, $storeId),
                     $previewMediaId,
                     $source,
                     $now,
@@ -4226,7 +4281,7 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                     $title,
                     $width,
                     $height,
-                    json_encode($designJson, JSON_UNESCAPED_UNICODE),
+                    souq_sdm_encode($designJson, $storeId),
                     $previewMediaId,
                     $source,
                     $now,
@@ -4261,7 +4316,7 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                 }
                 if (isset($input['design_json'])) {
                     $fields[] = 'design_json = ?';
-                    $params[] = json_encode($input['design_json'], JSON_UNESCAPED_UNICODE);
+                    $params[] = souq_sdm_encode($input['design_json'], $storeId);
                 }
                 $fields[] = 'updated_at = ?';
                 $params[] = $now;
@@ -6600,17 +6655,20 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             echo json_encode(['message' => 'store_id is required.']);
             return true;
         }
-        if (!empty($_FILES['file']['tmp_name'])) {
-            $tmp = $_FILES['file']['tmp_name'];
-            $binary = (string)file_get_contents($tmp);
-            $mime = (string)($_FILES['file']['type'] ?: 'image/jpeg');
-            $name = (string)($_FILES['file']['name'] ?: 'upload.jpg');
-            $row = souq_save_binary_media($pdo, $storeId, $binary, $mime, $name, (string)($_POST['folder'] ?? 'general'), $_POST['alt'] ?? null, $_POST['caption'] ?? null, null);
-            http_response_code(201);
-            echo json_encode(['data' => $row, 'message' => 'File uploaded', 'store_id' => $storeId]);
+        require_once __DIR__ . '/session_lite.php';
+        if (!souq_media_require_session($pdo, $storeId)) {
             return true;
         }
-        $rawUrl = (string)($input['url'] ?? '');
+        if (!empty($_FILES['file']['tmp_name']) && is_string($_FILES['file']['tmp_name'])) {
+            $row = souq_media_store_upload($pdo, $storeId, (string) file_get_contents($_FILES['file']['tmp_name']),
+                (string) ($_FILES['file']['type'] ?? ''), $_POST + ['file_name' => (string) ($_FILES['file']['name'] ?: 'upload.jpg')]);
+            if ($row) {
+                http_response_code(201);
+                echo json_encode(['data' => $row, 'message' => 'File uploaded', 'store_id' => $storeId]);
+            }
+            return true;
+        }
+        $rawUrl = is_string($input['url'] ?? null) ? $input['url'] : '';
         if (preg_match('/^data:([^;]+);base64,(.+)$/', $rawUrl, $m)) {
             $binary = base64_decode($m[2], true);
             if ($binary === false) {
@@ -6618,19 +6676,15 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                 echo json_encode(['message' => 'Invalid base64 media.']);
                 return true;
             }
-            $row = souq_save_binary_media(
-                $pdo,
-                $storeId,
-                $binary,
-                $m[1],
-                (string)($input['file_name'] ?? 'media-asset'),
-                (string)($input['folder'] ?? 'general'),
-                $input['alt'] ?? null,
-                $input['caption'] ?? null,
-                is_array($input['metadata'] ?? null) ? $input['metadata'] : null
-            );
-            http_response_code(201);
-            echo json_encode(['data' => $row, 'message' => 'Media asset saved', 'store_id' => $storeId]);
+            $row = souq_media_store_upload($pdo, $storeId, $binary, $m[1], $input);
+            if ($row) {
+                http_response_code(201);
+                echo json_encode(['data' => $row, 'message' => 'Media asset saved', 'store_id' => $storeId]);
+            }
+            return true;
+        }
+        if (preg_match('#^(javascript|vbscript|data:(text|application))#i', preg_replace('/[\x00-\x20]+/', '', $rawUrl))) {
+            souq_media_reject(422, 'This link is not allowed.', 'هذا الرابط غير مسموح.');
             return true;
         }
         if ($rawUrl !== '') {
@@ -6660,6 +6714,10 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
         if ($storeId === '') {
             http_response_code(422);
             echo json_encode(['message' => 'store_id is required.']);
+            return true;
+        }
+        require_once __DIR__ . '/session_lite.php';
+        if (!souq_media_require_session($pdo, $storeId)) {
             return true;
         }
         $pdo->prepare('DELETE FROM media WHERE id = ? AND store_id = ?')->execute([$mm[1], $storeId]);

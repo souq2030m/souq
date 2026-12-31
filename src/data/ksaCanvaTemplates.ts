@@ -1100,20 +1100,6 @@ export function getDefaultBlankTemplate(
   return getCanvaTemplate(id) || PACK[0];
 }
 
-/** First unlocked niche social template (or blank) for studio open. */
-export function getDefaultNicheStarterTemplate(store: {
-  id?: string;
-  slug?: string;
-  name?: string;
-  category?: string;
-}): CanvaDesignTemplate {
-  const niche = resolveStoreCanvaNiche(store);
-  const nicheSocial = listCanvaTemplates().find(
-    (t) => t.niche === niche && t.category === 'social' && t.tier === 'free' && t.sort === 1,
-  );
-  return nicheSocial || getDefaultBlankTemplate('square');
-}
-
 /** Resolve layer label for preview / apply (no invented SAR numbers). */
 export function resolveCanvaLayerLabel(
   layer: CanvaTemplateElement,

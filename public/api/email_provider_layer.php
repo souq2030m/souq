@@ -56,6 +56,11 @@ function souq_email_http_request(
     int $timeoutSeconds = 20
 ): array {
     $method = strtoupper($method);
+    require_once __DIR__ . '/session_lite.php';
+    $pin = souq_net_pin($url);
+    if ($pin === null) {
+        return ['ok' => false, 'http_status' => 0, 'body' => '', 'json' => null, 'error' => 'Provider URL must be a public HTTPS address.'];
+    }
 
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
@@ -73,6 +78,7 @@ function souq_email_http_request(
             CURLOPT_CONNECTTIMEOUT => min(10, $timeoutSeconds),
             CURLOPT_HTTPHEADER => $headerLines,
             CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_RESOLVE => [$pin],
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
         ]);
@@ -122,6 +128,7 @@ function souq_email_http_request(
             'content' => $rawBody ?? '',
             'timeout' => $timeoutSeconds,
             'ignore_errors' => true,
+            'follow_location' => 0,
         ],
     ];
     $ctx = stream_context_create($opts);
@@ -257,7 +264,12 @@ function souq_email_smtp_send(array $settings, array $payload): array
     $transport = ($encryption === 'ssl' || $port === 465) ? ('ssl://' . $host) : $host;
     $errno = 0;
     $errstr = '';
-    $fp = @stream_socket_client($transport . ':' . $port, $errno, $errstr, 15, STREAM_CLIENT_CONNECT);
+    require_once __DIR__ . '/session_lite.php';
+    $fp = false;
+    $errstr = 'SMTP host or port is not allowed';
+    if (in_array($port, [25, 465, 587, 2525], true) && souq_net_public_ip($host) !== null) {
+        $fp = @stream_socket_client($transport . ':' . $port, $errno, $errstr, 15, STREAM_CLIENT_CONNECT);
+    }
     if (!$fp) {
         return [
             'status' => 'failed',
@@ -829,7 +841,12 @@ function souq_email_provider_verify_connection(array $settings): array
         $transport = ($encryption === 'ssl' || $port === 465) ? ('ssl://' . $host) : $host;
         $errno = 0;
         $errstr = '';
+        require_once __DIR__ . '/session_lite.php';
+    $fp = false;
+    $errstr = 'SMTP host or port is not allowed';
+    if (in_array($port, [25, 465, 587, 2525], true) && souq_net_public_ip($host) !== null) {
         $fp = @stream_socket_client($transport . ':' . $port, $errno, $errstr, 10, STREAM_CLIENT_CONNECT);
+    }
         if (!$fp) {
             return [
                 'ok' => false,

@@ -20,9 +20,9 @@ import {
   requestOtp,
   resolveStoreIdFromLoginParam,
 } from '../../auth/api';
-import { hydrateStoreLoginEmailAccess } from '../../auth/storeEmailAccess';
 import { resolveTenantSlugFromHostname } from '../../auth/storeTenantSlug';
-import { isApiEnabled, apiFetch } from '../../api/client';
+import { isSouqPointApex } from '../../auth/masterHost';
+import { isApiEnabled } from '../../api/client';
 import {
   getRateLimitStatus,
   recordFailedAttempt,
@@ -107,10 +107,6 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     () => (isMaster ? null : resolveStoreIdFromLoginParam(storeParam)),
     [isMaster, storeParam],
   );
-  const isCoffee = resolvedStoreId === 'store-coffee';
-  const isBleco = resolvedStoreId === 'store-bleco';
-  const isFlowers = resolvedStoreId === 'store-1';
-
   const [loginSideImageUrl, setLoginSideImageUrl] = useState(DEFAULT_LOGIN_SIDE_IMAGE);
   const [identifier, setIdentifier] = useState('');
   const [otpCode, setOtpCode] = useState('');
@@ -119,6 +115,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
   const [busy, setBusy] = useState(false);
   const verifyGenRef = useRef(0);
   const employeeOtpLocalRef = useRef(false);
+  const lookedUpStoreRef = useRef<string | null>(null);
   const [securityWarning, setSecurityWarning] = useState<string | null>(null);
   const [rateLimit, setRateLimit] = useState<RateLimitStatus>({
     isLocked: false,
@@ -189,55 +186,9 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     };
   }, [isMaster, isAr]);
 
-  const expectedLoginHint = useMemo(() => {
-    if (isMaster) return 'souq2030m@gmail.com';
-    if (isCoffee) return 'mieraf.sa8@gmail.com';
-    if (isFlowers) return 'p4pakistan098@gmail.com';
-    if (isBleco) return 'support@tanjeedmakkah.com';
-    return '';
-  }, [isMaster, isCoffee, isFlowers, isBleco]);
-
   useEffect(() => {
     document.documentElement.setAttribute('data-portal', portal);
   }, [portal]);
-
-  useEffect(() => {
-    if (!isApiEnabled() || isMaster) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await apiFetch<{
-          data?: Array<{
-            id?: string;
-            email?: string;
-            ownerEmail?: string;
-            owner_email?: string;
-            login_email_active?: boolean | null;
-            loginEmailActive?: boolean | null;
-          }>;
-        }>('/stores', { skipAuth: true, timeoutMs: 20_000 });
-        if (cancelled || !Array.isArray(res?.data)) return;
-        hydrateStoreLoginEmailAccess(
-          res.data.map((s) => ({
-            id: String(s.id || ''),
-            email: s.email || s.ownerEmail || s.owner_email || '',
-            ownerEmail: s.ownerEmail || s.owner_email || s.email || '',
-            loginEmailActive:
-              typeof s.loginEmailActive === 'boolean'
-                ? s.loginEmailActive
-                : typeof s.login_email_active === 'boolean'
-                  ? s.login_email_active
-                  : null,
-          })),
-        );
-      } catch {
-        /* seeded DEMO emails still gate login */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [isMaster]);
 
   useEffect(() => {
     setIdentifier('');
@@ -305,6 +256,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
 
   const gateEmailForPortal = async (email: string): Promise<void> => {
     employeeOtpLocalRef.current = false;
+    lookedUpStoreRef.current = null;
     if (isMaster) {
       if (!isMasterLoginEmail(email)) {
         throw new Error(
@@ -315,71 +267,49 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
       }
       return;
     }
+    const storeId = resolvedStoreId || resolveStoreIdFromLoginParam(storeParam) || '';
+    let look: Awaited<ReturnType<typeof lookupStoreLoginEmail>> | null = null;
+    const localDev = Boolean(import.meta.env.DEV);
     try {
-      assertStoreLoginEmailAllowed(email, storeParam || null);
-      employeeOtpLocalRef.current = Boolean(import.meta.env.DEV);
-      return;
-    } catch (err) {
-      const code = err instanceof Error ? err.message : '';
-      if (code === 'STORE_EMAIL_INACTIVE' || /inactive|غير نشط/i.test(code)) {
-        throw new Error(
-          isAr
-            ? 'بريد الدخول لهذا المتجر غير نشط حالياً. يرجى تفعيله من لوحة تحكم الماستر أدمن.'
-            : 'This store login email is inactive. Ask Master Admin to activate it.',
-        );
-      }
-      if (code === 'STORE_EMAIL_WRONG_STORE') {
-        throw new Error(
-          isAr
-            ? expectedLoginHint
-              ? `هذا البريد يتبع متجراً آخر. لهذا المتجر استخدم: ${expectedLoginHint}`
-              : 'هذا البريد يتبع متجراً آخر. استخدم البريد المسجّل لهذا المتجر فقط.'
-            : expectedLoginHint
-              ? `This email belongs to another store. For this store use: ${expectedLoginHint}`
-              : 'This email belongs to another store. Use only this store’s registered email.',
-        );
+      look = await lookupStoreLoginEmail(email, storeId, localDev);
+    } catch {
+      /* fall back to the last known login emails */
+    }
+    if (!look) {
+      try {
+        const merchant = assertStoreLoginEmailAllowed(email, storeParam || null);
+        if (!storeParam && isSouqPointApex()) lookedUpStoreRef.current = merchant.storeId;
+        employeeOtpLocalRef.current = localDev;
+        return;
+      } catch {
+        /* rejected below */
       }
     }
-
-    const storeId = resolvedStoreId || resolveStoreIdFromLoginParam(storeParam) || '';
-    if (storeId) {
-      try {
-        const localDev = Boolean(import.meta.env.DEV);
-        const look = await lookupStoreLoginEmail(email, storeId, localDev);
-        const lookStore = String(look.store_id || storeId);
-        if (look.exists && lookStore === storeId && look.active !== false) {
-          if (String(look.member_status || '').toLowerCase() === 'suspended') {
-            throw new Error(
-              isAr
-                ? 'حساب هذا الموظف موقوف. تواصل مع مالك المتجر.'
-                : 'This employee account is suspended. Contact the store owner.',
-            );
-          }
-          employeeOtpLocalRef.current = localDev;
-          return;
-        }
-        if (look.exists && look.active === false) {
-          throw new Error(
-            isAr
-              ? 'طلب التسجيل بانتظار موافقة الإدارة. بعد الموافقة سيصل رمز التحقق إلى بريدك.'
-              : 'Registration is waiting for Master approval. After approval the OTP will arrive in your email.',
-          );
-        }
-      } catch (lookErr) {
-        if (lookErr instanceof Error && /موقوف|suspended|غير نشط|inactive/i.test(lookErr.message)) {
-          throw lookErr;
-        }
+    const lookStore = String(look?.store_id || storeId);
+    if (look?.exists && look.active === false) {
+      throw new Error(
+        isAr
+          ? 'طلب التسجيل بانتظار موافقة الإدارة. بعد الموافقة سيصل رمز التحقق إلى بريدك.'
+          : 'Registration is waiting for Master approval. After approval the OTP will arrive in your email.',
+      );
+    }
+    if (look?.exists && lookStore && (!storeId || lookStore === storeId)) {
+      if (String(look.member_status || '').toLowerCase() === 'suspended') {
+        throw new Error(
+          isAr
+            ? 'حساب هذا الموظف موقوف. تواصل مع مالك المتجر.'
+            : 'This employee account is suspended. Contact the store owner.',
+        );
       }
+      employeeOtpLocalRef.current = localDev;
+      lookedUpStoreRef.current = lookStore;
+      return;
     }
 
     throw new Error(
       isAr
-        ? expectedLoginHint
-          ? `هذا البريد غير مسجّل لهذا المتجر. استخدم بريد المالك أو بريد موظف مسجّل. بريد المالك: ${expectedLoginHint}`
-          : 'هذا البريد غير مسجّل لهذا المتجر. استخدم بريد المالك أو بريد موظف مسجّل في الموظفين.'
-        : expectedLoginHint
-          ? `This email is not registered for this store. Use the owner email or a registered employee email. Owner: ${expectedLoginHint}`
-          : 'This email is not registered for this store. Use the owner email or a registered employee email.',
+        ? 'هذا البريد غير مسجّل لهذا المتجر. استخدم بريد المالك أو بريد موظف مسجّل في الموظفين.'
+        : 'This email is not registered for this store. Use the owner email or a registered employee email.',
     );
   };
 
@@ -443,7 +373,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     setBusy(true);
     setSecurityWarning(null);
     try {
-      await requestOtp(portal, email, 'login', resolvedStoreId, {
+      await requestOtp(portal, email, 'login', resolvedStoreId || lookedUpStoreRef.current, {
         localApi: employeeOtpLocalRef.current,
       });
       setOtpStep('otp');
@@ -486,7 +416,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     setBusy(true);
     try {
       await gateEmailForPortal(email);
-      const session = await loginWithEmailOtp(portal, email, code, resolvedStoreId, {
+      const session = await loginWithEmailOtp(portal, email, code, resolvedStoreId || lookedUpStoreRef.current, {
         localApi: employeeOtpLocalRef.current,
       });
       if (gen !== verifyGenRef.current) return;

@@ -1422,7 +1422,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const [storeActiveTheme, setStoreActiveTheme] = useState<Record<string, string>>(() => {
     const defaults: Record<string, string> = {
-      'store-1': 'theme-souq-selia-default',
+      'store-1': DEFAULT_COMMERCE_THEME_ID,
       'store-coffee': 'theme-souq-selia-default',
       'store-bleco': 'theme-souq-selia-default',
     };
@@ -1431,7 +1431,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const saved = localStorage.getItem('unityteck_store_active_theme_map');
         if (saved) {
           const parsed = JSON.parse(saved) as Record<string, string>;
-          // Only rewrite removed themes → Selia. Coffee / car flagships stay switchable.
+          // Only rewrite removed themes. Coffee / car flagships stay switchable.
           for (const key of new Set([...Object.keys(defaults), ...Object.keys(parsed)])) {
             if (!parsed[key] || isRemovedThemeId(parsed[key])) parsed[key] = DEFAULT_COMMERCE_THEME_ID;
           }
@@ -1623,6 +1623,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const storeLoadedAtRef = useRef<Record<string, number>>({});
   const bootLastAtRef = useRef(0);
   const bootInflightRef = useRef(false);
+  const bootAuthedRef = useRef(false);
   const bootFailCountRef = useRef(0);
   const scopedInflightRef = useRef(new Map<string, Promise<void>>());
 
@@ -1647,7 +1648,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         // coffee buy was waiting ~7s on orders+customers while painting PDP.
         // Do not stamp storeLoadedAt here — that skipped the full catalog hydrate
         // and left leftover localStorage rows on /bleco.
-        if (!API_MODE && !liveAuthed) {
+        if (!liveAuthed) {
           return;
         }
         if (typeof window !== 'undefined' && isStorefrontPath(window.location.pathname)) {
@@ -1933,9 +1934,6 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return;
       }
       const liveReadable =
-        resource === 'orders' ||
-        resource === 'customers' ||
-        resource === 'coupons' ||
         resource === 'seo' ||
         resource === 'shipping';
       if ((dataSourceRef.current !== 'api' || !hasLiveApiAuth()) && !(isApiEnabled() && liveReadable)) {
@@ -2180,8 +2178,11 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const now = Date.now();
     const failBackoffMs = Math.min(120_000, 8_000 * Math.max(1, bootFailCountRef.current));
     if (bootInflightRef.current) return;
-    if (now - bootLastAtRef.current < failBackoffMs && bootFailCountRef.current > 0) return;
-    if (now - bootLastAtRef.current < 20_000 && bootFailCountRef.current === 0 && apiReady) return;
+    // Private store data only arrives with a session, so a fresh login skips the backoff.
+    const justSignedIn = hasLiveApiAuth() && !bootAuthedRef.current;
+    if (!justSignedIn && now - bootLastAtRef.current < failBackoffMs && bootFailCountRef.current > 0) return;
+    if (!justSignedIn && now - bootLastAtRef.current < 20_000 && bootFailCountRef.current === 0 && apiReady) return;
+    bootAuthedRef.current = hasLiveApiAuth();
 
     let cancelled = false;
     bootInflightRef.current = true;
@@ -2866,7 +2867,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         saveStoreThemesMap(next);
         return next;
       });
-      const primaryThemeId = storeSpecificThemes[0]?.id || `theme-${newId}-official`;
+      const primaryThemeId = storeSpecificThemes[0]?.id || DEFAULT_COMMERCE_THEME_ID;
       setStoreActiveTheme((prev) => ({ ...prev, [newId]: primaryThemeId }));
       setStoreActiveHomepage((prev) => ({ ...prev, [newId]: 'Default Commerce' }));
 

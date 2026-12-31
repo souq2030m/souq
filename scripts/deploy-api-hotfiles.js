@@ -24,6 +24,7 @@ const files = [
   'inventory_ops.php',
   'store_team_ops.php',
   'commerce.php',
+  'studio_design_media.php',
   'live_extensions.php',
   'live_extensions_r2.php',
   'whatsapp_center_ops.php',
@@ -60,7 +61,6 @@ const files = [
   'store_growth_lifecycle.php',
   'blog_store_settings.php',
   'category_field_definitions.php',
-  'souq_repair_empty_product_images.php',
   'spa_chunk.php',
   'opcache-bust.php',
 ];

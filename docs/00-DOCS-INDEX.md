@@ -33,18 +33,7 @@ Yeh index **poori docs folder** ko task ke hisaab se arrange karti hai. Naye age
 | **`49-google-ai-studio-security-ui-full-sections-steps.md`** | **Owner steps:** kill default password, glass luxury UI, missing sections map + all doc paths |
 | **`38-souq-common-themes-steps-stores-domains.md`** | **Owner steps:** flowers/coffee/car vs common; kis domain pe; kaise banaye / buy / activate |
 | `36-souq-common-theme-subscription-marketplace.md` | Policy: 100/300/500, entitlements, AI price-first, Master powers |
-| `37-souq-common-theme-settings-schema.md` | Shared Customize panels (ثيمات المتجر.docx) |
-| `31-page-builder-theme-customizer-execution.md` | Builder step status PB-xx |
-| `09-visual-theme-builder.md` | Concept / builder vision |
-| `23-storefront-themes-elementor-customizer-guide.md` | Storefront customizer guide |
-| `30-coffee-store-theme-settings-execution.md` | **Flagship coffee only** |
-| `32-coffee-theme-docs-page-builder-execution.md` | Coffee builder docs |
-| `33-coffee-doc-full-recheck-execution.md` | Coffee recheck |
-| `34-coffee-20-elements-widget-parity.md` | Coffee widgets |
-| `20-flowers-premium-theme.md` | **Flagship flowers** |
 | `32-alsaeedi-vip-execution.md` | **Flagship car / Bleco** |
-| `designs/Common_Theme_Settings_UIUX/` | Common theme UI refs |
-| `designs/Theme_Settings_UIUX/` | Theme settings packs |
 
 **Rule:** `.cursor/rules/souq-common-theme-subscription-lock.mdc` · `coffee-frontend-ui-lock.mdc` · `page-builder-theme-customizer.mdc`
 
@@ -74,7 +63,6 @@ Yeh index **poori docs folder** ko task ke hisaab se arrange karti hai. Naye age
 | `19-phase3.3-categories.md` | Categories |
 | `SHIPPING_COURIER_PAYMENT_INTEGRATION_GUIDE.md` | Shipping / courier / pay |
 | **`43-shipping-payment-checkout-zone-execution.md`** | **SPC-xx: zones → calculate → checkout fee + payments (lifetime lock)** |
-| **`45-triple-chat-baqi-execution.md`** | **3 parallel chats board:** SPC-07 · Inventory C6–C8 · Blog+Theme BAQI (Done/Now/Next) |
 | **`42-commerce-a2z-bugfix-steps.md`** | **A–Z commerce bug steps + test gates** (Bleco `/bleco` temp path) |
 | `25-marketing-hub-campaigns-and-promotions-guide.md` | Marketing hub |
 | `26-reporting-business-intelligence-and-analytics-guide.md` | Reports / BI |
@@ -105,7 +93,6 @@ Yeh index **poori docs folder** ko task ke hisaab se arrange karti hai. Naye age
 | `GITHUB_ACTIONS_HOSTINGER_SETUP.md` | CI → Hostinger |
 | `ENTERPRISE_MULTI_STORE_EXECUTION_TRACKER.md` | Enterprise tracker |
 | `PROJECT_STATUS_AND_CHANGELOG.md` | Status / changelog |
-| `33-integration-health-audit-report.md` | Integration health audit |
 
 ---
 
@@ -149,8 +136,6 @@ SQL helpers: `database/hostinger/14_starter_theme_entitlements.sql`, `15_selia_d
 
 | Path | Notes |
 |------|--------|
-| `docs/_incoming/store-themes-doc.txt` | Extract from ثيمات المتجر.docx |
-| `docs/_incoming/store-themes-media/` | Full theme settings screenshots |
 | `designs/` | Pixel truth (Master / Store / Login / Common Theme) |
 
 ---

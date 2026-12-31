@@ -84,24 +84,28 @@ DirectoryIndex storefront-shell.php index.html
   RewriteRule ^robots\.txt$ /robots.php [L]
   RewriteRule ^llms\.txt$ /llms.php [L]
 
-  # OPcache / maintenance helpers at site root (must not hit SPA shell)
-  RewriteRule ^_opcache_bust\.php$ - [L]
-  RewriteRule ^_chunk_diag\.php$ - [L]
+  # Private files and retired debug scripts
+  RewriteRule (^|/)\.(env|git|ht) - [F,L,NC]
+  RewriteRule \.(sqlite|sqlite-journal|sql|bak|log|example)$ - [F,L,NC]
+  RewriteRule ^(includes/|api/data(/|$)|api/_[^/]+/|api/initial_seed\.json$|_(opcache_bust|chunk_diag)\.php$|api/(opcache-bust|opc06)\.php$) - [F,L,NC]
+  # Uploaded files are never executed
+  RewriteRule ^(images/uploads|storage|stores)/.*\.(php\d?|phtml|phar|pht|shtml|cgi|pl|py|sh|html?)(/|$) - [F,L,NC]
+
   RewriteRule ^spa-bundle-c02\.php$ - [L]
 
   # Live Hostinger Multi-Tenant REST API Gateway
   # router.php = fresh entry (avoids stale OPcache on long-lived index.php)
   RewriteCond %{REQUEST_FILENAME} -f
-  RewriteRule ^api/.*\.php$ - [L]
+  RewriteRule ^api/[^/]+\.php$ - [L]
   RewriteRule ^api/(.*)$ /api/router.php [QSA,L]
   RewriteRule ^api$ /api/router.php [QSA,L]
 
-  # Master Admin = central Hostinger ONLY (mieraf-ksa.com).
-  # Flowers / store hosts must never serve /master* — bounce to central login.
+  # Master Admin = souq-point.com.
+  # Flowers / store hosts must never serve /master* — bounce to souq-point login.
   RewriteCond %{HTTP_HOST} ^(www\.)?(giftshop-sa\.com|tanjeedmakkah\.com)$ [NC]
-  RewriteRule ^master(?:/.*)?$ https://mieraf-ksa.com/master/login [R=302,L,QSA]
+  RewriteRule ^master(?:/.*)?$ https://www.souq-point.com/master/login [R=302,L,QSA]
   RewriteCond %{HTTP_HOST} ^(www\.)?(giftshop-sa\.com|tanjeedmakkah\.com)$ [NC]
-  RewriteRule ^masteradmin(?:/.*)?$ https://mieraf-ksa.com/master/login [R=302,L,QSA]
+  RewriteRule ^masteradmin(?:/.*)?$ https://www.souq-point.com/master/login [R=302,L,QSA]
 
   # Force SPA for auth/admin routes EVEN if a physical /admin folder exists on Hostinger.
   # Without this, /admin → directory → bounce to storefront homepage.

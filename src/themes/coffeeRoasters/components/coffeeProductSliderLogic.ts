@@ -81,27 +81,6 @@ export function blankProductSliderItem(partial?: Partial<ProductSliderItem>): Pr
   };
 }
 
-export function duplicateProductSliderItem(item: ProductSliderItem): ProductSliderItem {
-  return blankProductSliderItem({
-    ...item,
-    id: undefined,
-    nameEn: item.nameEn ? `${item.nameEn} (copy)` : '',
-    nameAr: item.nameAr ? `${item.nameAr} (نسخة)` : '',
-  });
-}
-
-export function reorderProductSliderItems(
-  items: ProductSliderItem[],
-  from: number,
-  to: number,
-): ProductSliderItem[] {
-  if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return items;
-  const next = [...items];
-  const [row] = next.splice(from, 1);
-  next.splice(to, 0, row);
-  return next;
-}
-
 export function productSliderShowsOnDevice(
   settings: ProductSliderSettings | null | undefined,
   device: ProductSliderDevice,

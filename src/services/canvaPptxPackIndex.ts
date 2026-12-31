@@ -3,7 +3,6 @@
  * for Canva home thumbnails without downloading multi‑MB design_json.
  */
 
-import { optimizeHomeThumb, renderLayersToCompositeThumb } from './canvaStudioPreview';
 import {
   cleanRawTitle,
   hasArabicChars,
@@ -64,8 +63,6 @@ export type PptxPackFilePayload = {
 
 let indexPromise: Promise<PptxPackIndexItem[]> | null = null;
 let indexCache: PptxPackIndexItem[] = [];
-const compositeCache = new Map<string, string>();
-
 function norm(s: string): string {
   return cleanRawTitle(String(s || ''))
     .toLowerCase()
@@ -240,38 +237,3 @@ export function resolvePackThumbUrl(tpl: {
   return undefined;
 }
 
-/** Canvas composite: bg artwork + text/shapes from lean previewLayers. */
-export async function renderPackIndexCompositeThumb(
-  item: PptxPackIndexItem,
-): Promise<string | undefined> {
-  const cacheKey = item.packKey || item.id || item.nameEn;
-  if (cacheKey && compositeCache.has(cacheKey)) return compositeCache.get(cacheKey);
-
-  const layers: PptxPackPreviewLayer[] = [];
-  if (item.bgUrl) {
-    layers.push({
-      type: 'image',
-      imageUrl: item.bgUrl,
-      x: (item.width || 1080) / 2,
-      y: (item.height || 1080) / 2,
-      width: item.width || 1080,
-      height: item.height || 1080,
-      opacity: 1,
-    });
-  }
-  if (item.previewLayers?.length) {
-    layers.push(...item.previewLayers);
-  }
-  if (!layers.length) {
-    return item.bgUrl || item.previewUrl;
-  }
-
-  const thumb = await renderLayersToCompositeThumb(
-    layers,
-    item.width || 1080,
-    item.height || 1080,
-  );
-  const optimized = thumb ? await optimizeHomeThumb(thumb) : item.bgUrl || item.previewUrl;
-  if (cacheKey && optimized) compositeCache.set(cacheKey, optimized);
-  return optimized;
-}

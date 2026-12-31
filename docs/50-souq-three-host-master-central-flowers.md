@@ -1,6 +1,6 @@
 # 50 — Three Host Architecture · Master · Central · Flowers (LIFETIME)
 
-**Owner:** Fahad · **Updated:** 2026-12-18  
+**Owner:** Fahad · **Updated:** 2026-12-31  
 **Audience:** Har naya AI / Cursor agent — chat history nahi aati; yeh file = truth.  
 **Related:** `AGENTS.md` · `master-admin-security-control.mdc` · `src/auth/masterHost.ts` · `src/api/client.ts`
 
@@ -10,8 +10,8 @@
 
 | Role | Domain | Hostinger account | Kya rakho |
 |------|--------|-------------------|-----------|
-| **Master + Souq public UI** | `https://www.souq-point.com` | **Alag** (`u794385512…`) | SPA only (Master dashboard + public marketing/UI). **No** Laravel API / MySQL here. |
-| **Central API + DB + store tenants** | `https://mieraf-ksa.com` | **Alag** (`u393490678…`) | Laravel `/api` · Hostinger MySQL · coffee/bleco/new stores storefront+admin SPA |
+| **Souq own domain: Master + merchant portal** | `https://www.souq-point.com` | **Alag** (`u794385512…`) | Next.js marketing site (`souq2030m/websouq`) on `/`; `/master*`, merchant login/register/admin and store previews proxied from central. **No** Laravel API / MySQL here. |
+| **Coffee merchant domain + hidden backend** | `https://mieraf-ksa.com` | **Alag** (`u393490678…`) | Public = coffee store only · hidden Laravel `/api` · Hostinger MySQL · SPA files |
 | **Flowers flagship** | `https://giftshop-sa.com` | **Alag** (`u920689430…`) | Flowers storefront + `/admin` only. **Master banned** (bounce → souq-point). |
 
 **Absolute:** API + database = **central only**. Souq Point browser hamesha `https://mieraf-ksa.com/api` call karta hai (`getApiBase()` / `CENTRAL_LIVE_API`).
@@ -28,9 +28,11 @@
 | Email | `info@souq-point.com` |
 | Code lock | `src/auth/masterHost.ts` · `.cursor/rules/master-admin-security-control.mdc` |
 | FTP (local `.env` only — never git) | `FTP_SOUQ_POINT_HOST` / `USER` / `PASSWORD` / `DIR` |
-| Deploy script | `node scripts/deploy-souq-point-master.mjs` (`--skip-build` after vite build) |
+| Hosting | `souq2030m/websouq` Next.js app proxies `/master*` + `/assets/*` from central (`next.config.ts`). Merchant routes are proxied too: `/store/login`, `/store/register`, `/join/*`, `/admin`, `/store/{slug}`. `/?store=` → `/storefront?store=`. Pages load the neutral `/index.html` shell. |
+| Generic merchant login | `/store/login` without `?store=` finds the store by email (`/auth/store/lookup` with `any_store`), then sends that `store_id` for OTP. |
+| Deploy | `npm run deploy:fast:central` updates Master UI. Old FTP scripts that put the SPA on the souq-point root were removed (they showed the Flowers store on `/`). |
 
-**Ban:** Serve Master UI as the *canonical* public URL on `mieraf-ksa.com/master` forever — cutover = bounce mieraf `/master*` → souq-point (after SPA live on souq-point). Flowers already bounces.
+**Cutover:** mieraf `/master*` must keep serving the SPA because souq-point proxies it. Never add a server redirect from mieraf `/master*` to souq-point (redirect loop). `redirectToCentralMaster` and the `.htaccess` store-host bounce point to souq-point. Deploy central before pushing websouq. Google and Canva OAuth clients need `https://www.souq-point.com` added as an allowed redirect.
 
 ---
 
@@ -66,11 +68,12 @@ CORS / Sanctum must include `https://www.souq-point.com` + `https://souq-point.c
 
 | Change type | Deploy target |
 |-------------|----------------|
-| Master UI / Souq Point SPA only | **souq-point** only (`deploy-souq-point-master.mjs`) |
+| Master UI | **central** SPA (souq-point proxies it) |
+| Marketing site | `souq2030m/websouq` on Node.js hosting |
 | API / Laravel / AI packages / DB migrations | **central** (`deploy:api` / Laravel hotfiles) |
 | Coffee / bleco / souq-default storefront+admin | **central** SPA |
 | Flowers storefront+admin | **flowers** |
-| Same UI on Master + central admin | Often **souq-point + central** (2) — not always flowers |
+| Same UI on Master + central admin | **central** only |
 
 **Har baar 3 jagah nahi.** Owner explicitly bole tab hi `deploy:*` / FTP.
 
@@ -117,13 +120,14 @@ CORS / Sanctum must include `https://www.souq-point.com` + `https://souq-point.c
 
 ---
 
-## 8) Status (2026-12-18)
+## 8) Status (2026-12-31)
 
 | Item | Status |
 |------|--------|
 | Architecture decision (3 hosts) | **LOCKED** |
 | FTP_SOUQ_POINT_* in local `.env` | Set (gitignored) |
-| Deploy script | `scripts/deploy-souq-point-master.mjs` |
-| Live Master on souq-point | Probe after Owner deploy finishes |
-| Mieraf `/master` → souq-point bounce | Pending Owner confirm after SPA live |
+| `masterHost.ts` allows souq-point | Live |
+| Live Master on souq-point | Live |
+| Store-host bounce → souq-point | Live |
+| Merchant portal on souq-point (SP-03) | Live |
 | Master AI usage KPI cards full | **BACKLOG** — extend existing AI package APIs |

@@ -10,5 +10,5 @@ alwaysApply: true
   - Active / Inactive for every store login email
   - **Change login email** for every store
 - Merchants must **not** change login `ownerEmail` from the store portal (support/contact email is separate).
-- Inactive / wrong email must be rejected at the Clerk/OTP login gate.
+- Inactive / wrong email must be rejected at the OTP login gate (`login-api-high-security.mdc`).
 - Helpers: `src/auth/api.ts`, `src/auth/storeEmailAccess.ts`; UI: `MasterStores`.

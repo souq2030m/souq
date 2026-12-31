@@ -143,6 +143,11 @@ function souq_sms_http_request(
     int $timeoutSeconds = 20
 ): array {
     $method = strtoupper($method);
+    require_once __DIR__ . '/session_lite.php';
+    $pin = souq_net_pin($url);
+    if ($pin === null) {
+        return ['ok' => false, 'http_status' => 0, 'body' => '', 'json' => null, 'error' => 'Provider URL must be a public HTTPS address.'];
+    }
 
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
@@ -160,6 +165,7 @@ function souq_sms_http_request(
             CURLOPT_CONNECTTIMEOUT => min(10, $timeoutSeconds),
             CURLOPT_HTTPHEADER => $headerLines,
             CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_RESOLVE => [$pin],
             CURLOPT_SSL_VERIFYPEER => true,
         ]);
         if ($rawBody !== null && $method !== 'GET') {
@@ -208,6 +214,7 @@ function souq_sms_http_request(
             'content' => $rawBody ?? '',
             'timeout' => $timeoutSeconds,
             'ignore_errors' => true,
+            'follow_location' => 0,
         ],
     ]);
     $responseBody = @file_get_contents($url, false, $ctx);

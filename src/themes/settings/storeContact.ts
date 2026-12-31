@@ -227,13 +227,6 @@ export function resolveStoreContact(
   };
 }
 
-export function storeWhatsAppUrl(storeId: string, text?: string, store?: StoreContactFallback | null): string {
-  const { whatsappDigits, hasWhatsApp } = resolveStoreContact(storeId, store);
-  if (!hasWhatsApp) return '';
-  const q = text ? `?text=${encodeURIComponent(text)}` : '';
-  return `https://wa.me/${whatsappDigits}${q}`;
-}
-
 type ThemeContactBlob = {
   updatedAt?: string;
   identity?: Partial<StoreIdentitySettings>;

@@ -436,12 +436,6 @@ export async function ensurePptxTemplateLayers(
   return template;
 }
 
-/** @deprecated Prefer stubs + ensurePptxTemplateLayers — kept for rare force-sync */
-export async function hydratePptxPackFromApi(storeId: string): Promise<{ added: number; scanned: number }> {
-  const r = await hydratePptxPackStubsFromApi(storeId, { page: 1, perPage: DEFAULT_HOME_PAGE_SIZE });
-  return { added: r.added, scanned: r.scanned };
-}
-
 /**
  * Public pack fallback — OPT-IN only. Full pack is ~200MB; never call from home mount.
  */

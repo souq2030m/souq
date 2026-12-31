@@ -4,6 +4,7 @@
  */
 
 import { isApiEnabled } from '../api/client';
+import { DEFAULT_COMMERCE_THEME_ID } from './defaultTheme';
 import {
   checkOnboardingInviteTokenApi,
   createOnboardingInviteApi,
@@ -171,7 +172,7 @@ export async function redeemInviteToken(
     defaultThemeId:
       typeof res.default_theme_id === 'string'
         ? res.default_theme_id
-        : 'theme-souq-selia-default',
+        : DEFAULT_COMMERCE_THEME_ID,
     provisioned: Boolean(res.provisioned),
   };
 }
@@ -179,7 +180,7 @@ export async function redeemInviteToken(
 /** Short public share URL — https://host/join/Ab3xK9m2 */
 export function buildRegisterUrl(token: string): string {
   const origin =
-    typeof window !== 'undefined' ? window.location.origin : 'https://mieraf-ksa.com';
+    typeof window !== 'undefined' ? window.location.origin : 'https://www.souq-point.com';
   const code = String(token || '').trim();
   if (!code) return `${origin}/store/register`;
   return `${origin}/join/${encodeURIComponent(code)}`;

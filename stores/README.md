@@ -19,7 +19,7 @@ stores/<slug>/
 public/images/<slug>/   new public images for this store only
 ```
 
-`<slug>` is the value from `adminSlugFromStoreId()` in `src/auth/storeTenantSlug.ts`. Add a folder for a new merchant only when that merchant needs its own files.
+`<slug>` is the value from `adminSlugFromStoreId()` in `src/auth/storeTenantSlug.ts`. New merchants get no folder here. Their settings live in the database and their images on hosting ([rule](../.cursor/rules/new-merchant-lean-secure.mdc)).
 
 ## Shared code
 

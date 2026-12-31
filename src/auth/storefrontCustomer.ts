@@ -1,5 +1,6 @@
 import { getApiBase } from '../api/client';
 import { writeSfCustomer } from './sfCustomerSession';
+import { completeStorefrontSignIn, storefrontOtpProof } from './storefrontOtp';
 
 export type StorefrontCustomerInput = {
   storeId: string;
@@ -8,6 +9,8 @@ export type StorefrontCustomerInput = {
   phone: string;
   city: string;
   source: 'google' | 'email';
+  googleToken?: string;
+  clerkToken?: string;
 };
 
 export type SavedStorefrontCustomer = StorefrontCustomerInput & {
@@ -72,6 +75,9 @@ export async function saveStorefrontCustomer(input: StorefrontCustomerInput): Pr
       phone: input.phone.trim() || undefined,
       city: input.city.trim() || undefined,
       source: input.source,
+      proof: storefrontOtpProof(input.storeId, input.email),
+      google_token: input.googleToken,
+      clerk_token: input.clerkToken,
     }),
   });
   const body = await res.json().catch(() => ({}));
@@ -80,6 +86,7 @@ export async function saveStorefrontCustomer(input: StorefrontCustomerInput): Pr
     throw new Error(message);
   }
   const row = body?.data || {};
+  completeStorefrontSignIn(input.storeId, body?.token);
   const saved: SavedStorefrontCustomer = {
     id: String(row.id || ''),
     storeId: String(row.store_id || input.storeId),
@@ -92,25 +99,6 @@ export async function saveStorefrontCustomer(input: StorefrontCustomerInput): Pr
   applyLocalCustomerSession(saved);
   window.dispatchEvent(new CustomEvent('unityteck-customers-updated', { detail: { storeId: saved.storeId } }));
   window.dispatchEvent(new CustomEvent('unityteck-sf-customer-ready', { detail: saved }));
-  return saved;
-}
-
-/** Google or email sign-in before checkout. Name, phone, and city stay empty until the order. */
-export function establishStorefrontSession(input: StorefrontCustomerInput): SavedStorefrontCustomer {
-  const saved: SavedStorefrontCustomer = {
-    id: '',
-    storeId: input.storeId,
-    name: input.name.trim(),
-    email: input.email.trim().toLowerCase(),
-    phone: input.phone.trim(),
-    city: input.city.trim(),
-    source: input.source,
-  };
-  applyLocalCustomerSession(saved);
-  window.dispatchEvent(new CustomEvent('unityteck-sf-customer-ready', { detail: saved }));
-  void saveStorefrontCustomer(input).catch(() => {
-    /* local session kept; orders still match by email */
-  });
   return saved;
 }
 

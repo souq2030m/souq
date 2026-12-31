@@ -177,6 +177,14 @@ function souq_mp_addons_catalog(): array
     return $rows;
 }
 
+/** Selia for every store; each flagship theme only on its own store. */
+function souq_mp_theme_allowed(string $storeId, string $themeId): bool
+{
+    $own = ['store-coffee' => 'theme-coffee-artisan', 'store-bleco' => 'theme-saudia-transport'];
+
+    return $themeId === 'theme-souq-selia-default' || ($own[$storeId] ?? null) === $themeId;
+}
+
 function souq_mp_default_themes(): array
 {
     return [
@@ -422,59 +430,6 @@ function souq_mp_addons_for_store(PDO $pdo, string $storeId): array
     return $out;
 }
 
-function souq_mp_public_themes(PDO $pdo): array
-{
-    $static = souq_mp_default_themes();
-    if (!function_exists('souq_table_exists') || !souq_table_exists($pdo, 'themes_catalog')) {
-        return array_map(static function (array $t) {
-            return array_merge($t, [
-                'currency' => 'SAR',
-                'unlocked' => false,
-                'lock_reason' => 'login_required',
-            ]);
-        }, $static);
-    }
-
-    try {
-        $rows = $pdo->query('SELECT * FROM themes_catalog ORDER BY is_default DESC, name ASC')->fetchAll(PDO::FETCH_ASSOC) ?: [];
-        if (!$rows) {
-            $rows = $static;
-        }
-        $out = [];
-        foreach ($rows as $t) {
-            $tiers = $t['included_in_tiers'] ?? [];
-            if (is_string($tiers)) {
-                $decoded = json_decode($tiers, true);
-                $tiers = is_array($decoded) ? $decoded : [];
-            }
-            $out[] = [
-                'id' => $t['id'] ?? '',
-                'name' => $t['name'] ?? '',
-                'name_ar' => $t['name_ar'] ?? null,
-                'category' => $t['category'] ?? null,
-                'tier' => $t['tier'] ?? null,
-                'price_sar' => isset($t['price_sar']) && $t['price_sar'] !== null ? (int) $t['price_sar'] : null,
-                'currency' => 'SAR',
-                'included_in_tiers' => $tiers,
-                'preview_color' => $t['preview_color'] ?? null,
-                'is_default' => (bool) ($t['is_default'] ?? false),
-                'unlocked' => false,
-                'lock_reason' => 'login_required',
-            ];
-        }
-
-        return $out;
-    } catch (Throwable) {
-        return array_map(static function (array $t) {
-            return array_merge($t, [
-                'currency' => 'SAR',
-                'unlocked' => false,
-                'lock_reason' => 'login_required',
-            ]);
-        }, $static);
-    }
-}
-
 function souq_mp_marketing_bundle(PDO $pdo): array
 {
     return [
@@ -557,16 +512,14 @@ function souq_mp_ensure_schema(PDO $pdo): void
                     /* columns may be missing until SQL 14 applied */
                 }
             }
-            // Platform default for NEW stores = Selia (existing store_themes rows stay isolated)
             try {
                 $pdo->exec("UPDATE themes_catalog SET is_default = 0 WHERE id <> 'theme-souq-selia-default'");
-                $pdo->exec("UPDATE themes_catalog SET is_default = 1 WHERE id = 'theme-souq-selia-default'");
                 // Themes permanently removed from the platform
                 $removed = implode(',', [
                     'theme-flora-luxe', 'theme-makkah-royal', 'theme-blossom-cream',
                     'theme-bridal-elegance', 'theme-umrah-spiritual', 'theme-commerce-starter',
                     'theme-souq-global-foundation', 'theme-souq-common-retail', 'theme-souq-common-catalog',
-                    'theme-souq-common-services', 'theme-souq-common-boutique',
+                    'theme-souq-common-services', 'theme-souq-common-boutique', 'theme-souq-blank',
                 ]);
                 $removed = "'".str_replace(',', "','", $removed)."'";
                 $pdo->exec("DELETE FROM store_theme_entitlements WHERE theme_id IN ({$removed})");
@@ -664,7 +617,8 @@ function souq_marketplace_dispatch(PDO $pdo, string $uri, string $method, string
     if ($uri === '/storefront/marketplace/themes' && $method === 'GET') {
         echo json_encode([
             'success' => true,
-            'data' => souq_mp_public_themes($pdo),
+            // The public site lists no themes for now.
+            'data' => [],
         ], JSON_UNESCAPED_UNICODE);
 
         return true;
@@ -726,8 +680,15 @@ function souq_marketplace_dispatch(PDO $pdo, string $uri, string $method, string
 
             return true;
         }
-        $confirm = !empty($input['confirm_payment']);
-        $source = (string) ($input['source'] ?? 'purchase');
+        if (!souq_mp_theme_allowed($sid, $themeId)) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Theme is not available for this store.']);
+
+            return true;
+        }
+        $byMaster = function_exists('souq_gate_is_master') && souq_gate_is_master();
+        $confirm = $byMaster && !empty($input['confirm_payment']);
+        $source = $byMaster ? (string) ($input['source'] ?? 'purchase') : 'purchase';
         // Merchant Buy = pending only (no Instant unlock). Master confirm_payment / grant unlocks.
         if ($source === 'purchase' && !$confirm) {
             echo json_encode([

@@ -52,15 +52,6 @@ export function aabbFromCenter(cx: number, cy: number, w: number, h: number): Sn
   };
 }
 
-export function aabbFromRect(rect: { x: number; y: number; w: number; h: number }): SnapAabb {
-  return {
-    left: rect.x,
-    top: rect.y,
-    right: rect.x + rect.w,
-    bottom: rect.y + rect.h,
-  };
-}
-
 export function computeSnapGuides(
   moving: SnapAabb,
   others: SnapAabb[],
@@ -136,17 +127,3 @@ export function snapElementCenter(args: {
   };
 }
 
-export function snapCenterPosition(
-  cx: number,
-  cy: number,
-  w: number,
-  h: number,
-  others: SnapAabb[],
-  canvasW: number,
-  canvasH: number,
-  threshold = SNAP_THRESHOLD_PX,
-): { x: number; y: number; guides: SnapGuide[] } {
-  const box = aabbFromCenter(cx, cy, w, h);
-  const res = computeSnapGuides(box, others, canvasW, canvasH, threshold);
-  return { x: cx + res.dx, y: cy + res.dy, guides: res.guides };
-}

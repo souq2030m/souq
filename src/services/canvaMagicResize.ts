@@ -99,10 +99,6 @@ export function magicResizeLayers<T extends MagicResizeLayer>(
   return scaleElementsForResize(elements, fromW, fromH, toW, toH).elements;
 }
 
-export function findMagicResizePreset(id: MagicResizePresetId): MagicResizePreset | undefined {
-  return MAGIC_RESIZE_PRESETS.find((p) => p.id === id);
-}
-
 /** Derive 3 palette swatches from a hex accent (Brand Kit). */
 export function deriveBrandPalette(accentHex: string): string[] {
   const hex = String(accentHex || '').trim();

@@ -123,7 +123,7 @@ function souq_meta_allowed_return(string $url): bool
         return false;
     }
     $host = strtolower((string)$parts['host']);
-    $allowed = ['mieraf-ksa.com', 'www.mieraf-ksa.com', 'giftshop-sa.com', 'www.giftshop-sa.com', 'localhost', '127.0.0.1'];
+    $allowed = ['souq-point.com', 'www.souq-point.com', 'mieraf-ksa.com', 'www.mieraf-ksa.com', 'giftshop-sa.com', 'www.giftshop-sa.com', 'localhost', '127.0.0.1'];
     if (in_array($host, $allowed, true)) {
         return true;
     }
@@ -156,17 +156,8 @@ function souq_meta_http_get(string $url): array
 
 function souq_meta_encrypt(string $plain): string
 {
-    if (function_exists('souq_tiktok_encrypt')) {
-        return souq_tiktok_encrypt($plain);
-    }
-    $key = hash('sha256', souq_meta_env('APP_KEY', 'souq-meta-fallback'), true);
-    $iv = random_bytes(16);
-    $cipher = openssl_encrypt($plain, 'AES-256-CBC', $key, OPENSSL_RAW_DATA, $iv);
-    if ($cipher === false) {
-        return $plain;
-    }
-
-    return 'ttenc:' . base64_encode($iv . $cipher);
+    require_once __DIR__ . '/tiktok_oauth.php';
+    return souq_tiktok_encrypt($plain);
 }
 
 function souq_meta_ensure_social(PDO $pdo): void

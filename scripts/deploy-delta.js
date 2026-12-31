@@ -16,6 +16,7 @@ import https from 'https';
 import dotenv from 'dotenv';
 import { acquireDeployLock } from './deploy-lock.mjs';
 import { freezeDistSnapshot, assertSnapReady, SNAP_DIR } from './deploy-snapshot.mjs';
+import { pruneOldBuilds } from './deploy/prune-old-builds.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -116,7 +117,7 @@ function collectFiles(dir, root, out) {
     return;
   }
   for (const entry of entries) {
-    if (entry.name === 'coffee-theme-refs' || entry.name === 'robots.txt') continue;
+    if (entry.name === 'robots.txt') continue;
     if (entry.name.endsWith('.sqlite') || entry.name.endsWith('.sqlite-journal')) continue;
     // hero-frames = heavy; theme-mockups device_*.jpg must ship (Themes Market thumbs).
     // Full theme-mockups dump still needs --all-media; always include lean device cards.
@@ -489,15 +490,6 @@ async function uploadTarget(target) {
           await clientRef.uploadFrom(file.full, baseName);
           nextManifest[file.rel] = file.hash;
 
-          // Mirror entry files to nested /public_html if it exists so both root and public_html stay in sync
-          if (isHtmlEntry(file.rel) || file.rel === '.htaccess') {
-            try {
-              const mirrorParent = `/public_html${parent === '/' ? '' : parent}`;
-              await cdRemoteDir(clientRef, mirrorParent);
-              await clientRef.uploadFrom(file.full, baseName);
-            } catch {}
-          }
-
           return { skipped: false };
         } catch (err) {
           attempts += 1;
@@ -679,6 +671,15 @@ async function uploadTarget(target) {
       throw new Error(
         `Live verify failed for ${target.label} (${target.url}) — vendor/chunk 404. Re-run deploy:fast; do not claim done.`,
       );
+    }
+
+    if (!args.includes('--no-prune')) {
+      try {
+        if (primaryClient.closed) primaryClient = await openClient(target);
+        await pruneOldBuilds(primaryClient, remoteRoot, fs.readdirSync(path.join(uploadRoot, 'assets')));
+      } catch (err) {
+        console.warn(`  [warn] old build cleanup skipped: ${err.message}`);
+      }
     }
   } finally {
     try {

@@ -86,6 +86,14 @@ function souq_master_control_center_dispatch(PDO $pdo, string $uri, string $meth
         }
     }
 
+    // /config/sync stays open for merchants; every control-center route needs a real master session.
+    if (str_starts_with($uri, '/master/control-center/') || $uri === '/master/merchants' || str_starts_with($uri, '/master/merchants/')) {
+        require_once __DIR__ . '/master_phase1_ops.php';
+        if (!souq_require_master_bearer_ops($pdo)) {
+            return true;
+        }
+    }
+
     // ── Store plans catalog (100 / 300 / 600 SAR) ───────────────────────
     if ($uri === '/master/control-center/store-plans' && $method === 'GET') {
         $defaults = [

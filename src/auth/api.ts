@@ -379,7 +379,7 @@ export async function lookupStoreLoginEmail(
     method: 'POST',
     body: {
       email: email.trim(),
-      ...(scoped ? { store_id: scoped } : {}),
+      ...(scoped ? { store_id: scoped } : { any_store: true }),
     },
     skipAuth: true,
     ...(scoped ? { storeId: scoped } : {}),
@@ -1192,9 +1192,9 @@ export async function loginWithEmailOtp(
   }
 }
 
-export async function logoutPortal(): Promise<void> {
+export async function logoutPortal(revoking?: string | null): Promise<void> {
   // Clear local session FIRST so the UI never looks "stuck" on Sign out.
-  const token = getAuthToken();
+  const token = revoking || getAuthToken();
   clearAuthSession(true);
 
   // KYC typed drafts live until logout (reload-safe). Wipe on Sign out.
@@ -1212,7 +1212,7 @@ export async function logoutPortal(): Promise<void> {
   // Best-effort remote logout — never block the login screen on a hung API.
   if (isApiEnabled() && token && !token.startsWith('mock-') && !token.startsWith('clerk-')) {
     void Promise.race([
-      apiFetch('/auth/logout', { method: 'POST' }).catch(() => undefined),
+      apiFetch('/auth/logout', { method: 'POST', skipAuth: true, headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined),
       new Promise<void>((resolve) => setTimeout(resolve, 1500)),
     ]);
   }

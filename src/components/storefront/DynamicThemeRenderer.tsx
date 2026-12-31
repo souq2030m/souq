@@ -1,6 +1,7 @@
 import React, { Suspense, useMemo, useEffect } from 'react';
 import type { ThemeManifest } from '../../themes/types';
 import { resolveStoreTheme } from '../../themes/registry';
+import { isSouqPointApex } from '../../auth/masterHost';
 import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
 import { generateStoreSEO, applySEOToDOM } from '../../utils/storeSEO';
@@ -414,6 +415,8 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
     if (isAdmin || isPreviewEmbed || !effectiveStoreId) return;
     captureTrafficSource(effectiveStoreId);
     const currentStoreObj = stores?.find((s: any) => s.id === effectiveStoreId) || activeStore;
+    // Shared souq-point host: never label one store's page with another store's SEO.
+    if (isSouqPointApex() && currentStoreObj?.id !== effectiveStoreId) return;
     const storeProducts = (allProducts && allProducts[effectiveStoreId]) || currentProducts || [];
     const seoData = generateStoreSEO({
       store: currentStoreObj,

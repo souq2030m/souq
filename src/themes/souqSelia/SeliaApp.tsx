@@ -4,6 +4,8 @@
  */
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { readSfToken } from '../../auth/sfCustomerSession';
+import { signOutStorefrontCustomer } from '../../auth/storefrontOtp';
 import { AiSupportChat } from './components/storefront/AiSupportChat';
 import {
   GiftCardsAndLoyaltySection,
@@ -1393,7 +1395,7 @@ export function SeliaApp({
   useEffect(() => {
     try {
       const raw = sessionStorage.getItem(`selia_sf_customer:${storeId}`);
-      if (!raw) return;
+      if (!raw || !readSfToken(storeId)) return;
       const parsed = JSON.parse(raw) as AuthUser;
       if (parsed && parsed.id && parsed.email) {
         const tok = `sf_${storeId}_${parsed.id}`;
@@ -1447,6 +1449,7 @@ export function SeliaApp({
     setServerOrders([]);
     try {
       sessionStorage.removeItem(`selia_sf_customer:${storeId}`);
+      signOutStorefrontCustomer(storeId);
     } catch {
       /* ignore */
     }

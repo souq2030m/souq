@@ -98,14 +98,25 @@
         var BUILD = '20261022_fresh_hostinger_flowers_v5';
         var BUILD_KEY = 'bashayer-app-build';
         var PRODUCTS_VER_KEY = 'unityteck_products_cache_ver';
-        var CURRENT_VER = 'v5_flowers_2026_canonical';
+        var CURRENT_VER = 'v7_flowers_no_images';
         try {
           if (localStorage.getItem(PRODUCTS_VER_KEY) !== CURRENT_VER) {
             localStorage.removeItem('unityteck_products_map');
-            localStorage.removeItem('unityteck_theme_settings_store-1');
-            localStorage.removeItem('unityteck_theme_settings_store-1_theme-flora-luxe');
-            localStorage.removeItem('selia_builder_published_store-1_theme-flora-luxe');
-            localStorage.removeItem('selia_builder_draft_store-1_theme-flora-luxe');
+            for (var n = localStorage.length - 1; n >= 0; n -= 1) {
+              var k = localStorage.key(n) || '';
+              if (/^(unityteck_(theme_settings|theme_identity|store_brands|store_categories|store_pages)_|selia_builder_|selia_saas_tenant_theme_).*store-1(_|$)/.test(k)) localStorage.removeItem(k);
+            }
+            var patchList = function (key, fix) {
+              var list = JSON.parse(localStorage.getItem(key) || 'null');
+              if (Array.isArray(list)) localStorage.setItem(key, JSON.stringify(list.map(fix)));
+            };
+            patchList('unityteck_stores', function (s) { return s && s.id === 'store-1' ? Object.assign(s, { logo: '' }) : s; });
+            patchList('selia_saas_cart_v9:store-1', function (c) { return c && Object.assign(c, { image: '/images/souq-placeholder-product.svg' }); });
+            var media = JSON.parse(localStorage.getItem('unityteck_media_map') || 'null');
+            if (media && media['store-1']) {
+              delete media['store-1'];
+              localStorage.setItem('unityteck_media_map', JSON.stringify(media));
+            }
             localStorage.setItem(PRODUCTS_VER_KEY, CURRENT_VER);
           }
           var pMapRaw = localStorage.getItem('unityteck_products_map');

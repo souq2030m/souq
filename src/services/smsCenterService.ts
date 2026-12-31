@@ -578,7 +578,6 @@ export async function purchaseSmsPackage(
     package_code: string;
     payment_method: string;
     payment_reference?: string;
-    confirm_balance_credit?: boolean;
   },
 ): Promise<{
   ok: boolean;

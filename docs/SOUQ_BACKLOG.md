@@ -1,6 +1,6 @@
 # Souq SaaS — Prioritized Backlog
 
-**Updated:** 2026-12-26 (Owner t4u: deploy:api + deploy:fast both; live preview/PPT2 200; git push souq)  
+**Updated:** 2026-12-26 (Owner t2u Canva Home save/open deployed both hosts; OTP click QA baqi)  
 **Source:** Autonomous Master Playbook v2 + live probes + dirty-tree / transcript recovery  
 **Rules:** One isolated task · no production deploy without Owner · no fake Connected · no rebuild locked surfaces
 
@@ -24,9 +24,12 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 
 | ID | Task | Why | Risk | Deps |
 |----|------|-----|------|------|
+| **SEC-01** | Require verified sessions on `public/api` writes, uploads, and master routes | **DEPLOYED** 2026-12-31 (SEC-01a + SEC-01b) · P5-11 in `SOUQ_OPTIMIZATION_REPORT.md` | Critical | — |
+| **SEC-01c** | Server-side order pricing, admin session expiry, private theme drafts and receipts, encrypt remaining DB secrets (with Laravel), dedicated `SOUQ_TOKEN_KEY`, Master approval UI for SMS credit | Remaining gaps after SEC-01b | High | Owner approval |
 | **P0-01** | Dirty tree classify | **DONE** → `SOUQ_DIRTY_TREE_CLASSIFICATION.md` | — | — |
+| **SP-02** | souq-point.com go-live: Master + merchant portal | **LIVE** 2026-12-31. Left: add souq-point to Google/Canva OAuth redirects, set `RESEND_API_KEY` + `SITE_DATA_DIR` (`docs/50`), stop `/store/login` preloading the `store-1` catalog | High | Owner |
 | **P0-02** | Coffee checkout OTP/order | **LIVE t2u 2026-12-26:** `deploy:fast` both. OTP 200 `delivery:email` all merchants+Master; live mail Souq brand; API cooldown 60s. Git uncommitted. Owner Gmail inbox QA baqi | High | Owner inbox confirm |
-| **P0-02d** | Canva Continue designing blank card | **LIVE t4u:** preview route **200** JPEG 233406; list returns preview path. Studio chunk live. Admin card click OTP baqi | High | Owner OTP |
+| **P0-02d** | Canva Continue designing blank card | **LIVE t2u:** `deploy:api` + `deploy:fast` both. Coffee preview **200 jpeg 233406** full look. Master Continue preview **200** flowers/bleco/ahad/default. Local save roundtrip OK. Git uncommitted. Owner OTP card click QA baqi | High | Owner OTP |
 | **P0-02c** | Canva imported PPT2 images 404 | **LIVE t4u:** `/souqdesign-ppt2/lavender-perfume/layer-0.webp` **200** both hosts | High | Owner OTP visual |
 | **P0-02b** | Dashboard sidebar BG / wallpaper persist | **LIVE code t4u:** chrome chunk persist guards deployed. Coffee `bgImage` still empty until merchant re-saves sidebar image | High | Owner re-save |
 | **P0-03** | Categories ⋮ menu — browser QA | **CODE OK** body portal `FloatingPopover` · live cats API 200 · **Owner click-confirm** (local Vite down) | Low | Owner UI |
@@ -136,10 +139,17 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **P5-03** | Docs consolidate (archive obsolete, don’t delete blindly) |
 | **P5-04** | Repo cleanup + per-store folders + lean-code rule | **DONE** 2026-12-31 |
 | **P5-05** | Phase 2 cleanup (unused files, dead code, images, deps, stronger lean rule) | **DONE** 2026-12-31 |
-| **P5-06** | Backups, outer `D:\sueman` folders, duplicate `public/` images, moving existing code | **OPEN** · Owner pick needed · see `SOUQ_OPTIMIZATION_REPORT.md` |
+| **P5-06** | Backups, outer `D:\sueman` folders, moving existing code | **OPEN** · Owner pick needed · see `SOUQ_OPTIMIZATION_REPORT.md` |
 | **P5-07** | Remove `store-souq-default` + `store-ahadstore` everywhere, safe speed fixes | **DONE** 2026-12-31 · Owner: deploy + delete `ahadstore` subdomain in Hostinger |
 | **P5-08** | Remove Hadaya/Flora, Souq Common, Global Foundation themes + old Page Builder (Selia editor only) | **DONE** 2026-12-31 · Owner: deploy |
 | **P5-09** | Remove old `souq.mieraf-ksa.com` marketing site (server `/souq`, local code, `SOUQWEB`) | **DONE** 2026-12-31 · Owner: delete both old website entries in hPanel |
+| **P5-10** | Move `public/` images online and clear `.qa-tmp` Flowers images | **DONE** 2026-12-31 · Owner: commit + rotate DB, Clerk, Gemini, Google secrets exposed earlier via stray `/public_html` |
+| **P5-11** | Full audit + `new-merchant-lean-secure.mdc` | **DONE** 2026-12-31 · fixes wait for Owner (SEC-01 first) |
+| **P5-12** | Backup, live cleanup, auto-prune builds, archive, unused code, design images out of DB | **DONE** 2026-12-31 · committed · Owner: copy `D:/souq-backups` off-disk |
+| **P5-13** | Scale, speed, backup, and recovery rule | **DONE** 2026-12-31 · committed · Owner: pick off-site backup location |
+| **P5-14** | Delete Flowers images; blank default theme (Selia only on coffee and car) | **DONE** 2026-12-31 · deployed · committed · next = new lean themes |
+| **P5-15** | Selia default for all stores; coffee and car keep own theme + Selia; Flowers without images | **DONE** 2026-12-31 · deployed · committed |
+| **P5-16** | Deploy, souq-point themes "Coming Soon", `login-api-high-security.mdc` | **DONE** 2026-12-31 · deployed · committed |
 
 ## Explicitly deferred (need Owner / provider)
 

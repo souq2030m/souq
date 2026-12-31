@@ -1,27 +1,8 @@
 /** Drop huge embedded data-URLs so Hostinger JSON/page publish does not 500. */
-const HEAVY_DATA_URL_RE = /^data:(image|video|application)\/[^;]+;base64,/i;
 export const HEAVY_DATA_URL_MAX = 8_192;
 
 const MEDIA_ORIGIN_CENTRAL = 'https://mieraf-ksa.com';
 const MEDIA_ORIGIN_FLOWERS = 'https://giftshop-sa.com';
-
-export function stripHeavyDataUrls<T>(value: T, maxLen = HEAVY_DATA_URL_MAX): T {
-  if (typeof value === 'string') {
-    if (value.length > maxLen && HEAVY_DATA_URL_RE.test(value)) return '' as T;
-    return value;
-  }
-  if (Array.isArray(value)) {
-    return value.map((item) => stripHeavyDataUrls(item, maxLen)) as T;
-  }
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-      out[key] = stripHeavyDataUrls(child, maxLen);
-    }
-    return out as T;
-  }
-  return value;
-}
 
 /**
  * Relative `/storage/…` / `/images/…` break on local Vite (no Hostinger docroot).

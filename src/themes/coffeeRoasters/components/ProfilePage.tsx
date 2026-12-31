@@ -409,9 +409,10 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
     const clientId = getStoredGoogleClientId();
     if (hasRealGoogleClientId(clientId)) {
       startCustomerGoogleSignIn(clientId, {
-        onSuccess: (profile) => {
+        onSuccess: (profile, googleToken) => {
           void saveStorefrontCustomer({
             storeId,
+            googleToken,
             name: profile.name || '',
             email: profile.email,
             phone: '',
@@ -431,6 +432,7 @@ function ProfilePageBody({ clerk }: { clerk: ClerkCustomerBridge | null }) {
               );
               navigateTo(backToCheckout ? 'checkout' : 'profile');
             })
+            .catch(() => setAuthErrorCode('GOOGLE_FAILED'))
             .finally(() => setIsSubmitting(false));
         },
         onError: (code) => {

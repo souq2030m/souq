@@ -1206,7 +1206,7 @@ function souq_sms_center_dispatch_order_event(PDO $pdo, string $storeId, array $
         $trackingUrl = (string) ($order['tracking_url'] ?? '');
         $storeLink = $storeInfo['domain'] !== ''
             ? (str_starts_with($storeInfo['domain'], 'http') ? $storeInfo['domain'] : 'https://' . $storeInfo['domain'])
-            : 'https://mieraf-ksa.com/?store=' . rawurlencode($storeInfo['slug']);
+            : 'https://www.souq-point.com/?store=' . rawurlencode($storeInfo['slug']);
 
         $vars = [
             'customer_name' => $customerName,
@@ -1317,7 +1317,7 @@ function souq_sms_center_dispatch(PDO $pdo, string $uri, string $method, string 
         $targetStoreId = (string) $msgRow['store_id'];
         $settings = souq_sms_get_settings_raw($pdo, $targetStoreId);
         $expectedSecret = trim((string) ($settings['webhook_secret'] ?? ''));
-        if ($expectedSecret !== '' && !hash_equals($expectedSecret, $whSecret)) {
+        if ($expectedSecret === '' || !hash_equals($expectedSecret, $whSecret)) {
             return souq_sms_json(403, ['ok' => false, 'message' => 'Invalid webhook secret.']);
         }
 
@@ -1370,7 +1370,7 @@ function souq_sms_center_dispatch(PDO $pdo, string $uri, string $method, string 
 
     // Strict authentication & store binding enforcement
     if (function_exists('souq_require_bound_store_session')) {
-        if (!souq_require_bound_store_session($pdo, $storeId)) {
+        if (!(function_exists('souq_gate_require') ? 'souq_gate_require' : 'souq_require_bound_store_session')($pdo, $storeId)) {
             return true;
         }
     } elseif (empty($GLOBALS['souq_store_session'])) {
@@ -1667,7 +1667,7 @@ function souq_sms_center_dispatch(PDO $pdo, string $uri, string $method, string 
         $storeInfo = souq_sms_get_store_info($pdo, $storeId);
         $storeLink = $storeInfo['domain'] !== ''
             ? (str_starts_with($storeInfo['domain'], 'http') ? $storeInfo['domain'] : 'https://' . $storeInfo['domain'])
-            : 'https://mieraf-ksa.com/?store=' . rawurlencode($storeInfo['slug']);
+            : 'https://www.souq-point.com/?store=' . rawurlencode($storeInfo['slug']);
 
         // Append opt-out footer for marketing if configured & not already present
         if ($messageType === 'marketing') {
@@ -1856,7 +1856,7 @@ function souq_sms_center_dispatch(PDO $pdo, string $uri, string $method, string 
         $storeInfo = souq_sms_get_store_info($pdo, $storeId);
         $storeLink = $storeInfo['domain'] !== ''
             ? (str_starts_with($storeInfo['domain'], 'http') ? $storeInfo['domain'] : 'https://' . $storeInfo['domain'])
-            : 'https://mieraf-ksa.com/?store=' . rawurlencode($storeInfo['slug']);
+            : 'https://www.souq-point.com/?store=' . rawurlencode($storeInfo['slug']);
 
         $allCust = souq_sms_fetch_store_customers($pdo, $storeId, 1000);
         $audType = (string) ($camp['audience_type'] ?? 'all_customers');
@@ -2086,11 +2086,9 @@ function souq_sms_center_dispatch(PDO $pdo, string $uri, string $method, string 
             return souq_sms_json(422, ['ok' => false, 'message' => 'Invalid SMS package.', 'message_ar' => 'باقة الرسائل المختارة غير صالحة.']);
         }
 
-        // Honest payment handling:
-        // - Only credit immediately if super_admin grants/confirms payment OR merchant submits a verified admin top-up/invoice confirmation
-        // - For unverified payment requests, record a pending_payment invoice unless payment_confirmed is explicitly granted by super_admin or instant_credit is allowed for verified payment reference
+        // Only a verified master session credits immediately; merchant requests stay pending.
         $wallet = souq_sms_get_wallet($pdo, $storeId);
-        $isConfirmed = ($actorRole === 'super_admin') || (!empty($input['confirm_balance_credit']) && $paymentRef !== '');
+        $isConfirmed = $actorRole === 'super_admin';
         $txStatus = $isConfirmed ? 'completed' : 'pending_payment';
         $newBalance = $isConfirmed ? ($wallet['balance_sms'] + (int) $pkg['sms_count']) : $wallet['balance_sms'];
 

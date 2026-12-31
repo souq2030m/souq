@@ -5,7 +5,9 @@ alwaysApply: true
 
 # Page builder · Theme customizer (LOCKED)
 
-> **Owner update 2026-12-31 (P5-08):** Hadaya/Flora, `theme-souq-common-*`, Global Foundation themes and the old Page Builder / Customizer are permanently removed. Default theme = `theme-souq-selia-default`; the only editor = Selia Theme Studio. Older references below to those are void.
+> **Owner update 2026-12-31 (P5-15):** Selia (`theme-souq-selia-default`) is the default for every store. `store-coffee` and `store-bleco` also keep their own flagship theme; no other themes are offered.
+
+> **Owner update 2026-12-31 (P5-08):** Hadaya/Flora, `theme-souq-common-*`, Global Foundation themes and the old Page Builder / Customizer are permanently removed. Older references below to those are void.
 
 **Execution doc:** `docs/31-page-builder-theme-customizer-execution.md`  
 **Concept spec:** `docs/09-visual-theme-builder.md`  

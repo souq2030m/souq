@@ -1,5 +1,7 @@
 import { apiFetch, invalidateApiGetCache, liveApiBaseForStore } from './client';
 import { readAuthSession } from '../auth/session';
+import { DEFAULT_COMMERCE_THEME_ID, isRemovedThemeId } from '../auth/defaultTheme';
+import { readSfToken } from '../auth/sfCustomerSession';
 import {
   mapCoupon,
   mapCustomer,
@@ -84,11 +86,10 @@ export async function fetchStores(): Promise<Store[]> {
   const storeId =
     portal === 'store' && session?.storeId ? String(session.storeId) : undefined;
 
-  // Public list (store.id). Never send Sanctum — wrong-tenant membership → 403 storm.
+  // Guests get public fields; the session adds this store's private fields.
   const res = await apiFetch<ListResponse<ApiStoreRow>>('/stores', {
     portal: portal === 'master' ? 'master' : undefined,
     storeId,
-    skipAuth: true,
   });
   let rows = (res.data ?? []).map(mapStore);
   if (storeId) {
@@ -2034,19 +2035,13 @@ export async function createStorefrontOrder(
   storeId: string,
   payload: Record<string, unknown>,
 ): Promise<{ order: Order; customer?: Customer }> {
-  const custId = String(payload.customer_id || '').trim();
-  const custTok = String(payload.customer_token || '').trim();
-  const extraHeaders: Record<string, string> = {};
-  if (custId) extraHeaders['X-Sf-Customer-Id'] = custId;
-  if (custTok) extraHeaders['X-Sf-Customer-Token'] = custTok;
   const res = await apiFetch<{ data: ApiOrderRow; customer?: ApiCustomerRow }>(
     '/storefront/orders',
     {
       method: 'POST',
       storeId,
-      body: payload,
+      body: { ...payload, customer_token: readSfToken(storeId) || undefined },
       skipAuth: true,
-      headers: extraHeaders,
     },
   );
   return {
@@ -2153,23 +2148,16 @@ export type StorefrontCustomerOrderRow = {
   }>;
 };
 
-/** Public: real orders for this customer + store_id only. */
+/** Real orders for the signed-in customer of this store. */
 export async function fetchStorefrontCustomerOrders(
   storeId: string,
-  payload: { email?: string; phone?: string; customer_id?: string },
+  _payload?: { email?: string; phone?: string; customer_id?: string },
 ): Promise<StorefrontCustomerOrderRow[]> {
+  const token = readSfToken(storeId);
+  if (!token) return [];
   const res = await apiFetch<{ data?: StorefrontCustomerOrderRow[] }>(
     '/storefront/orders/mine',
-    {
-      method: 'POST',
-      storeId,
-      body: {
-        store_id: storeId,
-        email: payload.email || undefined,
-        phone: payload.phone || undefined,
-        customer_id: payload.customer_id || undefined,
-      },
-    },
+    { method: 'POST', storeId, skipAuth: true, body: { store_id: storeId, customer_token: token } },
   );
   return Array.isArray(res?.data) ? res.data : [];
 }
@@ -2186,23 +2174,21 @@ export type StorefrontCustomerNotificationRow = {
   created_at?: string | null;
 };
 
-/** Public: real customer notification deliveries for this store_id. */
+/** Notification deliveries for the signed-in customer of this store. */
 export async function fetchStorefrontCustomerNotifications(
   storeId: string,
   payload: { email?: string; phone?: string; limit?: number },
 ): Promise<StorefrontCustomerNotificationRow[]> {
+  const token = readSfToken(storeId);
+  if (!token) return [];
   const res = await apiFetch<{
     success?: boolean;
     data?: { items?: StorefrontCustomerNotificationRow[] };
   }>('/storefront/notifications/mine', {
     method: 'POST',
     storeId,
-    body: {
-      store_id: storeId,
-      email: payload.email || undefined,
-      phone: payload.phone || undefined,
-      limit: payload.limit ?? 40,
-    },
+    skipAuth: true,
+    body: { store_id: storeId, customer_token: token, limit: payload.limit ?? 40 },
   });
   return Array.isArray(res?.data?.items) ? res.data.items : [];
 }
@@ -2215,18 +2201,16 @@ export type StorefrontCustomerGiftCardRow = {
   status: string;
 };
 
-/** Public: gift cards linked to customer email for this store_id only. */
+/** Gift cards linked to the signed-in customer's email. */
 export async function fetchStorefrontCustomerGiftCards(
   storeId: string,
-  email: string,
+  _email?: string,
 ): Promise<StorefrontCustomerGiftCardRow[]> {
+  const token = readSfToken(storeId);
+  if (!token) return [];
   const res = await apiFetch<{ data?: StorefrontCustomerGiftCardRow[] }>(
     '/storefront/gift-cards/mine',
-    {
-      method: 'POST',
-      storeId,
-      body: { store_id: storeId, email: email.trim().toLowerCase() },
-    },
+    { method: 'POST', storeId, skipAuth: true, body: { store_id: storeId, customer_token: token } },
   );
   return Array.isArray(res?.data) ? res.data : [];
 }
@@ -4517,6 +4501,7 @@ export async function fetchThemeSettingsApi(storeId: string): Promise<any> {
       && (data as { store_id?: string }).store_id !== storeId) {
       throw new Error('Store mismatch');
     }
+    if (isRemovedThemeId(data.theme_id)) data.theme_id = DEFAULT_COMMERCE_THEME_ID;
     if (data.settings && typeof data.settings === 'object') {
       return { ...data, store_id: storeId };
     }
@@ -4572,17 +4557,6 @@ export async function submitStorefrontContact(
     skipAuth: true,
     body: { store_id: storeId, ...payload },
   });
-}
-
-export async function saveStoreReviewsApi(
-  storeId: string,
-  reviews: StoreReviewRecord[],
-): Promise<StoreReviewRecord[]> {
-  const res = await apiFetch<{ success: boolean; data: StoreReviewRecord[] }>(
-    `/stores/${storeId}/reviews`,
-    { method: 'PUT', storeId, body: { reviews } },
-  );
-  return Array.isArray(res.data) ? res.data : reviews;
 }
 
 /** Drop nested draft/archive keys — API merges those server-side; shipping them doubles body size. */
@@ -4681,22 +4655,6 @@ export async function fetchStorefrontCatalogPage(
     total: Number(res.meta?.total ?? data.length),
     lastPage: Number(res.meta?.last_page ?? 1),
   };
-}
-
-export async function fetchWidgetProducts(
-  storeId: string,
-  query: { source?: string; category?: string; ids?: string; limit?: number },
-): Promise<Array<{ id: string; store_id?: string; name?: string; name_ar?: string; price?: string | number; image_url?: string }>> {
-  const params = new URLSearchParams({ store_id: storeId });
-  if (query.source) params.set('source', query.source);
-  if (query.category) params.set('category', query.category);
-  if (query.ids) params.set('ids', query.ids);
-  if (query.limit) params.set('limit', String(query.limit));
-  const res = await apiFetch<{ data?: Array<{ id: string; store_id?: string; name?: string; name_ar?: string; price?: string | number; image_url?: string }> }>(
-    `/storefront/catalog?${params.toString()}`,
-    { storeId, skipAuth: true },
-  );
-  return res.data ?? [];
 }
 
 export async function fetchWidgetCategories(
@@ -4831,14 +4789,6 @@ export async function fetchThemePagesApi(storeId: string): Promise<ThemePageReco
   return res.data ?? [];
 }
 
-export async function fetchThemePageApi(storeId: string, pageKey: string): Promise<ThemePageRecord | null> {
-  const res = await apiFetch<{ success: boolean; data: ThemePageRecord } | null>(
-    `/stores/${storeId}/pages/${encodeURIComponent(pageKey)}`,
-    { storeId, allowNotFound: true },
-  );
-  return res?.data ?? null;
-}
-
 export async function createThemePageApi(
   storeId: string,
   payload: {
@@ -4884,67 +4834,11 @@ export async function publishThemePageApi(
   return { ...res.data, seo_warnings: res.warnings ?? [] };
 }
 
-export async function suggestThemeSeoApi(storeId: string, pageId: string) {
-  return apiFetch<{ success: boolean; data: { saved: boolean; suggestions: Record<string, string>; faq: unknown[]; products: unknown[] } }>(
-    `/stores/${storeId}/ai/seo`,
-    { method: 'POST', storeId, body: { page_id: pageId } },
-  );
-}
-
-export async function suggestThemeHeadingApi(storeId: string, pageId: string, widgetId: string, locale: 'en' | 'ar') {
-  return apiFetch<{ success: boolean; data: { suggestion: string; saved: boolean } }>(
-    `/stores/${storeId}/ai/heading`,
-    { method: 'POST', storeId, body: { page_id: pageId, widget_id: widgetId, locale } },
-  );
-}
-
-export async function suggestThemeAltApi(storeId: string, pageId: string, widgetId: string, fileName: string) {
-  return apiFetch<{ success: boolean; data: { alt_en: string; alt_ar: string; saved: boolean } }>(
-    `/stores/${storeId}/ai/alt`,
-    { method: 'POST', storeId, body: { page_id: pageId, widget_id: widgetId, file_name: fileName } },
-  );
-}
-
-export async function suggestThemeTranslateApi(storeId: string, pageId: string, widgetId: string, from: 'en' | 'ar', confirm: boolean) {
-  return apiFetch<{ success: boolean; data: { source: string; target: string | null; target_key: string; saved: boolean } }>(
-    `/stores/${storeId}/ai/translate`,
-    { method: 'POST', storeId, body: { page_id: pageId, widget_id: widgetId, from, confirm } },
-  );
-}
-
-export async function applyThemeSuggestionApi(
-  storeId: string,
-  pageId: string,
-  fields: Record<string, string>,
-  widgetId?: string,
-) {
-  return apiFetch<{ success: boolean; data: ThemePageRecord }>(
-    `/stores/${storeId}/ai/apply`,
-    { method: 'POST', storeId, body: { page_id: pageId, widget_id: widgetId, fields } },
-  );
-}
-
 export async function deleteThemePageApi(storeId: string, pageId: string): Promise<void> {
   await apiFetch(`/stores/${storeId}/pages/${encodeURIComponent(pageId)}`, {
     method: 'DELETE',
     storeId,
   });
-}
-
-export async function fetchThemeRevisionsApi(storeId: string, pageId: string): Promise<any[]> {
-  const res = await apiFetch<{ success: boolean; data: any[] }>(
-    `/stores/${storeId}/pages/${encodeURIComponent(pageId)}/revisions`,
-    { storeId },
-  );
-  return res.data ?? [];
-}
-
-export async function restoreThemeRevisionApi(storeId: string, revisionId: string): Promise<ThemePageRecord> {
-  const res = await apiFetch<{ success: boolean; data: ThemePageRecord }>(
-    `/stores/${storeId}/revisions/${encodeURIComponent(revisionId)}/restore`,
-    { method: 'POST', storeId },
-  );
-  return res.data;
 }
 
 export async function fetchStoreSettingsApi(storeId: string): Promise<Record<string, any>> {
@@ -5816,28 +5710,6 @@ export interface CartInterceptTrackingData {
   };
 }
 
-export interface CartInterceptCustomerRewards {
-  loyalty_points: number;
-  claimed_coupons: Array<{
-    code: string;
-    discount_percent: number;
-    claimed_at: string;
-    is_used: boolean;
-  }>;
-  saved_carts: Array<{
-    id: string;
-    items: any[];
-    product_preview?: string;
-    saved_at: string;
-  }>;
-  points_history?: Array<{
-    points: number;
-    reason: string;
-    reason_ar: string;
-    date: string;
-  }>;
-}
-
 export async function fetchCartInterceptSettingsApi(storeId: string): Promise<CartInterceptConfig | null> {
   const res = await apiFetch<{ success: boolean; data: CartInterceptConfig } | null>(
     `/storefront/cart-intercept/${storeId}/settings`,
@@ -5865,44 +5737,6 @@ export async function fetchCartInterceptTrackingApi(storeId: string): Promise<Ca
   const res = await apiFetch<{ success: boolean; data: CartInterceptTrackingData }>(
     `/stores/${storeId}/cart-intercept/tracking`,
     { storeId }
-  );
-  return res.data;
-}
-
-export async function trackCartInterceptActionApi(
-  storeId: string,
-  payload: {
-    visitor_id: string;
-    customer_id?: string | null;
-    customer_name?: string | null;
-    customer_email?: string | null;
-    modal_type: 'loyalty' | 'gift' | 'save_cart';
-    action: 'impression' | 'collect_points' | 'get_code' | 'save_cart' | 'continue_as_guest' | 'later' | 'dismissed';
-    product_id?: string | null;
-    product_name?: string | null;
-    product_price?: number | null;
-    product_image?: string | null;
-    cart_items?: any[];
-  }
-): Promise<{ success: boolean; entry?: CartInterceptTrackingLog }> {
-  return await apiFetch<{ success: boolean; entry?: CartInterceptTrackingLog }>(
-    `/storefront/cart-intercept/${storeId}/track`,
-    {
-      method: 'POST',
-      storeId,
-      body: payload,
-      skipAuth: true,
-    }
-  );
-}
-
-export async function fetchCartInterceptCustomerProfileApi(
-  storeId: string,
-  customerId: string
-): Promise<CartInterceptCustomerRewards> {
-  const res = await apiFetch<{ success: boolean; data: CartInterceptCustomerRewards }>(
-    `/storefront/cart-intercept/${storeId}/customer/${encodeURIComponent(customerId)}`,
-    { storeId, skipAuth: true }
   );
   return res.data;
 }

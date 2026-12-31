@@ -30,7 +30,9 @@ import {
   guardStorefrontEmail,
 } from '../../../../utils/emailGuard';
 import {
+  completeStorefrontSignIn,
   requestStorefrontCustomerOtp,
+  storefrontOtpProof,
   verifyStorefrontCustomerOtp,
 } from '../../../../auth/storefrontOtp';
 
@@ -133,6 +135,7 @@ export const LuxuryAuthModal: React.FC<{
           city: cleanCity || undefined,
           country: 'Saudi Arabia',
           source: 'email',
+          proof: storefrontOtpProof(storeId, cleanEmail),
           intent: mode === 'login' ? 'login' : 'register',
         }),
       });
@@ -148,6 +151,7 @@ export const LuxuryAuthModal: React.FC<{
         message?: string;
         code?: string;
         existing?: boolean;
+        token?: string;
       };
       if (!resp.ok) {
         if (data.code === 'ALREADY_EXISTS' || resp.status === 409) {
@@ -195,6 +199,7 @@ export const LuxuryAuthModal: React.FC<{
         return;
       }
       const row = data.data;
+      completeStorefrontSignIn(storeId, data.token);
       const user: AuthUser = {
         id: String(row.id),
         name: String(row.name || cleanName),

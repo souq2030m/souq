@@ -15,7 +15,7 @@ import { PrefsProvider, usePrefs } from './i18n/PrefsContext';
 import { useSoftPath } from './hooks/useSoftPath';
 import { usePermissions } from './hooks/usePermissions';
 import { STORE_TAB_ABILITY, MASTER_TAB_ABILITY } from './auth/modules';
-import { readAuthSession, clearAuthSession, writeAuthSession } from './auth/session';
+import { readAuthSession, clearAuthSession, writeAuthSession, getAuthToken } from './auth/session';
 import type { AuthPortal, AuthSession } from './auth/session';
 import { logoutPortal, clearAppCache } from './auth/api';
 import { clearAllPaymentViewUnlocks } from './components/store/payments/paymentViewSerial';
@@ -1196,7 +1196,7 @@ function AdminContent() {
     return () => window.removeEventListener('popstate', onPop);
   }, [mode, isPublicStorefront, isAuthPage, STORE_KNOWN_TABS]);
 
-  // Master Admin = central Hostinger only (mieraf-ksa.com). Flowers/store hosts bounce away.
+  // Master Admin = souq-point.com. Flowers/store hosts bounce there.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onMasterPath =
@@ -1808,6 +1808,7 @@ function AdminContent() {
     const wasMaster = session?.portal === 'master';
     const storeSlug = adminSlugFromStoreId(session?.storeId);
 
+    const revoking = getAuthToken() || session?.token;
     // Instant UI logout — never wait on API/Clerk before clearing the shell.
     setSession(null);
     clearAuthSession(true);
@@ -1835,7 +1836,7 @@ function AdminContent() {
     navigate(dest);
 
     try {
-      await logoutPortal();
+      await logoutPortal(revoking);
     } catch {
       /* ignore remote logout errors */
     }

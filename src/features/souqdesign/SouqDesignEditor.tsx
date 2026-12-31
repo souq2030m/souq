@@ -55,6 +55,7 @@ import {
 } from 'lucide-react';
 import type { Store } from '../../types';
 import type { StoreStudioDesignRow } from '../../services/storeStudioDesigns';
+import { renderLayersToCompositeThumb } from '../../services/canvaStudioPreview';
 import { generateStudioImage } from '../../services/storeAiStudioApi';
 import { fetchMedia, uploadMediaFile } from '../../api/tenantApi';
 import { exportDesignToPptx, exportDesignToPsd } from './exportFormats';
@@ -805,13 +806,30 @@ export default function SouqDesignEditor({
   };
 
   const capturePreview = async (): Promise<string | null> => {
+    const visible = (activePage.layers || []).filter((layer) => !layer.hidden);
+    if (visible.length > 0) {
+      try {
+        const composed = await renderLayersToCompositeThumb(visible, width, height, 900);
+        if (composed && composed.startsWith('data:image')) return composed;
+      } catch {
+        /* fall through to canvas capture */
+      }
+    }
     const node = pageRefs.current[activePage.id];
     if (!node) return activePage.imageUrl || null;
     try {
       const { default: html2canvas } = await import('html2canvas');
       const data = await withCleanCanvas(async (el) => {
-        const canvas = await html2canvas(el, { backgroundColor: null, scale: 0.4, useCORS: true });
-        return canvas.toDataURL('image/jpeg', 0.72);
+        const boxW = Math.max(1, el.clientWidth || Math.round(width / 3));
+        const scale = Math.min(2, Math.max(1, 900 / boxW));
+        const canvas = await html2canvas(el, {
+          backgroundColor: '#ffffff',
+          scale,
+          useCORS: true,
+          width: el.clientWidth,
+          height: el.clientHeight,
+        });
+        return canvas.toDataURL('image/jpeg', 0.88);
       });
       return data || activePage.imageUrl || null;
     } catch {
@@ -819,7 +837,7 @@ export default function SouqDesignEditor({
     }
   };
 
-  const persist = async () => {
+  const persist = async (): Promise<boolean> => {
     setSaving(true);
     setNotice('');
     try {
@@ -838,6 +856,7 @@ export default function SouqDesignEditor({
       setDirty(false);
       onSaved(row);
       setNotice(t('Saved to this store.', 'تم الحفظ لهذا المتجر.'));
+      return true;
     } catch (err) {
       const raw = err instanceof Error ? err.message : '';
       const needsLogin = /login|sign in|unauth|401|تسجيل الدخول|يلزم تسجيل/i.test(raw);
@@ -846,9 +865,19 @@ export default function SouqDesignEditor({
           ? t('Sign in to save this design.', 'يلزم تسجيل الدخول للمتابعة.')
           : raw || t('Save failed.', 'فشل الحفظ.'),
       );
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+
+  const leaveToHome = async () => {
+    if (saving) return;
+    if (dirty) {
+      const ok = await persist();
+      if (!ok) return;
+    }
+    onBack();
   };
 
   const exportWebm = async () => {
@@ -1629,7 +1658,7 @@ export default function SouqDesignEditor({
       {/* Gradient Topbar — 3-zone layout prevents left/right clipping across all widths */}
       <header className="sd-ed-topbar">
         <div className="sd-et-left">
-          <button type="button" className="sd-et-btn" onClick={onBack}>
+          <button type="button" className="sd-et-btn" onClick={() => void leaveToHome()} disabled={saving}>
             <ChevronLeft /> <span>{t('Home', 'الرئيسية')}</span>
           </button>
 
@@ -1709,12 +1738,18 @@ export default function SouqDesignEditor({
             <Pen /> <span className="sd-et-lbl">{t('Editing', 'التحرير')}</span> <ChevronDown />
           </button>
 
-          <span className="sd-et-saved">
+          <button
+            type="button"
+            className="sd-et-saved"
+            onClick={() => void persist()}
+            disabled={saving}
+            title={t('Save to store', 'حفظ للمتجر')}
+          >
             <Cloud />{' '}
             <span className="sd-et-saved-lbl">
               {saving ? t('Saving…', 'جارٍ الحفظ…') : dirty ? t('Unsaved', 'غير محفوظ') : t('Saved', 'تم الحفظ')}
             </span>
-          </span>
+          </button>
         </div>
 
         <div className="sd-et-center">

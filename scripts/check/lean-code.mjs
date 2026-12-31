@@ -1,4 +1,4 @@
-// Checks newly added files against .cursor/rules/store-folders-lean-code.mdc.
+// Checks newly added files against .cursor/rules/store-folders-lean-code.mdc and new-merchant-lean-secure.mdc.
 // Usage: npm run check:lean [-- <base-ref>]   (default: uncommitted changes vs HEAD)
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -23,8 +23,11 @@ for (const f of added) {
   if (/([-_.](v\d+|final|copy|old|backup)|Copy)\.\w+$/.test(name)) flag(f, 'looks like a parallel version');
   if (/^(scripts|apps\/api\/scripts)\/[^/]+$/.test(f)) flag(f, 'put scripts in scripts/<area>/ or stores/<slug>/scripts/');
   if (/^src\/components\/[^/]+\/[^/]+$/.test(f)) flag(f, 'put components in src/components/<area>/<feature>/');
+  if (/\.(sqlite3?|db|dump|pem|key)$|(^|\/)\.env(\.(local|production))?$|\.sql\.gz$/i.test(f)) flag(f, 'private file, keep out of git');
+  if (/^public\/.*(diag|probe|debug|phpinfo|opcache|bust)[^/]*\.php$/i.test(f)) flag(f, 'no debug scripts in public/');
   if (f.startsWith('stores/')) {
     const [, slug, sub] = f.split('/');
+    if (!['flowers', 'coffee', 'car'].includes(slug)) flag(f, 'new merchants get no repo folder, store settings in the database');
     if (!fs.existsSync(`stores/${slug}/README.md`)) flag(f, `add stores/${slug}/README.md`);
     if (sub !== 'README.md' && !['code', 'scripts', 'docs'].includes(sub)) flag(f, 'use code/, scripts/ or docs/');
   }
@@ -38,6 +41,11 @@ for (const f of added) {
     const text = fs.readFileSync(f, 'utf8');
     const lines = text.split('\n').length;
     if (lines > 400) flag(f, `${lines} lines, limit 400`);
+    if (/^(src|public|apps\/api\/app)\//.test(f) && !/test/i.test(f)) {
+      if (/['"`]store-[0-9a-f]{10}['"`]/.test(text)) flag(f, 'hardcoded merchant store_id');
+      if (/(\?\?|\|\||\?:)\s*['"]store-(1|coffee|bleco)['"]/.test(text)) flag(f, 'fallback to another store');
+      if (/data:image\/\w+;base64,[A-Za-z0-9+/]{2000}/.test(text)) flag(f, 'embedded base64 image, use a media URL');
+    }
     if (/\.(tsx?|jsx?)$/.test(f) && /^\s*(console\.(log|debug)|debugger)\b/m.test(text) && !/scripts\//.test(f)) flag(f, 'debug log');
   }
 }

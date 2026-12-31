@@ -12,7 +12,17 @@ export const getDefaultStoreTheme = (_storeId?: string): string => {
 /** Themes removed from the platform; stale browser caches may still hold them. */
 export function isRemovedThemeId(themeId?: string | null): boolean {
   const id = String(themeId || '').toLowerCase().replace(/-copy-\d+$/, '');
-  return /souq-common|global-foundation|global-color-fonts|commerce-starter|flora-luxe|makkah-royal|blossom-cream|bridal-elegance|umrah-spiritual|^souq-(retail|catalog|services|boutique)$|mecca-gifts|^theme-gifts$|^theme-store-1-(official|modern)$/.test(id);
+  return /souq-blank|souq-common|global-foundation|global-color-fonts|commerce-starter|flora-luxe|makkah-royal|blossom-cream|bridal-elegance|umrah-spiritual|^souq-(retail|catalog|services|boutique)$|mecca-gifts|^theme-gifts$|^theme-store-1-(official|modern)$/.test(id);
+}
+
+const OWN_THEMES: Record<string, string> = {
+  'store-coffee': 'theme-coffee-artisan',
+  'store-bleco': 'theme-saudia-transport',
+};
+
+/** Selia for every store, plus the one flagship theme that belongs to this store. */
+export function isThemeAllowedForStore(storeId: string | null | undefined, themeId: string): boolean {
+  return themeId === DEFAULT_COMMERCE_THEME_ID || OWN_THEMES[String(storeId || '').toLowerCase()] === themeId;
 }
 
 export type ThemeMode = 'basic' | 'full';

@@ -264,15 +264,6 @@ export interface HonorBannerEvent {
   image: string;
 }
 
-export interface HonorTechnology {
-  id: string;
-  title: string;
-  titleAr?: string;
-  subtitle: string;
-  subtitleAr?: string;
-  image: string;
-}
-
 export interface HeroSlide {
   id: string;
   title: string;
@@ -284,13 +275,3 @@ export interface HeroSlide {
   productId: string;
 }
 
-export interface CustomerReview {
-  id: string;
-  author: string;
-  city: string;
-  rating: number;
-  date: string;
-  productName: string;
-  comment: string;
-  verified: boolean;
-}

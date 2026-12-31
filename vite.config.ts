@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
+import type {IncomingMessage, ServerResponse} from 'http';
 import path from 'path';
 import {defineConfig, loadEnv, type Plugin} from 'vite';
 import { createDevStoreTeamMiddleware } from './scripts/dev-store-team-middleware.mjs';
@@ -118,48 +119,66 @@ function serveDevStoreTeamApi(): Plugin {
   };
 }
 
-/** Serve newly written public/images/* files in dev even when watch.ignored skips public/. */
-function serveFreshPublicImages(): Plugin {
+const MEDIA_ORIGIN = 'https://mieraf-ksa.com';
+const REMOTE_MEDIA =
+  /^\/(?:(?:images|theme-mockups|hero-frames|src\/assets\/images|pptx-studio-pack\/images)\/.+|[^/]+)\.(?:png|jpe?g|webp|gif)$/i;
+
+/** Raster media lives on central hosting; serve a local public/ copy when present, else proxy it. */
+function serveMedia(): Plugin {
   const mimeByExt: Record<string, string> = {
     '.svg': 'image/svg+xml; charset=utf-8',
     '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg',
     '.png': 'image/png',
     '.webp': 'image/webp',
-    '.avif': 'image/avif',
     '.gif': 'image/gif',
-    '.ico': 'image/x-icon',
+  };
+  const publicRoot = path.resolve(import.meta.dirname, 'public');
+  const handle = async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    const cleanPath = String(req.url || '').split('?')[0];
+    const ext = path.extname(cleanPath).toLowerCase();
+    if (!mimeByExt[ext] || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
+    let rel: string;
+    try {
+      rel = decodeURIComponent(cleanPath.replace(/^\/+/, ''));
+    } catch {
+      return next();
+    }
+    const full = path.resolve(publicRoot, rel);
+    if (!full.startsWith(publicRoot + path.sep)) return next();
+    if (fs.existsSync(full)) {
+      res.setHeader('Content-Type', mimeByExt[ext]);
+      res.setHeader('Cache-Control', 'no-cache');
+      if (req.method === 'HEAD') return void res.end();
+      return void fs.createReadStream(full).pipe(res);
+    }
+    if (!REMOTE_MEDIA.test(cleanPath)) return next();
+    try {
+      const upstream = await fetch(MEDIA_ORIGIN + cleanPath, {
+        method: req.method,
+        headers: {accept: req.headers.accept || '*/*'},
+        signal: AbortSignal.timeout(20000),
+      });
+      const type = upstream.headers.get('content-type') || '';
+      if (!upstream.ok || !type.startsWith('image/')) {
+        res.statusCode = 404;
+        return void res.end();
+      }
+      res.setHeader('Content-Type', type);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.end(req.method === 'HEAD' ? undefined : Buffer.from(await upstream.arrayBuffer()));
+    } catch {
+      res.statusCode = 502;
+      res.end();
+    }
   };
   return {
-    name: 'serve-fresh-public-images',
+    name: 'serve-media',
     configureServer(server) {
-      const publicRoot = path.resolve(import.meta.dirname, 'public');
-      server.middlewares.use((req, res, next) => {
-        const rawUrl = String(req.url || '');
-        const cleanPath = rawUrl.split('?')[0];
-        if (!cleanPath.startsWith('/images/') && !cleanPath.startsWith('/souqdesign-ppt2/')) return next();
-        const rel = decodeURIComponent(cleanPath.replace(/^\/+/, ''));
-        if (!rel || rel.includes('..')) return next();
-        const full = path.resolve(publicRoot, rel);
-        if (!full.startsWith(publicRoot)) return next();
-        try {
-          if (fs.existsSync(full) && fs.statSync(full).isFile()) {
-            const ext = path.extname(full).toLowerCase();
-            res.setHeader('Content-Type', mimeByExt[ext] || 'application/octet-stream');
-            res.setHeader('Cache-Control', 'no-cache');
-            if (req.method === 'HEAD') {
-              res.statusCode = 200;
-              res.end();
-              return;
-            }
-            fs.createReadStream(full).pipe(res);
-            return;
-          }
-        } catch {
-          /* fall through */
-        }
-        next();
-      });
+      server.middlewares.use(handle);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(handle);
     },
   };
 }
@@ -252,7 +271,7 @@ export default defineConfig(({mode}) => {
     plugins: [
       serveStudioUrlImportProxy(),
       serveDevStoreTeamApi(),
-      serveFreshPublicImages(),
+      serveMedia(),
       react(),
       tailwindcss(),
       injectClerkPublishableKey(clerkPublishableKey),

@@ -112,6 +112,24 @@ export function savedDesignThumb(storeId: string, row: StoreStudioDesignRow): st
   return studioDesignThumbSrc(storeId, studioDesignPreviewPath(storeId, row.id, row.updated_at));
 }
 
+/** Tiny html2canvas captures are not a finished Home card. Preview-route URLs stay lean. */
+export function studioThumbNeedsHydrate(thumb?: string | null): boolean {
+  const raw = String(thumb || '').trim();
+  if (!raw) return true;
+  if (raw.startsWith('data:image') && raw.length < 28000) return true;
+  return false;
+}
+
+export function extractStudioDesignLayers(json?: Record<string, unknown> | null): unknown[] {
+  if (!json) return [];
+  if (Array.isArray(json.layers) && json.layers.length > 0) return json.layers;
+  const pages = Array.isArray(json.pages) ? json.pages : [];
+  const page0 = pages[0] && typeof pages[0] === 'object' ? (pages[0] as Record<string, unknown>) : null;
+  if (page0 && Array.isArray(page0.layers) && page0.layers.length > 0) return page0.layers;
+  if (Array.isArray(json.elements) && json.elements.length > 0) return json.elements;
+  return [];
+}
+
 /** Full design row (layers included) — Hostinger list may omit layers for size. */
 export async function getStudioDesign(
   storeId: string,
@@ -160,7 +178,7 @@ export async function saveStudioDesign(
       },
     });
     if (!res.data) throw new Error('SAVE_FAILED');
-    return res.data;
+    return mergeSavedStudioRow(storeId, payload, res.data);
   }
   const res = await apiFetch<{ data: StoreStudioDesignRow }>('/studio-designs', {
     method: 'POST',
@@ -178,7 +196,36 @@ export async function saveStudioDesign(
     },
   });
   if (!res.data) throw new Error('SAVE_FAILED');
-  return res.data;
+  return mergeSavedStudioRow(storeId, payload, res.data);
+}
+
+function mergeSavedStudioRow(
+  storeId: string,
+  payload: {
+    editor_type: StudioEditorType;
+    category?: string;
+    title: string;
+    width: number;
+    height: number;
+    design_json: Record<string, unknown>;
+    source?: string;
+  },
+  row: StoreStudioDesignRow,
+): StoreStudioDesignRow {
+  const preview =
+    typeof payload.design_json.previewDataUrl === 'string' ? payload.design_json.previewDataUrl : row.preview_thumb;
+  return {
+    ...row,
+    store_id: row.store_id || storeId,
+    editor_type: payload.editor_type || row.editor_type,
+    category: payload.category || row.category || 'social',
+    title: payload.title || row.title,
+    width: payload.width || row.width,
+    height: payload.height || row.height,
+    design_json: payload.design_json || row.design_json || {},
+    preview_thumb: preview || row.preview_thumb || null,
+    source: payload.source || row.source,
+  };
 }
 
 export async function deleteStudioDesign(storeId: string, id: string): Promise<void> {

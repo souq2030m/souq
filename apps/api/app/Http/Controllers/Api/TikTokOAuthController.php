@@ -124,6 +124,8 @@ class TikTokOAuthController extends Controller
 
         $host = strtolower((string) $parts['host']);
         $allowed = [
+            'souq-point.com',
+            'www.souq-point.com',
             'mieraf-ksa.com',
             'www.mieraf-ksa.com',
             'giftshop-sa.com',

@@ -1026,14 +1026,14 @@ function souq_whatsapp_paid_dispatch(PDO $pdo, string $uri, string $method, stri
         }
         if ($method === 'PUT' || $method === 'POST') {
             foreach (['enabled', 'sender_phone', 'provider_label', 'business_id', 'phone_number_id', 'waba_id', 'access_token'] as $k) {
-                if (array_key_exists($k, $input)) {
+                if (array_key_exists($k, $input) && !($k === 'access_token' && trim((string) $input[$k]) === '')) {
                     $waConfig[$k] = $input[$k];
                 }
             }
             $waConfig['last_synced_at'] = date('c');
             $allSettings['whatsapp'] = $waConfig;
             souq_wap_save_store_settings($pdo, $storeId, $allSettings);
-            return souq_wap_json(200, ['success' => true, 'message' => 'WhatsApp settings saved.', 'data' => $waConfig]);
+            return souq_wap_json(200, ['success' => true, 'message' => 'WhatsApp settings saved.', 'data' => ['has_access_token' => !empty($waConfig['access_token'])] + array_diff_key($waConfig, ['access_token' => 1])]);
         }
     }
 

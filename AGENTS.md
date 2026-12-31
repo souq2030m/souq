@@ -30,9 +30,9 @@
 | Surface | Host | Notes |
 |--------|------|--------|
 | Flowers storefront + `/admin` | `https://giftshop-sa.com` | Tenant `store-1` · **alag Hostinger (LOCKED)** — central migrate cancelled unless owner re-opens `docs/33` |
-| Central / Coffee + Master + **all new stores** | `https://mieraf-ksa.com` | Coffee `store-coffee` · Bleco · new tenants · Master **only** here · DB `u393490678_ksa` |
-| Master login | `https://mieraf-ksa.com/master/login` | SuperAdmin · email Master-owned |
-| Flowers Master | **Banned** | giftshop pe `/master*` → central login bounce |
+| Coffee merchant domain + hidden central backend | `https://mieraf-ksa.com` | Public = coffee `store-coffee` only · hidden API/DB `u393490678_ksa` for all tenants · never use in Souq public links |
+| Souq own domain · Master + merchant portal | `https://www.souq-point.com` | Marketing on `/` · `/master/login` · `/store/login` · `/store/register` · `/join/*` · `/admin` · `/store/{slug}` (`docs/50`) |
+| Flowers Master | **Banned** | giftshop pe `/master*` → souq-point login bounce |
 | New store domain | `{slug}.souq-point.com` (+ custom buy/DNS) | Hosting/API = Cloud central · public domain = souq-point.com |
 
 **Isolation:** har commerce row = `store_id`. Store A ≠ Store B. No `|| 'store-1'` / Flora fallback for other tenants.
@@ -86,6 +86,9 @@ Full stack: `docs/02-tech-stack-no-vps.md`
 | Customers never get `/admin` | `customer-storefront-no-dashboard.mdc` |
 | **WhatsApp Service mandatory rules (wa.me only · no automation · DNC · store isolation)** | **`SOUQ_POINT_WHATSAPP_SERVICE_RULES.md`** · `.cursor/rules/whatsapp-service-rules.mdc` |
 | **New code: per-store folders + lean code + no leftovers** | `store-folders-lean-code.mdc` · `stores/README.md` |
+| **New merchant: zero extra files + secure API, DB, images** | `new-merchant-lean-secure.mdc` |
+| **200+ merchants: speed, small size, safe deploy, backup, restore** | `scale-speed-backup-recovery.mdc` |
+| **Master + merchant login, sessions, API security** | `login-api-high-security.mdc` |
 | Status summaries | Roman Urdu **Ho gaya** / **Baqi** (`coffee-status-roman-urdu.mdc`) |
 
 ---
@@ -134,12 +137,8 @@ Against the host user cares about:
 | Media / backup / plans | `docs/03-multistore-media-backup-plans.md` |
 | UI/UX audit | `docs/04-uiux-audit-dashboard-rules.md` |
 | Zero-mock fix plan | `docs/29-dashboard-zero-mock-fix-plan.md` |
-| Page builder execution | `docs/31-page-builder-theme-customizer-execution.md` |
-| Coffee theme settings | `docs/30-coffee-store-theme-settings-execution.md` |
 | **Common themes · stores · domains (steps)** | **`docs/38-souq-common-themes-steps-stores-domains.md`** |
 | Common theme + subscription marketplace | `docs/36-souq-common-theme-subscription-marketplace.md` |
-| Common theme settings schema (ثيمات المتجر) | `docs/37-souq-common-theme-settings-schema.md` |
-| Common theme UI/UX image refs | `designs/Common_Theme_Settings_UIUX/` |
 | SEO | `docs/24-seo-architecture-and-store-instructions.md` |
 | Shipping / pay / courier | `docs/SHIPPING_COURIER_PAYMENT_INTEGRATION_GUIDE.md` |
 | Roman Urdu handbook (broad) | `docs/27-ai-and-developer-master-handbook-roman.md` |

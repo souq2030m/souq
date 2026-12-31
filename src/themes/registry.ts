@@ -1,4 +1,5 @@
 import type { ThemeManifest } from './types';
+import { isThemeAllowedForStore } from '../auth/defaultTheme';
 import { coffeeRoastersThemeConfig } from './coffeeRoasters/theme.config';
 import { saudiaTransportThemeConfig } from './saudiaTransport/theme.config';
 import { souqSeliaThemeConfig } from './souqSelia/theme.config';
@@ -87,8 +88,8 @@ function isSeliaThemeId(themeId: string): boolean {
 
 /**
  * Resolve theme for a store:
- * 1. Explicit URL `?theme=` preview override (always respected for QA/preview)
- * 2. MySQL / activeThemeId truth — coffee flagship, Selia, car switchable
+ * 1. Explicit URL `?theme=` preview override
+ * 2. MySQL / activeThemeId truth — Selia everywhere, flagships only on their own store
  * 3. Empty / unknown → Selia platform default (no data wipe; look only)
  *
  * NEVER remap an explicit active flagship id (e.g. theme-coffee-artisan) to Selia.
@@ -127,9 +128,16 @@ export function resolveStoreTheme(
     }
   }
 
-  // 1) Explicit ?theme= query param preview always wins
+  const allowed = (id: string) => {
+    const found = getThemeManifest(id);
+    if (found === coffeeRoastersThemeConfig) return isThemeAllowedForStore(sId, 'theme-coffee-artisan') ? found : undefined;
+    if (found === saudiaTransportThemeConfig) return isThemeAllowedForStore(sId, 'theme-saudia-transport') ? found : undefined;
+    return found;
+  };
+
+  // 1) Explicit ?theme= query param preview
   if (explicitUrlTheme) {
-    const byUrl = getThemeManifest(explicitUrlTheme);
+    const byUrl = allowed(explicitUrlTheme);
     if (byUrl) return byUrl;
   }
 
@@ -142,7 +150,7 @@ export function resolveStoreTheme(
   }
 
   // 3) Active theme_id wins (coffee artisan, Bleco); removed ids fall back to Selia
-  const found = getThemeManifest(effectiveTid);
+  const found = allowed(effectiveTid);
   if (found) return found;
 
   return souqSeliaThemeConfig;
@@ -169,7 +177,7 @@ if (typeof window !== 'undefined') {
             ? 'store-1'
             : q && (q.startsWith('store-') ? q : `store-${q}`);
       const tid = (params.get('theme') || readCachedActiveThemeId(sid)).toLowerCase().trim();
-      const load = !tid || isSeliaThemeId(tid)
+      const load = !tid || isSeliaThemeId(tid) || (sid !== 'store-coffee' && sid !== 'store-bleco')
         ? import('./souqSelia/SouqSeliaThemeView')
         : /coffee|hibrew|roaster/.test(tid)
           ? import('./coffeeRoasters/CoffeeRoastersThemeView')
