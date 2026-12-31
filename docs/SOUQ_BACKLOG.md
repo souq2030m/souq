@@ -27,7 +27,7 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **SEC-01** | Require verified sessions on `public/api` writes, uploads, and master routes | **DEPLOYED** 2026-12-31 (SEC-01a + SEC-01b) · P5-11 in `SOUQ_OPTIMIZATION_REPORT.md` | Critical | — |
 | **SEC-01c** | Server-side order pricing, admin session expiry, private theme drafts and receipts, encrypt remaining DB secrets (with Laravel), dedicated `SOUQ_TOKEN_KEY`, Master approval UI for SMS credit | Remaining gaps after SEC-01b | High | Owner approval |
 | **P0-01** | Dirty tree classify | **DONE** → `SOUQ_DIRTY_TREE_CLASSIFICATION.md` | — | — |
-| **SP-02** | souq-point.com go-live: Master + merchant portal | **LIVE** 2026-12-31. Left: add souq-point to Google/Canva OAuth redirects, set `RESEND_API_KEY` + `SITE_DATA_DIR` (`docs/50`), stop `/store/login` preloading the `store-1` catalog | High | Owner |
+| **SP-02** | souq-point.com go-live: Master + merchant portal | **LIVE** 2026-12-31. Left: add souq-point to Google/Canva OAuth redirects (`docs/50`), stop `/store/login` preloading the `store-1` catalog | High | Owner |
 | **P0-02** | Coffee checkout OTP/order | **LIVE t2u 2026-12-26:** `deploy:fast` both. OTP 200 `delivery:email` all merchants+Master; live mail Souq brand; API cooldown 60s. Git uncommitted. Owner Gmail inbox QA baqi | High | Owner inbox confirm |
 | **P0-02d** | Canva Continue designing blank card | **LIVE t2u:** `deploy:api` + `deploy:fast` both. Coffee preview **200 jpeg 233406** full look. Master Continue preview **200** flowers/bleco/ahad/default. Local save roundtrip OK. Git uncommitted. Owner OTP card click QA baqi | High | Owner OTP |
 | **P0-02c** | Canva imported PPT2 images 404 | **LIVE t4u:** `/souqdesign-ppt2/lavender-perfume/layer-0.webp` **200** both hosts | High | Owner OTP visual |
@@ -150,6 +150,7 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **P5-14** | Delete Flowers images; blank default theme (Selia only on coffee and car) | **DONE** 2026-12-31 · deployed · committed · next = new lean themes |
 | **P5-15** | Selia default for all stores; coffee and car keep own theme + Selia; Flowers without images | **DONE** 2026-12-31 · deployed · committed |
 | **P5-16** | Deploy, souq-point themes "Coming Soon", `login-api-high-security.mdc` | **DONE** 2026-12-31 · deployed · committed |
+| **P5-17** | Whole souq-point public site → blank "Coming Soon" | **DONE** 2026-12-31 · deployed · next = new site on Owner ask |
 
 ## Explicitly deferred (need Owner / provider)
 

@@ -12,7 +12,7 @@ alwaysApply: true
 | Coffee `store-coffee` | `theme-coffee-artisan` + `theme-souq-selia-default` |
 | Car `store-bleco` | `theme-saudia-transport` + `theme-souq-selia-default` |
 | Flowers `store-1` and every new store | `theme-souq-selia-default` only |
-| Souq Point marketing site (`websouq`) | None. The themes page and home section show only "Coming Soon" (`ThemesComingSoon.tsx`) |
+| Souq Point marketing site (`websouq`) | None. The whole public site is a blank "Coming Soon" page until the Owner asks for a new one. Login routes stay proxied |
 
 1. A flagship theme is available only on its own store. Do not add other themes until the Owner asks.
 2. All Flowers images and their links were deleted. Never restore them or add code that refills empty product images. Selia on Flowers shows only neutral placeholders until the merchant uploads new images.

@@ -10,7 +10,7 @@
 
 | Role | Domain | Hostinger account | Kya rakho |
 |------|--------|-------------------|-----------|
-| **Souq own domain: Master + merchant portal** | `https://www.souq-point.com` | **Alag** (`u794385512…`) | Next.js marketing site (`souq2030m/websouq`) on `/`; `/master*`, merchant login/register/admin and store previews proxied from central. **No** Laravel API / MySQL here. |
+| **Souq own domain: Master + merchant portal** | `https://www.souq-point.com` | **Alag** (`u794385512…`) | Next.js app (`souq2030m/websouq`) with a blank "Coming Soon" page on `/`; `/master*`, merchant login/register/admin and store previews proxied from central. **No** Laravel API / MySQL here. |
 | **Coffee merchant domain + hidden backend** | `https://mieraf-ksa.com` | **Alag** (`u393490678…`) | Public = coffee store only · hidden Laravel `/api` · Hostinger MySQL · SPA files |
 | **Flowers flagship** | `https://giftshop-sa.com` | **Alag** (`u920689430…`) | Flowers storefront + `/admin` only. **Master banned** (bounce → souq-point). |
 
