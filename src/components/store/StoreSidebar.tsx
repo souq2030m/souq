@@ -45,9 +45,11 @@ import {
   Smartphone,
   X,
   Mail,
+  Menu,
+  MessageCircle,
 } from 'lucide-react';
 import { SouqEMakkahLogo, SouqEMakkahMark } from '../common/SouqEMakkahLogo';
-import { bindStoreChrome, currentChromeRevision, loadStoreChrome, readChromeCache, startStoreChromeLiveSync } from '../../i18n/storeChrome';
+import { bindStoreChrome, currentChromeRevision, loadStoreChrome, readChromeCache, setStoreAppearanceCustomizeAllowed, startStoreChromeLiveSync } from '../../i18n/storeChrome';
 import { resolveStoreLogoSrc, withLogoCacheBust } from '../../utils/storeLogo';
 import { readStoreIdentity } from '../../themes/settings/storeIdentity';
 import { WhatsAppBrandIcon } from '../common/BrandIcons';
@@ -74,6 +76,7 @@ interface StoreSidebarProps {
   currentTab: string;
   onSelectTab: (tab: string) => void;
   mobileOpen?: boolean;
+  onMobileOpen?: () => void;
   onMobileClose?: () => void;
 }
 
@@ -85,6 +88,7 @@ const STORE_IOS_ICON_TINT: Record<string, string> = {
   inventory: '#30D158',
   orders: '#FF2D55',
   customers: '#34C759',
+  'customer-engagement': '#14B8A6',
   payments: '#AF52DE',
   shipping: '#5AC8FA',
   marketing: '#FF9F0A',
@@ -109,6 +113,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
   currentTab,
   onSelectTab,
   mobileOpen = false,
+  onMobileOpen,
   onMobileClose,
 }) => {
   const { activeStore, switchToMaster, canAccessMaster, storeActiveTheme } = useTenant();
@@ -210,9 +215,55 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
     if (mobileOpen) setCollapsed(false);
   }, [mobileOpen]);
 
+  const [drawerShown, setDrawerShown] = useState(false);
+  const [drawerSlide, setDrawerSlide] = useState(false);
+  const [drawerSettled, setDrawerSettled] = useState(false);
+
+  useEffect(() => {
+    const reduce =
+      typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (mobileOpen) {
+      setDrawerShown(true);
+      setDrawerSettled(false);
+      if (reduce) {
+        setDrawerSlide(true);
+        setDrawerSettled(true);
+        return;
+      }
+      let inner = 0;
+      const outer = window.requestAnimationFrame(() => {
+        inner = window.requestAnimationFrame(() => setDrawerSlide(true));
+      });
+      const settle = window.setTimeout(() => setDrawerSettled(true), 320);
+      return () => {
+        window.cancelAnimationFrame(outer);
+        window.cancelAnimationFrame(inner);
+        window.clearTimeout(settle);
+      };
+    }
+    setDrawerSettled(false);
+    if (reduce) {
+      setDrawerSlide(false);
+      setDrawerShown(false);
+      return;
+    }
+    // One frame at translate 0 so close animates from none (settled) off-canvas.
+    let closeFrame = 0;
+    const settleFrame = window.requestAnimationFrame(() => {
+      closeFrame = window.requestAnimationFrame(() => setDrawerSlide(false));
+    });
+    const hide = window.setTimeout(() => setDrawerShown(false), 320);
+    return () => {
+      window.cancelAnimationFrame(settleFrame);
+      window.cancelAnimationFrame(closeFrame);
+      window.clearTimeout(hide);
+    };
+  }, [mobileOpen]);
+
   useEffect(() => {
     let stop = false;
     const storeId = activeStore.id;
+    setStoreAppearanceCustomizeAllowed(storeId, Boolean(activeStore.appearanceCustomize));
     const cached = readChromeCache(storeId);
     bindStoreChrome(storeId, cached);
     const seen = currentChromeRevision();
@@ -232,7 +283,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
       window.clearTimeout(timer);
       stopLive();
     };
-  }, [activeStore.id]);
+  }, [activeStore.id, activeStore.appearanceCustomize]);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [controlsEpoch, setControlsEpoch] = useState(0);
 
@@ -318,6 +369,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
   const isProductsFamily = ['products', 'categories', 'brands', 'media', 'ai-product-import'].includes(currentTab);
   const isInventoryFamily = currentTab === 'inventory';
   const isOrdersFamily = ['orders', 'invoices', 'appointments'].includes(currentTab);
+  const isEngagementFamily = ['customer-engagement', 'customer-questions', 'customer-reviews'].includes(currentTab);
   const isPaymentsFamily = currentTab === 'payments';
   const isCanvaFamily =
     currentTab === 'canva' ||
@@ -382,6 +434,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
     products: true,
     inventory: isInventoryFamily,
     orders: isOrdersFamily,
+    'customer-engagement': isEngagementFamily,
     payments: isPaymentsFamily,
     themes: isThemesFamily,
     canva: isCanvaFamily,
@@ -405,6 +458,9 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
     }
     if (isOrdersFamily) {
       setOpenSubmenus((prev) => ({ ...prev, orders: true }));
+    }
+    if (isEngagementFamily) {
+      setOpenSubmenus((prev) => ({ ...prev, 'customer-engagement': true }));
     }
     if (isPaymentsFamily) {
       setOpenSubmenus((prev) => ({ ...prev, payments: true }));
@@ -437,6 +493,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
     isProductsFamily,
     isInventoryFamily,
     isOrdersFamily,
+    isEngagementFamily,
     isPaymentsFamily,
     isThemesFamily,
     isCanvaFamily,
@@ -456,6 +513,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
       { id: 'orders', icon: ShoppingCart },
       { id: 'payments', icon: CreditCard },
       { id: 'customers', icon: Users },
+      { id: 'customer-engagement', icon: MessageCircle },
       { id: 'shipping', icon: Truck },
       { id: 'marketing', icon: Megaphone },
       { id: 'whatsapp', icon: Mail },
@@ -491,14 +549,29 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
 
   return (
     <>
-    {mobileOpen ? (
+    {drawerShown ? (
       <button
         type="button"
         className="unity-mobile-nav-backdrop lg:hidden"
+        data-closing={mobileOpen ? 'false' : 'true'}
         aria-label={isAr ? 'إغلاق القائمة' : 'Close menu'}
         onClick={onMobileClose}
       />
     ) : null}
+    {typeof document !== 'undefined' && !drawerShown
+      ? createPortal(
+          <button
+            type="button"
+            className="unity-mobile-nav-fab lg:hidden"
+            aria-label={isAr ? 'فتح القائمة' : 'Open menu'}
+            aria-expanded={false}
+            onClick={() => onMobileOpen?.()}
+          >
+            <Menu className="w-5 h-5" aria-hidden />
+          </button>,
+          document.body,
+        )
+      : null}
     <aside
       className="unity-aside flex flex-col shrink-0 select-none border-e transition-[width] duration-200 max-lg:pointer-events-auto"
       style={{
@@ -516,7 +589,18 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
       data-chrome="store-sidebar"
       data-collapsed={collapsed ? 'true' : 'false'}
       data-mobile-drawer="true"
-      data-mobile-open={mobileOpen ? 'true' : 'false'}
+      data-mobile-open={drawerSlide ? 'true' : 'false'}
+      data-mobile-shown={drawerShown ? 'true' : 'false'}
+      data-mobile-settled={drawerSettled ? 'true' : 'false'}
+      onTransitionEnd={(e) => {
+        if (e.target !== e.currentTarget || e.propertyName !== 'transform') return;
+        if (e.currentTarget.getAttribute('data-mobile-open') === 'true') {
+          setDrawerSettled(true);
+          return;
+        }
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (rect.right < 8 || rect.left > window.innerWidth - 8) setDrawerShown(false);
+      }}
     >
       {/* Header: Souq Platform · store card · toggle — glass density via CSS tokens */}
       <div
@@ -707,6 +791,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
           const isProducts = item.id === 'products';
           const isInventory = item.id === 'inventory';
           const isOrders = item.id === 'orders';
+          const isEngagement = item.id === 'customer-engagement';
           const isPayments = item.id === 'payments';
           const isThemes = item.id === 'themes';
           const isCanva = item.id === 'canva';
@@ -723,6 +808,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
             (isProducts ||
               isInventory ||
               isOrders ||
+              isEngagement ||
               isPayments ||
               isThemes ||
               isCanva ||
@@ -738,6 +824,8 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                 ? isInventoryFamily
                 : isOrders
                   ? isOrdersFamily
+                  : isEngagement
+                    ? isEngagementFamily
                   : isPayments
                     ? isPaymentsFamily
                     : isThemes
@@ -783,6 +871,9 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                     void import('./StoreInventory');
                   } else if (item.id === 'customers') {
                     void import('./StoreCustomers');
+                  } else if (item.id === 'customer-engagement') {
+                    void import('./engagement/CustomerQuestionsPage');
+                    void import('./engagement/CustomerReviewsPage');
                   } else if (item.id === 'settings') {
                     void import('./StoreSettings');
                   } else if (item.id === 'pages') {
@@ -812,6 +903,9 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                     void import('./StoreInventory');
                   } else if (item.id === 'customers') {
                     void import('./StoreCustomers');
+                  } else if (item.id === 'customer-engagement') {
+                    void import('./engagement/CustomerQuestionsPage');
+                    void import('./engagement/CustomerReviewsPage');
                   } else if (item.id === 'settings') {
                     void import('./StoreSettings');
                   } else if (item.id === 'pages') {
@@ -851,6 +945,11 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                     if (isShipping) {
                       openShippingHub();
                       setOpenSubmenus((prev) => ({ ...prev, shipping: true }));
+                      return;
+                    }
+                    if (isEngagement) {
+                      selectTab('customer-questions');
+                      setOpenSubmenus((prev) => ({ ...prev, 'customer-engagement': true }));
                       return;
                     }
                     if (isActive) {
@@ -1076,6 +1175,32 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                         onClick={() => openInventoryView(sub.view)}
                         className={`w-full text-start py-1.5 px-2 rounded-lg text-[11.5px] transition-colors flex items-center gap-2 cursor-pointer ${
                           subActive
+                            ? 'font-bold text-white bg-white/15 shadow-xs'
+                            : 'font-semibold text-slate-200 hover:text-white hover:bg-white/10'
+                        }`}
+                      >
+                        <span className="store-subnav-dot" aria-hidden="true" />
+                        <span className="truncate">{isAr ? sub.labelAr : sub.labelEn}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {isEngagement && !collapsed && isSubmenuOpen && isActive && (
+                <div className="store-subnav ps-7 pe-1 space-y-0.5 py-1">
+                  {[
+                    { id: 'customer-questions', labelAr: 'أسئلة العملاء', labelEn: 'Customer Questions' },
+                    { id: 'customer-reviews', labelAr: 'تقييمات العملاء', labelEn: 'Customer Reviews' },
+                  ].map((sub) => {
+                    const isSubActive = currentTab === sub.id;
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => selectTab(sub.id)}
+                        className={`w-full text-start py-1.5 px-2 rounded-lg text-[11.5px] transition-colors flex items-center gap-2 cursor-pointer ${
+                          isSubActive
                             ? 'font-bold text-white bg-white/15 shadow-xs'
                             : 'font-semibold text-slate-200 hover:text-white hover:bg-white/10'
                         }`}

@@ -2663,7 +2663,11 @@ if (preg_match('#^/stores/([^/]+)/reviews#', $uri, $mRev) || $uri === '/reviews'
         exit;
     }
 
-    $st = $pdo->prepare("SELECT * FROM reviews WHERE store_id = ? ORDER BY id ASC");
+    $approvedOnly = isset($_GET['approved_only']) && (string) $_GET['approved_only'] !== '0';
+    $sql = $approvedOnly
+        ? "SELECT * FROM reviews WHERE store_id = ? AND is_active = 1 ORDER BY id ASC"
+        : "SELECT * FROM reviews WHERE store_id = ? ORDER BY id ASC";
+    $st = $pdo->prepare($sql);
     $st->execute([$targetStore]);
     $rows = $st->fetchAll();
     echo json_encode([
@@ -4284,6 +4288,11 @@ if (
 }
 
 if (souq_live_extensions_dispatch($pdo, $uri, $method, (string)$storeId, is_array($inputData) ? $inputData : [])) {
+    exit;
+}
+
+require_once __DIR__ . '/customer_engagement.php';
+if (souq_customer_engagement_dispatch($pdo, $uri, $method, (string)$storeId, is_array($inputData) ? $inputData : [])) {
     exit;
 }
 

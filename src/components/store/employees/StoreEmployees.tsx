@@ -47,6 +47,7 @@ import {
 import { emailGuardMessage, guardStorefrontEmail } from '../../../utils/emailGuard';
 import { readAuthSession } from '../../../auth/session';
 import { TeamPermissionMatrix } from './TeamPermissionMatrix';
+import { EmployeeActivityMobile, EmployeeMobileCards } from './EmployeeMobileCards';
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -70,6 +71,12 @@ function formatWhen(iso: string | null | undefined, locale: string): string {
   } catch {
     return d.toLocaleString();
   }
+}
+
+function statusLabel(status: EmployeeStatus, isAr: boolean): string {
+  if (status === 'active') return isAr ? 'نشط' : 'Active';
+  if (status === 'pending') return isAr ? 'قيد الانتظار' : 'Pending';
+  return isAr ? 'موقوف' : 'Suspended';
 }
 
 function formatDateOnly(iso: string | null | undefined, locale: string): string {
@@ -429,7 +436,7 @@ export const StoreEmployees: React.FC = () => {
 
   return (
     <div
-      className="u-page u-emp-page p-4 sm:p-6 max-w-[1400px] mx-auto min-w-0 w-full flex flex-col"
+      className="u-page u-emp-page u-emp-list p-4 sm:p-6 max-w-[1400px] mx-auto min-w-0 w-full flex flex-col"
       style={{ color: 'var(--text)' }}
     >
       <GlobalModal
@@ -619,7 +626,7 @@ export const StoreEmployees: React.FC = () => {
                     <card.Icon className="w-5 h-5" strokeWidth={2.25} />
                   </span>
                   <div className="min-w-0">
-                    <div className="u-emp-kpi__label truncate">{card.label}</div>
+                    <div className="u-emp-kpi__label">{card.label}</div>
                     <div className="u-emp-kpi__value">{loading ? '—' : card.value}</div>
                   </div>
                 </div>
@@ -645,7 +652,7 @@ export const StoreEmployees: React.FC = () => {
                 placeholder={isAr ? 'البحث بالاسم أو البريد...' : 'Search by name or email...'}
               />
             </div>
-            <div className="w-[160px] shrink-0">
+            <div className="u-emp-filter">
               <PortalSelect
                 value={roleFilter}
                 onChange={(v) => {
@@ -656,7 +663,7 @@ export const StoreEmployees: React.FC = () => {
                 placeholder={isAr ? 'كل الأدوار' : 'All Roles'}
               />
             </div>
-            <div className="w-[160px] shrink-0">
+            <div className="u-emp-filter">
               <PortalSelect
                 value={statusFilter}
                 onChange={(v) => {
@@ -670,7 +677,34 @@ export const StoreEmployees: React.FC = () => {
           </div>
 
           <div className="u-emp-table-card">
-            <div className="overflow-x-auto">
+            <EmployeeMobileCards
+              loading={loading}
+              rows={pageRows}
+              selected={selected}
+              isOwner={isOwner}
+              isAr={isAr}
+              locale={locale}
+              menuFor={menuFor}
+              onToggle={(id) => {
+                setSelected((prev) => {
+                  const next = new Set(prev);
+                  if (next.has(id)) next.delete(id);
+                  else next.add(id);
+                  return next;
+                });
+              }}
+              onEdit={openEdit}
+              onMenu={(row, anchor) => {
+                if (menuFor === row.id) {
+                  setMenuFor(null);
+                  menuAnchorRef.current = null;
+                  return;
+                }
+                menuAnchorRef.current = anchor;
+                setMenuFor(row.id);
+              }}
+            />
+            <div className="u-emp-table-scroll">
               <table className="w-full text-sm min-w-[860px]">
                 <thead>
                   <tr>
@@ -759,17 +793,7 @@ export const StoreEmployees: React.FC = () => {
                               style={{ background: st.bg, color: st.fg }}
                             >
                               <StatusIcon className="w-3 h-3" />
-                              {row.status === 'active'
-                                ? isAr
-                                  ? 'نشط'
-                                  : 'Active'
-                                : row.status === 'pending'
-                                  ? isAr
-                                    ? 'قيد الانتظار'
-                                    : 'Pending'
-                                  : isAr
-                                    ? 'موقوف'
-                                    : 'Suspended'}
+                              {statusLabel(row.status, isAr)}
                             </span>
                           </td>
                           <td className="whitespace-nowrap" style={{ color: 'var(--muted)' }}>
@@ -898,7 +922,9 @@ export const StoreEmployees: React.FC = () => {
                 {isAr ? 'لا توجد سجلات' : 'No records found'}
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+              <EmployeeActivityMobile rows={activity} locale={locale} />
+              <div className="u-emp-activity-scroll overflow-x-auto">
                 <table className="w-full text-sm min-w-[720px]">
                   <thead>
                     <tr>
@@ -925,6 +951,7 @@ export const StoreEmployees: React.FC = () => {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </div>
     </div>

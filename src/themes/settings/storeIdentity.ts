@@ -8,10 +8,10 @@ import { resolveStoreLogoSrc } from '../../utils/storeLogo';
 import { isRetiredContactDigits, scrubPublicEmail, syncStoreContactIntoTheme } from './storeContact';
 
 /**
- * Platform default portal login full-bleed BG (modern Arabic desk: iMac / laptop / iPhone).
+ * Platform default portal login full-bleed BG (Souq pack scene).
  * Stable public/ path — never a Vite content-hash URL (those break after every rebuild).
  */
-export const DEFAULT_LOGIN_SIDE_IMAGE = '/images/login-side-saudi-modern-devices.jpg';
+export const DEFAULT_LOGIN_SIDE_IMAGE = '/images/shared/login-souq-pack.webp';
 
 /** True when URL is empty or any known platform/legacy login BG (not a merchant upload). */
 export function isDefaultLoginSideImage(url: unknown): boolean {
@@ -19,8 +19,9 @@ export function isDefaultLoginSideImage(url: unknown): boolean {
   const t = url.trim();
   if (!t) return true;
   if (t === DEFAULT_LOGIN_SIDE_IMAGE) return true;
-  // public/ aliases + old sheikh art + any Vite-hashed /assets/login-side-* copy
+  // public/ aliases + old login art + any Vite-hashed /assets/login-side-* copy
   return /(^|\/)(images\/)?login-side-saudi-(modern-devices|sheikh-laptop)\.(jpe?g|webp|png)(\?|#|$)/i.test(t)
+    || /(^|\/)images\/shared\/login-souq-pack\.(jpe?g|webp|png)(\?|#|$)/i.test(t)
     || /(^|\/)assets\/login-side-saudi-[^/?#]+\.(jpe?g|webp|png)(\?|#|$)/i.test(t);
 }
 

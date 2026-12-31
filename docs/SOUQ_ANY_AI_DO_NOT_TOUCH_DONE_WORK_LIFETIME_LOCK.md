@@ -36,13 +36,13 @@ Chat history transfer **nahi** hoti — is liye yeh file + rule repo mein hain.
 
 ## 3) Agent duty
 
-1. Nayi ya purani chat → pehle yeh lock + look READ FIRST + AGENTS + LOG/BACKLOG.  
+1. Nayi ya purani chat → pehle **`docs/SOUQ_AI_RULES.md`** + LOG/BACKLOG.  
 2. OPEN / Owner-named kaam hi karo. Done surfaces mat kholo.  
 3. Unlock = Owner **surface + change** naam se.  
 4. Deploy / push sirf Owner ask.
 
 **Owner paste (nayi chat):**  
-`Pehle SOUQ_ANY_AI_DO_NOT_TOUCH_DONE_WORK + LOOK_UI_OLD_FILES + AGENTS. Done kaam mat chhedo. Deploy sirf jab main bolun.`
+`Pehle docs/SOUQ_AI_RULES.md. Done kaam mat chhedo. Deploy sirf jab main bolun.`
 
 ---
 

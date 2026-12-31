@@ -21,6 +21,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "check:lean": "node scripts/check/lean-code.mjs",
+    "docs:ai-rules": "node scripts/docs/build-ai-rules.mjs",
     "media:upload": "node scripts/media/upload-images.mjs",
     "backup": "node scripts/backup-database.js",
     "backup:store": "node scripts/backup-database.js --scope=store",

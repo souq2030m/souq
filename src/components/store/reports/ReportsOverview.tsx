@@ -297,11 +297,6 @@ export const ReportsOverview: React.FC<ReportsOverviewProps> = ({
     return [];
   }, [apiData, storeProducts, storeOrders, totalVisits, isAr]);
 
-  // Top Landing Pages
-  const topLandingPages = useMemo(() => {
-    return [];
-  }, []);
-
   // Customer Segmentation
   const totalCustomersCalculated = apiData?.customer_segments?.total ?? storeCustomers.length;
   const newCust = apiData?.customer_segments?.new ?? storeCustomers.filter(c => (c.totalOrders || (c as any).ordersCount || 0) <= 1).length;
@@ -851,159 +846,39 @@ export const ReportsOverview: React.FC<ReportsOverviewProps> = ({
         </div>
       </div>
 
-      {/* ═══════════════════════════════════════════════════════════════ */}
-      {/* SECTION: (1) CONV BY PLATFORM  (2) LANDING / HEATMAP — 2 cards */}
-      {/* ═══════════════════════════════════════════════════════════════ */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Card 1: Conversion Rate by Source Platform */}
-        <div className="min-w-0 p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="font-bold text-sm text-slate-900 dark:text-white">
-              {isAr ? 'معدل التحويل حسب المنصة' : 'Conversion Rate by Source Platform'}
-            </h3>
-            <select className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 font-semibold text-slate-700 dark:text-slate-300 outline-none cursor-pointer">
-              <option>{isAr ? 'معدل التحويل' : 'Conversion Rate'}</option>
-              <option>{isAr ? 'الإيرادات' : 'Revenue'}</option>
-            </select>
-          </div>
-
-          {/* Horizontal Bar List */}
-          <div className="space-y-2 text-xs font-semibold my-auto">
-            {conversionBySource.map((src) => {
-              const widthVal = `${Math.min(100, parseFloat(src.rate) * 16)}%`;
-              return (
-                <div key={src.nameEn} className="flex items-center gap-2">
-                  <div className="w-24 shrink-0 flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
-                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: src.color }} />
-                    <span className="truncate">{isAr ? src.nameAr : src.nameEn}</span>
-                  </div>
-                  <div className="flex-1 bg-slate-100 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-500"
-                      style={{ width: widthVal, backgroundColor: src.color }}
-                    />
-                  </div>
-                  <span className="w-10 text-end font-bold text-slate-900 dark:text-white tabular-nums text-[11px]">
-                    {src.rate}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+      {/* Conversion Rate by Source Platform — real order sources / real visits */}
+      <div className="min-w-0 p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs flex flex-col justify-between">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+            {isAr ? 'معدل التحويل حسب المنصة' : 'Conversion Rate by Source Platform'}
+          </h3>
         </div>
 
-        {/* Card 2: Top Landing Pages & Heatmap Preview */}
-        <div className="min-w-0 p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs flex flex-col justify-between space-y-4">
-          {/* Top Landing Pages Table */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="font-bold text-sm text-slate-900 dark:text-white">
-                {isAr ? 'أعلى صفحات الهبوط' : 'Top Landing Pages'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => onNavigateToTab('behavior')}
-                className="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-              >
-                {isAr ? 'عرض الكل' : 'View all'}
-              </button>
-            </div>
-
-            <div className="overflow-x-auto scrollbar-thin">
-              <table className="w-full text-[11px] min-w-[280px]">
-                <thead>
-                  <tr className="text-slate-400 border-b border-slate-100 dark:border-slate-800 text-start">
-                    <th className="py-1 px-1 font-medium text-start whitespace-nowrap">{isAr ? 'الصفحة' : 'Page'}</th>
-                    <th className="py-1 px-1 font-medium text-center whitespace-nowrap">{isAr ? 'الجلسات' : 'Sessions'}</th>
-                    <th className="py-1 px-1 font-medium text-end whitespace-nowrap">{isAr ? 'معدل التحويل' : 'Conversion Rate'}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-semibold">
-                  {topLandingPages.length === 0 ? (
-                    <tr>
-                      <td colSpan={3} className="py-6 text-center text-slate-400 dark:text-slate-500">
-                        {isAr ? 'لا توجد بيانات زيارات' : 'No records found'}
-                      </td>
-                    </tr>
-                  ) : (
-                    topLandingPages.map((lp) => (
-                      <tr key={lp.page} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                        <td className="py-1.5 px-1 text-slate-700 dark:text-slate-300 font-mono text-[10px] truncate max-w-[120px]" dir="ltr">
-                          {lp.page}
-                        </td>
-                        <td className="py-1.5 px-1 text-center text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
-                          {lp.sessions.toLocaleString()}
-                        </td>
-                        <td className="py-1.5 px-1 text-end font-bold text-emerald-600 tabular-nums whitespace-nowrap">
-                          {lp.conv}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Heatmap Preview Cards */}
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
-            <div className="flex items-center justify-between mb-2">
-              <h4 className="font-bold text-xs text-slate-900 dark:text-white">
-                {isAr ? 'معاينة الخرائط الحرارية' : 'Heatmap Preview'}
-              </h4>
-              <button
-                type="button"
-                onClick={() => onNavigateToTab('behavior')}
-                className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-              >
-                {isAr ? 'عرض الخرائط الحرارية >' : 'View heatmaps >'}
-              </button>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              {/* Heatmap 1: Homepage */}
-              <div className="space-y-1 text-center cursor-pointer group" onClick={() => onNavigateToTab('behavior')}>
-                <div className="relative h-14 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900 flex items-center justify-center">
-                  <div className="absolute inset-0 bg-gradient-to-tr from-blue-600 via-amber-400 to-rose-600 opacity-60 blur-xs" />
-                  <div className="absolute w-5 h-5 rounded-full bg-red-500/80 blur-xs top-2 left-3" />
-                  <span className="relative z-10 text-[9px] font-bold text-white bg-black/40 px-1.5 py-0.5 rounded truncate">
-                    {isAr ? 'الرئيسية' : 'Home'}
-                  </span>
+        <div className="space-y-2 text-xs font-semibold my-auto">
+          {conversionBySource.length === 0 ? (
+            <p className="py-4 text-center text-slate-400 dark:text-slate-500 text-xs font-semibold">
+              {isAr ? 'لا توجد بيانات زيارات' : 'No records found'}
+            </p>
+          ) : conversionBySource.map((src) => {
+            const widthVal = `${Math.min(100, parseFloat(src.rate) * 16)}%`;
+            return (
+              <div key={src.nameEn} className="flex items-center gap-2">
+                <div className="w-24 shrink-0 flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: src.color }} />
+                  <span className="truncate">{isAr ? src.nameAr : src.nameEn}</span>
                 </div>
-                <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 block truncate group-hover:text-blue-600">
-                  {isAr ? 'الصفحة الرئيسية' : 'Homepage'}
+                <div className="flex-1 bg-slate-100 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{ width: widthVal, backgroundColor: src.color }}
+                  />
+                </div>
+                <span className="w-10 text-end font-bold text-slate-900 dark:text-white tabular-nums text-[11px]">
+                  {src.rate}
                 </span>
               </div>
-
-              {/* Heatmap 2: Product Page */}
-              <div className="space-y-1 text-center cursor-pointer group" onClick={() => onNavigateToTab('behavior')}>
-                <div className="relative h-14 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900 flex items-center justify-center">
-                  <div className="absolute inset-0 bg-gradient-to-r from-emerald-500 via-yellow-400 to-purple-600 opacity-60 blur-xs" />
-                  <div className="absolute w-6 h-6 rounded-full bg-orange-500/80 blur-xs top-3 right-3" />
-                  <span className="relative z-10 text-[9px] font-bold text-white bg-black/40 px-1.5 py-0.5 rounded truncate">
-                    {isAr ? 'المنتج' : 'Product'}
-                  </span>
-                </div>
-                <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 block truncate group-hover:text-blue-600">
-                  {isAr ? 'صفحة المنتج' : 'Product Page'}
-                </span>
-              </div>
-
-              {/* Heatmap 3: Checkout Page */}
-              <div className="space-y-1 text-center cursor-pointer group" onClick={() => onNavigateToTab('behavior')}>
-                <div className="relative h-14 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900 flex items-center justify-center">
-                  <div className="absolute inset-0 bg-gradient-to-bl from-teal-400 via-sky-500 to-indigo-600 opacity-60 blur-xs" />
-                  <div className="absolute w-5 h-5 rounded-full bg-pink-500/80 blur-xs bottom-2 left-4" />
-                  <span className="relative z-10 text-[9px] font-bold text-white bg-black/40 px-1.5 py-0.5 rounded truncate">
-                    {isAr ? 'الدفع' : 'Checkout'}
-                  </span>
-                </div>
-                <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 block truncate group-hover:text-blue-600">
-                  {isAr ? 'صفحة الدفع' : 'Checkout Page'}
-                </span>
-              </div>
-            </div>
-          </div>
+            );
+          })}
         </div>
       </div>
 

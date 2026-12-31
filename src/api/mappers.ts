@@ -113,10 +113,12 @@ export function mapStore(row: ApiStoreRow): Store {
         : Boolean(row.login_email_active),
     plan: mapPlan(row.plan),
     masterGrantedPro: Boolean(row.master_granted_pro),
-    appearanceCustomize: Boolean(
-      (row as { appearance_customize?: unknown }).appearance_customize ??
-        (row as { appearanceCustomize?: unknown }).appearanceCustomize,
-    ),
+    appearanceCustomize: (() => {
+      const v =
+        (row as { appearance_customize?: unknown }).appearance_customize ??
+        (row as { appearanceCustomize?: unknown }).appearanceCustomize;
+      return v === true || v === 1 || v === '1';
+    })(),
     canvaTemplatesPerCategory:
       row.canva_templates_per_category == null || row.canva_templates_per_category === ''
         ? null

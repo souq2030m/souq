@@ -478,6 +478,10 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
         <img
           src={loginSideImageUrl || DEFAULT_LOGIN_SIDE_IMAGE}
           alt=""
+          width={1920}
+          height={1080}
+          decoding="async"
+          fetchPriority="high"
           className="portal-auth-full-bg-img"
           onError={(e) => {
             const img = e.currentTarget;

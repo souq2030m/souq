@@ -5,8 +5,9 @@
 
 | Path | Purpose |
 |------|---------|
-| `AGENTS.md` | Boot + locks + commands for every new agent |
-| `.cursor/rules/` | Always-on project laws (deploy, zero-mock, i18n, locks) |
+| `docs/SOUQ_AI_RULES.md` | One pack of every work rule for every AI |
+| `AGENTS.md` | Hosts + commands for every new agent |
+| `.cursor/rules/` | Cursor auto-load source; regenerate the pack with `npm run docs:ai-rules` |
 | `.cursor/skills/` | e.g. release-gate-trio |
 | `stores/<slug>/` | Per-store map + new store-only code, scripts, docs (`store-folders-lean-code.mdc`) |
 | `src/` | Vite React admin SPA + storefront theme runtime |

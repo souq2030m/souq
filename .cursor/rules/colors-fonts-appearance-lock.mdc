@@ -1,0 +1,28 @@
+---
+description: Colors & Fonts merchant customize locked until Master Appearance ON
+alwaysApply: true
+---
+
+# Colors & Fonts · Appearance lock (LIFETIME)
+
+**Owner order (2026-12-31):** Store Settings → **Colors & Fonts** lock. Screenshot surface = Page colors (BG / text / button / modal / sidebar / scrollbar / hover) + fonts + chrome backgrounds.
+
+## Absolute
+
+1. Default for **every** `store_id` = **Appearance OFF**. Holst look. Merchant cannot Apply / Save colors or fonts.
+2. Unlock only from **Master → Stores → Appearance: ON** (`appearance_customize` / `appearanceCustomize`). Master PATCH only.
+3. Localhost does **not** bypass the lock.
+4. New stores provision with `appearance_customize = 0`.
+5. Saved `chromeBrand` stays in MySQL. Lock paints Holst; it does not wipe merchant colors. Master ON restores the saved look.
+6. Page look stays as Owner screenshot: Page colors grid, History / Restore / Defaults, Apply, Text preview. No redesign.
+
+## Ban
+
+- Auto-unlock on localhost, new merchant, or UI hide without server flag
+- Merchant self-toggle of `appearance_customize`
+- Restyle Colors & Fonts without Owner unlock
+- Cross-store chrome / color copy
+
+## Status
+
+Touch Colors & Fonts → **Ho gaya** / **Baqi** + confirm Appearance OFF default + Master-only unlock.

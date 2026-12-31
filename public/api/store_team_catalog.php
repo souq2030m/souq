@@ -206,6 +206,7 @@ function souq_team_abilities_from_matrix(array $matrix): array
     $map = [
         'products' => 'products', 'media' => 'products', 'categories' => 'products', 'brands' => 'products', 'inventory' => 'products',
         'orders' => 'orders', 'invoices' => 'orders', 'customers' => 'customers',
+        'customer-engagement' => 'customers', 'customer-questions' => 'customers', 'customer-reviews' => 'customers',
         'marketing' => 'coupons', 'coupons' => 'coupons', 'loyalty' => 'coupons', 'campaigns' => 'coupons',
         'shipping' => 'shipping', 'seo' => 'seo', 'blog' => 'seo',
         'themes' => 'themes', 'canva' => 'themes', 'appstore' => 'themes', 'ai-media' => 'themes', 'mobile-app' => 'settings', 'pages' => 'themes',

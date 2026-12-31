@@ -1184,16 +1184,6 @@ export const BrandingPanel: React.FC<{
     setSidebarActive(false);
     setHoverActive(false);
     setScrollbarActive(false);
-    onStoreColorsChange?.({
-      bg: null,
-      text: null,
-      button: null,
-      modal: null,
-      modalHeader: null,
-      sidebar: null,
-      hoverText: null,
-      scrollbar: null,
-    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- lock gate only
   }, [storeScoped, customizeEnabled]);
 

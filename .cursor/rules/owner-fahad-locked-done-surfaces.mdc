@@ -24,6 +24,7 @@ alwaysApply: true
 | Design Studio + Growth Advisor + admin responsive (2026-12-11) | **DEPLOYED + LOCKED:** Canva/PPTX open no hang (`canvaPptxPackHydrate` race + skip heavy composite) · Growth Advisor shows **all real** missing signals (no soft 2-card cap; Laravel + `public/api` dual path) · store admin responsive laptop→desktop (`portal-tokens` + Home `lg:grid-cols-12`) — no redesign / no reopen without Owner |
 | Chunk / deploy safety | `vite-chunk-404-lifetime-lock` · snap deploy — no “fix” that reopens |
 | Fixed look + Gitleaks + live ultra-fast (2026-12-18) | **LIFETIME:** jo fix ho chuka — sab look · Gitleaks · ultra-fast central/flowers/har jagah — touch nahi jab tak Owner ijazat na de · `owner-fixed-look-gitleaks-ultrafast-lifetime-lock.mdc` |
+| Colors & Fonts Appearance lock (2026-12-31) | Default **Appearance OFF** · Holst · Master ON unlock · `colors-fonts-appearance-lock.mdc` |
 
 ## Absolute
 

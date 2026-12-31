@@ -22,7 +22,7 @@ Includes 2026-12-18 store-admin look slices (title-row headers, marketing/comms,
 
 ## 2) Agent duty
 
-1. Nayi chat → yeh lock + look READ FIRST padho.  
+1. Nayi chat → **`docs/SOUQ_AI_RULES.md`** padho.  
 2. OPEN / Owner-named bug hi fix. Frozen look / Gitleaks gate / ultra-fast scripts **mat kholo**.  
 3. Deploy / push sirf Owner ask (`no-deploy-without-ask` · `owner-fahad-deploy-push-verify`).  
 4. Unlock = Owner surface + change naam se.

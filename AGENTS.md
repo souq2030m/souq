@@ -1,7 +1,7 @@
 # AGENTS.md — Cursor / AI Handoff (READ THIS FIRST)
 
 **Brand:** منصة سوق / Souq Platform (Unityteck KSA multi-store e-commerce SaaS)  
-**Purpose:** Dusre Cursor account / naye AI session mein yeh file + `.cursor/rules/` kaafi hain. Project history explain karne ki zaroorat **nahi**.
+**Purpose:** Dusre Cursor account / naye AI session mein **`docs/SOUQ_AI_RULES.md`** kaafi hai. Project history explain karne ki zaroorat **nahi**.
 
 > Chat history account se transfer **nahi** hoti. Rules + docs **repo ke andar** hain — wohi transfer hoti hai.
 
@@ -11,17 +11,15 @@
 
 **Owner law:** Nayi chat / naya account / cloud agent = **pehli action** yeh boot. Purani chat se assume **mat** karo. Code, redesign, ya deploy **banned** jab tak yeh steps na hue.
 
-1. **PEHLE** read **`docs/SOUQ_ANY_AI_DO_NOT_TOUCH_DONE_WORK_LIFETIME_LOCK.md`** + **`docs/SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md`** + rule **`any-ai-do-not-touch-done-work-lifetime-lock.mdc`** + **`look-ui-old-files-read-first.mdc`** + **`owner-fixed-look-gitleaks-ultrafast-lifetime-lock.mdc`** — done kaam · Look · UI/UX · Gitleaks · live ultra-fast · **purani working files/data** mat kharab karo. Har AI (ChatGPT / Cursor / Cloud / Gemini) · nayi + purani chat.
-2. **PEHLE** read **`docs/SOUQ_EXECUTION_LOG.md`** + **`docs/SOUQ_BACKLOG.md`** + **`docs/SOUQ_CHAT_HANDOFF_PATH_RULE.md`** — kaam kahan tak · **NEXT** task (chat history nahi aati).
-3. **PEHLE** read **this file** (`AGENTS.md`) end-to-end enough for §0–§3 + commands.
-4. **PEHLE** skim / obey **all** `.cursor/rules/*.mdc` (Cursor auto-loads alwaysApply). Especially: `new-chat-read-rules-first`, `look-ui-old-files-read-first`, `chat-handoff-path-rule`, `zero-mock-saudi-saas`, `no-deploy-without-ask`, `no-language-mix`, `do-not-break-working-final`, `owner-fahad-locked-done-surfaces`, `owner-fahad-deploy-push-verify`, `design-pixel-golden`, `coffee-frontend-ui-lock`, `live-verify-before-done`.
-5. **Themes / storefront work:** read `default-themes-full-dynamic-api-lock.mdc`.
-6. Deep context (task ke baad): `docs/00-master-project-goal.md` → `docs/01-phases-and-golden-rules.md`.
-7. **Inspect → Reuse → Extend → Test.** UI rebuild **banned**. New files follow `store-folders-lean-code.mdc`.
-8. Deploy **sirf** jab user explicitly bole (`deploy`, `deploy:fast`, `Hostinger pe bhejo`).
+1. **PEHLE** read **`docs/SOUQ_AI_RULES.md`** poori — yeh **ek** pack hai. Cursor / ChatGPT / Gemini / Antigravity / Claude / cloud agent sab yahi padhein. Done kaam · Look · UI/UX · lean code · Gitleaks · live ultra-fast · purani working files/data mat kharab karo.
+2. **PEHLE** read **`docs/SOUQ_EXECUTION_LOG.md`** + **`docs/SOUQ_BACKLOG.md`** — kaam kahan tak · **NEXT** task (chat history nahi aati).
+3. **PEHLE** read **this file** (`AGENTS.md`) §0–§3 + commands.
+4. Deep context (task ke baad): `docs/00-master-project-goal.md` → `docs/01-phases-and-golden-rules.md`.
+5. **Inspect → Reuse → Extend → Test.** UI rebuild **banned**. New files follow lean-code in the pack.
+6. Deploy **sirf** jab user explicitly bole (`deploy`, `deploy:fast`, `Hostinger pe bhejo`).
 
 **Owner paste (nayi chat mein bol sakte ho):**  
-`Pehle SOUQ_ANY_AI_DO_NOT_TOUCH_DONE_WORK + SOUQ_LOOK_UI_OLD_FILES_READ_FIRST + SOUQ_EXECUTION_LOG + SOUQ_BACKLOG + AGENTS. Wahi se NEXT. Done kaam / old look/data mat chhedo. Deploy only if I ask.`
+`Pehle docs/SOUQ_AI_RULES.md + SOUQ_EXECUTION_LOG + SOUQ_BACKLOG. Wahi se NEXT. Done kaam / old look/data mat chhedo. Deploy only if I ask.`
 
 ---
 
@@ -51,7 +49,7 @@
 | Designs (pixel truth) | `designs/` | Do not delete / invent UI |
 | Docs | `docs/` | Plans + execution |
 | Scripts | `scripts/` | deploy / smoke / gate |
-| Cursor rules | `.cursor/rules/` | Always-on agent law |
+| AI rules pack | `docs/SOUQ_AI_RULES.md` | Har AI yahi padhe · Cursor `.cursor/rules/` auto-load |
 | Skills | `.cursor/skills/` | e.g. release-gate-trio |
 
 Full stack: `docs/02-tech-stack-no-vps.md`
@@ -130,6 +128,7 @@ Against the host user cares about:
 
 | Need | Doc |
 |------|-----|
+| **All work rules (one pack)** | **`docs/SOUQ_AI_RULES.md`** |
 | **Full docs arrangement (index)** | **`docs/00-DOCS-INDEX.md`** |
 | North star | `docs/00-master-project-goal.md` |
 | Phases + golden rules | `docs/01-phases-and-golden-rules.md` |
@@ -154,10 +153,10 @@ Feature specs: `docs/requirements/` (if present) + `designs/**/*.docx`.
 ## 7) Other Cursor account — transfer steps (human)
 
 1. Same PC: dusre Cursor account se **isi folder** ko Open Folder — ya Git clone of this repo.
-2. Confirm `.cursor/rules/` aur `AGENTS.md` clone/folder ke andar hain.
+2. Confirm `docs/SOUQ_AI_RULES.md` aur `AGENTS.md` clone/folder ke andar hain.
 3. `.env` / `apps/api/.env` **manually copy** (gitignored — secrets account se nahi aate).
 4. Naye chat mein bas yeh bolo (optional but recommended):  
-   `Read AGENTS.md + all .cursor/rules first. Do not rebuild. Deploy only if I ask.`
+   `Read docs/SOUQ_AI_RULES.md first. Do not rebuild. Deploy only if I ask.`
 5. **Purani chat history transfer nahi hoti** — is liye yeh files hain. Agent **pehle** §0 boot + saari rules padhe.
 
 ---

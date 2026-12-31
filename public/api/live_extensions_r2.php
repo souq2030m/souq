@@ -291,7 +291,7 @@ function souq_store_payload(array $row): array
         $data['masterGrantedPro'] = $granted;
     }
     if (array_key_exists('appearance_customize', $row) && $row['appearance_customize'] !== null) {
-        $appearanceOn = (bool) $row['appearance_customize'];
+        $appearanceOn = filter_var($row['appearance_customize'], FILTER_VALIDATE_BOOLEAN);
         $data['appearance_customize'] = $appearanceOn;
         $data['appearanceCustomize'] = $appearanceOn;
     } else {
@@ -2309,7 +2309,7 @@ function souq_provision_onboard_store(PDO $pdo, array $invite, string $storeId, 
             'category' => $category !== '' ? $category : 'General',
             'logo' => 'store',
             'master_granted_pro' => $grantedPro,
-            'appearance_customize' => 1,
+            'appearance_customize' => 0,
             'subscription_status' => 'pending',
             'demo_domain' => $demoDomain,
             'login_email_active' => 0,

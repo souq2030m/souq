@@ -3,9 +3,10 @@
 **User order:** Dusre Cursor account / naye chat mein project dubara explain **mat** karwao. Context **repo ke andar** hai.
 
 ## First read
-- Root **`AGENTS.md`** = entry map (hosts, stack, locks, deploy, smoke, docs index).
+- **`docs/SOUQ_AI_RULES.md`** = one pack of every work rule. ChatGPT / Gemini / Antigravity / Cursor / Claude all read this first.
+- Root **`AGENTS.md`** = hosts, stack, commands, smoke.
 - Full transfer steps: **`docs/00-AI-HANDOFF.md`**.
-- All other `.cursor/rules/*.mdc` = hard law — do not weaken for “new account” or missing chat history.
+- Do not weaken the pack for “new account” or missing chat history.
 
 ## Transfer reality
 - Code + rules + docs travel with the folder/Git.

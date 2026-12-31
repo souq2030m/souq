@@ -238,6 +238,12 @@ const MasterGovernanceHub = lazyWithRetry(() =>
 const StoreCustomers = lazyWithRetry(() =>
   import('./components/store/StoreCustomers').then((m) => ({ default: m.StoreCustomers })),
 );
+const CustomerQuestionsPage = lazyWithRetry(() =>
+  import('./components/store/engagement/CustomerQuestionsPage').then((m) => ({ default: m.CustomerQuestionsPage })),
+);
+const CustomerReviewsPage = lazyWithRetry(() =>
+  import('./components/store/engagement/CustomerReviewsPage').then((m) => ({ default: m.CustomerReviewsPage })),
+);
 const StoreMarketingHub = lazyWithRetry(() =>
   import('./components/store/StoreMarketingHub').then((m) => ({
     default: m.StoreMarketingHub,
@@ -577,6 +583,9 @@ const MARKETING_PAGES_WITHOUT_TAB_HEADER = new Set([
   'affiliate',
   'social',
   'appstore',
+  'customer-questions',
+  'customer-reviews',
+  'customer-engagement',
 ]);
 
 function AdminContent() {
@@ -795,6 +804,9 @@ function AdminContent() {
         'dashboard',
         'notifications',
         'customers',
+        'customer-engagement',
+        'customer-questions',
+        'customer-reviews',
         'marketing',
         'analytics',
         'reports',
@@ -2343,6 +2355,7 @@ function AdminContent() {
               currentTab={storeTab}
               onSelectTab={(tab) => setStoreTab(tab)}
               mobileOpen={mobileNavOpen}
+              onMobileOpen={() => setMobileNavOpen(true)}
               onMobileClose={() => setMobileNavOpen(false)}
             />
             <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
@@ -2353,7 +2366,6 @@ function AdminContent() {
                 onSignOut={() => void requestLogout()}
                 onOpenProducts={() => setStoreTab('products')}
                 onNavigateTab={setStoreTab}
-                onMobileMenuOpen={() => setMobileNavOpen(true)}
                 searchPlaceholder={
                   storeTab === 'customers' ? t('searchCustomers') : t('searchStore')
                 }
@@ -2514,6 +2526,15 @@ function AdminContent() {
                       </KeepAlivePane>
                       <KeepAlivePane tabId="customers" activeTab={storeTab} kept={storeKeptTabs}>
                         <StoreCustomers onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="customer-questions" activeTab={storeTab} kept={storeKeptTabs}>
+                        <CustomerQuestionsPage onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="customer-reviews" activeTab={storeTab} kept={storeKeptTabs}>
+                        <CustomerReviewsPage onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="customer-engagement" activeTab={storeTab} kept={storeKeptTabs}>
+                        <CustomerQuestionsPage onNavigateTab={setStoreTab} />
                       </KeepAlivePane>
                       <KeepAlivePane tabId="marketing" activeTab={storeTab} kept={storeKeptTabs}>
                         <StoreMarketingHub onNavigateTab={setStoreTab} />

@@ -397,6 +397,41 @@ const cacheKey = (storeId: string) => `unityteck_chrome_${storeId}`;
 let boundStoreId: string | null = null;
 let boundChrome: StoreChromeBrand | null = null;
 let chromeRevision = 0;
+/** Master Appearance OFF → paint Holst colors/fonts; saved chromeBrand stays in MySQL. */
+let appearanceCustomizeAllowed = false;
+
+export function setStoreAppearanceCustomizeAllowed(storeId: string, allowed: boolean): void {
+  if (!storeId) return;
+  appearanceCustomizeAllowed = Boolean(allowed);
+  if (boundStoreId === storeId && boundChrome) {
+    chromeRevision += 1;
+    paint(document.documentElement);
+  }
+}
+
+function chromeForPaint(chrome: StoreChromeBrand): StoreChromeBrand {
+  if (appearanceCustomizeAllowed) return chrome;
+  const locked = defaultStoreChrome();
+  return {
+    ...chrome,
+    palette: locked.palette,
+    fill: chrome.bgImage ? chrome.fill : locked.fill,
+    customColor: locked.customColor,
+    pageBgColor: '',
+    pageTextColor: '',
+    pageModalColor: '',
+    pageModalHeaderColor: '',
+    pageSidebarColor: '',
+    pageHoverTextColor: '',
+    pageScrollbarColor: '',
+    shellTextMode: 'light',
+    fontAr: undefined,
+    fontWeight: undefined,
+    customFontFamilyAr: null,
+    customFontUrlAr: null,
+    fontSizePx: 16,
+  };
+}
 
 export function currentChromeRevision(): number {
   return chromeRevision;
@@ -1019,7 +1054,7 @@ function applyShellInlineWallpaper(
     shellLuma === 'light'
       ? 'linear-gradient(180deg, rgba(248, 250, 252, 0.42), rgba(241, 245, 249, 0.28))'
       : 'linear-gradient(180deg, rgba(15, 23, 42, 0.45), rgba(15, 23, 42, 0.58))';
-  const pageBg = optionalHex(boundChrome?.pageBgColor) || '';
+  const pageBg = optionalHex(chromeForPaint(boundChrome || defaultStoreChrome()).pageBgColor) || '';
   document.querySelectorAll<HTMLElement>('.unity-shell[data-portal="store"]').forEach((el) => {
     el.style.setProperty('background-color', pageBg || 'transparent', 'important');
     el.style.setProperty('background-image', scrim, 'important');
@@ -1047,7 +1082,7 @@ function paint(root: HTMLElement): void {
     clearShellInlineWallpaper();
     return;
   }
-  const chrome = boundChrome;
+  const chrome = chromeForPaint(boundChrome);
   const shades = shadesFor(chrome);
   const merchantColors = chromeColorsAreMerchant(chrome);
   const fontPx = clampFontSizePx(chrome.fontSizePx ?? 16);
@@ -1136,7 +1171,13 @@ function paint(root: HTMLElement): void {
   root.setAttribute('data-brand', chrome.fill === 'palette' ? chrome.palette : 'custom');
 
   // Per-store Arabic font + weight (isolated by store_id chromeBrand)
-  if (chrome.fontAr || chrome.fontWeight || chrome.customFontFamilyAr || chrome.customFontUrlAr) {
+  if (
+    !appearanceCustomizeAllowed ||
+    chrome.fontAr ||
+    chrome.fontWeight ||
+    chrome.customFontFamilyAr ||
+    chrome.customFontUrlAr
+  ) {
     const localeAttr = (root.getAttribute('lang') || 'ar') === 'en' ? 'en' : 'ar';
     applyStoreArabicTypography(
       {
@@ -1452,7 +1493,6 @@ setChromePainter(paint);
 export function bindStoreChrome(storeId: string, chrome: StoreChromeBrand): void {
   chromeRevision += 1;
   boundStoreId = storeId;
-  // Glass wallpaper lock stays; merchant Appearance colors / fonts still paint.
   boundChrome = ensurePlatformGlassShell(chrome);
   paint(document.documentElement);
 }

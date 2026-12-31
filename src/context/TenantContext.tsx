@@ -237,7 +237,7 @@ const PLACEHOLDER_STORE: Store = {
   ownerEmail: '',
   plan: 'free',
   masterGrantedPro: false,
-  appearanceCustomize: true,
+  appearanceCustomize: false,
   status: 'pending',
   productsCount: 0,
   ordersCount: 0,

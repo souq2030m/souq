@@ -1233,7 +1233,7 @@ export const StorePayments: React.FC = () => {
     'w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500';
 
   return (
-    <div className="u-page p-4 sm:p-6 space-y-6 max-w-[1600px] mx-auto text-slate-800 dark:text-slate-100 w-full min-w-0">
+    <div className="u-page u-pay-page p-4 sm:p-6 space-y-6 max-w-[1600px] mx-auto text-slate-800 dark:text-slate-100 w-full min-w-0">
       {(() => {
         const paymentHeaderActions = (
           <div className="flex items-center justify-end gap-2 flex-wrap">
@@ -1278,7 +1278,7 @@ export const StorePayments: React.FC = () => {
       })()}
 
       {/* ── Sub Navigation Tabs ── */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3 overflow-x-auto">
+      <div className="u-pay-tabs flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3 overflow-x-auto">
         <button
           type="button"
           onClick={() => setActiveSubTab('transactions')}
@@ -1360,8 +1360,8 @@ export const StorePayments: React.FC = () => {
           SECTION 1: Official Payment Rails (Identical to Shipping Layout)
       ───────────────────────────────────────────────────────────── */}
       {activeSubTab === 'gateways' && (
-      <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="u-pay-rails space-y-4">
+        <div className="u-pay-sec-head flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="font-extrabold text-sm text-slate-900 dark:text-white">
               {isAr ? 'طرق وبوابات الدفع الإلكتروني المعتمدة' : 'Official Payment Methods & Gateway Integrations'}
@@ -1399,8 +1399,8 @@ export const StorePayments: React.FC = () => {
               >
                 <div className="space-y-3">
                   {/* Top Header: Logo + Title + Status + Toggle */}
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
+                  <div className="u-pay-rail-head flex items-center justify-between">
+                    <div className="flex items-center gap-3 min-w-0">
                       {m.logo}
                       <div>
                         <h3 className="font-extrabold text-xs text-slate-900 dark:text-white">{m.name}</h3>
@@ -1524,8 +1524,8 @@ export const StorePayments: React.FC = () => {
           SECTION 2: Payment Offers & Transaction Fee Structure (14_payments.png)
       ───────────────────────────────────────────────────────────── */}
       {activeSubTab === 'fees' && (
-      <div className="p-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+      <div className="u-pay-card p-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-4">
+        <div className="u-pay-sec-head flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div>
             <h2 className="font-extrabold text-sm text-slate-900 dark:text-white">
               {isAr ? 'عروض الدفع وهيكل الرسوم' : 'Payment Offers & Fee Structure'}
@@ -1542,7 +1542,7 @@ export const StorePayments: React.FC = () => {
           </span>
         </div>
 
-        <div className="overflow-x-auto rounded-2xl border border-slate-100 dark:border-slate-800">
+        <div className="u-pay-fees-scroll overflow-x-auto rounded-2xl border border-slate-100 dark:border-slate-800">
           <table className="w-full text-xs">
             <thead>
               <tr className="text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-800 text-start">
@@ -1595,8 +1595,8 @@ export const StorePayments: React.FC = () => {
       ───────────────────────────────────────────────────────────── */}
       {activeSubTab === 'bank_accounts' && (
       <>
-      <div className="p-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="u-pay-card p-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-4">
+        <div className="u-pay-sec-head flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
               <Landmark className="w-4 h-4 text-teal-600 dark:text-teal-400" />
@@ -1719,8 +1719,8 @@ export const StorePayments: React.FC = () => {
       {/* ─────────────────────────────────────────────────────────────
           SECTION 3b: Bank transfer proof review (never auto-paid)
       ───────────────────────────────────────────────────────────── */}
-      <div className="p-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-4">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
+      <div className="u-pay-card p-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-4">
+        <div className="u-pay-sec-head flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h3 className="font-bold text-xs text-slate-900 dark:text-white">
               {isAr ? 'إثباتات التحويل البنكي' : 'Bank Transfer Proofs'}

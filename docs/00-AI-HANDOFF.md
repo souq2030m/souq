@@ -1,7 +1,7 @@
 # AI / Cursor Account Handoff (Roman Urdu + EN)
 
-**Canonical entry for agents:** repo root [`AGENTS.md`](../AGENTS.md)  
-**Always-on law:** [`.cursor/rules/`](../.cursor/rules/) (29+ `.mdc` files — Cursor auto-load)
+**Canonical entry for agents:** [`docs/SOUQ_AI_RULES.md`](SOUQ_AI_RULES.md) — har AI yahi padhe  
+**Hosts / commands:** repo root [`AGENTS.md`](../AGENTS.md)
 
 Yeh doc is liye hai ke **kisi bhi Cursor account / naye AI** ko project explain na karna pade. Sara path pehle se repo mein hai.
 
@@ -12,7 +12,7 @@ Yeh doc is liye hai ke **kisi bhi Cursor account / naye AI** ko project explain 
 | Cheez | Transfer? | Kaise |
 |-------|-----------|--------|
 | Source code + `docs/` + `designs/` | Haan | Same folder open **ya** Git clone/pull |
-| `.cursor/rules/*.mdc` | Haan | Repo ke andar — naye account pe auto apply |
+| `docs/SOUQ_AI_RULES.md` | Haan | Ek pack — ChatGPT / Gemini / Antigravity / Cursor sab padhein |
 | `AGENTS.md` / yeh handoff | Haan | Repo ke andar |
 | Local `.env` / API secrets | **Nahi** (gitignore) | Manually copy `.env` + `apps/api/.env` |
 | Purani Cursor **chat history** | **Nahi** | Is liye AGENTS + rules likhe gaye |
@@ -22,10 +22,10 @@ Yeh doc is liye hai ke **kisi bhi Cursor account / naye AI** ko project explain 
 
 1. Cursor (dusra account) → **Open Folder** → yahi project path  
    **ya** GitHub se clone: remote pe jo `CENTRAL_GIT_REPO` / team remote hai.
-2. Verify: `AGENTS.md` aur `.cursor/rules/` dikhein.
+2. Verify: `docs/SOUQ_AI_RULES.md` aur `AGENTS.md` dikhein.
 3. Secrets copy: `.env.example` se guide, real values local se.
 4. Pehle message (optional, short):  
-   > Read `AGENTS.md` + follow `.cursor/rules`. Inspect→reuse. Deploy only when I say deploy.
+   > Read `docs/SOUQ_AI_RULES.md`. Inspect→reuse. Deploy only when I say deploy.
 5. Kaam shuru — project “samjhao” mat; paths already locked.
 
 ---
@@ -39,8 +39,8 @@ Saudi multi-tenant SaaS: **Master Admin** (sirf `mieraf-ksa.com/master`) + **Sto
 ## C) Important paths (yaad mat rakho — yahan se kholo)
 
 ```
-AGENTS.md                          ← AI pehli file
-.cursor/rules/*.mdc                ← hard locks (deploy, i18n, zero-mock, coffee…)
+docs/SOUQ_AI_RULES.md              ← AI pehli file (saari rules ek jagah)
+AGENTS.md                          ← hosts + commands
 .cursor/skills/release-gate-trio/  ← pre-done gate skill
 docs/00-DOCS-INDEX.md              ← ALL docs arranged by task
 docs/00-master-project-goal.md     ← north star
@@ -80,7 +80,7 @@ scripts/                           ← deploy / smoke / gate
 6. Store login email change — **Master SuperAdmin only**.
 7. Storefront customer → kabhi `/admin` / `/master` nahi.
 
-Poori list: `AGENTS.md` §3 + har `.mdc` file.
+Poori list: `docs/SOUQ_AI_RULES.md`
 
 ---
 
@@ -96,8 +96,8 @@ Poori list: `AGENTS.md` §3 + har `.mdc` file.
 
 ```
 You are on Unityteck / Souq multi-store SaaS.
-1) Read AGENTS.md
-2) Obey all .cursor/rules/*.mdc
+1) Read docs/SOUQ_AI_RULES.md
+2) Read SOUQ_EXECUTION_LOG + SOUQ_BACKLOG for NEXT
 3) Do not rebuild UI; inspect → reuse → extend
 4) store_id isolation; zero mock; AR/EN no mix
 5) Deploy only if I explicitly ask

@@ -86,7 +86,7 @@ export const StoreAiPaymentReceiptsPanel: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6" dir={isAr ? 'rtl' : 'ltr'}>
+    <div className="u-pay-receipts space-y-6" dir={isAr ? 'rtl' : 'ltr'}>
       <div
         className="rounded-2xl border p-5 md:p-6 space-y-5"
         style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}

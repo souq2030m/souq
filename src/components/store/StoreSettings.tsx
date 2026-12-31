@@ -50,6 +50,7 @@ import {
 } from '../../themes/settings/themeSettingsStore';
 import {
   bindStoreChrome,
+  setStoreAppearanceCustomizeAllowed,
   currentChromeRevision,
   flushBindStoreChrome,
   flushCacheStoreChrome,
@@ -83,14 +84,6 @@ const StoreChromeFields = lazy(() =>
   import('./settings/StoreChromeFields').then((m) => ({ default: m.StoreChromeFields })),
 );
 
-/** Localhost only — live Hostinger still needs Master «Appearance: ON». */
-function isLocalAppearanceHost(): boolean {
-  if (typeof window === 'undefined') return false;
-  const host = window.location.hostname;
-  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
-}
-
-
 type SettingsTab =
   | 'general'
   | 'localization'
@@ -110,7 +103,19 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
   const [chromeDirty, setChromeDirty] = useState(false);
   const [chromeSaving, setChromeSaving] = useState(false);
 
+  const appearanceUnlocked = Boolean(activeStore.appearanceCustomize);
+
   const hydrateStoreTypography = (next: StoreChromeBrand) => {
+    if (!appearanceUnlocked) {
+      setBrand({
+        customFontFamilyAr: '',
+        customFontUrlAr: '',
+        fontSizePx: 16,
+        customBgHex: null,
+        customTextHex: null,
+      });
+      return;
+    }
     const pageBg = next.pageBgColor || '';
     // Always apply this store_id’s fonts + page colors — empty clears previous tenant leak
     setBrand({
@@ -162,7 +167,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
     return () => {
       stop = true;
     };
-  }, [activeStore.id]);
+  }, [activeStore.id, appearanceUnlocked]);
 
   useEffect(() => {
     const onRemote = (ev: Event) => {
@@ -175,11 +180,11 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({ onNavigateTab }) =
     };
     window.addEventListener(STORE_CHROME_SYNC_EVENT, onRemote);
     return () => window.removeEventListener(STORE_CHROME_SYNC_EVENT, onRemote);
-  }, [activeStore.id, chromeDirty]);
+  }, [activeStore.id, chromeDirty, appearanceUnlocked]);
 
-  /** Appearance paints immediately; this store_id then saves so refresh does not revert. */
-  const appearanceUnlocked =
-    Boolean(activeStore.appearanceCustomize) || isLocalAppearanceHost();
+  useEffect(() => {
+    setStoreAppearanceCustomizeAllowed(activeStore.id, appearanceUnlocked);
+  }, [activeStore.id, appearanceUnlocked]);
 
   const updateChrome = (next: StoreChromeBrand) => {
     // Master OFF: only allow clearing custom colors back to Holst defaults

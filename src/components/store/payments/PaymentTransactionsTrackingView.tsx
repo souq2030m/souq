@@ -878,9 +878,9 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
   };
 
   return (
-    <div className="space-y-3 text-slate-800 dark:text-slate-100">
+    <div className="u-pay-tx space-y-3 text-slate-800 dark:text-slate-100">
       {/* ── 1. Section controls (page title = StoreTabPageHeader only) ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div className="u-pay-tx-head flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="min-w-0">
           <h2 className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-white">
             {isAr ? 'المعاملات والتتبع' : 'Transactions & tracking'}
@@ -893,7 +893,7 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
         </div>
 
         {/* Global Controls */}
-        <div className="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
+        <div className="u-pay-tx-controls flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
           <div className="relative">
             <button
               type="button"
@@ -975,7 +975,7 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
       </div>
 
       {/* ── 2. Five KPI Cards ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+      <div className="u-pay-tx-kpis grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
         {/* Card 1: Total Volume */}
         <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between">
@@ -1155,7 +1155,7 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
 
       {/* ── 4. Search and Filters Toolbar ── */}
       <div className="space-y-2">
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="u-pay-tx-filters flex items-center gap-2 flex-wrap">
           {/* Main search bar */}
           <div className="relative flex-1 min-w-[200px]">
             <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -1320,7 +1320,7 @@ export const PaymentTransactionsTrackingView: React.FC<PaymentTransactionsTracki
             </button>
           </div>
         )}
-        <div className={`overflow-x-auto ${paymentsVisible ? '' : 'select-none blur-[6px] pointer-events-none min-h-[280px]'}`}>
+        <div className={`u-pay-tx-table overflow-x-auto ${paymentsVisible ? '' : 'select-none blur-[6px] pointer-events-none min-h-[280px]'}`}>
           <table className="w-full text-xs text-start border-collapse">
             <thead>
               <tr className="border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-900/90 text-slate-500 dark:text-slate-400 font-semibold">

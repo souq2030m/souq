@@ -9,12 +9,10 @@ alwaysApply: true
 
 ## Absolute boot (code se PEHLE)
 
-1. Read **`docs/SOUQ_ANY_AI_DO_NOT_TOUCH_DONE_WORK_LIFETIME_LOCK.md`** + **`docs/SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md`** + obey **`any-ai-do-not-touch-done-work-lifetime-lock.mdc`** + **`look-ui-old-files-read-first.mdc`** — done kaam · Look · UI/UX · **old working files** mat chhedo. Har AI (ChatGPT / Cursor / Cloud / Gemini / etc.) · nayi + purani chat.
-2. Read **`docs/SOUQ_EXECUTION_LOG.md`** + **`docs/SOUQ_BACKLOG.md`** + **`docs/SOUQ_CHAT_HANDOFF_PATH_RULE.md`** — kaam kahan tak · **NEXT** (chat history nahi).
-3. Read **`AGENTS.md`** (§0 boot + absolute locks).
-4. Obey **all** `.cursor/rules/*.mdc` (alwaysApply + task-relevant). Especially: `any-ai-do-not-touch-done-work-lifetime-lock`, `whatsapp-service-rules` (`SOUQ_POINT_WHATSAPP_SERVICE_RULES.md`), `scale-speed-backup-recovery`, `login-api-high-security`, zero-mock, no-deploy, no-language-mix, do-not-break-working-final, owner-fahad locks, `owner-fixed-look-gitleaks-ultrafast-lifetime-lock`, chat-handoff-path-rule, live-verify-before-done, design-pixel-golden, coffee-frontend-ui-lock.
-5. Agar themes / storefront / builder kaam ho → read `default-themes-full-dynamic-api-lock.mdc`.
-6. Phir task-specific docs / code. **Inspect → Reuse → Extend → Test.**
+1. Read **`docs/SOUQ_AI_RULES.md`** poori — yeh **ek** pack hai. Har AI (ChatGPT / Cursor / Cloud / Gemini / Antigravity / Claude) · nayi + purani chat. Done kaam · Look · UI/UX · lean code · **old working files** mat chhedo.
+2. Read **`docs/SOUQ_EXECUTION_LOG.md`** + **`docs/SOUQ_BACKLOG.md`** — kaam kahan tak · **NEXT** (chat history nahi).
+3. Read **`AGENTS.md`** (§0 boot + commands).
+4. Phir task-specific docs / code. **Inspect → Reuse → Extend → Test.**
 
 ## Banned until boot done
 

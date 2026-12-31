@@ -60,6 +60,7 @@ use App\Http\Controllers\Api\StoreSettingsController;
 use App\Http\Controllers\Api\StoreTeamController;
 use App\Http\Controllers\Api\StoreKycController;
 use App\Http\Controllers\Api\StoreReviewsController;
+use App\Http\Controllers\Api\CustomerEngagementController;
 use App\Http\Controllers\Api\DomainController;
 use App\Http\Controllers\Api\BlogController;
 use App\Http\Controllers\Api\NotificationSettingsController;
@@ -116,6 +117,8 @@ Route::get('/stores', [StoreController::class, 'index']);
 Route::get('/stores/{id}', [StoreController::class, 'show']);
 Route::get('/stores/{storeId}/reviews', [StoreReviewsController::class, 'index']);
 Route::post('/stores/{storeId}/reviews', [StoreReviewsController::class, 'store']);
+Route::get('/storefront/questions', [CustomerEngagementController::class, 'storefrontQuestion']);
+Route::post('/storefront/questions', [CustomerEngagementController::class, 'storefrontQuestion']);
 
 // Phase 2.1–2.2 — Holst auth (Sanctum). Separate throttles per action.
 Route::middleware('throttle:8,1')->group(function () {
@@ -560,6 +563,12 @@ Route::middleware(['auth:sanctum', 'store.id', 'store.manager.no-delete'])->grou
     Route::get('/stores/{storeId}/theme-settings', [StoreThemeController::class, 'show']);
     Route::put('/stores/{storeId}/theme-settings', [StoreThemeController::class, 'update']);
     Route::put('/stores/{storeId}/reviews', [StoreReviewsController::class, 'update']);
+    Route::get('/stores/{storeId}/engagement/questions', [CustomerEngagementController::class, 'questions']);
+    Route::post('/stores/{storeId}/engagement/questions', [CustomerEngagementController::class, 'storeQuestion']);
+    Route::patch('/stores/{storeId}/engagement/questions/{qid}', [CustomerEngagementController::class, 'replyQuestion']);
+    Route::get('/stores/{storeId}/engagement/reviews', [CustomerEngagementController::class, 'reviews']);
+    Route::post('/stores/{storeId}/engagement/reviews', [CustomerEngagementController::class, 'storeReview']);
+    Route::patch('/stores/{storeId}/engagement/reviews/{rid}', [CustomerEngagementController::class, 'patchReview']);
     Route::patch('/stores/{storeId}/theme-settings', [StoreThemeController::class, 'update']);
     Route::get('/stores/{storeId}/builder-layout', [StoreThemeController::class, 'getBuilderLayout']);
     Route::put('/stores/{storeId}/builder-layout', [StoreThemeController::class, 'saveBuilderLayout']);

@@ -22,6 +22,8 @@ const files = [
   'router.php',
   'theme_media_carry_over.php',
   'inventory_ops.php',
+  'customer_engagement_schema.php',
+  'customer_engagement.php',
   'store_team_ops.php',
   'commerce.php',
   'studio_design_media.php',

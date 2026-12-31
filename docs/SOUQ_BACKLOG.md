@@ -1,6 +1,6 @@
 # Souq SaaS — Prioritized Backlog
 
-**Updated:** 2026-12-26 (Owner t2u Canva Home save/open deployed both hosts; OTP click QA baqi)  
+**Updated:** 2026-12-31 (DEPLOY-T1U ultra-fast both hosts)  
 **Source:** Autonomous Master Playbook v2 + live probes + dirty-tree / transcript recovery  
 **Rules:** One isolated task · no production deploy without Owner · no fake Connected · no rebuild locked surfaces
 
@@ -108,6 +108,11 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **P2-01** | Dead / non-working buttons audit (Owner Dec 13) | **DONE inventory** · `SOUQ_P2_01_DEAD_BUTTONS_AUDIT.md` · wire only after Owner pick |
 | **P2-02** | Chart/KPI real-data audit (`AUD-CHARTS`) | **DONE inventory** · `SOUQ_P2_02_CHARTS_KPI_AUDIT.md` — no invent strip needed |
 | **P2-03** | Selia storefront mobile polish only where Owner unlocks |
+| **P2-04** | Employees list page mobile/tablet responsive | **LIVE** EMP-MOBILE · `deploy:fast` both · Owner login QA |
+| **P2-05** | Payments page mobile/tablet responsive | **LIVE** PAY-MOBILE · `deploy:fast` both · Owner login QA |
+| **P2-06** | Store admin mobile menu floating icon + sidebar slide | **LIVE** NAV-MOBILE · `deploy:fast` both · Owner login QA |
+| **P2-07** | Product editor 6-step bar border UI | **LIVE** PE-STEP-BORDER · `deploy:fast` both · Owner login QA |
+| **P2-08** | Store + Master login full-bleed Souq pack photo | **LIVE** LOGIN-BG · WebP 200 souq-point/mieraf/giftshop · browser login photo OK |
 
 ## P3 — Integrations (implement only with access)
 
@@ -151,6 +156,10 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **P5-15** | Selia default for all stores; coffee and car keep own theme + Selia; Flowers without images | **DONE** 2026-12-31 · deployed · committed |
 | **P5-16** | Deploy, souq-point themes "Coming Soon", `login-api-high-security.mdc` | **DONE** 2026-12-31 · deployed · committed |
 | **P5-17** | Whole souq-point public site → blank "Coming Soon" | **DONE** 2026-12-31 · deployed · next = new site on Owner ask |
+| **P5-18** | One AI rules pack in docs for every AI | **DONE** 2026-12-31 · `docs/SOUQ_AI_RULES.md` · Owner: commit |
+| **REPORTS-DEAD-REMOVE** | Remove non-working reports widgets (empty landing pages, fake heatmaps, dead conversion dropdown, empty session recordings) | **CODE local** 2026-12-31 · Owner OTP QA + commit · no deploy |
+| **REPORTS-DATA-AUDIT** | Confirm every reports section shows real DB data | **AUDIT** 2026-12-31 · overview KPIs real · funnel mid-stages still 0 on live PHP · other report tabs have no Hostinger handler · Owner pick next |
+| **CF-LOCK** | Colors & Fonts Appearance lock (all stores OFF until Master ON) | **LIVE DB** 2026-12-31 · UI Holst paint needs Owner `deploy:fast` |
 
 ## Explicitly deferred (need Owner / provider)
 
@@ -168,11 +177,16 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 
 | ID | Task | Status |
 |----|------|--------|
+| **CE-01** | Customer Engagement: sidebar + Customer Questions + Customer Reviews, real `store_id` data, reply/moderation | **LIVE** `deploy:api` + `deploy:fast` both · unauth `/engagement/*` 401 · merchant OTP QA |
 | **EMP-01** | Employees & Permissions module (Settings submenu + hub 5th card + Employees list + Roles matrix) | **LIVE** — `6123ae3` · `deploy:fast` both hosts · `/store/team/roles` 401 without merchant session |
 | **EMP-02** | New employee permissions + owner lock + manager no-delete + Master one-time approve + activity log + real email + full sidebar/functions | **LIVE** — `6123ae3` · Owner login QA inner employees |
 | **EMP-03** | Employee real email login + OTP (existing staff + new create) | **LIVE** — `6123ae3` · live PHP both hosts |
 | **EMP-04** | OTP verify login · isolation · limited permissions · secure session | **LIVE** — `6123ae3` · fake/unauth 401 |
 | **EMP-05** | Employees Role dropdown empty + add/edit modal polish | **LIVE** — `6123ae3` · Owner login QA |
+| **EMP-MOBILE** | Employees list page phone/tablet responsive only | **LIVE** — `deploy:fast` both · Owner login QA |
+| **PAY-MOBILE** | Payments page phone/tablet responsive only | **LIVE** — `deploy:fast` both · Owner login QA |
+| **NAV-MOBILE** | Store admin mobile toggle as floating icon; sidebar opens with slide | **LIVE** — `deploy:fast` both · Owner login QA |
+| **PE-STEP-BORDER** | Product editor 6-step bar borders | **LIVE** — `deploy:fast` both · Owner login QA |
 | **BUNDLE-01** | Isolated bundle.social social workspace (Free 3 · $100 extra/X · Master key · real subpages) | **LIVE** — `6123ae3` + hotfix `3927ab8` · `/social/bundle/status` 401 · official hub lock kept |
 | **BUNDLE-P4** | Master Admin bundle.social provider settings (encrypted key, mask, enable, webhook, real test, logs) | **LIVE** — dual-path · Master 401 without SuperAdmin |
 | **BUNDLE-P5** | Free / trial / paid entitlements, Master billing, store suspend/activate, analytics+DM gates | **LIVE** — dual-path · Free ≠ trial |
@@ -199,4 +213,4 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 15. **AUTH-OTP-BRAND-UI** — **CODE local**. ALL merchants old+new: store name primary, per-`store_id` logo, RTL align. Live Gmail old until Owner `deploy:api` + `deploy:fast`.
 16. **AUTH-OTP-GMAIL-MASTER** — **CODE local**. ALL stores new+old. Master `souq2030m@gmail.com` + merchant/customer OTP to that store’s registered inbox via Central. Live Master Gmail stubbed until Owner `deploy:api` + `deploy:fast`.
 17. **AUTH-OTP-FLOWERS-GMAIL** — live giftshop login OTP step for `giftshop2030m@gmail.com`. Purana `p4pakistan098@gmail.com` bhi. Owner Gmail inbox + code. Laravel/UI alias local until deploy.
-18. **AUTH-NEW-MERCHANT-GATE** — **CODE local**. New merchant apna Gmail + invite OTP; store pending; Master Active ke baad login OTP. Live `/store/register` abhi invite/OTP ke baghair plan step tak jata hai. Owner `deploy:api` + `deploy:fast` ke baad live gate.
+18. **AUTH-NEW-MERCHANT-GATE** — **LIVE**. Bare `/store/register` Send OTP disabled. Invite link enables Send OTP. Wrong code rejected. Redeem without OTP 422. Wizard steps 2–5 after Owner inbox OTP. Did not create a live store.

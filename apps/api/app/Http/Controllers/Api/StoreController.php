@@ -118,10 +118,10 @@ class StoreController extends Controller
         // LOCKED: new stores → central Hostinger. Flowers (store-1) stays dedicated/separate.
         $data = HostingerCloud::applyHostingDefaults($data, (string) $data['id']);
         $data['master_granted_pro'] = (bool) ($data['master_granted_pro'] ?? false);
-        // New + old merchants can customize Appearance; Master can still turn OFF per store.
+        // Default locked (Holst). Master → Stores → Appearance: ON to allow customize.
         $data['appearance_customize'] = array_key_exists('appearance_customize', $data)
             ? (bool) $data['appearance_customize']
-            : true;
+            : false;
         $data['accent_color'] = $data['accent_color'] ?? '#0f766e';
         // Login email Active by default (Master can deactivate later).
         if (Schema::hasColumn('stores', 'login_email_active') && ! array_key_exists('login_email_active', $data)) {

@@ -27,7 +27,7 @@ Naya agent / nayi chat **yeh order** padhe (code se PEHLE):
 
 | # | File | Kya milta hai |
 |---|------|----------------|
-| 0 | `docs/SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md` | Look · UI · old files lock |
+| 0 | **`docs/SOUQ_AI_RULES.md`** | Saari kaam ki rules · har AI · ek file |
 | 1 | **`docs/SOUQ_EXECUTION_LOG.md`** | Session log · commit hashes · **NEXT task** |
 | 2 | **`docs/SOUQ_BACKLOG.md`** | P0/P1… status (DONE / PARTIAL / open) |
 | 3 | `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md` | Dirty WIP clusters (agar relevant) |
@@ -36,7 +36,7 @@ Naya agent / nayi chat **yeh order** padhe (code se PEHLE):
 | 6 | Git | `git branch -vv` · `git log` · remote `souq` |
 
 **Owner paste (nayi chat):**  
-`Pehle SOUQ_LOOK_UI_OLD_FILES_READ_FIRST + SOUQ_EXECUTION_LOG + SOUQ_BACKLOG padho. Wahi se NEXT task lo. Old look mat chhedo. Deploy sirf jab main bolun.`
+`Pehle docs/SOUQ_AI_RULES.md + SOUQ_EXECUTION_LOG + SOUQ_BACKLOG padho. Wahi se NEXT task lo. Old look mat chhedo. Deploy sirf jab main bolun.`
 
 ---
 

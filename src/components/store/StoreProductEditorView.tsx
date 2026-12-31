@@ -68,13 +68,14 @@ import { buildStorefrontBuyUrl } from '../../utils/storefrontLinks';
 import type { ProductEditSectionKey } from './ProductEditDrawer';
 import { CoffeeLearnMoreProductSection } from './CoffeeLearnMoreProductSection';
 import { GroupedProductMembersPanel } from './GroupedProductMembersPanel';
-import { ProductSocialPublishingSection } from './ProductSocialPublishingSection';
 import { MediaUploadField } from '../common/MediaUploadField';
 import {
   ProductDiscountPricingPanel,
   draftFromProduct,
   type ProductDiscountDraft,
 } from './ProductDiscountPricingPanel';
+import { ProductEditorStepBar, ProductEditorStepNav } from './products/ProductEditorStepBar';
+import { clampProductEditorStep, type ProductEditorStep } from './products/productEditorSteps';
 import type { ProductDiscountType } from '../../utils/productDiscountTypes';
 import {
   isCoffeeProductEditorStore,
@@ -117,6 +118,7 @@ import {
   UploadCloud,
   Package,
   Truck,
+  Bookmark,
 } from 'lucide-react';
 
 type EditorSectionKey =
@@ -1767,11 +1769,13 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
 
     if (!name.trim()) {
       toast(isAr ? 'يرجى إدخال اسم المنتج' : 'Please enter product name', 'error');
+      setEditorStep(1);
       return false;
     }
 
     if (!sku.trim()) {
       toast(isAr ? 'يرجى إدخال رمز المنتج' : 'Please enter product SKU', 'error');
+      setEditorStep(1);
       return false;
     }
 
@@ -1794,6 +1798,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
             : 'Duplicate option combinations — remove extras before saving',
           'error',
         );
+        setEditorStep(5);
         return false;
       }
     }
@@ -2195,48 +2200,14 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
     </div>
   );
 
-  const createSteps = useMemo(
-    () => [
-      {
-        id: 'basics',
-        label: isAr ? 'الأساسيات' : 'Basics',
-        hint: isAr ? 'الصور والاسم والوصف' : 'Images, name & description',
-        targetIds: ['pe-sec-images', 'pe-sec-basic'],
-      },
-      {
-        id: 'pricing',
-        label: isAr ? 'التسعير' : 'Pricing',
-        hint: isAr ? 'السعر والمخزون' : 'Price & inventory',
-        targetIds: ['pe-sec-pricing', 'pe-sec-inventory'],
-      },
-      {
-        id: 'options',
-        label: isAr ? 'الخيارات' : 'Options',
-        hint: isAr ? 'الخيارات والتنويعات' : 'Options & variations',
-        targetIds: ['pe-sec-options', 'pe-sec-custom'],
-      },
-      {
-        id: 'discover',
-        label: isAr ? 'الاكتشاف' : 'Discover',
-        hint: isAr ? 'التصنيف وتحسين البحث' : 'Category & SEO',
-        targetIds: ['pe-sec-category', 'pe-sec-seo'],
-      },
-    ],
-    [isAr],
-  );
-  const [createStepId, setCreateStepId] = useState(createSteps[0]?.id ?? 'basics');
-
-  const scrollToCreateStep = useCallback((stepId: string) => {
-    setCreateStepId(stepId);
-    const step = createSteps.find((s) => s.id === stepId);
-    if (!step) return;
-    const el =
-      step.targetIds.map((id) => document.getElementById(id)).find(Boolean) ?? null;
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [createSteps]);
+  const [editorStep, setEditorStep] = useState<ProductEditorStep>(1);
+  const goEditorStep = useCallback((n: number) => {
+    setEditorStep(clampProductEditorStep(n));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
   return (
-    <div className={`u-page p-3 sm:p-5 max-w-[1600px] mx-auto space-y-4 w-full min-w-0 product-editor-page ${isCreateMode ? 'pb-28 sm:pb-32' : ''}`}>
+    <div className={`u-page p-3 sm:p-5 max-w-[1600px] mx-auto space-y-3 w-full min-w-0 product-editor-page ${isCreateMode ? 'pb-28 sm:pb-32' : ''}`}>
       {/* ── HEADER ROW (sticky so Save stays visible; opaque so sections never bleed through) ── */}
       <div
         className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sticky top-0 z-30 product-editor-top-bar"
@@ -2331,6 +2302,16 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
             </button>
           )}
 
+          <button
+            type="button"
+            onClick={() => handleSubmit(undefined, 'draft')}
+            disabled={!canMutate || saveSuccessBusy}
+            className="px-3.5 py-2 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 flex items-center gap-2 cursor-pointer shadow-xs hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+          >
+            <Bookmark className="w-4 h-4 text-slate-500" />
+            <span>{isAr ? 'حفظ كمسودة' : 'Save as Draft'}</span>
+          </button>
+
           {/* Save / Create Solid Teal Button */}
           <button
             type="button"
@@ -2373,74 +2354,16 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
         </div>
       </div>
 
-      {/* Create flow: animated step strip */}
-      {isCreateMode && (
-        <div
-          className="product-create-steps rounded-2xl border p-3 sm:p-3.5"
-          style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-          role="navigation"
-          aria-label={isAr ? 'خطوات إنشاء المنتج' : 'Product create steps'}
-        >
-          <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
-            {createSteps.map((step, idx) => {
-              const active = createStepId === step.id;
-              const done = createSteps.findIndex((s) => s.id === createStepId) > idx;
-              return (
-                <React.Fragment key={step.id}>
-                  {idx > 0 ? (
-                    <div
-                      className="hidden sm:block h-px w-6 shrink-0"
-                      style={{
-                        background: done || active ? 'var(--accent)' : 'var(--border)',
-                        opacity: done || active ? 0.85 : 1,
-                      }}
-                    />
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() => scrollToCreateStep(step.id)}
-                    className={`product-create-step-chip shrink-0 flex items-center gap-2 px-3 py-2 rounded-xl border text-start transition-all duration-200 cursor-pointer ${
-                      active ? 'product-create-step-chip--active' : ''
-                    }`}
-                    style={{
-                      borderColor: active || done ? 'color-mix(in srgb, var(--accent) 45%, var(--border))' : 'var(--border)',
-                      background: active
-                        ? 'color-mix(in srgb, var(--accent) 14%, var(--surface))'
-                        : 'var(--surface)',
-                      color: 'var(--text)',
-                      animationDelay: `${idx * 60}ms`,
-                    }}
-                  >
-                    <span
-                      className="w-6 h-6 rounded-lg text-[11px] font-black flex items-center justify-center shrink-0"
-                      style={{
-                        background: active || done ? 'var(--accent)' : 'color-mix(in srgb, var(--muted) 18%, var(--surface))',
-                        color: active || done ? '#fff' : 'var(--muted)',
-                      }}
-                    >
-                      {done ? <Check className="w-3.5 h-3.5" /> : idx + 1}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-[11px] font-extrabold leading-tight">{step.label}</span>
-                      <span className="block text-[10px] font-semibold leading-tight mt-0.5" style={{ color: 'var(--muted)' }}>
-                        {step.hint}
-                      </span>
-                    </span>
-                  </button>
-                </React.Fragment>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <ProductEditorStepBar isAr={isAr} step={editorStep} onStep={goEditorStep} />
 
       {/* ── MAIN GRID (100% Mockup 07 Layout) ── */}
       <form
         onSubmit={handleSubmit}
-        className={`space-y-4 ${isCreateMode ? 'pb-32 sm:pb-36 product-create-form-animate' : 'pb-4'}`}
+        className={`flex flex-col gap-3 ${isCreateMode ? 'pb-32 sm:pb-36 product-create-form-animate' : 'pb-2'}`}
+        data-pe-step={editorStep}
       >
         {/* ROW 1: Product Images + Basic Information */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div id="pe-row-1" className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           {/* CARD 1: PRODUCT IMAGES */}
           {sectionVisibility.images && (
             <div
@@ -2987,7 +2910,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
         </div>
 
         {sectionVisibility.basic && (
-          <div className="space-y-3 product-create-section">
+          <div id="pe-sec-desc" className="space-y-3 product-create-section">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <h3 className="text-xs font-bold" style={{ color: 'var(--text)' }}>
                 {isAr ? 'الوصف الكامل (عناوين، صور، فيديو)' : 'Full Description (headings, images, video)'}
@@ -3021,7 +2944,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
         )}
 
         {/* ROW 2: Pricing (left) + Inventory & Shipping (center/right) — equal card heights */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div id="pe-row-2" className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           {/* CARD 4: PRICING */}
           {sectionVisibility.pricing && (
             <div
@@ -3077,8 +3000,6 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
                   setDiscountEndAt(next.discountEndAt);
                 }}
               />
-              {/* Fill remaining height so Pricing matches Inventory card */}
-              <div className="flex-1 min-h-0" aria-hidden="true" />
             </div>
           )}
 
@@ -4043,6 +3964,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
 
         {/* HiBrew Grouped Products — independent children (coffee-only) */}
         {isGroupedParent && (
+          <div id="pe-sec-group">
           <GroupedProductMembersPanel
             storeId={storeId || activeStore?.id || ''}
             parentProduct={product}
@@ -4062,10 +3984,12 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
               }
             }}
           />
+          </div>
         )}
 
         {/* Coffee Learn More — per-SKU product-detail content */}
         {showCoffeeLearnMore && sectionVisibility.learn_more && (
+          <div id="pe-sec-learn">
           <CoffeeLearnMoreProductSection
             isAr={isAr}
             videoUrl={learnMoreVideoUrl}
@@ -4073,6 +3997,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
             customFields={customFields}
             onCustomFieldsChange={setCustomFields}
           />
+          </div>
         )}
 
         {/* ROW 4: Custom Fields (Full Width, 100% Pixel-Perfect to Reference Screenshot) */}
@@ -4414,7 +4339,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
         )}
 
         {/* ROW 5: Category & Tags + SEO — equal height, no overlap */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div id="pe-row-5" className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           {/* CARD 8: CATEGORY & TAGS */}
           {sectionVisibility.category_tags && (
             <div
@@ -4627,30 +4552,7 @@ export const StoreProductEditorView: React.FC<StoreProductEditorViewProps> = ({
           )}
         </div>
 
-        {!isCreateMode && (
-          <ProductSocialPublishingSection
-            isAr={isAr}
-            storeId={storeId || activeStore?.id || ''}
-            storeName={storeName}
-            productName={name}
-            productDescription={description}
-            productImageUrl={String(gallery[selectedImageIndex] || gallery[0] || product.image || '')}
-            productVideoUrl={learnMoreVideoUrl || product.videoUrl || ''}
-            productPageUrl={
-              product.id
-                ? buildStorefrontBuyUrl({ storeSlug, productId: product.id })
-                : undefined
-            }
-            tags={tags}
-            category={category}
-            canMutate={canMutate}
-            saveBusy={saveSuccessBusy}
-            onNavigateTab={onNavigateTab}
-            onPublishProduct={() => handleSubmit(undefined, 'active')}
-            onSaveDraft={() => handleSubmit(undefined, 'draft')}
-            onCancel={onBack}
-          />
-        )}
+        <ProductEditorStepNav isAr={isAr} step={editorStep} onStep={goEditorStep} />
       </form>
 
       {/* Fixed bottom Save — create flow only; edit uses the top bar */}

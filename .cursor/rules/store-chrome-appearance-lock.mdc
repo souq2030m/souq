@@ -2,6 +2,8 @@
 
 **Surface:** Store Settings → Appearance · `storeChrome.ts` · `StoreChromeFields` · `BrandingPanel` · `portal-tokens.css` shell wallpaper.
 
+**Owner 2026-12-31:** Colors & Fonts default **locked** (`appearance_customize = 0`). Master Appearance ON unlocks customize. See `colors-fonts-appearance-lock.mdc`.
+
 ## Platform defaults (login / logout / local / live / ALL stores)
 Locked in `PLATFORM_CHROME_DEFAULTS` + `defaultStoreChrome()`:
 - **Custom accent / Button color:** Holst teal `#1d8b94` (Owner 2026-12-18 — navy/slate `#1e293b` retired; legacy rows migrate)

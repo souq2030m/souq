@@ -6,9 +6,9 @@ Saudi multi-tenant store platform: Master Admin + Store Dashboard + Laravel API 
 
 Chat history transfer **nahi** hoti. Project ke andar pehle se sab locked hai:
 
-1. **[`AGENTS.md`](AGENTS.md)** — naye AI / dusre Cursor account ki **pehli file**
-2. **[`.cursor/rules/`](.cursor/rules/)** — always-on locks (deploy, i18n, zero-mock, coffee, Master…)
-3. **[`docs/00-AI-HANDOFF.md`](docs/00-AI-HANDOFF.md)** — Roman Urdu transfer steps + copy-paste first prompt
+1. **[`docs/SOUQ_AI_RULES.md`](docs/SOUQ_AI_RULES.md)** — har AI (Cursor / ChatGPT / Gemini / Antigravity) ki **pehli file** · saari kaam ki rules ek jagah
+2. **[`AGENTS.md`](AGENTS.md)** — hosts + commands
+3. **[`docs/00-AI-HANDOFF.md`](docs/00-AI-HANDOFF.md)** — transfer steps + copy-paste first prompt
 
 Same folder Open karo **ya** Git clone → rules auto-load. Local `.env` manually copy (secrets git mein nahi).
 

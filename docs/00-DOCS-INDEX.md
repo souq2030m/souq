@@ -1,7 +1,7 @@
 # 00 — Docs Index (Complete Project Arrangement)
 
 **Brand:** منصة سوق / Souq Platform · Unityteck KSA multi-store SaaS  
-**Agent entry:** repo root `AGENTS.md` · Always-on: `.cursor/rules/*.mdc`  
+**Agent entry:** **`docs/SOUQ_AI_RULES.md`** (har AI · ek pack) · then `AGENTS.md`  
 **Handoff:** `docs/00-AI-HANDOFF.md`
 
 Yeh index **poori docs folder** ko task ke hisaab se arrange karti hai. Naye agent / owner pehle yahan se relevant file kholen — har cheez mat padhein.
@@ -12,12 +12,10 @@ Yeh index **poori docs folder** ko task ke hisaab se arrange karti hai. Naye age
 
 | Order | File | Why |
 |------:|------|-----|
-| 0 | **`SOUQ_LOOK_UI_OLD_FILES_READ_FIRST.md`** | **Naya chat/agent PEHLE** — Look · UI/UX · purani working files mat chhedo |
-| 0a | **`SOUQ_OWNER_FIXED_LOOK_GITLEAKS_ULTRAFAST_LIFETIME_LOCK.md`** | Jo fix ho chuka — look · Gitleaks · ultra-fast · central/flowers/all — lifetime touch nahi |
-| 0b | **`SOUQ_CHAT_HANDOFF_PATH_RULE.md`** | Ek chat vs alag · **kaam kahan tak** path |
+| 0 | **`SOUQ_AI_RULES.md`** | **Naya chat/agent PEHLE** — saari kaam ki rules ek file · Cursor / ChatGPT / Gemini / Antigravity |
 | 0c | **`SOUQ_EXECUTION_LOG.md`** + **`SOUQ_BACKLOG.md`** | Progress + **NEXT** task (chat history nahi) |
-| 1 | `../AGENTS.md` | Live hosts, locks, commands, docs map |
-| 2 | `.cursor/rules/*.mdc` | Deploy / i18n / zero-mock / coffee / Souq common (auto) · `look-ui-old-files-read-first.mdc` |
+| 1 | `../AGENTS.md` | Live hosts, commands, docs map |
+| 2 | `00-DOCS-INDEX.md` | Task ke hisaab se baaki docs |
 | 3 | `00-master-project-goal.md` | North star — UI rebuild banned |
 | 4 | `01-phases-and-golden-rules.md` | Phases + golden rules |
 | 5 | `02-tech-stack-no-vps.md` | Hostinger + Vite + Laravel + Next (no VPS) |
@@ -115,6 +113,7 @@ Yeh index **poori docs folder** ko task ke hisaab se arrange karti hai. Naye age
 | `07-phase1-foundation.md` | Foundation |
 | `08-client-scope-lock.md` | Client scope |
 | `27-ai-and-developer-master-handbook-roman.md` | Broad Roman Urdu handbook |
+| **`SOUQ_AI_RULES.md`** | Har AI · saari kaam ki rules ek file |
 | `00-AI-HANDOFF.md` | Cursor account transfer |
 
 ---

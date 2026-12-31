@@ -8,7 +8,6 @@ import {
   Globe,
   ShieldCheck,
   Settings,
-  Menu,
   Package,
   ShoppingBag,
 } from 'lucide-react';
@@ -36,7 +35,6 @@ interface StoreTopBarProps {
   onOpenStorefront?: () => void;
   onOpenProducts?: () => void;
   onNavigateTab?: (tab: string) => void;
-  onMobileMenuOpen?: () => void;
 }
 
 /**
@@ -58,7 +56,6 @@ export const StoreTopBar: React.FC<StoreTopBarProps> = ({
   onOpenStorefront,
   onOpenProducts,
   onNavigateTab,
-  onMobileMenuOpen,
 }) => {
   const { activeStore, switchToMaster } = useTenant();
   const { t, locale } = usePrefs();
@@ -261,17 +258,6 @@ export const StoreTopBar: React.FC<StoreTopBarProps> = ({
       data-chrome="store-topbar"
       data-mobile-compact="1"
     >
-      {onMobileMenuOpen ? (
-        <button
-          type="button"
-          className="lg:hidden shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-xl border transition-colors"
-          style={{ borderColor: 'var(--border)', color: 'var(--text)', background: 'var(--input-bg)' }}
-          aria-label={isAr ? 'فتح القائمة' : 'Open menu'}
-          onClick={onMobileMenuOpen}
-        >
-          <Menu className="w-5 h-5" aria-hidden />
-        </button>
-      ) : null}
       {/* 1. SEARCH BAR — live AR/EN results; type=text avoids native clear overlap */}
       <form
         ref={searchWrapRef}
