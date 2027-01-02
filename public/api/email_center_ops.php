@@ -1115,8 +1115,8 @@ function souq_email_build_branded_html(array $opts): string
         $merchantLogo = souq_otp_abs_url($merchantLogo, []);
     }
     $platformLogo = function_exists('souq_otp_abs_url')
-        ? souq_otp_abs_url('/images/souq-point-logo.png?v=20261218a', [])
-        : '/images/souq-point-logo.png?v=20261218a';
+        ? souq_otp_abs_url('/images/souq-point-logo-20270101b.png?v=20270101b', [])
+        : '/images/souq-point-logo-20270101b.png?v=20270101b';
     $tagline = $lang === 'ar' ? 'منصة المتاجر السعودية' : 'Saudi Stores Platform';
     $headerHtml = function_exists('souq_mail_brand_header_html')
         ? souq_mail_brand_header_html($platformLogo, $merchantLogo, html_entity_decode($storeName, ENT_QUOTES, 'UTF-8'), $tagline)

@@ -11,7 +11,7 @@ import { isRetiredContactDigits, scrubPublicEmail, syncStoreContactIntoTheme } f
  * Platform default portal login full-bleed BG (Souq pack scene).
  * Stable public/ path — never a Vite content-hash URL (those break after every rebuild).
  */
-export const DEFAULT_LOGIN_SIDE_IMAGE = '/images/shared/login-souq-pack.webp?v=20270101b';
+export const DEFAULT_LOGIN_SIDE_IMAGE = '/images/shared/login-souq-pack.webp?v=20270101c';
 
 export type LoginBgSize = 'cover' | 'contain';
 export type LoginBgPosition = 'crop' | 'center';

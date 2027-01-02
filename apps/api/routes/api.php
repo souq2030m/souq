@@ -123,6 +123,8 @@ Route::get('/stores/{storeId}/reviews', [StoreReviewsController::class, 'index']
 Route::post('/stores/{storeId}/reviews', [StoreReviewsController::class, 'store']);
 Route::get('/storefront/questions', [CustomerEngagementController::class, 'storefrontQuestion']);
 Route::post('/storefront/questions', [CustomerEngagementController::class, 'storefrontQuestion']);
+Route::get('/storefront/product-reviews', [CustomerEngagementController::class, 'storefrontReviews']);
+Route::post('/storefront/product-reviews', [CustomerEngagementController::class, 'storefrontReviews'])->middleware('throttle:10,10');
 
 // Phase 2.1–2.2 — Holst auth (Sanctum). Separate throttles per action.
 Route::middleware('throttle:8,1')->group(function () {

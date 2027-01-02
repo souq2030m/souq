@@ -16,7 +16,8 @@
 3. **PEHLE** read **this file** (`AGENTS.md`) §0–§3 + commands.
 4. Deep context (task ke baad): `docs/00-master-project-goal.md` → `docs/01-phases-and-golden-rules.md`.
 5. **Inspect → Reuse → Extend → Test.** UI rebuild **banned**. New files follow lean-code in the pack.
-6. Deploy **sirf** jab user explicitly bole (`deploy`, `deploy:fast`, `Hostinger pe bhejo`).
+6. **Lightweight everywhere:** kam code, kam files, chhoti images. Har theme, dashboard aur file par `store-folders-lean-code.mdc` lagu hai.
+7. Deploy **sirf** jab user explicitly bole (`deploy`, `deploy:fast`, `Hostinger pe bhejo`).
 
 **Owner paste (nayi chat mein bol sakte ho):**  
 `Pehle docs/SOUQ_AI_RULES.md + SOUQ_EXECUTION_LOG + SOUQ_BACKLOG. Wahi se NEXT. Done kaam / old look/data mat chhedo. Deploy only if I ask.`

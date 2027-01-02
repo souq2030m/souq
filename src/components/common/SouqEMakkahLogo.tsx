@@ -9,25 +9,25 @@ import { platformBrandName, SOUQ_POINT_BRAND } from '../../brand/souqPointBrand'
  * Legacy export names kept so MasterSidebar / StoreSidebar imports stay stable.
  */
 
-type LogoProps = { className?: string; isAr?: boolean };
+type LogoProps = { className?: string; isAr?: boolean; size?: number };
 
-/** Collapsed sidebar — circular mark crop from official logo */
-export const SouqEMakkahMark: React.FC<LogoProps> = ({ className = '', isAr = false }) => {
+/** Icon-only crop: official PNG keeps the Q mark on the physical right. */
+export const SouqEMakkahMark: React.FC<LogoProps> = ({ className = '', isAr = false, size = 36 }) => {
   const label = platformBrandName(isAr);
   return (
     <span
-      className={`u-souq-point-logo inline-flex items-center justify-center shrink-0 overflow-hidden rounded-xl bg-transparent ${className}`.trim()}
-      style={{ width: 36, height: 36 }}
+      className={`u-souq-point-logo relative inline-flex shrink-0 overflow-hidden rounded-xl bg-transparent ${className}`.trim()}
+      style={{ width: size, height: size }}
       role="img"
       aria-label={label}
       title={label}
     >
       <img
         src={SOUQ_POINT_BRAND.logoUrl}
-        alt={label}
-        width={56}
-        height={36}
-        className="h-full w-auto max-w-none object-contain object-right bg-transparent"
+        alt=""
+        width={Math.round(size * (976 / 330))}
+        height={size}
+        className="absolute right-0 top-0 h-full w-auto max-w-none bg-transparent"
         decoding="async"
         draggable={false}
       />

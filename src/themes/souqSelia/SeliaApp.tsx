@@ -103,6 +103,7 @@ import {
 } from './types/theme';
 import { apiUrl, getLaravelApiBase, isExternalHref, sanitizeSafeHref } from './services/apiClient';
 import { bindSeliaCatalogToCategories, mapSouqCatalogRowToSeliaProduct } from './mapApiProduct';
+import { usePackConfig, type PackBridge } from '../themePack/usePackBridge';
 import {
   loadSeliaThemeFromApi,
   publishSeliaToApi,
@@ -167,7 +168,10 @@ function seliaLiveViewUrl(storeId: string): string {
   return slug ? `https://${slug}.souq-point.com/` : 'https://souq-point.com/';
 }
 
+const PackStorefront = React.lazy(() => import('../themePack/PackStorefront'));
+
 export type SeliaAppProps = {
+  themePack?: PackBridge | null;
   storeId?: string;
   isAdmin?: boolean;
   initialPage?: string;
@@ -236,7 +240,7 @@ function sanitizeTopBarMessages(storeId: string, topBar: ThemeConfig['topBar'] |
 
 export function SeliaApp({
   storeId = '',
-  isAdmin = false,
+  isAdmin: isAdminProp = false,
   initialPage = 'home',
   merchantNameEn = '',
   merchantNameAr = '',
@@ -244,9 +248,11 @@ export function SeliaApp({
   merchantPhone = '',
   merchantEmail = '',
   merchantAccentColor = '',
+  themePack,
 }: SeliaAppProps) {
+  const isAdmin = isAdminProp && !themePack;
   const {
-    config,
+    config: seliaConfig,
     updateConfig,
     replaceConfig,
     undoTheme,
@@ -273,6 +279,7 @@ export function SeliaApp({
     cart,
     addToCart,
     updateCartQty,
+    clearCart,
     orders,
     placeOrder,
     wishlistIds,
@@ -284,6 +291,7 @@ export function SeliaApp({
     lastSavedNotice,
     setLastSavedNotice,
   } = useThemeStore(storeId);
+  const config = usePackConfig(seliaConfig, themePack?.pack);
   void historyTick;
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -2529,6 +2537,180 @@ export function SeliaApp({
   const activeProduct =
     config.catalog.find((p) => p.id === activeProductId) ?? config.catalog[0];
 
+  const innerPages = (
+    <>
+              {activePage === 'shop' && (
+                <ShopPage
+                  config={config}
+                  locale={locale}
+                  currency={currency}
+                  isMobilePreview={isMobilePreview}
+                  initialCategorySlug={activeCategorySlug}
+                  wishlistIds={wishlistIds}
+                  role={studioRole}
+                  onUpdateShopConfig={handleUpdateShopConfig}
+                  onNavigate={navigateTo}
+                  onOpenProduct={handleOpenProductPage}
+                  onQuickAdd={handleProductAddToCart}
+                  onToggleWishlist={handleToggleWishlist}
+                  onAskWhatsApp={handleAskWhatsAppProduct}
+                />
+              )}
+
+              {activePage === 'category' && (
+                <CategoryBrowsePage
+                  config={config}
+                  locale={locale}
+                  currency={currency}
+                  categorySlug={activeCategorySlug}
+                  wishlistIds={wishlistIds}
+                  onNavigate={navigateTo}
+                  onSelectSubcategory={(sub) => {
+                    setActiveCategorySlug(sub.slug || sub.id);
+                    trackEvent('category_click', `Subcategory: ${sub.title[locale]}`);
+                  }}
+                  onOpenProduct={handleOpenProductPage}
+                  onQuickAdd={handleProductAddToCart}
+                />
+              )}
+
+              {activePage === 'brand' && (
+                <BrandBrowsePage
+                  config={config}
+                  locale={locale}
+                  currency={currency}
+                  brandSlug={activeBrandSlug}
+                  selectedBrand={activeBrandItem}
+                  wishlistIds={wishlistIds}
+                  onNavigate={navigateTo}
+                  onSelectBrand={handleSelectBrand}
+                  onOpenProduct={handleOpenProductPage}
+                  onQuickAdd={handleProductAddToCart}
+                />
+              )}
+
+              {activePage === 'product' && activeProduct && (
+                <ProductDetailPage
+                  key={activeProduct.id}
+                  product={activeProduct}
+                  config={config}
+                  locale={locale}
+                  currency={currency}
+                  isMobilePreview={isMobilePreview}
+                  isWishlisted={wishlistIds.includes(activeProduct.id)}
+                  isNotified={notifiedProductIds.includes(activeProduct.id)}
+                  role={studioRole}
+                  authUser={authUser}
+                  initialCouponCode={pendingCouponCode}
+                  onNavigate={navigateTo}
+                  onOpenProduct={handleOpenProductPage}
+                  onAddToCart={handleProductAddToCart}
+                  onBuyNow={handleBuyNow}
+                  onToggleWishlist={handleToggleWishlist}
+                  onAskWhatsApp={handleAskWhatsAppProduct}
+                  onNotifyMe={handleNotifyMe}
+                  onSelectDetailTemplate={handleSelectDetailTemplate}
+                  onUpdatePdpConfig={handleUpdatePdpConfig}
+                  onApplyCouponGlobal={(code) => setPendingCouponCode(code)}
+                  onNotify={pushAlert}
+                />
+              )}
+
+              {activePage === 'cart' && (
+                <CartPage
+                  config={config}
+                  locale={locale}
+                  currency={currency}
+                  isMobilePreview={isMobilePreview}
+                  items={cart}
+                  onUpdateQty={updateCartQty}
+                  onNavigate={navigateTo}
+                  onApplyPromoCode={(code) => setPendingCouponCode(code)}
+                  onNotify={pushAlert}
+                />
+              )}
+
+              {activePage === 'checkout' && (
+                <CheckoutPage
+                  storeId={storeId}
+                  config={config}
+                  locale={locale}
+                  currency={currency}
+                  isMobilePreview={isMobilePreview}
+                  items={cart}
+                  authUser={authUser}
+                  authToken={authToken}
+                  loyaltyWallet={loyaltyWallet}
+                  initialCouponCode={pendingCouponCode}
+                  initialGiftCardCode={pendingGiftCardCode}
+                  commerceStatus={commerceStatus}
+                  onNavigate={navigateTo}
+                  onRequireLogin={handleOpenAuthModal}
+                  onNotify={pushAlert}
+                  onCompleteOrder={handleCompleteOrder}
+                />
+              )}
+
+              {activePage === 'thank_you' && (
+                <ThankYouPage
+                  order={lastPlacedOrder}
+                  config={config}
+                  locale={locale}
+                  currency={currency}
+                  onNavigate={navigateTo}
+                  onTrackOrder={handleTrackOrder}
+                />
+              )}
+
+              {activePage === 'tracking' && (
+                <OrderTrackingPage
+                  storeId={storeId}
+                  orders={allOrders}
+                  initialOrderId={trackingOrderId}
+                  config={config}
+                  locale={locale}
+                  currency={currency}
+                  isMobilePreview={isMobilePreview}
+                  onNavigate={navigateTo}
+                />
+              )}
+
+              {activePage === 'profile' && (
+                <ProfilePage
+                  storeId={storeId}
+                  config={config}
+                  locale={locale}
+                  currency={currency}
+                  isMobilePreview={isMobilePreview}
+                  orders={allOrders}
+                  wishlistIds={wishlistIds}
+                  role={studioRole}
+                  authUser={authUser}
+                  loyaltyWallet={loyaltyWallet}
+                  myGiftCards={myGiftCards}
+                  onRequireLogin={handleOpenAuthModal}
+                  onSignOut={handleSignOut}
+                  onUpdateAuthUser={handleUpdateAuthUser}
+                  onChangeRole={safeRoleChange}
+                  onNavigate={navigateTo}
+                  onTrackOrder={handleTrackOrder}
+                  onOpenProduct={handleOpenProductPage}
+                />
+              )}
+
+              {(activePage === 'policy_refund' ||
+                activePage === 'policy_privacy' ||
+                activePage === 'policy_terms') && (
+                <PolicyPage
+                  activePolicy={activePage}
+                  config={config}
+                  locale={locale}
+                  onNavigate={navigateTo}
+                />
+              )}
+    </>
+  );
+
   return (
     <div
       className="min-h-screen w-full overflow-x-clip bg-neutral-100 dark:bg-[#090A0B] text-[var(--theme-text)] transition-colors duration-200"
@@ -2618,6 +2800,34 @@ export function SeliaApp({
         onCloseCustomizer={() => setDrawerOpen(false)}
       />
 
+      {themePack ? (
+        <Suspense fallback={<div className="min-h-screen" />}>
+          <PackStorefront
+            bridge={themePack}
+            shop={{ storeId, cart, qty: updateCartQty, clear: clearCart, user: authUser, signIn: handleAuthSuccess, update: handleUpdateAuthUser, logout: handleSignOut }}
+            config={config}
+            lang={locale}
+            isAdmin={isAdminProp}
+            page={activePage}
+            cartCount={totalCartItems}
+            go={navigateTo}
+            product={handleOpenProductById}
+            add={(line, qty, now) => {
+              addToCart(line, qty);
+              trackEvent('add_to_cart', `Added: ${line.title[locale]} (x${qty})`);
+              if (now) navigateTo('checkout');
+            }}
+            wish={handleToggleWishlist}
+            ask={handleAskWhatsAppProduct}
+            wished={wishlistIds}
+            productId={activeProduct?.id}
+            categoryId={activeCategorySlug}
+            category={handleSelectCategory}
+            toggleLang={toggleLocale}
+          />
+        </Suspense>
+      ) : (
+      <>
       {/* Responsive Storefront Preview Surface — physical pr (not pe) so RTL never leaves a left blank column */}
       <div className={drawerOpen && studioRole !== 'customer' ? 'lg:pr-[410px]' : ''}>
         <div
@@ -3093,175 +3303,7 @@ export function SeliaApp({
                   );
                 })}
 
-              {activePage === 'shop' && (
-                <ShopPage
-                  config={config}
-                  locale={locale}
-                  currency={currency}
-                  isMobilePreview={isMobilePreview}
-                  initialCategorySlug={activeCategorySlug}
-                  wishlistIds={wishlistIds}
-                  role={studioRole}
-                  onUpdateShopConfig={handleUpdateShopConfig}
-                  onNavigate={navigateTo}
-                  onOpenProduct={handleOpenProductPage}
-                  onQuickAdd={handleProductAddToCart}
-                  onToggleWishlist={handleToggleWishlist}
-                  onAskWhatsApp={handleAskWhatsAppProduct}
-                />
-              )}
-
-              {activePage === 'category' && (
-                <CategoryBrowsePage
-                  config={config}
-                  locale={locale}
-                  currency={currency}
-                  categorySlug={activeCategorySlug}
-                  wishlistIds={wishlistIds}
-                  onNavigate={navigateTo}
-                  onSelectSubcategory={(sub) => {
-                    setActiveCategorySlug(sub.slug || sub.id);
-                    trackEvent('category_click', `Subcategory: ${sub.title[locale]}`);
-                  }}
-                  onOpenProduct={handleOpenProductPage}
-                  onQuickAdd={handleProductAddToCart}
-                />
-              )}
-
-              {activePage === 'brand' && (
-                <BrandBrowsePage
-                  config={config}
-                  locale={locale}
-                  currency={currency}
-                  brandSlug={activeBrandSlug}
-                  selectedBrand={activeBrandItem}
-                  wishlistIds={wishlistIds}
-                  onNavigate={navigateTo}
-                  onSelectBrand={handleSelectBrand}
-                  onOpenProduct={handleOpenProductPage}
-                  onQuickAdd={handleProductAddToCart}
-                />
-              )}
-
-              {activePage === 'product' && activeProduct && (
-                <ProductDetailPage
-                  key={activeProduct.id}
-                  product={activeProduct}
-                  config={config}
-                  locale={locale}
-                  currency={currency}
-                  isMobilePreview={isMobilePreview}
-                  isWishlisted={wishlistIds.includes(activeProduct.id)}
-                  isNotified={notifiedProductIds.includes(activeProduct.id)}
-                  role={studioRole}
-                  authUser={authUser}
-                  initialCouponCode={pendingCouponCode}
-                  onNavigate={navigateTo}
-                  onOpenProduct={handleOpenProductPage}
-                  onAddToCart={handleProductAddToCart}
-                  onBuyNow={handleBuyNow}
-                  onToggleWishlist={handleToggleWishlist}
-                  onAskWhatsApp={handleAskWhatsAppProduct}
-                  onNotifyMe={handleNotifyMe}
-                  onSelectDetailTemplate={handleSelectDetailTemplate}
-                  onUpdatePdpConfig={handleUpdatePdpConfig}
-                  onApplyCouponGlobal={(code) => setPendingCouponCode(code)}
-                  onNotify={pushAlert}
-                />
-              )}
-
-              {activePage === 'cart' && (
-                <CartPage
-                  config={config}
-                  locale={locale}
-                  currency={currency}
-                  isMobilePreview={isMobilePreview}
-                  items={cart}
-                  onUpdateQty={updateCartQty}
-                  onNavigate={navigateTo}
-                  onApplyPromoCode={(code) => setPendingCouponCode(code)}
-                  onNotify={pushAlert}
-                />
-              )}
-
-              {activePage === 'checkout' && (
-                <CheckoutPage
-                  storeId={storeId}
-                  config={config}
-                  locale={locale}
-                  currency={currency}
-                  isMobilePreview={isMobilePreview}
-                  items={cart}
-                  authUser={authUser}
-                  authToken={authToken}
-                  loyaltyWallet={loyaltyWallet}
-                  initialCouponCode={pendingCouponCode}
-                  initialGiftCardCode={pendingGiftCardCode}
-                  commerceStatus={commerceStatus}
-                  onNavigate={navigateTo}
-                  onRequireLogin={handleOpenAuthModal}
-                  onNotify={pushAlert}
-                  onCompleteOrder={handleCompleteOrder}
-                />
-              )}
-
-              {activePage === 'thank_you' && (
-                <ThankYouPage
-                  order={lastPlacedOrder}
-                  config={config}
-                  locale={locale}
-                  currency={currency}
-                  onNavigate={navigateTo}
-                  onTrackOrder={handleTrackOrder}
-                />
-              )}
-
-              {activePage === 'tracking' && (
-                <OrderTrackingPage
-                  storeId={storeId}
-                  orders={allOrders}
-                  initialOrderId={trackingOrderId}
-                  config={config}
-                  locale={locale}
-                  currency={currency}
-                  isMobilePreview={isMobilePreview}
-                  onNavigate={navigateTo}
-                />
-              )}
-
-              {activePage === 'profile' && (
-                <ProfilePage
-                  storeId={storeId}
-                  config={config}
-                  locale={locale}
-                  currency={currency}
-                  isMobilePreview={isMobilePreview}
-                  orders={allOrders}
-                  wishlistIds={wishlistIds}
-                  role={studioRole}
-                  authUser={authUser}
-                  loyaltyWallet={loyaltyWallet}
-                  myGiftCards={myGiftCards}
-                  onRequireLogin={handleOpenAuthModal}
-                  onSignOut={handleSignOut}
-                  onUpdateAuthUser={handleUpdateAuthUser}
-                  onChangeRole={safeRoleChange}
-                  onNavigate={navigateTo}
-                  onTrackOrder={handleTrackOrder}
-                  onOpenProduct={handleOpenProductPage}
-                />
-              )}
-
-              {(activePage === 'policy_refund' ||
-                activePage === 'policy_privacy' ||
-                activePage === 'policy_terms') && (
-                <PolicyPage
-                  activePolicy={activePage}
-                  config={config}
-                  locale={locale}
-                  onNavigate={navigateTo}
-                />
-              )}
+              {innerPages}
             </main>
           </div>
 
@@ -3316,6 +3358,8 @@ export function SeliaApp({
           )}
         </div>
       </div>
+      </>
+      )}
 
       {/* Persistent Floating Clipboard Action Banner when a Section is Copied */}
       {copiedSection && studioRole !== 'customer' && (

@@ -200,10 +200,14 @@ function souq_mail_brand_header_html(string $platformLogo, string $merchantLogo,
         $merchantHtml = '<div style="color:#102848;font-size:22px;font-weight:800;line-height:1.4;text-align:center;">' . htmlspecialchars($merchantName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</div>';
     }
 
+    $tagHtml = $tagline !== ''
+        ? '<div style="color:#8a7040;font-size:14px;font-weight:700;margin-top:' . ($merchantHtml !== '' ? '10' : '0') . 'px;text-align:center;line-height:1.5;">' . $safeTag . '</div>'
+        : '';
+
     return '<tr><td dir="rtl" align="center" bgcolor="#102848" style="background:#102848;padding:20px 16px;text-align:center;direction:rtl;">' . $platImg . '</td></tr>'
         . '<tr><td dir="rtl" align="center" bgcolor="#ffffff" style="background:#ffffff;padding:18px 20px 10px;text-align:center;direction:rtl;">'
         . $merchantHtml
-        . '<div style="color:#8a7040;font-size:14px;font-weight:700;margin-top:' . ($merchantHtml !== '' ? '10' : '0') . 'px;text-align:center;line-height:1.5;">' . $safeTag . '</div>'
+        . $tagHtml
         . '</td></tr>';
 }
 
@@ -213,7 +217,7 @@ function souq_mail_brand_header_html(string $platformLogo, string $merchantLogo,
  */
 function souq_otp_brand_context(string $portal, string $purpose, array $env, ?array $storeRow = null, int $ttlMin = 5): array
 {
-    $platformLogo = souq_otp_abs_url('/images/souq-point-logo.png?v=20261218a', $env);
+    $platformLogo = souq_otp_abs_url('/images/souq-point-logo-20270101b.png?v=20270101b', $env);
     $storeName = '';
     $storeLogo = '';
     if ($portal !== 'master' && is_array($storeRow)) {
@@ -263,7 +267,7 @@ function souq_otp_brand_parts(string $code, array $ctx): array
     $safeCode = htmlspecialchars($code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $safeBrand = htmlspecialchars($brand, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $safeLead = htmlspecialchars($lead, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $headerHtml = souq_mail_brand_header_html($logo, $storeLogo, $storeName, 'منصة المتاجر السعودية');
+    $headerHtml = souq_mail_brand_header_html($logo, $storeLogo, $storeName, '');
     $footer = $safeBrand . ' · منصة المتاجر';
     $rtl = 'dir="rtl" align="right"';
 

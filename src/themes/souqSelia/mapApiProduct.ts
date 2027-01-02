@@ -132,6 +132,7 @@ export function mapSouqCatalogRowToSeliaProduct(row: Record<string, unknown>): P
     categoryIds,
     parentCategorySlug: String(row.parentCategorySlug || row.parent_category_slug || ''),
     brand: brand || undefined,
+    weightKg: Number(row.weightKg ?? row.weight_kg) || undefined,
     isFeatured: Boolean(row.isFeatured || row.is_featured || row.featured || row.isBestSeller || row.is_best_seller),
     createdAt: createdAt || undefined,
     title: { en: nameEn, ar: nameAr },

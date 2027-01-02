@@ -46,7 +46,7 @@ import {
 import { fetchLoginBranding } from '../../api/tenantApi';
 import { absolutizeMediaUrl } from '../../utils/mediaUrl';
 import { applyPortalHead } from '../../utils/portalHead';
-import { SOUQ_POINT_BRAND } from '../../brand/souqPointBrand';
+import { SouqEMakkahMark } from '../common/SouqEMakkahLogo';
 
 type PortalLoginProps = {
   portal: AuthPortal;
@@ -475,7 +475,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
       lang={locale}
       data-theme={theme}
       data-portal={portal}
-      className="portal-auth-shell min-h-screen flex flex-col relative overflow-hidden"
+      className="portal-auth-shell min-h-[100dvh] flex flex-col relative overflow-hidden"
       style={{
         color: 'var(--text)',
         fontFamily: 'var(--font-ui)',
@@ -529,7 +529,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
             <div
               className={`portal-auth-brand-mark shrink-0 overflow-hidden flex items-center justify-center bg-transparent ${
                 isMaster
-                  ? 'h-9 sm:h-10 w-auto max-w-[160px] sm:max-w-[200px]'
+                  ? 'portal-auth-brand-logo w-11 h-11 sm:w-12 sm:h-12'
                   : 'w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl'
               }`}
               style={
@@ -540,12 +540,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
               aria-hidden
             >
               {isMaster ? (
-                <img
-                  src={SOUQ_POINT_BRAND.logoUrl}
-                  alt=""
-                  className="h-full w-auto max-h-10 object-contain object-left bg-transparent"
-                  decoding="async"
-                />
+                <SouqEMakkahMark isAr={isAr} size={44} />
               ) : (
                 <Store className="w-4 h-4 sm:w-5 sm:h-5" />
               )}
@@ -553,13 +548,13 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 min-w-0">
                 <p
-                  className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider leading-snug line-clamp-2 sm:truncate min-w-0"
-                  style={{ color: 'var(--muted)' }}
+                  className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider leading-snug line-clamp-2 sm:truncate min-w-0"
+                  style={{ color: 'var(--text)' }}
                 >
                   {isMaster
                     ? isAr
-                      ? 'سوق بوينت'
-                      : 'SOUQ POINT'
+                      ? 'لوحة التحكم'
+                      : 'Control Plane'
                     : isAr
                       ? 'سوق بوينت — منصة المتاجر السعودية'
                       : 'SOUQ POINT — SAUDI STORES'}
@@ -571,7 +566,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
                   {isAr ? 'تحقق بالبريد' : 'Email verification'}
                 </span>
               </div>
-              <p className="text-[13px] sm:text-sm font-extrabold truncate leading-tight mt-0.5" style={{ color: 'var(--text)' }}>
+              <p className="text-[14px] sm:text-[15px] font-extrabold truncate leading-tight mt-0.5" style={{ color: 'var(--text)' }}>
                 {portalInfo.title}
               </p>
             </div>

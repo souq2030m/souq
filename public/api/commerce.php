@@ -742,9 +742,11 @@ function souq_require_merchant_bearer(): bool
 }
 
 /** Guest checkout ON by default; merchant may set checkout.allowGuest=false to require login. */
+require_once __DIR__ . '/storefront_guard.php';
+
 function souq_store_allows_guest_checkout(PDO $pdo, string $storeId): bool
 {
-    if ($storeId === '' || !function_exists('souq_store_data')) {
+    if ($storeId === '' || !function_exists('souq_store_data') || souq_sf_pack_store($pdo, $storeId)) {
         return false;
     }
     try {
@@ -2835,6 +2837,10 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         }
     }
 
+    if ($method === 'POST' && str_starts_with($uri, '/storefront/') && souq_sf_guard($pdo, $uri, $storeId, $input)) {
+        return true;
+    }
+
     if ($uri === '/storefront/orders' && $method === 'POST') {
         try {
         $sfCustomer = souq_sf_customer($pdo, $storeId, $input);
@@ -3395,7 +3401,8 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
         $now = date('Y-m-d H:i:s');
         if ($row) {
             $updates = ['name = ?', 'acquisition_source = COALESCE(NULLIF(acquisition_source, ""), ?)'];
-            $vals = [$name, $source];
+            // Signing in without a name keeps the one the customer saved.
+            $vals = [$field('name') === '' && trim((string) ($row['name'] ?? '')) !== '' ? $row['name'] : $name, $source];
             if ($phone !== '') {
                 $updates[] = 'phone = ?';
                 $vals[] = $phone;

@@ -116,6 +116,8 @@ const MasterDomains = lazyWithRetry(() =>
 const MasterUpdates = lazyWithRetry(() =>
   import('./components/master/MasterUpdates').then((m) => ({ default: m.MasterUpdates })),
 );
+const MasterThemePacks = lazyWithRetry(() => import('./components/master/themePacks/MasterThemePacks'));
+const StoreThemePacks = lazyWithRetry(() => import('./components/store/themePacks/StoreThemePacks'));
 const MasterThemes = lazyWithRetry(() =>
   import('./components/master/MasterThemes').then((m) => ({ default: m.MasterThemes })),
 );
@@ -2247,6 +2249,7 @@ function AdminContent() {
                     <MasterRealCanvaConnect onNavigateTab={setMasterTab} />
                   </KeepAlivePane>
                   <KeepAlivePane tabId="marketplace" activeTab={masterTab} kept={masterKeptTabs}>
+                    <React.Suspense fallback={null}><MasterThemePacks /></React.Suspense>
                     <MasterMarketplace />
                   </KeepAlivePane>
                   <KeepAlivePane tabId="seo" activeTab={masterTabKeepId} kept={masterKeptTabs}>
@@ -2671,6 +2674,7 @@ function AdminContent() {
                         <StoreDirectOrders onNavigateTab={setStoreTab} />
                       </KeepAlivePane>
                       <KeepAlivePane tabId="themes" activeTab={storeTab} kept={storeKeptTabs}>
+                        <React.Suspense fallback={null}><StoreThemePacks /></React.Suspense>
                         <StoreThemes
                           onOpenStorefront={() => {
                             const storeSlug =
@@ -2728,6 +2732,7 @@ function AdminContent() {
                         />
                       </KeepAlivePane>
                       <KeepAlivePane tabId="theme-store" activeTab={storeTab} kept={storeKeptTabs}>
+                        <React.Suspense fallback={null}><StoreThemePacks /></React.Suspense>
                         <StoreAppStore
                           section="themes"
                           onOpenStorefront={() => {

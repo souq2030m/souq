@@ -58,6 +58,16 @@ export async function applyInstantThemeInstall(args: ApplyArgs): Promise<{ ok: b
       /* ignore */
     }
 
+    // Choosing a built-in theme turns off any uploaded theme pack.
+    try {
+      const { packApi, packCacheKey } = await import('../api/themePacks');
+      await packApi.deactivate(storeId);
+      localStorage.removeItem(packCacheKey(storeId));
+      window.dispatchEvent(new Event('souq-theme-packs'));
+    } catch {
+      /* pack service unavailable: nothing to turn off */
+    }
+
     args.onOpenStorefront?.();
     return { ok: true };
   } catch (err: any) {

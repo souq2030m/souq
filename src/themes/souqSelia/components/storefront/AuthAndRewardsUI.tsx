@@ -29,6 +29,7 @@ import {
   emailGuardMessage,
   guardStorefrontEmail,
 } from '../../../../utils/emailGuard';
+import { GoogleSignIn } from '../../../../components/storefront/auth/GoogleSignIn';
 import {
   completeStorefrontSignIn,
   requestStorefrontCustomerOtp,
@@ -253,7 +254,7 @@ export const LuxuryAuthModal: React.FC<{
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="w-full max-w-md overflow-hidden rounded-[26px] border border-[var(--theme-border)] bg-[var(--theme-header-bg)] text-[var(--theme-text)] shadow-2xl"
+        className="w-full max-w-md max-h-[94dvh] overflow-y-auto rounded-[26px] border border-[var(--theme-border)] bg-[var(--theme-header-bg)] text-[var(--theme-text)] shadow-2xl"
       >
         {/* Top Security Header */}
         <div className="relative bg-gradient-to-br from-[#2B1722] via-[var(--theme-primary)] to-[#432334] px-6 py-5 text-white">
@@ -315,6 +316,7 @@ export const LuxuryAuthModal: React.FC<{
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-3.5">
+          <GoogleSignIn storeId={storeId} ar={locale === 'ar'} onDone={(token, user) => { onAuthSuccess(token, user); onClose(); }} />
           {mode === 'register' && (
             <>
               <div>

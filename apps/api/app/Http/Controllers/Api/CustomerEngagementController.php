@@ -236,6 +236,39 @@ class CustomerEngagementController extends Controller
         return $this->storeQuestion($request, $id);
     }
 
+    public function storefrontReviews(Request $request): JsonResponse
+    {
+        $this->ensure();
+        $data = $request->validate(['store_id' => ['required', 'string', 'max:64'], 'product_id' => ['required', 'string', 'max:64']]);
+        if (! Schema::hasTable('reviews') || ! Schema::hasColumn('reviews', 'product_id')) {
+            return response()->json(['success' => false, 'data' => []], 404);
+        }
+        if ($request->isMethod('get')) {
+            $base = DB::table('reviews')->where($data)->whereRaw("(status = 'published' OR ((status IS NULL OR status = '') AND COALESCE(is_active, 0) = 1))");
+            $sum = (clone $base)->selectRaw('COUNT(*) AS n, AVG(rating) AS a')->first();
+
+            return response()->json([
+                'success' => true,
+                'data' => $base->orderByDesc('created_at')->limit(20)->get(['id', 'name', 'name_en', 'rating', 'comment', 'comment_en', 'reply', 'created_at']),
+                'count' => (int) $sum->n,
+                'average' => round((float) $sum->a, 1),
+            ]);
+        }
+        $in = $request->validate(['name' => ['required', 'string', 'max:80'], 'comment' => ['required', 'string', 'max:1000'], 'rating' => ['required', 'integer', 'min:1', 'max:5']]);
+        if (! DB::table('products')->where('store_id', $data['store_id'])->where('id', $data['product_id'])->exists()) {
+            return response()->json(['success' => false, 'message' => 'Invalid review.'], 422);
+        }
+        $name = strip_tags($in['name']);
+        $comment = strip_tags($in['comment']);
+        DB::table('reviews')->insert($data + [
+            'id' => 'rev-'.bin2hex(random_bytes(8)), 'name' => $name, 'name_en' => $name, 'rating' => (int) $in['rating'],
+            'comment' => $comment, 'comment_en' => $comment, 'verified' => 0, 'date' => now()->toDateString(), 'is_active' => 0,
+            'created_at' => now(), 'updated_at' => now(), 'customer_phone' => '', 'status' => 'pending',
+        ]);
+
+        return response()->json(['success' => true], 201);
+    }
+
     private function ensure(): void
     {
         if (! Schema::hasTable('product_questions')) {

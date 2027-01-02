@@ -126,12 +126,10 @@ class OtpBrandMail
         } elseif ($merchantName !== '') {
             $merchantHtml = '<div style="color:#102848;font-size:22px;font-weight:800;line-height:1.4;text-align:center;">' . e($merchantName) . '</div>';
         }
-        $gap = $merchantHtml !== '' ? '10' : '0';
 
         return '<tr><td dir="rtl" align="center" bgcolor="#102848" style="background:#102848;padding:20px 16px;text-align:center;direction:rtl;">' . $platImg . '</td></tr>'
             . '<tr><td dir="rtl" align="center" bgcolor="#ffffff" style="background:#ffffff;padding:18px 20px 10px;text-align:center;direction:rtl;">'
             . $merchantHtml
-            . '<div style="color:#8a7040;font-size:14px;font-weight:700;margin-top:' . $gap . 'px;text-align:center;line-height:1.5;">منصة المتاجر السعودية</div>'
             . '</td></tr>';
     }
 
@@ -141,7 +139,7 @@ class OtpBrandMail
     public static function parts(string $code, string $portal, string $purpose, ?Store $store = null, int $ttlMin = 5): array
     {
         $brand = 'سوق بوينت';
-        $logo = self::absLogo('/images/souq-point-logo.png?v=20261218a');
+        $logo = self::absLogo('/images/souq-point-logo-20270101b.png?v=20270101b');
         $storeName = $portal === 'master' ? '' : self::storeName($store);
         $picked = $portal === 'master' ? '' : self::storeLogo($store);
         $storeLogo = $picked !== '' ? self::absLogo($picked) : '';

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -29,6 +29,7 @@ import {
   verifyPublicRegisterOtp,
   publicRegisterStore,
 } from '../../auth/invites';
+import { ApiRequestError } from '../../api/client';
 import { emailGuardMessage, guardStorefrontEmail } from '../../utils/emailGuard';
 import type { PlanType } from '../../types';
 import { useToast } from '../common/ToastProvider';
@@ -123,6 +124,16 @@ function periodTotal(monthly: number, months: 1 | 6 | 12): number {
   return Math.round(monthly * months * (100 - pct) / 100);
 }
 
+function registerAlertMessage(err: unknown, isAr: boolean, fallback: string): string {
+  if (err instanceof ApiRequestError && err.code === 'bot_blocked') {
+    return isAr
+      ? 'لأسباب أمنية تعذر إكمال الطلب. حدّث الصفحة ثم أعد المحاولة.'
+      : 'This request was blocked for security. Refresh the page and try again.';
+  }
+  if (err instanceof Error && err.message.trim()) return err.message;
+  return fallback;
+}
+
 export const PortalRegister: React.FC<PortalRegisterProps> = ({
   onSuccess,
   onGoLogin,
@@ -180,7 +191,8 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
   const [emailOtp, setEmailOtp] = useState('');
   const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [emailOtpVerified, setEmailOtpVerified] = useState(false);
-  const [hpUrl, setHpUrl] = useState('');
+  const hpRef = useRef<HTMLInputElement>(null);
+  const readHp = () => (hpRef.current?.value ?? '').trim();
   const emailGuard = guardStorefrontEmail(email);
   const [phone, setPhone] = useState('');
   const [businessName, setBusinessName] = useState('');
@@ -256,7 +268,6 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
     message: string,
   ) => {
     setAlert({ kind, title, message });
-    toast(message, kind === 'info' ? 'info' : kind === 'warning' ? 'warning' : kind);
   };
 
   const handleBusinessNameChange = (val: string) => {
@@ -499,7 +510,7 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
           locale,
           accept_terms: true,
           accept_privacy: true,
-          hp_url: hpUrl,
+          hp_url: readHp(),
         });
         reservedStoreId = created.storeId;
       }
@@ -725,6 +736,22 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                  <input
+                    ref={hpRef}
+                    type="text"
+                    name="sp_trap"
+                    defaultValue=""
+                    readOnly
+                    tabIndex={-1}
+                    autoComplete="off"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    data-bwignore="true"
+                    data-form-type="other"
+                    aria-hidden="true"
+                    className="absolute h-px w-px opacity-0 overflow-hidden pointer-events-none"
+                    style={{ left: '-10000px' }}
+                  />
                   <Field
                     label={isAr ? 'الاسم الكامل للعميل' : 'Client Full Name'}
                     required
@@ -767,17 +794,6 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
                     />
                   </Field>
 
-                  <input
-                    type="text"
-                    name="hp_url"
-                    value={hpUrl}
-                    onChange={(e) => setHpUrl(e.target.value)}
-                    tabIndex={-1}
-                    autoComplete="off"
-                    aria-hidden="true"
-                    className="absolute -left-[9999px] h-0 w-0 opacity-0"
-                  />
-
                   <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
                     <Field
                       label={isAr ? 'رمز التحقق من البريد' : 'Email OTP'}
@@ -806,22 +822,26 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
                         onClick={() => {
                           if (inviteBlocksPublic || !emailGuard.ok) return;
                           setBusy(true);
+                          const trap = readHp();
                           const send = inviteToken && inviteCheck.ok
-                            ? requestInviteEmailOtp(inviteToken, emailGuard.email, hpUrl)
-                            : requestPublicRegisterOtp(emailGuard.email, hpUrl);
+                            ? requestInviteEmailOtp(inviteToken, emailGuard.email, trap)
+                            : requestPublicRegisterOtp(emailGuard.email, trap);
                           void send
                             .then(() => {
                               setEmailOtpSent(true);
-                              toast(
-                                isAr ? 'تم إرسال رمز التحقق إلى بريدك' : 'OTP sent to your email',
+                              showAlert(
                                 'success',
+                                isAr ? 'تم إرسال الرمز' : 'OTP sent',
+                                isAr
+                                  ? 'رمز التحقق أُرسل إلى بريدك. تحقق من صندوق الوارد.'
+                                  : 'A verification code was sent to your email. Check your inbox.',
                               );
                             })
                             .catch((err) => {
                               showAlert(
                                 'error',
                                 isAr ? 'تعذر إرسال الرمز' : 'Could not send OTP',
-                                err instanceof Error ? err.message : 'OTP failed',
+                                registerAlertMessage(err, isAr, isAr ? 'تعذر إرسال الرمز' : 'OTP failed'),
                               );
                             })
                             .finally(() => setBusy(false));
@@ -839,13 +859,14 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
                           setBusy(true);
                           const verify = inviteToken && inviteCheck.ok
                             ? verifyInviteEmailOtp(inviteToken, email.trim(), emailOtp)
-                            : verifyPublicRegisterOtp(email.trim(), emailOtp, hpUrl);
+                            : verifyPublicRegisterOtp(email.trim(), emailOtp, readHp());
                           void verify
                             .then(() => {
                               setEmailOtpVerified(true);
-                              toast(
-                                isAr ? 'تم التحقق من البريد' : 'Email verified',
+                              showAlert(
                                 'success',
+                                isAr ? 'تم التحقق' : 'Email verified',
+                                isAr ? 'تم التحقق من البريد الإلكتروني.' : 'Your email address is verified.',
                               );
                             })
                             .catch((err) => {
@@ -853,7 +874,7 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
                               showAlert(
                                 'error',
                                 isAr ? 'رمز غير صحيح' : 'Invalid code',
-                                err instanceof Error ? err.message : 'Invalid code',
+                                registerAlertMessage(err, isAr, isAr ? 'رمز غير صحيح' : 'Invalid code'),
                               );
                             })
                             .finally(() => setBusy(false));
@@ -1783,11 +1804,12 @@ export const PortalRegister: React.FC<PortalRegisterProps> = ({
       >
         {alert && (
           <div
-            className="w-full rounded-2xl border p-5 shadow-2xl animate-in zoom-in-95 duration-200"
+            className="w-full rounded-2xl border p-5 shadow-2xl"
             style={{
               background: 'var(--glass-fill-strong, var(--surface))',
               borderColor: 'var(--glass-border, var(--border))',
               backdropFilter: 'blur(16px)',
+              animation: 'unity-modal-rise var(--motion-med, 220ms) var(--motion-ease, cubic-bezier(0.22, 1, 0.36, 1)) both',
             }}
           >
             <div className="flex items-start gap-3">

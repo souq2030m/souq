@@ -2622,7 +2622,7 @@ export async function validateStorefrontGiftCard(
       method: 'POST',
       storeId,
       skipAuth: true,
-      body: { store_id: storeId, code: clean },
+      body: { store_id: storeId, code: clean, customer_token: readSfToken(storeId) || undefined },
     });
     const row = res.data;
     const balance = Number(row?.balance ?? 0);
@@ -2670,7 +2670,7 @@ export async function validateStorefrontCoupon(
       method: 'POST',
       storeId,
       skipAuth: true,
-      body: { store_id: storeId, code, cart_total: cartTotal },
+      body: { store_id: storeId, code, cart_total: cartTotal, customer_token: readSfToken(storeId) || undefined },
     });
     return {
       valid: Boolean(res.valid),

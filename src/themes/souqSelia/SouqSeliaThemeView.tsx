@@ -3,6 +3,8 @@ import { useTenant } from '../../context/TenantContext';
 import { readAuthSession } from '../../auth/session';
 import './souqSelia.css';
 import { SeliaApp } from './SeliaApp';
+import { StorefrontBootSkeleton } from './components/storefront/StorefrontSkeleton';
+import { usePackBridge } from '../themePack/usePackBridge';
 
 export interface SouqSeliaThemeViewProps {
   storeId?: string;
@@ -159,11 +161,15 @@ export const SouqSeliaThemeView: React.FC<SouqSeliaThemeViewProps> = ({
 
   const effectiveIsAdmin = Boolean(dashboardLoggedIn && (isAdmin || dashboardLoggedIn));
 
+  const { bridge, waiting } = usePackBridge(storeId, effectiveIsAdmin);
+
   if (!storeId) return null;
+  if (waiting) return <StorefrontBootSkeleton />;
 
   return (
     <SeliaApp
       key={storeId}
+      themePack={bridge}
       storeId={storeId}
       isAdmin={effectiveIsAdmin}
       initialPage={page}

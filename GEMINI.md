@@ -9,6 +9,7 @@ Uske baad:
 2. `AGENTS.md` — hosts + commands
 3. Inspect → Reuse → Extend → Test
 4. Deploy / push sirf Owner ask
-5. Status: **Ho gaya** / **Baqi**
+5. Lightweight: kam code, kam files, chhoti images (har theme, dashboard, file)
+6. Status: **Ho gaya** / **Baqi**
 
 Rule badle to: `npm run docs:ai-rules`

@@ -18,7 +18,7 @@ export const SOUQ_POINT_BRAND = {
   domainEn: 'https://www.souq-point.com/en',
   domainAr: 'https://www.souq-point.com',
   /** Transparent PNG — navy/teal/gold locked; EN pill fill cleared (no white plate). Bump ?v= after replace. */
-  logoUrl: '/images/souq-point-logo.png?v=20261218a',
+  logoUrl: '/images/souq-point-logo-20270101b.png?v=20270101b',
   /** Sampled from the official PNG — navy mark + gold pointer. */
   logoNavy: '#102848',
   logoCyan: '#80c8c8',

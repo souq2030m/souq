@@ -58,6 +58,16 @@ Shared modules:
 - No loose images in `public/` root and no copies under `src/`.
 - Photos and banners live online on central hosting, with the same `/images/...` URLs. After adding one, run `npm run media:upload` (Owner ask) to move it there. Local dev loads it from central. Only SVG, logos, and small icons stay in `public/`.
 
+## Lightweight everywhere (Owner 2027-01-02)
+
+Applies to every new or changed theme, dashboard page, storefront, API, script, image, and file.
+
+- Before finishing, review your diff once and remove any code, file, wrapper, or request the feature does not need.
+- Size each image for where it shows: thumbnails about 400 px and 50 KB, cards about 800 px and 120 KB, banners at most 1920 px and 300 KB. Reuse one image instead of storing copies.
+- Keep fonts to two families per language, icons as SVG, and avoid autoplay video, heavy animation libraries, and large JSON or CSS.
+- New themes are theme packs (`docs/51-souq-theme-pack-format.md`): data only, no per-theme code. Aim for `theme.json` under 30 KB, at most 12 sections and 10 images, and under 2 MB of images in total.
+- Any prompt written for another AI tool must include these lightweight limits.
+
 ## No leftovers
 
 - Put one-off probes, logs, screenshots, and scratch output in `.tmp/` (gitignored) and delete them when the task ends.

@@ -1,4 +1,5 @@
 import { apiFetch, invalidateApiGetCache } from './client';
+import { readSfToken } from '../auth/sfCustomerSession';
 
 export type EngagementQuestion = {
   id: string;
@@ -124,6 +125,14 @@ export async function createEngagementReview(
   });
   invalidateApiGetCache(storeId);
 }
+
+export type ProductReviews = { count: number; average: number; data: { id: string; name: string; name_en: string; rating: number; comment: string; comment_en: string; reply?: string; created_at: string }[] };
+
+export const fetchProductReviews = (storeId: string, productId: string) =>
+  apiFetch<ProductReviews>(`/storefront/product-reviews${qs({ store_id: storeId, product_id: productId })}`, { storeId, skipAuth: true });
+
+export const sendProductReview = (storeId: string, productId: string, body: { name: string; comment: string; rating: number }) =>
+  apiFetch('/storefront/product-reviews', { method: 'POST', storeId, skipAuth: true, body: { ...body, store_id: storeId, product_id: productId, customer_token: readSfToken(storeId) || undefined } });
 
 export async function patchEngagementReview(
   storeId: string,

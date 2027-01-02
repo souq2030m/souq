@@ -236,6 +236,7 @@ export interface ProductItem {
   categoryIds?: string[];
   parentCategorySlug?: string;
   brand?: string;
+  weightKg?: number;
   isFeatured?: boolean;
   createdAt?: string;
   title: LocalizedText;
@@ -852,6 +853,9 @@ export interface CartItem {
   priceSar: number;
   qty: number;
   image: string;
+  productId?: string;
+  variation?: string;
+  chosen?: Record<string, string>;
 }
 
 export interface InstallmentStep {

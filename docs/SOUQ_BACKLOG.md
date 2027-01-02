@@ -1,6 +1,6 @@
 # Souq SaaS — Prioritized Backlog
 
-**Updated:** 2027-01-01 (DEPLOY-T0U live both hosts; git still uncommitted)  
+**Updated:** 2027-01-01 (DEPLOY-T2U live; register OTP HP2 on JS `index-DWxLlqOH.js`)  
 **Source:** Autonomous Master Playbook v2 + live probes + dirty-tree / transcript recovery  
 **Rules:** One isolated task · no production deploy without Owner · no fake Connected · no rebuild locked surfaces
 
@@ -113,6 +113,7 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **P2-06** | Store admin mobile menu floating icon + sidebar slide | **LIVE** NAV-MOBILE · `deploy:fast` both · Owner login QA |
 | **P2-07** | Product editor 6-step bar border UI | **LIVE** PE-STEP-BORDER · `deploy:fast` both · Owner login QA |
 | **P2-08** | Store + Master login full-bleed Souq pack photo | **LIVE** LOGIN-BG · WebP 200 souq-point/mieraf/giftshop · browser login photo OK |
+| **P2-09** | Login header + panel card contrast over packing photo | **CODE local + gate pass** LOGIN-CARD-READ · live after Owner `deploy:fast` |
 
 ## P3 — Integrations (implement only with access)
 
@@ -165,8 +166,36 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 | **EMAIL-BRAND** | Email header: Souq logo on top, merchant logo or name below | **CODE local** 2027-01-01 · OTP + Email Center · live mail old until Owner `deploy:api` |
 | **LOGIN-BG-FIT** | Master login BG change + cover/contain/center/no-repeat | **CODE local** 2027-01-01 · Master Settings Theme & Fonts · live after Owner `deploy:api` + `deploy:fast` |
 | **LOGIN-BG-HQ** | Enhance supplied login pack photo; cover + full scene | **CODE local** 2027-01-01 · WebP 1920 · local desktop+390 · live after Owner `media:upload` + `deploy:fast` |
-| **LOGIN-BG-HQ2** | Login photo still old on live; match Owner 2nd pack photo, quality + cover | **CODE local** 2027-01-01 · local Master cover/center `?v=20270101b` · live still 129480 WebP + crop · Owner `media:upload` + `deploy:fast` |
+| **LOGIN-BG-HQ2** | Login photo still old on live; match Owner 2nd pack photo, quality + cover | **LIVE** after DEPLOY-T0U · WebP 231600 cover/center |
+| **LOGIN-BG-HQ3** | AI HQ login photo like Owner packing screenshot; full-view cover | **CODE local** 2027-01-01 · WebP 1920 · 224098 · `?v=20270101c` · local Master desktop+390 · live after Owner `media:upload` + `deploy:fast` |
+| **LOGIN-ICON-ONCE** | Master login header: Q icon only, brand name once, RTL/LTR | **CODE local** 2027-01-01 · local Master AR/EN desktop+390 · live after Owner `deploy:fast` |
+| **LOGIN-LOGO-READ** | Login logo text readable on glass header | **CODE local** 2027-01-01 · cyan darkened · `?v=20270101a` · local Master AR/EN desktop+390 · live after Owner `media:upload` + `deploy:fast` |
+| **LOGIN-CARD-READ** | Login header + panel card readable over packing photo | **CODE local + gate pass** 2027-01-01 · live still `0.55` until Owner `npm run deploy:fast` |
 | **LOGIN-TEST** | Ultra-fast + live testing after today's login fixes | **PROBED** 2027-01-01 · build pass · shipping OK · flowers APIs ~20s · live login old · no deploy |
+| **THEME-PACK-01** | Theme pack format + validator + AI Studio prompt + sample ZIP | **CODE local** 2027-01-02 · `docs/51` · NEXT THEME-PACK-02 |
+| **THEME-PACK-06** | Theme pack motion, extra shop/product layouts, custom pages | **CODE local** 2027-01-02 · NEXT Owner review |
+| **THEME-PACK-24** | theme-pack-modern-living v1.3.3 published free for all stores; deployed to central and flowers. NEXT Owner live sign-in and checkout test, allow souq-point.com in Google Cloud. | deployed |
+| **THEME-PACK-23** | Clean preview product photos, brand filter, deeper subcategories | **CODE local** 2027-01-02 · NEXT Owner decision: dashboard Brands list is localStorage only |
+| **THEME-PACK-22** | Real Google picker in preview. Google accepts giftshop-sa.com, mieraf-ksa.com, localhost:3011 only | **CODE local** 2027-01-02 · NEXT Owner adds https://www.souq-point.com to Google authorized JavaScript origins |
+| **THEME-PACK-21** | Preview checkout asks for sign-in and shows the real form | **CODE local** 2027-01-02 · NEXT Owner review |
+| **THEME-PACK-20** | Sign-in required for checkout, account, tracking, coupons; Google + email code; new profile | **CODE local** 2027-01-02 · NEXT deploy on Owner ask, then live sign-in test |
+| **THEME-PACK-19** | Product page gallery with side thumbnails and zoom | **CODE local** 2027-01-02 · NEXT Owner review |
+| **THEME-PACK-18** | Header icons, menu buttons and countdown setting | **CODE local** 2027-01-02 · NEXT Owner review |
+| **THEME-PACK-17** | New themes free for all stores, Google customer login, commerce flow check | **CODE local** 2027-01-02 · NEXT deploy, upload theme in Master, test real Google login |
+| **THEME-PACK-16** | Shared product page, add-to-cart animation, product reviews API | **CODE local** 2027-01-02 · NEXT Owner review. Deploy API with UI |
+| **THEME-PACK-15** | Payment picture banner, mobile images, animated toggles and buttons | **CODE local** 2027-01-02 · NEXT Owner review. Deploy API schema with UI |
+| **THEME-PACK-14** | Customizer audit, global colors, AI tab (Master) | **CODE local** 2027-01-02 · NEXT Owner review. Open: AI for merchants needs a plan limit |
+| **THEME-PACK-13** | Richer elevated review cards | **CODE local** 2027-01-02 · NEXT Owner review |
+| **THEME-PACK-12** | Theme fonts inside the dashboard preview and larger banner headlines | **CODE local** 2027-01-02 · NEXT Owner review |
+| **THEME-PACK-11** | Riyal symbol in theme pack prices | **CODE local** 2027-01-02 · NEXT Owner review |
+| **THEME-PACK-10** | Theme pack category carousel, full header and one-pass generation | **CODE local** 2027-01-02 · NEXT Owner review |
+| **THEME-PACK-09** | Theme pack header, scrollbar and category circles | **CODE local** 2027-01-02 · NEXT Owner review |
+| **THEME-PACK-08** | One-click theme creation, native commerce, standard pages, fuller customizer | **CODE local** 2027-01-02 · NEXT Owner review, commit, deploy. Open: live card/BNPL payment, storefront loyalty balance, paid Gemini key for photos |
+| **THEME-PACK-07** | Theme pack reference matching, owned-content import, Master editor | **CODE local** 2027-01-02 · NEXT Owner review |
+| **THEME-PACK-05** | Build theme prompt from a website link | **CODE local** 2027-01-02 · NEXT Owner review |
+| **THEME-PACK-04** | Theme brief voice typing + AI suggest | **CODE local** 2027-01-02 · NEXT Owner review |
+| **THEME-PACK-03** | Master Themes redesign + prompt builder with image/video reference | **CODE local** 2027-01-02 · NEXT Owner review |
+| **THEME-PACK-02** | Full theme pack system: engine, customizer, Master upload, audience, paid unlock | **CODE local** 2027-01-02 · `docs/51` · NEXT Owner commit + `npm run deploy:fast` |
 | **LOGIN-UNUSED** | Delete unused old login SVG + leftover theme bak | **LOCAL delete** 2027-01-01 · `login-side-general.svg` + `SaudiaTransportThemeView.tsx.bak` · live Hostinger copies stay until Owner hosting cleanup |
 
 ## Explicitly deferred (need Owner / provider)
@@ -222,8 +251,11 @@ See `docs/SOUQ_DIRTY_TREE_CLASSIFICATION.md`.
 12. **P0-02 OTP E2E** — **LIVE re-probe 2026-12-26:** coffee/bleco/ahad/default/Master/flowers + customer coffee/flowers OTP 200 `delivery:email`, no `dev_code`. Git uncommitted. Owner Gmail inbox + code QA baqi. Next `deploy:fast` can wipe `/api/.env` MAIL unless restore + loader fallback.
 13. **AUTH-OTP-GMAIL** — **LIVE LOCKED** both hosts. Merchant + Master + customer Hostinger SMTP. No `dev_code`. Customer portal 200. `deploy:fast` must never upload `api/.env`.
 14. **AUTH-OTP-BRAND** — **LIVE LOCKED**. Arabic branded OTP mail + fail-closed. Screen pe code nahi.
+14a. **OTP-MAIL-SAUDI** — **CODE local**. Owner: OTP email se «منصة المتاجر السعودية» hatao. PHP + Laravel dual path. Live Gmail old until Owner `deploy:api`.
 15. **AUTH-OTP-BRAND-UI** — **CODE local**. ALL merchants old+new: store name primary, per-`store_id` logo, RTL align. Live Gmail old until Owner `deploy:api` + `deploy:fast`.
 16. **AUTH-OTP-GMAIL-MASTER** — **CODE local**. ALL stores new+old. Master `souq2030m@gmail.com` + merchant/customer OTP to that store’s registered inbox via Central. Live Master Gmail stubbed until Owner `deploy:api` + `deploy:fast`.
 17. **AUTH-OTP-FLOWERS-GMAIL** — live giftshop login OTP step for `giftshop2030m@gmail.com`. Purana `p4pakistan098@gmail.com` bhi. Owner Gmail inbox + code. Laravel/UI alias local until deploy.
 18. **AUTH-NEW-MERCHANT-GATE** — superseded by **AUTH-PUBLIC-REGISTER**. Invite path still works.
 19. **AUTH-PUBLIC-REGISTER** — **LIVE** after DEPLOY-T0U. Bare `/store/register` opens wizard; Gmail enables Send OTP. Bad email 422. Inbox OTP + wizard steps Owner only.
+20. **REG-OTP-HP** — **LIVE** after DEPLOY-T6U. Hidden `sp_hp` next to email caused false «blocked for security».
+21. **REG-OTP-HP2** — **LIVE** after DEPLOY-T2U. Readonly `sp_trap` on live `/store/register`. Empty trap no longer security-blocks. Owner: hard refresh, Send OTP with a new real email (inbox OTP Owner).

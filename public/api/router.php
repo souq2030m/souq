@@ -869,6 +869,12 @@ if (!function_exists('souq_api_gate')) {
 }
 souq_api_gate($pdo, $uri, (string) $method, $storeId, $inputData);
 
+if (($uri === '/storefront/theme-pack' || preg_match('#^(/master)?/theme-packs(/|$)#', $uri)) && is_file(__DIR__ . '/theme_packs.php')) {
+    require_once __DIR__ . '/theme_packs.php';
+    souq_tp_dispatch($pdo, $uri, (string) $method, (string) $storeId, is_array($inputData) ? $inputData : []);
+    exit;
+}
+
 // ── FORMATTERS ──
 
 /**

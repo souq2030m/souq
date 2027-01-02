@@ -94,7 +94,7 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
       ar: 'جودة مختارة وتجربة تسوق إلكتروني سلسة',
     },
     /** Default empty-store fallback — platform mark; merchants replace with store logo. */
-    logoUrl: '/images/souq-point-logo.png?v=20261218a',
+    logoUrl: '/images/souq-point-logo-20270101b.png?v=20270101b',
     altWhiteLogoUrl: null,
     logoType: 'image',
     logoHeightPx: 40,

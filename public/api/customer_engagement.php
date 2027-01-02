@@ -37,10 +37,55 @@ function souq_ce_insert_question(PDO $pdo, string $sid, array $input): array
     return ['row' => souq_ce_format_question($st->fetch(PDO::FETCH_ASSOC) ?: [])];
 }
 
+/** Published reviews of one product. Customer reviews wait for merchant approval. */
+function souq_ce_public_reviews(PDO $pdo, string $method, string $sid, array $in): void
+{
+    $str = static fn($v, int $max): string => is_string($v) ? souq_ce_clip(strip_tags($v), $max) : '';
+    $pid = $str($method === 'GET' ? ($_GET['product_id'] ?? '') : ($in['product_id'] ?? ''), 64);
+    if ($method === 'GET') {
+        $where = 'store_id = ? AND product_id = ? AND ' . souq_ce_review_status_sql($pdo, 'published');
+        $sum = $pdo->prepare("SELECT COUNT(*) AS n, AVG(rating) AS a FROM reviews WHERE {$where}");
+        $sum->execute([$sid, $pid]);
+        $k = $sum->fetch(PDO::FETCH_ASSOC);
+        $st = $pdo->prepare("SELECT id, name, name_en, rating, comment, comment_en, reply, created_at FROM reviews WHERE {$where} ORDER BY created_at DESC LIMIT 20");
+        $st->execute([$sid, $pid]);
+        souq_ce_json(['success' => true, 'data' => $st->fetchAll(PDO::FETCH_ASSOC), 'count' => (int) $k['n'], 'average' => round((float) $k['a'], 1)]);
+        return;
+    }
+    if ($method !== 'POST') {
+        souq_ce_json(['success' => false, 'message' => 'Method not allowed.'], 405);
+        return;
+    }
+    if (function_exists('souq_sf_pack_store') && souq_sf_pack_store($pdo, $sid) && !souq_sf_customer($pdo, $sid, $in)) {
+        souq_ce_json(['success' => false, 'message' => 'Customer login required.', 'code' => 'login_required'], 401);
+        return;
+    }
+    $name = $str($in['name'] ?? '', 80);
+    $comment = $str($in['comment'] ?? '', 1000);
+    $rating = (int) ($in['rating'] ?? 0);
+    $prod = souq_ce_product($pdo, $sid, $pid);
+    if ($name === '' || $comment === '' || $rating < 1 || $rating > 5 || ($prod['name'] === '' && $prod['name_ar'] === '')) {
+        souq_ce_json(['success' => false, 'message' => 'Invalid review.'], 422);
+        return;
+    }
+    $recent = $pdo->prepare("SELECT COUNT(*) FROM reviews WHERE store_id = ? AND status = 'pending' AND created_at >= ?");
+    $recent->execute([$sid, date('Y-m-d H:i:s', time() - 600)]);
+    if ((int) $recent->fetchColumn() >= 20) {
+        souq_ce_json(['success' => false, 'message' => 'Too many reviews. Try later.'], 429);
+        return;
+    }
+    $now = souq_ce_now();
+    $pdo->prepare(
+        "INSERT INTO reviews (id, store_id, product_id, name, name_en, role, role_en, avatar, rating, comment, comment_en, verified, date, is_active, created_at, updated_at, customer_phone, status, review_no)
+         VALUES (?,?,?,?,?,'','','',?,?,?,0,?,0,?,?,'','pending',?)"
+    )->execute(['rev-' . bin2hex(random_bytes(8)), $sid, $pid, $name, $name, $rating, $comment, $comment, date('Y-m-d'), $now, $now, souq_ce_next_no($pdo, 'reviews', 'review_no', $sid)]);
+    souq_ce_json(['success' => true], 201);
+}
+
 function souq_customer_engagement_dispatch(PDO $pdo, string $uri, string $method, string $storeId, array $input): bool
 {
     $admin = preg_match('#^/stores/([^/]+)/engagement/(reviews|questions)(?:/([^/]+))?$#', $uri, $m);
-    $public = $uri === '/storefront/questions';
+    $public = $uri === '/storefront/questions' || $uri === '/storefront/product-reviews';
     if (!$admin && !$public) {
         return false;
     }
@@ -54,6 +99,10 @@ function souq_customer_engagement_dispatch(PDO $pdo, string $uri, string $method
         }
         if (function_exists('souq_lite_find_store_by_id') && !souq_lite_find_store_by_id($pdo, $sid)) {
             souq_ce_json(['success' => false, 'message' => 'Store not found.', 'data' => []], 404);
+            return true;
+        }
+        if ($uri === '/storefront/product-reviews') {
+            souq_ce_public_reviews($pdo, $method, $sid, $input);
             return true;
         }
         if ($method === 'GET') {

@@ -40,6 +40,14 @@ async function loadCategoryKeyMap(storeId: string): Promise<Map<string, string>>
   return byKey;
 }
 
+/** Category keys whose products ask the customer for input. */
+export async function loadChoiceCategories(storeId: string): Promise<Set<string>> {
+  const ids = new Set((await loadDefs(storeId)).filter((d) => d.categoryId && d.fieldType !== ('Content' as string)).map((d) => String(d.categoryId)));
+  if (!ids.size) return ids;
+  for (const [k, id] of await loadCategoryKeyMap(storeId)) if (ids.has(id)) ids.add(k);
+  return ids;
+}
+
 /** Bust cache after Categories admin saves fields. */
 export function invalidateCategoryFieldDefsCache(storeId?: string) {
   if (storeId) {
