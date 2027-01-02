@@ -14,6 +14,7 @@
 import { getAuthToken } from '../../auth/session';
 import { importPptxFile, isLegacyPptFile, isPptxFile } from '../../services/canvaPptImport';
 import { importPsdFile, isPsdFile, type ImportedStudioLayer } from '../../services/canvaPsdImport';
+import { getAuthToken, resolveApiBaseForStore } from '../../api/client';
 import { getStoredGoogleClientId, mapGoogleConnectError } from '../../utils/googleRealAuth';
 import type { SouqDesignJson, SouqDesignLayer, SouqDesignPageState } from './types';
 
@@ -742,18 +743,24 @@ export function normalizeImportUrl(rawUrl: string): {
 export async function fetchRemoteDesignFile(rawUrl: string): Promise<File> {
   const { downloadUrl, filenameHint, isGoogleDrive } = normalizeImportUrl(rawUrl);
 
-  const apiBase =
-    typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL
-      ? String(import.meta.env.VITE_API_URL).replace(/\/$/, '')
-      : '/api';
+  const apiBase = resolveApiBaseForStore().replace(/\/$/, '') || '/api';
 
   // 1) Try server proxy first for Google Drive or CORS-protected URLs
   let proxyErr: Error | null = null;
   try {
     const authToken = getAuthToken();
+    const liveSanctum =
+      Boolean(authToken) &&
+      authToken!.includes('|') &&
+      !authToken!.startsWith('mock-') &&
+      !authToken!.startsWith('clerk-') &&
+      !authToken!.startsWith('google-sso-');
     const res = await fetch(`${apiBase}/studio-designs/import-url`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}) },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(liveSanctum ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
       body: JSON.stringify({ url: downloadUrl }),
     });
     if (res.ok) {
