@@ -15,7 +15,6 @@ import { getAuthToken } from '../../auth/session';
 import { importPptxFile, isLegacyPptFile, isPptxFile } from '../../services/canvaPptImport';
 import { importPsdFile, isPsdFile, type ImportedStudioLayer } from '../../services/canvaPsdImport';
 import { resolveApiBaseForStore } from '../../api/client';
-import { getAuthToken } from '../../auth/session';
 import { getStoredGoogleClientId, mapGoogleConnectError } from '../../utils/googleRealAuth';
 import type { SouqDesignJson, SouqDesignLayer, SouqDesignPageState } from './types';
 
